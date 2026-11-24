@@ -18,6 +18,7 @@ urlpatterns = [
     path('admin/session/recovery/', views_session.admin_recovery),
     path('admin/overview/', views_overview.admin_overview),
     path('admin/analytics/promotions/', views_overview.admin_promotion_analytics),
+    path('admin/analytics/alerts/', views_overview.admin_alert_feed),
     path('admin/permissions/', views_staff.permission_catalog),
     path('admin/staff/', views_staff.staff_directory),
     path('admin/staff/grant/', views_staff.staff_grant),
