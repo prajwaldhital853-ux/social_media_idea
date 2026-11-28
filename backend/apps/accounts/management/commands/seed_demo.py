@@ -30,6 +30,7 @@ from apps.accounts.demo_content import (
     CORE_PEOPLE, COUNTS, LISTINGS, MIXED_POST_TEXT, MOODS, PEOPLE, PHOTO_ASIDES,
     PHOTO_LINES, PLACES, RAIN_POST_TEXT, REEL_ASIDES, REEL_LINES, REPLY_LINES, contacts_for,
 )
+from apps.common.models import MediaBlob
 from apps.comments.models import Comment
 from apps.follows.models import Follow
 from apps.marketplace.models import Listing, ListingImage
@@ -373,8 +374,27 @@ class Command(BaseCommand):
                 if not self.fetch_clip(target, sources):
                     self.reuse_clip(target, saved)
             saved.append(target)
+            self.store_clip(target, name)
             clips.append((f'/media/demo/{name}', mp4_duration(target)))
         return clips
+
+    def store_clip(self, target, name):
+        """Keep the clip's bytes in the database, which the next deploy cannot erase.
+
+        The disk copy is the one the reels point at, and a hosted filesystem is rebuilt
+        from the image, so a clip only survives if a later release re-fetches it. One
+        sample host being down is then a reel the demo promises and cannot play. A row
+        under the same key answers /media before the disk does, so the first good fetch
+        is enough for as long as the database lives.
+        """
+        size = target.stat().st_size
+        if MediaBlob.objects.filter(key=f'demo/{name}', size=size).exists():
+            return
+        MediaBlob.objects.update_or_create(
+            key=f'demo/{name}',
+            defaults={'content_type': 'video/mp4', 'size': size, 'data': target.read_bytes()},
+        )
+        self.stdout.write(f'Kept {name} in the database so a deploy cannot take it')
 
     def posts(self):
         self.clips = self.ensure_clips()

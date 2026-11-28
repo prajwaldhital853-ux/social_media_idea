@@ -13,6 +13,7 @@ import re
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.storage import default_storage
+from django.db import connection
 from django.http import (
     Http404, HttpResponse, HttpResponseNotModified, StreamingHttpResponse,
 )
@@ -40,16 +41,25 @@ CHUNK = 1024 * 1024
 MAX_AGE = 86400
 
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
+VIDEO_TYPES = {'video/mp4', 'video/webm', 'video/quicktime'}
+# A clip now lives in a database row, so its ceiling is the database and the request
+# worker's memory rather than a disk quota. Twenty megabytes is a minute of phone
+# video at the length the post desk allows, and one clip of it is a rounding error
+# beside a hosted plan's storage while a hundred of them is a plan to move up.
+CLIP_MAX = 20 * 1024 * 1024
+BLOB_TYPES = IMAGE_TYPES | VIDEO_TYPES
 
 
 def save_upload(name, upload):
     """Write the bytes where the next deploy cannot erase them.
 
-    Images are small enough for the database, and on the hosted demo the database
-    is the only part of the stack a rebuild leaves alone; a photo in /media is
-    gone minutes after the next push. Clips still go to the media root.
+    On the hosted demo the database is the only part of the stack a rebuild leaves
+    alone, so both pictures and clips go into a row under the key the URL already
+    names: a file written to the media root is gone minutes after the next push,
+    which is what made a reel play yesterday and 404 today. Anything the upload
+    endpoint does not recognise still goes to the storage backend.
     """
-    if upload.content_type in IMAGE_TYPES:
+    if upload.content_type in BLOB_TYPES:
         MediaBlob.objects.create(
             key=name, content_type=upload.content_type, size=upload.size, data=upload.read(),
         )
@@ -142,10 +152,30 @@ def _fresh(request, etag, mtime):
     return since is not None and int(mtime) <= since
 
 
+def _blob_window(blob, start, length):
+    """One window of a stored file, read without bringing the whole clip into memory.
+
+    A player seeks by asking for slices, and a reel that answers a two-byte probe with
+    its entire size would cost the file's worth of RAM per tap on a worker that has
+    little of it. Postgres cuts the column for us; anywhere else the row is already in
+    hand, so the slice happens there.
+    """
+    if length <= 0:
+        return b''
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT substring(data FROM %s FOR %s) FROM common_mediablob WHERE id = %s',
+                (start + 1, length, blob.pk),
+            )
+            row = cursor.fetchone()
+        return bytes(row[0]) if row and row[0] else b''
+    return bytes(blob.data)[start:start + length]
+
+
 def _serve_blob(request, blob):
     """One upload answered from its row, ranges included, so it survives a deploy."""
-    data = bytes(blob.data)
-    size = len(data)
+    size = blob.size
     etag = f'"b{blob.pk}-{size:x}"'
     mtime = blob.created_at.timestamp()
     try:
@@ -165,7 +195,7 @@ def _serve_blob(request, blob):
         response['Content-Range'] = f'bytes */{size}'
         return response
 
-    body = b'' if request.method == 'HEAD' else data[start:end + 1]
+    body = b'' if request.method == 'HEAD' else _blob_window(blob, start, end - start + 1)
     response = HttpResponse(body, status=status, content_type=blob.content_type or 'application/octet-stream')
     response['Content-Length'] = str(end - start + 1)
     response['Content-Disposition'] = 'inline'

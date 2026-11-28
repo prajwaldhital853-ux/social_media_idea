@@ -14,7 +14,7 @@ been counted. Raising a number here publishes the new rule; the site has to read
 and the footer says which door the other half of that work lives behind.
 """
 
-from apps.common import uploads
+from apps.common import media, uploads
 
 from . import rbac, settings_store
 from .journal import record
@@ -141,6 +141,10 @@ def public_config():
             'seconds': values['limit_video_seconds'],
             'each_mb': values['limit_video_mb'],
             'each_bytes': values['limit_video_mb'] * 1024 ** 2,
+            # The desk's number is what a member is asked to stay under; this is the
+            # heavier file the store cannot hold, since a clip now lives in a database
+            # row rather than on a disk a deploy wipes. The composer obeys the lower.
+            'store_mb': media.CLIP_MAX // 1024 ** 2,
         },
         'server_upload_mb': server_guard()['upload_mb'],
     }
