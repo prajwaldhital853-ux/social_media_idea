@@ -43,6 +43,7 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<{ dir: 'left' | 'right'; id: number } | null>(null);
   const [needGesture, setNeedGesture] = useState(false);
+  const [shape, setShape] = useState<'wide' | 'tall' | null>(null);
   const mutedRef = useRef(false);
   const userPaused = useRef(false);
   const wantPlay = useRef(false);
@@ -52,6 +53,22 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
+
+  // Whether the clip is wider or taller than the box it was put in. Only the
+  // clip's own metadata knows, and only the frame decides: a clip wider than its
+  // box keeps its whole picture, a clip taller than it fills the box and loses the
+  // edges. Without this a landscape reel is blown up until half the scene is gone.
+  const measure = useCallback(() => {
+    const el = video.current;
+    const box = wrap.current;
+    if (!el || !box) return;
+    const vw = el.videoWidth;
+    const vh = el.videoHeight;
+    const bw = box.clientWidth;
+    const bh = box.clientHeight;
+    if (!vw || !vh || !bw || !bh) return;
+    setShape(vw / vh < bw / bh ? 'wide' : 'tall');
+  }, []);
 
   const attemptPlay = useCallback(() => {
     const el = video.current;
@@ -114,7 +131,7 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
     const el = video.current;
     if (!el) return;
     const onTime = () => setCurrent(el.currentTime);
-    const onMeta = () => setTotal(el.duration || dur || 0);
+    const onMeta = () => { setTotal(el.duration || dur || 0); measure(); };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     const onEnd = () => setPlaying(false);
@@ -141,7 +158,16 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
       el.removeEventListener('playing', onResumed);
       el.removeEventListener('canplay', onResumed);
     };
-  }, [src, dur, attemptPlay, onBuffering]);
+  }, [src, dur, attemptPlay, onBuffering, measure]);
+
+  // A phone that turns over changes the box under the same clip, so the answer to
+  // "crop it or show it whole" has to be taken again.
+  useEffect(() => {
+    if (shape === null) return;
+    const onResize = () => measure();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [shape, measure]);
 
   // A rate chosen on one reel is the shelf's rate, so it has to land on a clip
   // that is already running rather than only on the next one to start.
@@ -234,7 +260,7 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
 
   return (
     <div
-      className={`auto-video ${cover ? 'cover' : ''}`}
+      className={`auto-video ${cover ? 'cover' : ''} ${shape ?? ''}`}
       ref={wrap}
       onClick={onTap}
       onPointerDown={e => {
