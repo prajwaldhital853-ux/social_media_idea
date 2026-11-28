@@ -394,7 +394,7 @@ export const I18N = {
     refundIntro: 'This asks the desk for the {n} coins credited on {day} back as money. The purchase was '
       + 'already verified when it was approved, so nothing is re-checked, the refund is paid by hand.',
     refundProof: 'Payment screenshot',
-    refundReference: 'Reference number',
+    refundReference: 'Bank transfer number',
     refundReason: 'Reason for the refund',
     refundSubmit: 'Ask for refund',
     refundSent: 'Refund asked for. Those coins are locked until the desk pays.',
@@ -1059,7 +1059,7 @@ export const I18N = {
     refundIntro: '{day} मा जमा भएका {n} coins फिर्ता माग्दैछ। यो भुक्तानी स्वीकृत हुँदा जाँच भइसकेको छ, '
       + 'त्यसैले दोहोरो जाँच हुँदैन, रकम हातैले फिर्ता पठाइन्छ।',
     refundProof: 'भुक्तानी स्क्रिनसट',
-    refundReference: 'रेफरेन्स नम्बर',
+    refundReference: 'बैंक ट्रान्सफर नम्बर',
     refundReason: 'Refund को कारण',
     refundSubmit: 'Refund माग्नुहोस्',
     refundSent: 'Refund माग पठाइयो। एडमिनले फिर्ता नगरेसम्म ती coins बन्द हुन्छन्।',
