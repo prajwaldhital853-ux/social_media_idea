@@ -183,7 +183,7 @@ export function RequestRows({ cap, href, fixed }: { cap?: number; href?: string;
                 )}
                 {r.refundSpent && <small className="wallet-entry-shut">{t('refundSpent')}</small>}
                 {r.refundPromoPending && <small className="wallet-entry-shut">{t('refundPromoPending')}</small>}
-                {askable && <small className="wallet-entry-warn">{t('refundSpent')}</small>}
+                {askable && <small className="wallet-entry-warn">{t('refundSpendWarn')}</small>}
                 {r.refundRefused && (
                   <small className="wallet-entry-shut">{t('refundRefusedNote')}</small>
                 )}
