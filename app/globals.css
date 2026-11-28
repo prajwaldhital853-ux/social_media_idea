@@ -8171,9 +8171,13 @@ a.market-card { text-decoration: none; }
   .post-actions .action-btn .reaction-art { width: 33px; height: 33px; }
   .media-mosaic.single,
   .thread-view .post-featured .media-mosaic.single { height: 66svh; }
-  /* The photo's own shape wins over this frame, as in the block above. */
+  /* The photo's own shape wins over this frame, as in the block above. A lone
+     clip wins over it the same way: this frame is the black band the reader
+     asked to have gone. */
   .media-mosaic.single:has(img),
   .thread-view .post-featured .media-mosaic.single:has(img) { height: auto; }
+  .media-mosaic.single-video,
+  .thread-view .post-featured .media-mosaic.single-video { height: auto; }
   .media-mosaic.two, .media-mosaic.three, .media-mosaic.four { height: 320px; }
   .media-mosaic.stack { height: 360px; }
   .media-mosaic.mixed { height: 440px; }
