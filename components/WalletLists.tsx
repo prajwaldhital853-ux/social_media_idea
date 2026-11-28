@@ -183,7 +183,9 @@ export function RequestRows({ cap, href, fixed }: { cap?: number; href?: string;
                 )}
                 {r.refundSpent && <small className="wallet-entry-shut">{t('refundSpent')}</small>}
                 {r.refundPromoPending && <small className="wallet-entry-shut">{t('refundPromoPending')}</small>}
-                {askable && <small className="wallet-entry-warn">{t('refundSpent')}</small>}
+                {/* A row still open for an ask has untouched coins, so it gets the rule
+                    rather than a refusal that would read as already true. */}
+                {askable && <small className="wallet-entry-warn">{t('refundSpendWarn')}</small>}
                 {r.refundRefused && (
                   <small className="wallet-entry-shut">{t('refundRefusedNote')}</small>
                 )}
