@@ -3507,18 +3507,24 @@ body::-webkit-scrollbar {
 
 /* A lone clip follows its own shape too. The tall frame it used to sit in was
    built for a phone-shot reel, so a landscape clip was boxed in black above and
-   below; now the card grows or shrinks to the picture instead. */
-.media-mosaic.single-video { aspect-ratio: auto; height: auto; max-height: none; }
-.media-mosaic.single-video .auto-video { height: auto; }
-.media-mosaic.single-video video {
-  width: 100%;
+   below. The card now takes the clip's own ratio, and holds a plain 4:3 box
+   until the metadata arrives, so a clip loading over a slow connection comes in
+   at roughly its own size instead of as a 150px strip that shoves the feed down.
+   The selectors carry `.single` as well so no frame rule anywhere in this file
+   can outrank them by being written later. */
+.media-mosaic.single.single-video,
+.thread-view .post-featured .media-mosaic.single.single-video { aspect-ratio: auto; height: auto; max-height: none; }
+.media-mosaic.single.single-video .auto-video {
   height: auto;
+  aspect-ratio: var(--av-ratio, 1.3333);
+}
+.media-mosaic.single.single-video video {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: none;
   object-fit: contain;
 }
-.thread-view .post-featured .media-mosaic.single-video { aspect-ratio: auto; height: auto; max-height: none; }
-.thread-view .post-featured .media-mosaic.single-video .auto-video { height: auto; }
 
 
 /* Fixed layout for comment section - prevent jumping */
@@ -8176,8 +8182,8 @@ a.market-card { text-decoration: none; }
      asked to have gone. */
   .media-mosaic.single:has(img),
   .thread-view .post-featured .media-mosaic.single:has(img) { height: auto; }
-  .media-mosaic.single-video,
-  .thread-view .post-featured .media-mosaic.single-video { height: auto; }
+  .media-mosaic.single.single-video,
+  .thread-view .post-featured .media-mosaic.single.single-video { height: auto; }
   .media-mosaic.two, .media-mosaic.three, .media-mosaic.four { height: 320px; }
   .media-mosaic.stack { height: 360px; }
   .media-mosaic.mixed { height: 440px; }

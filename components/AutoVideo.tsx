@@ -43,7 +43,7 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<{ dir: 'left' | 'right'; id: number } | null>(null);
   const [needGesture, setNeedGesture] = useState(false);
-  const [shape, setShape] = useState<'wide' | 'tall' | null>(null);
+  const [shape, setShape] = useState<{ fit: 'wide' | 'tall'; ratio: number } | null>(null);
   const mutedRef = useRef(false);
   const userPaused = useRef(false);
   const wantPlay = useRef(false);
@@ -54,20 +54,21 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
 
-  // Whether the clip is wider or taller than the box it was put in. Only the
-  // clip's own metadata knows, and only the frame decides: a clip wider than its
-  // box keeps its whole picture, a clip taller than it fills the box and loses the
-  // edges. Without this a landscape reel is blown up until half the scene is gone.
+  // The shape the clip turned out to be: its own ratio, and whether that ratio is
+  // wider than the box it sits in. Only the clip's metadata knows the first half,
+  // and only the laid-out box knows the second. A clip wider than its box keeps
+  // its whole picture; a clip taller than it fills the box and loses the edges.
   const measure = useCallback(() => {
     const el = video.current;
     const box = wrap.current;
-    if (!el || !box) return;
+    if (!el) return;
     const vw = el.videoWidth;
     const vh = el.videoHeight;
-    const bw = box.clientWidth;
-    const bh = box.clientHeight;
-    if (!vw || !vh || !bw || !bh) return;
-    setShape(vw / vh < bw / bh ? 'wide' : 'tall');
+    if (!vw || !vh) return;
+    const ratio = vw / vh;
+    const bw = box ? box.clientWidth : 0;
+    const bh = box ? box.clientHeight : 0;
+    setShape({ fit: bw && bh && ratio < bw / bh ? 'wide' : 'tall', ratio });
   }, []);
 
   const attemptPlay = useCallback(() => {
@@ -260,7 +261,8 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
 
   return (
     <div
-      className={`auto-video ${cover ? 'cover' : ''} ${shape ?? ''}`}
+      className={`auto-video ${cover ? 'cover' : ''} ${shape ? shape.fit : ''}`}
+      style={shape ? ({ ['--av-ratio']: String(shape.ratio) } as React.CSSProperties) : undefined}
       ref={wrap}
       onClick={onTap}
       onPointerDown={e => {
