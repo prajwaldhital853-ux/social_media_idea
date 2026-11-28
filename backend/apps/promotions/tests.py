@@ -100,6 +100,23 @@ class PromotionTests(TestCase):
             self.assertEqual(PromoImpression.objects.filter(viewer=user).count(), 0,
                              'no paid slot was metered to someone the campaign does not fit')
 
+    def test_a_gap_wider_than_a_page_still_delivers_the_card(self):
+        from apps.adminpanel import settings_store
+        # A desk can be set from the admin console with no page in front of it, and
+        # a gap longer than one page of posts is unwaitable: the spacing rule alone
+        # leaves the card nowhere, so every campaign on the site stops being sold
+        # while still wearing its "Promoted" label.
+        settings_store.write(None, {'promo_organic_gap': 30})
+        for i in range(14):
+            Post.objects.create(author=self.owner, text=f'filler {i}', audience='public')
+        self.promote()
+        rows = auth_client(self.match).get('/api/feed/').data['results']
+        paid = [i for i, r in enumerate(rows) if r.get('promoted') and r['id'] == self.post.pk]
+        self.assertEqual(paid, [len(rows) - 1], 'the owed card takes the last seat on the page')
+        self.assertTrue(rows[paid[0]]['promo'], 'and it arrives as a paid card, not a walk row')
+        self.assertEqual(PromoImpression.objects.filter(viewer=self.match).count(), 1,
+                         'a card the reader met is a showing the payer bought')
+
     def test_a_campaign_meets_a_person_until_the_daily_cap_is_spent(self):
         for i in range(21):
             Post.objects.create(author=self.owner, text=f'filler {i}', audience='public')

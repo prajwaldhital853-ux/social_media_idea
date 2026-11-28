@@ -438,8 +438,10 @@ def place(cards, promos, organic, gap):
 
     Every paid card waits `gap` ordinary rows before it takes its place, so a
     campaign sits in the middle of what the reader came for instead of over it.
-    A card that never gets its gap is not shown, and is not written to the ledger
-    either: the reach a payer is charged for is the reach a person actually saw.
+    Only a card that reaches the page is written to the ledger: the reach a payer
+    is charged for is the reach a person actually saw. A gap wider than one page can
+    never be waited out, and a campaign nobody places is money taken for a promise
+    nobody sells, so the card the page still owes takes its last seat.
     """
     step = max(1, gap)
     paid = list(zip(cards, promos))
@@ -452,6 +454,13 @@ def place(cards, promos, organic, gap):
             since = 0
         merged.append(item)
         since += 1
+    # A short page can owe several cards; two adverts glued to the tail is not the
+    # spacing the desk set either, so the debt is paid one card per page and the
+    # rest is re-planned on the next one.
+    if paid and organic:
+        card, promo = paid.pop(0)
+        merged.append(card)
+        shown.append(promo)
     return merged, shown
 
 

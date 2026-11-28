@@ -191,7 +191,9 @@ DEFAULTS = {
     'promo_repeat_limit': (3, 'int', 'Times one person may see a campaign in a day',
                            'How many showings of the same campaign one person may be handed per day.', 'promo'),
     'promo_organic_gap': (4, 'int', 'Ordinary posts between two promotions',
-                          'How much of the feed a person gets before the next paid card.', 'promo'),
+                          'How much of the feed a person gets before the next paid card. A feed page is '
+                          'ten posts, so a number above that cannot be waited out inside one page: the '
+                          'paid card then goes to the bottom of the page instead of nowhere.', 'promo'),
     'promo_global_pause': (False, 'bool', 'Pause every promotion',
                            'Stops the platform showing paid content at all, without ending any campaign.',
                            'promo'),
