@@ -149,7 +149,7 @@ export default function CoinRequestForm({ method }: { method: 'bank' | 'qr' }) {
       setError(t('coinRange', { n: floor, m: CEILING }));
       return;
     }
-    if (!reference.trim()) { setError(t('reference')); return; }
+    if (!reference.trim()) { setError(t('referenceNeeded')); return; }
     if (waiting) {
       showToast(waiting.proofAsked ? t('coinProofFirst') : t('coinWaiting'));
       return;
