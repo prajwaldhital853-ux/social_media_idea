@@ -1,7 +1,7 @@
 """Media uploads: the client sends bytes, the API returns a URL it can be trusted to render.
 
-Files live on the storage backend (local /media in development, S3 in production); the
-database only ever stores the resulting URL.
+Pictures and clips are kept as rows that outlive the server they were sent to (see
+apps/common/media.py), and the database still only ever stores the resulting URL.
 """
 
 import secrets
@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .features import notice as feature_notice
-from .media import save_upload
+from .media import CLIP_MAX, save_upload
 
 MAX_BYTES = 150 * 1024 * 1024
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
@@ -53,6 +53,15 @@ def upload(request):
             return refused
     if upload.size > MAX_BYTES:
         return Response({'detail': 'File is larger than 150 MB.'}, status=400)
+    # A clip is kept in the database now, because on a hosted server that is the only
+    # place a rebuild cannot erase, and a row carries a lighter ceiling than a disk
+    # ever did. Naming the number here is what turns a vanished reel into a file the
+    # member can trim.
+    if kind == 'video' and upload.size > CLIP_MAX:
+        return Response({
+            'detail': f'A clip heavier than {CLIP_MAX // 1024 ** 2} MB has nowhere to be kept. '
+                      'Trim it shorter or export it at a lower quality.',
+        }, status=400)
 
     extension = EXTENSIONS[upload.content_type]
     name = f'uploads/{secrets.token_hex(12)}{extension}'.lower()

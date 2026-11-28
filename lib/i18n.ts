@@ -407,8 +407,7 @@ export const I18N = {
     refundConfirm: 'Send this to the desk? The {n} coins lock the moment it goes.',
     refundSpent: 'Coins from this purchase were already used. Even one used coin counts as spent, '
       + 'so it can no longer be refunded.',
-    refundSpendWarn: 'Using even one coin from this purchase counts as spending it. '
-      + 'A spent purchase cannot be refunded.',
+    refundSpendWarn: 'Spend even one coin from this purchase and this door closes for good.',
     refundPromoPending: 'You have a promotion request pending so you cannot ask for refund.',
     refundRefusedNote: 'The desk turned this refund down, those coins are spendable again.',
     refundClosed: 'This purchase is not open for a refund right now.',
@@ -1073,8 +1072,7 @@ export const I18N = {
     refundConfirm: 'यो एडमिनलाई पठाउने? पठाउनासाथ {n} coins बन्द हुन्छन्।',
     refundSpent: 'यस purchase का coins पहिले नै खर्च भइसकेका छन्। एउटा coin पनि खर्च भएमा त्यो '
       + 'खरचिएको गनिन्छ, त्यसैले अब यसको refund माग्न मिल्दैन।',
-    refundSpendWarn: 'यस purchase का coins मध्ये एउटा पनि खर्च गरेमा त्यो खरचिएको गनिन्छ। '
-      + 'खरचिएको purchase को refund माग्न मिल्दैन।',
+    refundSpendWarn: 'यस purchase बाट एउटा coin पनि खर्च गरे अब refund माग्न मिल्दैन।',
     refundPromoPending: 'तपाईंको promotion अनुरोध बाँकी छ, अहिले refund माग्न मिल्दैन।',
     refundRefusedNote: 'एडमिनले यो refund अस्वीकृत गरे, ती coins फेरि खर्च गर्न मल्छन्।',
     refundClosed: 'यो खरिद अहिले refund को लागि खुला छैन।',

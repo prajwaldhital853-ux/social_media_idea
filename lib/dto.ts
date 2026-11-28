@@ -378,6 +378,19 @@ export function mapFollow(edge: any): Follow {
   };
 }
 
+/**
+ * The size a composer holds a clip to. The desk publishes the ceiling a member is
+ * asked to stay under and the store publishes the heaviest file it can keep, since a
+ * clip now lives in a database row a deploy cannot erase. The lower number is the
+ * only one that is true on both sides, and it saves a phone an upload that cannot
+ * finish.
+ */
+function clipMb(limits: any): number {
+  const desk = Number(limits?.video?.each_mb ?? 150);
+  const store = Number(limits?.video?.store_mb ?? 0);
+  return store > 0 ? Math.min(desk, store) : desk;
+}
+
 export function mapSettings(config: any): Settings {
   return {
     threshold: Number(config.threshold ?? 3),
@@ -389,7 +402,7 @@ export function mapSettings(config: any): Settings {
       photoMb: Number(config.limits?.photo?.each_mb ?? 5),
       videoCount: Number(config.limits?.video?.per_post ?? 1),
       videoSeconds: Number(config.limits?.video?.seconds ?? 60),
-      videoMb: Number(config.limits?.video?.each_mb ?? 150),
+      videoMb: clipMb(config.limits),
     },
     bankName: config.bank?.name ?? '',
     bankAccount: config.bank?.account ?? '',
