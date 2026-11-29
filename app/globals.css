@@ -8284,28 +8284,23 @@ a.market-card { text-decoration: none; }
 /* A photo taken on a phone is taller than it is wide, and the desktop column is
    600px across, so such a picture arrived as a card over a thousand pixels tall:
    it swallowed the whole window and pushed the rest of the feed off the page.
-   The frame hugs the picture rather than the column, and the cap is high enough
-   that an ordinary portrait still fills the card at full width; only a genuinely
-   tall shot is scaled down to stay inside the window, and it narrows rather than
-   banding in black. Nothing here reaches a hand, where the screen sets the width. */
+   The picture spans the card at full width and the card follows the picture's own
+   height, so ordinary shapes fill the card exactly. The only ceiling left is the
+   window itself for a genuinely tall shot, and since the frame's dark letterbox
+   colour is dropped the room a contained photo leaves takes the card's own colour
+   and reads as padding rather than bars. Nothing here reaches a hand, where the
+   screen already sets the width. */
 @media (min-width: 1024px) {
-  .media-mosaic.single-photo {
-    width: fit-content;
-    max-width: 100%;
-    margin-left: auto;
-    margin-right: auto;
-    justify-items: center;
-    background: transparent;
-    border-color: transparent;
-  }
+  .media-mosaic.single-photo { background: transparent; border-color: transparent; }
   .media-mosaic.single-photo img {
-    width: auto;
+    width: 100%;
     height: auto;
     max-width: 100%;
-    max-height: min(92svh, 860px);
+    max-height: min(100svh, 880px);
+    object-fit: contain;
   }
   /* The post's own page is where a picture is looked at, so it keeps more room. */
-  .thread-view .post-featured .media-mosaic.single-photo img { max-height: min(92svh, 900px); }
+  .thread-view .post-featured .media-mosaic.single-photo img { max-height: min(100svh, 920px); }
 }
 
 /* The reels rail is a thumb target list. The circles were sized for a cursor,
