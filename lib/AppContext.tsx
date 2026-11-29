@@ -634,7 +634,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!serverMode || !selfId) return;
 
     const POLL_BASE = 15000;
-    const POLL_CAP = 300000;
+    // A polling seat is a seat whose live wire failed, and the poll carries the two
+    // lists a reader stares at while they wait: the tray and the inbox. Let its
+    // stride grow past a minute and a chat that arrived six minutes ago is still
+    // "nothing new" on a screen that was open the whole time, which reads as the
+    // site needing a manual refresh to tell the truth.
+    const POLL_CAP = 60000;
 
     let es: EventSource | null = null;
     let errors = 0;
