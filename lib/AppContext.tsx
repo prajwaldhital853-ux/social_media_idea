@@ -1686,7 +1686,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const myReaction = (targetType: Target, targetId: string) => {
     const self = currentMe();
     if (!self) return null;
-    return db.reactions.find(r => r.targetType === targetType && r.targetId === targetId && r.uid === self.id)?.kind || null;
+    // A tap made this session wins, because the row the server answered with may
+    // be a page old. Past that, the server's own answer rides the row itself: a
+    // fresh reload starts with no session rows at all, and the highlight used to
+    // die with them even though the reaction was sitting in the database.
+    const mine = db.reactions.find(r => r.targetType === targetType && r.targetId === targetId && r.uid === self.id)?.kind;
+    if (mine) return mine;
+    if (targetType === 'post') return db.posts.find(p => p.id === targetId)?.myReaction || null;
+    if (targetType === 'media') {
+      const [postId, position] = targetId.split('#m');
+      return db.posts.find(p => p.id === postId)?.myMediaReactions?.[Number(position)] || null;
+    }
+    return db.comments.find(c => c.id === targetId)?.myReaction || null;
   };
 
   /** Server aggregates in API mode; the demo cache counts its own reaction rows. */
@@ -1794,10 +1805,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const existing = myReaction(targetType, targetId);
     const off = existing === kind;
     const nextKind: ReactionKind | null = off ? null : kind;
-    setDb(prev => ({
+    // The row's own answer moves with the tap, so an un-reaction is not undone
+    // by the older page still wearing the reaction the reader just took off.
+    const stamp = (prev: Database, kindNow: ReactionKind | null): Database => {
+      if (targetType === 'post') {
+        return { ...prev, posts: prev.posts.map(p => (p.id === targetId ? { ...p, myReaction: kindNow || undefined } : p)) };
+      }
+      if (targetType === 'comment') {
+        return { ...prev, comments: prev.comments.map(c => (c.id === targetId ? { ...c, myReaction: kindNow || undefined } : c)) };
+      }
+      const [postId, position] = targetId.split('#m');
+      const pos = Number(position);
+      return { ...prev, posts: prev.posts.map(p => {
+        if (p.id !== postId) return p;
+        const perPhoto = { ...(p.myMediaReactions || {}) };
+        if (kindNow) perPhoto[pos] = kindNow; else delete perPhoto[pos];
+        return { ...p, myMediaReactions: perPhoto };
+      }) };
+    };
+    setDb(prev => stamp({
       ...prev,
-      reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev)
-    }));
+      reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev),
+    }, nextKind));
     if (!API_ENABLED) return;
     bumpCount(targetType, targetId, (nextKind ? 1 : 0) - (existing ? 1 : 0));
     bumpKinds(targetType, targetId, existing, nextKind);
@@ -1805,12 +1834,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (off) await api.del('/api/reactions/toggle/', { target_type: targetType, target_id: targetId });
       else await api.post('/api/reactions/', { target_type: targetType, target_id: targetId, kind });
     } catch (err) {
-      setDb(prev => ({
+      setDb(prev => stamp({
         ...prev,
         reactions: existing
           ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: existing, ts: Date.now() }]
           : mine(prev)
-      }));
+      }, existing));
       bumpCount(targetType, targetId, (existing ? 1 : 0) - (nextKind ? 1 : 0));
       bumpKinds(targetType, targetId, nextKind, existing);
       showToast(errText(err, 'Sign in to react.'));

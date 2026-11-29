@@ -94,6 +94,10 @@ export interface Post {
   reactionKinds?: Record<string, number>;
   /** The first people who reacted, in the order the card prints them. */
   people?: { id: string; name: string; kind: ReactionKind; me: boolean }[];
+  /** The reaction this seat itself has on the post, as the server answered it. */
+  myReaction?: ReactionKind;
+  /** The same, per photo of a multi-picture post, keyed by media position. */
+  myMediaReactions?: Record<number, ReactionKind>;
   promoted?: boolean;
   /**
    * Which campaign bought this row. The card is labelled from the server's own
@@ -134,6 +138,8 @@ export interface Comment {
   notices?: Notice[];
   likes?: number;
   replies?: number;
+  /** The reaction this seat itself has on the comment, as the server answered it. */
+  myReaction?: ReactionKind;
   /** True when the commenter owns the post — the server decides it, replies included. */
   isPostAuthor?: boolean;
 }
