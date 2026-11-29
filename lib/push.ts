@@ -61,6 +61,26 @@ export function pushSupported(): boolean {
     && 'Notification' in window;
 }
 
+/**
+ * Brave on a computer deserves its own sentence.
+ *
+ * The desktop build keeps Google's push channel switched off unless the member
+ * turns it on, and it does that silently: the permission is granted, the
+ * address is filed, the switch lights up, and every card the server sends is
+ * dropped at the door. The phone builds ride the system's own channel and work
+ * as shipped, so only the desktop build gets told.
+ */
+export async function bravePushHint(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const brave = (navigator as Navigator & { brave?: { isBrave?: () => Promise<boolean> } }).brave;
+    if (!brave?.isBrave || !(await brave.isBrave())) return false;
+    return !/Android|iPhone|iPad/i.test(navigator.userAgent);
+  } catch {
+    return false;
+  }
+}
+
 /** VAPID public keys travel as base64url, which is not what `atob` speaks. */
 function asKey(base64url: string): Uint8Array<ArrayBuffer> {
   const b64 = base64url.replace(/-/g, '+').replace(/_/g, '/');

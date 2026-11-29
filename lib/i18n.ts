@@ -672,7 +672,8 @@ export const I18N = {
     muteChime: 'Stop the sound for new comments',
     unmuteChime: 'Play a soft sound for new comments',
     soundAlerts: 'Comment sound',
-    soundAlertsSub: 'A soft chime when someone comments on your post while the site is open. Turning it on plays the sound once so you know it works.'
+    soundAlertsSub: 'A soft chime when someone comments on your post while the site is open. Turning it on plays the sound once so you know it works.',
+    pushBraveHint: 'Brave on a computer keeps Google push turned off by default. For alerts to arrive, open brave://settings/privacy and turn on "Google push notification messaging".'
   },
   ne: {
     home: 'गृहपृष्ठ',
@@ -1339,7 +1340,8 @@ export const I18N = {
     muteChime: 'नयाँ टिप्पणीको आवाज बन्द गर्नुहोस्',
     unmuteChime: 'नयाँ टिप्पणीमा नरम आवाज बजाउनुहोस्',
     soundAlerts: 'टिप्पणीको आवाज',
-    soundAlertsSub: 'साइट खुलाइरहँदा कसैले तपाईंको पोस्टमा टिप्पणी गरे नरम आवाज बज्छ। चालु गर्दा एक पटक बजेर काम गर्छ भन्ने देखाउँछ।'
+    soundAlertsSub: 'साइट खुलाइरहँदा कसैले तपाईंको पोस्टमा टिप्पणी गरे नरम आवाज बज्छ। चालु गर्दा एक पटक बजेर काम गर्छ भन्ने देखाउँछ।',
+    pushBraveHint: 'कम्प्युटरको ब्राभ ब्राउजरले गुगल पुस निर्धारित रूपमा बन्द राख्छ। सूचना आउन brave://settings/privacy खोलेर "Google push notification messaging" खुला गर्नुहोस्।'
   }
 } as const;
 
