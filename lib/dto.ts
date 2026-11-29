@@ -154,6 +154,21 @@ export function mapNotices(rows: any): Notice[] | undefined {
   }));
 }
 
+/**
+ * The seat's per-photo reactions, with the server's blanks dropped. The answer
+ * names every photo on the post and says null for the ones this seat left
+ * alone, and a blank read as a reaction paints "You" over every photo post on
+ * the site — the summary then claims a reader who never tapped.
+ */
+function myMediaReactionMap(row: any): Record<number, ReactionKind> | undefined {
+  const perPhoto: Record<number, ReactionKind> = {};
+  for (const [position, kind] of Object.entries(row.my_media_reactions || {})) {
+    if (!kind) continue;
+    perPhoto[Number(position)] = reactionKind(kind as string);
+  }
+  return Object.keys(perPhoto).length ? perPhoto : undefined;
+}
+
 export function mapPost(row: any): Post {
   const mediaKinds: Record<string, Record<string, number>> | undefined = row.media_reaction_kinds;
   return {
@@ -183,10 +198,7 @@ export function mapPost(row: any): Post {
     // a signed-in page must never lose: the highlight after a reload reads this,
     // not the session's own writes, which a refresh throws away.
     myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
-    myMediaReactions: Object.keys(row.my_media_reactions || {}).length
-      ? Object.fromEntries(Object.entries(row.my_media_reactions)
-        .map(([position, kind]) => [Number(position), reactionKind(kind as string)]))
-      : undefined,
+    myMediaReactions: myMediaReactionMap(row),
     category: row.category || undefined,
     promoted: !!row.promoted,
     // Two shapes carry the same fact: the feed's placed card names the campaign, and

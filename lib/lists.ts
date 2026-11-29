@@ -401,6 +401,7 @@ export function postsFragment(meId: string | null): (rows: any[]) => Fragment {
     users: cards(rows, authorCard),
     reactions: meId ? rows.flatMap(row => reactionsOfPost(row, meId)) : [],
     promotions: rows.filter(row => row.promo).map(mapPromotion),
+    me: meId,
   });
 }
 
@@ -409,6 +410,7 @@ export function commentsFragment(meId: string | null): (rows: any[]) => Fragment
     comments: rows.map(mapComment),
     users: cards(rows, authorCard),
     reactions: meId ? rows.flatMap(row => reactionsOfComment(row, meId)) : [],
+    me: meId,
   });
 }
 
