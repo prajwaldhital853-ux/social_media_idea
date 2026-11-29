@@ -956,8 +956,41 @@ export interface ReachConfig {
   packages_edited: boolean;
 }
 
-/** --- contract 6.9: spam rules, the flagged pile, alerts, audit, exports ---- */
+/** One thing the reach pipeline got wrong, or got right, in the code's own words. */
+export interface HealthCheck {
+  key: string;
+  level: 'ok' | 'warn' | 'bad';
+  text: string;
+  fix?: string;
+}
 
+/** One campaign, measured against the dials, its own audience and its ledger. */
+export interface HealthCampaign {
+  id: number;
+  owner: string;
+  target_type: string;
+  target_id: string;
+  label: string;
+  status: string;
+  level: 'ok' | 'warn' | 'bad';
+  audience: number;
+  reached: number;
+  promise: number;
+  served_recent: number;
+  ends_at: string | null;
+  checks: HealthCheck[];
+}
+
+/** `GET admin/promotions/health/` — what the code says about its own paid reach. */
+export interface ReachHealth {
+  ok: boolean;
+  dial: { paused: boolean; daily: number; repeat: number; gap: number; floor: number; page_rows: number };
+  counts: { live: number; checked: number; broken: number; warned: number; members: number };
+  platform: HealthCheck[];
+  campaigns: HealthCampaign[];
+}
+
+/** --- contract 6.9: spam rules, the flagged pile, alerts, audit, exports ---- */
 /** One heading of the spam desk: a name and the knobs that belong under it. */
 export interface SpamBlock {
   id: 'rate' | 'new' | 'pile';

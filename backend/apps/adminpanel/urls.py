@@ -76,6 +76,7 @@ urlpatterns = [
     # listed before the id routes and stay readable as desks rather than campaigns.
     path('admin/promotions/packages/', views_promotions.package_desk),
     path('admin/promotions/algorithm/', views_promotions.algorithm_desk),
+    path('admin/promotions/health/', views_promotions.promotion_health),
     path('admin/promotions/<int:pk>/', views_promotions.promotion_detail),
     path('admin/promotions/', views_promotions.promotion_queue),
     path('admin/promotions/<int:pk>/<str:action>/', views_promotions.promotion_decide),
