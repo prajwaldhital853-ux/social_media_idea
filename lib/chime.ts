@@ -35,19 +35,36 @@ let ctx: AudioContext | null = null;
  * woken inside the gesture itself, which is the only moment the browser is obliged to
  * honour it. The listener stays attached because a gesture after the motif is written is
  * worth nothing: the browser has already let go of that sound.
+ *
+ * Safari is the reason `strike` is here. iOS in particular asks that something actually
+ * be played through the context inside the gesture before it treats the audio hardware as
+ * switched on, and a `resume()` alone has left it asleep. One frame of nothing costs no
+ * listener and no download, and it is what makes the first real chime of a session arrive
+ * rather than be silently dropped.
  */
+function strike(audio: AudioContext) {
+  const blank = audio.createBuffer(1, 1, audio.sampleRate || 44100);
+  const src = audio.createBufferSource();
+  src.buffer = blank;
+  src.connect(audio.destination);
+  src.start(0);
+}
+
 function wake() {
   try {
     const Ctor: AudioCtor | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext;
     if (!Ctor) return;
     if (!ctx) ctx = new Ctor();
     if (ctx.state !== 'running') void ctx.resume().catch(() => { /* refused: the next touch is asked again */ });
+    try { strike(ctx); } catch { /* a browser that refuses a silent frame will refuse a loud one */ }
   } catch { /* no audio here, and no complaint about it either */ }
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', wake, { passive: true });
+  window.addEventListener('pointerup', wake, { passive: true });
   window.addEventListener('keydown', wake);
   window.addEventListener('touchstart', wake, { passive: true });
+  window.addEventListener('touchend', wake, { passive: true });
 }
 
 /** One struck note: the fundamental, and its octave a fifth as loud for the bell edge. */
