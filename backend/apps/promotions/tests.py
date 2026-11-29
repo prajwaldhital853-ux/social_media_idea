@@ -194,3 +194,156 @@ class PromotionTests(TestCase):
         self.assertEqual(resp.status_code, 404)
         resp = auth_client(self.match).get('/api/promotions/')
         self.assertEqual(resp.data['results'], [])
+
+
+class PaidAnswerTests(TestCase):
+    """What a reader did with a paid card has to land on the payer's own figures.
+
+    A campaign is sold on four numbers, and the last two of them — how many readers
+    went looking for the payer, and how many actually wrote to them — were the ones a
+    client reported as never moving. The app could not always name the campaign behind
+    the row it was showing, and a chat door that is not handed the campaign id has no
+    way to guess which of the payer's runs started it. These tests walk the reader's
+    real path: handed the card, opened the payer's page, wrote a sentence.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.seller = make_user('advertiser')
+        self.reader = make_user('paidreader', date_of_birth='1996-02-02', country='Nepal', city='Kathmandu')
+        self.post = Post.objects.create(author=self.seller, text='brass lamps for sale',
+                                        audience='public', category='Outdoors')
+        apply(self.seller.wallet.pk, 'credit', 2000, 'seed')
+        self.view = auth_client(self.reader)
+
+    def buy(self, target_type, target_id, **extra):
+        """Order a run the way the payer does, then sign it off the way a seat does."""
+        body = {'target_type': target_type, 'target_id': str(target_id), 'age_min': 18, 'age_max': 40,
+                'country': 'Nepal', 'budget': 60}
+        body.update(extra)
+        out = auth_client(self.seller).post('/api/promotions/', body, format='json')
+        self.assertEqual(out.status_code, 201, out.data)
+        promo = Promotion.objects.get(pk=out.data['id'])
+        promo.status = Promotion.Status.ACTIVE
+        promo.starts_at = timezone.now()
+        promo.save(update_fields=['status', 'starts_at'])
+        return promo
+
+    def ordinary_posts(self, count=6):
+        for i in range(count):
+            Post.objects.create(author=self.seller, text=f'ordinary {i}', audience='public')
+
+    def test_the_served_card_names_the_campaign_that_bought_it(self):
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        rows = self.view.get('/api/feed/').data['results']
+        paid = [row for row in rows if row.get('promoted')]
+        self.assertEqual([row['id'] for row in paid], [self.post.pk])
+        # Both shapes the client is allowed to read: the id on the row, and the card
+        # whose figures the payer's own screen shows. Without one of them a tap on a
+        # disclosed advert has nothing to be counted against.
+        self.assertEqual(paid[0]['promo_id'], promo.pk)
+        self.assertEqual(paid[0]['promo']['id'], promo.pk)
+        self.assertEqual(PromoImpression.objects.filter(promotion=promo, viewer=self.reader).count(), 1)
+
+    def test_a_reader_who_went_looking_for_the_payer_is_counted(self):
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        self.view.get('/api/feed/')
+        out = self.view.post(f'/api/promotions/{promo.pk}/track/', {'event': 'profile'}, format='json')
+        self.assertEqual(out.status_code, 200)
+        self.assertEqual(out.data['profile_visits'], 1, 'the visit the payer was sold is on the row')
+        promo.refresh_from_db()
+        self.assertEqual(promo.profile_visits, 1)
+
+    def test_a_message_written_out_of_the_card_is_credited_to_the_run(self):
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        self.view.get('/api/feed/')
+        out = self.view.post(f'/api/messages/{self.seller.username}/',
+                             {'text': 'is the lamp still available', 'promo': str(promo.pk)}, format='json')
+        self.assertEqual(out.status_code, 201, out.data)
+        promo.refresh_from_db()
+        self.assertEqual(promo.messages, 1)
+
+    def test_a_message_sent_from_the_payers_profile_is_credited_without_a_name(self):
+        """The walk that leaves the advert by the author's name has no campaign to carry.
+
+        The reader taps the payer's name, reads the profile, and writes from there —
+        the profile page was never handed the campaign, so the message arrives with no
+        `promo` at all. Only the ledger knows this person was paid to be here, so the
+        ledger is what answers, and the payer's message count moves.
+        """
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        self.view.get('/api/feed/')
+        self.view.post(f'/api/promotions/{promo.pk}/track/', {'event': 'profile'}, format='json')
+        out = self.view.post(f'/api/messages/{self.seller.username}/',
+                             {'text': 'saw your post, tell me more'}, format='json')
+        self.assertEqual(out.status_code, 201, out.data)
+        promo.refresh_from_db()
+        self.assertEqual(promo.messages, 1, 'a chat the paid card opened is the payer\'s result')
+        self.assertEqual(promo.profile_visits, 1)
+
+    def test_a_message_to_a_stranger_with_no_paid_card_names_nothing(self):
+        """The fallback reads the ledger, so a payer who never showed this reader
+        an advert has no row to find and no tally can move for them."""
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        out = self.view.post(f'/api/messages/{self.seller.username}/',
+                             {'text': 'wrong number'}, format='json')
+        self.assertEqual(out.status_code, 201)
+        promo.refresh_from_db()
+        self.assertEqual(promo.messages, 0)
+
+    def test_the_marketplace_door_hands_over_the_campaign_too(self):
+        """A listing ad is the same promise, and its row had nothing to send.
+
+        The grid labelled the advert, the payer bought the run, and the chat opened
+        from it carried no campaign — so the seller's message count sat at zero while
+        readers were writing.
+        """
+        from apps.marketplace.models import Listing
+        listing = Listing.objects.create(seller=self.seller, title='Brass lamp', price=1200,
+                                         category='Home', location='Kathmandu', status='active')
+        for i in range(6):
+            Listing.objects.create(seller=self.seller, title=f'Ordinary {i}', price=100 + i,
+                                   category='Home', location='Kathmandu', status='active')
+        promo = self.buy('listing', listing.pk)
+        rows = self.view.get('/api/marketplace/').data['results']
+        paid = [row for row in rows if row.get('promoted')]
+        self.assertEqual([row['id'] for row in paid], [listing.pk])
+        self.assertEqual(paid[0]['promo']['id'], promo.pk, 'the row says which campaign bought it')
+        self.view.post(f'/api/messages/{self.seller.username}/',
+                       {'text': 'still there?', 'promo': str(paid[0]['promo']['id'])}, format='json')
+        promo.refresh_from_db()
+        self.assertEqual(promo.messages, 1, 'and a chat opened from it is billed to it')
+
+    def test_a_chat_that_was_going_to_happen_anyway_credits_nothing(self):
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        out = self.view.post(f'/api/messages/{self.seller.username}/',
+                             {'text': 'hello, we have never met', 'promo': str(promo.pk)}, format='json')
+        self.assertEqual(out.status_code, 201)
+        promo.refresh_from_db()
+        self.assertEqual(promo.messages, 0, 'no paid card was ever handed to this reader')
+        self.assertEqual(promo.profile_visits, 0)
+        self.assertEqual(promo.impressions, 0)
+
+    def test_an_answer_is_told_to_the_desk_as_well_as_to_the_payer(self):
+        """A seat watching the queue has to see the number move without a reload."""
+        from unittest import mock
+
+        from apps.common import pulse
+        self.ordinary_posts()
+        promo = self.buy('post', self.post.pk)
+        self.view.get('/api/feed/')
+        with mock.patch.object(pulse, '_send') as sent:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.view.post(f'/api/messages/{self.seller.username}/',
+                               {'text': 'what about the brass one', 'promo': str(promo.pk)}, format='json')
+        frames = [call.args[1] for call in sent.call_args_list
+                  if call.args and call.args[0] == 'staff']
+        self.assertTrue(any(frame.get('kind') == 'promo_metric' and frame.get('messages') == 1
+                            for frame in frames),
+                        'the desk is told the tally, not just the payer')

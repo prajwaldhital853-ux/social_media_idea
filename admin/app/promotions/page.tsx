@@ -92,6 +92,25 @@ export default function PromotionsScreen() {
       || pulse.route.split('?')[0].replace(/\/+$/, '') === '/promotions',
   );
 
+  // A campaign's answer tallies move without a status change, so a seat watching this
+  // queue sees a message land rather than reload to find out. The frame carries the
+  // whole new totals, so a row is overwritten, never guessed at. A campaign that is
+  // not on this page yet is left alone — it belongs to a page not scrolled to.
+  useAdminEvent(['promo_metric'], pulse => {
+    if (pulse.kind !== 'promo_metric') return;
+    setRows(list => (list || []).map(row => (
+      String(row.id) === String(pulse.id)
+        ? {
+          ...row,
+          impressions: pulse.impressions,
+          clicks: pulse.clicks,
+          profile_visits: pulse.profile_visits,
+          messages: pulse.messages,
+        }
+        : row
+    )));
+  });
+
   // The open door is what the feed will actually do with these campaigns, so the
   // desk reads it beside the queue: a paused switch or a lowered cap changes what
   // "approved" means without changing a single row here.
@@ -237,10 +256,10 @@ export default function PromotionsScreen() {
                 <th style={{ width: '16%' }}>Who bought reach</th>
                 <th style={{ width: '6%' }}>Coins</th>
                 <th style={{ width: '11%' }}>Package bought</th>
-                <th style={{ width: '22%' }}>What it sells</th>
+                <th style={{ width: '20%' }}>What it sells</th>
                 <th style={{ width: '10%' }}>Audience</th>
                 <th style={{ width: '9%' }}>Run left</th>
-                <th style={{ width: '7%' }}>Messages</th>
+                <th style={{ width: '9%' }}>Answers</th>
                 <th style={{ width: '9%' }}>Standing</th>
                 <th style={{ width: '8%' }}>Decided</th>
                 <th style={{ width: '2%' }} aria-label="Actions"/>
@@ -307,12 +326,14 @@ function Campaign({ row }: { row: PromoRow }) {
           </span>
           <p className="promo-wait">{Math.round(row.age_hours)} h since {billed ? 'approved' : 'ordered'}</p>
         </td>
-        <td data-label="Messages" className="num" data-messages>
-          <b>{num(row.messages)}</b>
-          <p className="promo-wait">
-            {row.conversion_rate === null
-              ? `${num(row.clicks)} tap${row.clicks === 1 ? '' : 's'}, no chat yet`
-              : `${row.conversion_rate}% of taps became a chat`}
+        <td data-label="Answers" className="num" data-answers>
+          <b data-chats>{num(row.messages)}</b>
+          <p className="promo-wait" data-answers-line>
+            {[
+              `${num(row.impressions)} shown`,
+              `${num(row.clicks)} tap${row.clicks === 1 ? '' : 's'}`,
+              `${num(row.profile_visits)} profile`,
+            ].join(' · ')}
           </p>
         </td>
         <td data-label="Standing"><span className={`pill ${standing.tone}`}>{standing.label}</span></td>

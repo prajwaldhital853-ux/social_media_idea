@@ -49,6 +49,13 @@ export default function UserProfilePage() {
   const who = !!me || ready;
   const own = !!me && (me.id === user?.id || me.username.toLowerCase() === username.toLowerCase());
   const locked = !!user?.private && who && !own && !isFollowing(user.id);
+  // A visitor who walked here off somebody's paid card is one tap from their chat, and
+  // the payer bought that tap too. The run this page belongs to is named from what the
+  // feed already handed this tab, and the server only credits a campaign its own
+  // ledger says this person was shown — so naming one nobody saw changes nothing.
+  const fromAd = db.promotions.find(row => !own && row.uid === user?.id && row.status === 'active'
+    && (!row.ends || row.ends > Date.now()))?.id;
+  const chatHref = `/messages/${user?.username || username}${fromAd ? `?promo=${fromAd}` : ''}`;
 
   const authorPosts = useList(
     'profile-posts',
@@ -319,7 +326,7 @@ export default function UserProfilePage() {
                 >
                   {fState === 'following' ? t('unfollow') : fState === 'pending' ? t('requested') : user.private ? t('requestFollow') : followsMe ? t('followBack') : t('follow')}
                 </button>
-                <button type="button" className={`ghost-btn${chatOff ? ' f-off' : ''}`} onClick={() => needSession(() => router.push(`/messages/${user.username}`))} {...(chatOff ? chatOff.props : {})}>
+                <button type="button" className={`ghost-btn${chatOff ? ' f-off' : ''}`} onClick={() => needSession(() => router.push(chatHref))} {...(chatOff ? chatOff.props : {})}>
                   {IC.msg}<span>{t('message')}</span>
                 </button>
               </>

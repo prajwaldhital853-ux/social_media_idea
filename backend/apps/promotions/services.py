@@ -553,18 +553,31 @@ def credited(user, promo_id, other_id):
     one who paid for it, and the reach ledger says this reader was handed the card.
     Anything else is a conversation that was going to happen anyway, and billing it
     to a campaign would sell the payer a result their coins never bought.
+
+    The reader's own tab is allowed to name the campaign, but it is not trusted to
+    know it: a walk that leaves the advert through the author's name lands on a
+    profile page that was never handed the id, and the message typed there is the
+    exact result the payer bought. So a blank, or a name that fails every test
+    below, falls back to the ledger alone — which can only ever answer with a
+    campaign this person was actually shown.
     """
-    key = str(promo_id or '')
-    if not key.isdigit() or not user.is_authenticated:
+    if not user.is_authenticated:
         return None
-    promo = Promotion.objects.filter(
-        pk=int(key), owner_id=other_id, status=Promotion.Status.ACTIVE,
-    ).first()
-    if promo is None:
-        return None
-    if not PromoImpression.objects.filter(promotion=promo, viewer=user).exists():
-        return None
-    return promo
+    named = str(promo_id or '')
+
+    def found(key=None):
+        qs = PromoImpression.objects.select_related('promotion').filter(
+            viewer=user, promotion__owner_id=other_id, promotion__status=Promotion.Status.ACTIVE,
+        )
+        if key is not None:
+            qs = qs.filter(promotion_id=int(key))
+        # One message answers one advert. When a reader was handed several of the
+        # same payer's campaigns, the card they met last is the one they walked from.
+        row = qs.first()
+        return row.promotion if row is not None else None
+
+    promo = found(named) if named.isdigit() else None
+    return promo if promo is not None else found()
 
 
 def _rate(numerator, denominator, places):
@@ -636,7 +649,7 @@ def campaign_figures(promos):
 
 
 def report_to_owner(promo_id):
-    """Tell the payer what their campaign has added up to, in the ledger's own numbers.
+    """Tell the payer, and every staff seat, what their campaign has added up to.
 
     The counters rise through a queryset `update()`, which fires no signal and so no
     pulse, which left an analytics screen showing the figures as of the moment its tab
@@ -645,6 +658,11 @@ def report_to_owner(promo_id):
     carries the totals rather than a delta so a repeated frame is harmless, and it
     carries the divided figures too — a payer watching a campaign sees the cost per
     thousand move with the showing that produced it, not only after a reload.
+
+    Staff get the same frame for one extra reason: a seat checking whether an
+    advert is working has to watch the answer arrive, not reload a page and hope.
+    A campaign that shows no message ever is the difference between a reach trouble
+    and a paying customer who never got the result they bought.
     """
     try:
         from apps.common import pulse
@@ -659,6 +677,9 @@ def report_to_owner(promo_id):
                           conversion_rate=tuned.get('conversion_rate'),
                           engagement_rate=tuned.get('engagement_rate'),
                           quality=tuned.get('quality'))
+            pulse.to_staff('promo_metric', id=str(promo.pk),
+                           impressions=promo.impressions, clicks=promo.clicks,
+                           profile_visits=promo.profile_visits, messages=promo.messages)
     except Exception:  # noqa: BLE001 - the number is already banked; the wire is a courtesy
         pass
 

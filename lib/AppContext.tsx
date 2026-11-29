@@ -2032,7 +2032,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...prev,
         // A receipt still waiting from an earlier session was delivered long ago.
         messages: [...prev.messages.map(m => (m.from === self.id && m.status === 'sent' ? { ...m, status: 'delivered' as const } : m)), sent],
-        notifications: [{ id: uid(), uid: to, kind: 'message', actor: self.id, text: 'sent you a message', href: `/messages/${self.username}`, ts: Date.now(), read: false }, ...prev.notifications]
+        notifications: [{ id: uid(), uid: to, kind: 'message', actor: self.id, text: 'sent you a message', href: `/messages/${self.username}`, ts: Date.now(), read: false }, ...prev.notifications],
+        // Against a server the chat door writes the campaign's own number; here the
+        // sentence leaving this composer is that same event, and a payer watching an
+        // offline build would otherwise see a chat arrive and their count not move.
+        ...(promo ? {
+          promotions: prev.promotions.map(row => (row.id !== promo ? row : { ...row, messages: (row.messages ?? 0) + 1 })),
+        } : {}),
       }));
       setTimeout(() => setDb(prev => ({
         ...prev,

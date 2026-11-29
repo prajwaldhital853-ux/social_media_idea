@@ -114,6 +114,10 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
   // happens to hold: a card whose campaign row has not landed here yet is still a
   // post somebody paid for, and a reader is owed the line over it either way.
   const paid = !!promo || post.promoted;
+  // The same reasoning has to reach the tally, or the label lies: a card disclosed as
+  // bought is a card whose taps the payer is owed. The row names its own campaign, so
+  // an answer counts even on a tab that never pulled the campaign into its cache.
+  const promoId = promo?.id || post.promoId;
   const own = me?.id === post.uid;
   const saved = isSaved(post.id);
   // A post already under a campaign does not get the door twice. A running one hides it
@@ -147,7 +151,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
 
   /** A tap that leaves the feed for the thing somebody bought. Nobody waits on the tally. */
   const answer = (kind: 'click' | 'profile') => {
-    if (promo && !own) void trackPromo(promo.id, kind);
+    if (promoId && !own) void trackPromo(promoId, kind);
   };
 
   const openPost = () => { answer('click'); router.push(`/post/${post.id}`); };
@@ -163,7 +167,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
   const askText = (post.text || '').trim()
     ? t('promoAsk', { text: post.text.trim().slice(0, 80) })
     : t('promoAskBare');
-  const askHref = `/messages/${author.username}?text=${encodeURIComponent(askText)}${promo ? `&promo=${promo.id}` : ''}`;
+  const askHref = `/messages/${author.username}?text=${encodeURIComponent(askText)}${promoId ? `&promo=${promoId}` : ''}`;
   const openAsk = () => {
     answer('click');
     router.push(me ? askHref : '/login');

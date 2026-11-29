@@ -457,6 +457,11 @@ export function listingsFragment(rows: any[]): Fragment {
     listings: rows.map(mapListing),
     // Only the keys the row answers for: a thin card must not reset a real profile.
     users: cards(rows, row => ({ id: row.seller, username: row.seller_username, name: row.seller_name })),
+    // The advert a listing row carries is the same shape a feed card carries, and a
+    // reader who opens the seller's chat from it has to be able to say which campaign
+    // bought the visit. Without this the marketplace door labels the ad and then
+    // forgets it, so the payer's message count never moves.
+    promotions: rows.filter(row => row.promo).map(mapPromotion),
   };
 }
 

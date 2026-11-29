@@ -181,6 +181,9 @@ export function mapPost(row: any): Post {
     people: (row.reaction_people || []).map((p: any) => ({ id: idOf(p.id), name: p.name, kind: reactionKind(p.kind), me: !!p.me })),
     category: row.category || undefined,
     promoted: !!row.promoted,
+    // Two shapes carry the same fact: the feed's placed card names the campaign, and
+    // every other door labels the row with its id. Either one is enough to count a tap.
+    promoId: row.promo ? idOf(row.promo.id) : row.promo_id ? idOf(row.promo_id) : undefined,
   };
 }
 

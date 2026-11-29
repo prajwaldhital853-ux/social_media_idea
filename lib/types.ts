@@ -95,6 +95,12 @@ export interface Post {
   /** The first people who reacted, in the order the card prints them. */
   people?: { id: string; name: string; kind: ReactionKind; me: boolean }[];
   promoted?: boolean;
+  /**
+   * Which campaign bought this row. The card is labelled from the server's own
+   * answer, so a reader whose cache never held the campaign can still count the
+   * tap they made on the advert they were actually shown.
+   */
+  promoId?: string;
 }
 
 export interface Media {

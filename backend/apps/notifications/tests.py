@@ -12,6 +12,7 @@ from apps.common.testutils import auth_client, make_user
 from apps.messages.models import Conversation, Message
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
+from apps.notifications.views import _staff_allowed
 
 
 class NotificationTests(TestCase):
@@ -134,3 +135,29 @@ class NotificationStreamTests(TestCase):
         old.refresh_from_db()
         fresh = notify(self.a, self.b, 'follow', 'the fresh row')
         return old, fresh
+
+
+class StaffPulseGateTests(TestCase):
+    """Which frames a console seat is allowed to be handed.
+
+    A campaign's answer tallies rise through a queryset update, which fires no signal,
+    so the only notice the desk gets that a run is filling up is the `promo_metric`
+    frame. The gate below answers every kind it does not know with "no", and a frame it
+    drops is invisible from the browser: the stream stays open, the number sits still,
+    and the seat has no way to tell a quiet campaign from a cut wire.
+    """
+
+    def test_a_seat_that_reads_the_queue_is_told_when_its_totals_move(self):
+        frame = {'kind': 'promo_metric', 'id': '190', 'impressions': 3,
+                 'clicks': 0, 'profile_visits': 1, 'messages': 1}
+        self.assertTrue(_staff_allowed({'promotions_view'}, frame))
+        self.assertTrue(_staff_allowed({'promotions_review'}, frame))
+
+    def test_a_seat_with_no_business_in_the_promotions_desk_hears_nothing(self):
+        """The frame is an id and four counts, but it is still one payer's ledger."""
+        frame = {'kind': 'promo_metric', 'id': '190', 'impressions': 3,
+                 'clicks': 0, 'profile_visits': 1, 'messages': 1}
+        self.assertFalse(_staff_allowed({'users', 'reports'}, frame))
+
+    def test_an_unknown_kind_still_means_no(self):
+        self.assertFalse(_staff_allowed({'promotions_view'}, {'kind': 'something_new'}))
