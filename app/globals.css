@@ -7991,6 +7991,28 @@ a.market-card { text-decoration: none; }
   .people-page-list { max-width: 640px; }
 }
 
+/* The keyboard on a phone. Safari lifts the whole page the instant the compose
+   row is tapped, because for the few frames the keyboard takes to arrive the
+   thread is still drawn at the old height and the page has room to move. Then
+   `--visible-height` lands, the thread shortens to the space that is really
+   there, that lift falls outside the page, and the browser slides it back down.
+   Because the document scrolls smoothly, the slide takes seconds, which is what
+   reads as the thread climbing the screen and crawling back. A thread never
+   needs the page to move: it sizes itself to the visible height and scrolls
+   inside its own box, so the screen is pinned and the correction has nowhere to
+   travel. `:has` and `clip` are both missing on an old iOS, where this block is
+   ignored rather than applied wrongly. */
+@media (max-width: 1023px) {
+  html:has(.chat-page) {
+    overflow: clip;
+    scroll-behavior: auto;
+  }
+  /* The general input rule gives a focused field 200px of breathing room on a
+     phone, which is a lift nobody asked for when the box already sits above the
+     keyboard. */
+  .chat-page .chat-compose input { scroll-margin: 12px; }
+}
+
 /* ============================================================
    Desktop canvas. The page is a soft gray field and the gutters
    between the three columns do the separating that hairline
