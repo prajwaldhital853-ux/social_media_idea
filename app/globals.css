@@ -2548,6 +2548,9 @@ a.trend-item:hover { text-decoration: none; }
     border-radius: 9999px; background: var(--brand); color: var(--on-brand);
     font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center;
   }
+  /* On a tab the badge anchors to the icon, not to the whole tab row it would
+     otherwise drift to the far corner of. */
+  .mnav-badge-tab { top: 0; right: calc(50% - 20px); box-shadow: 0 0 0 2px var(--paper); }
   .mnav-new {
     position: absolute; top: 4px; right: calc(50% - 22px); min-width: 18px; height: 16px; padding: 0 4px;
     border-radius: 9999px; background: #d93025; color: #fff;
