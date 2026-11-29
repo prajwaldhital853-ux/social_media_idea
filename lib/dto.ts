@@ -129,6 +129,8 @@ export function mapMedia(m: any): Media {
     type: m.kind === 'video' ? 'video' : 'image',
     src: mediaUrl(m.url || m.file),
     dur: m.duration ? Number(m.duration) : undefined,
+    w: m.width ? Number(m.width) : undefined,
+    h: m.height ? Number(m.height) : undefined,
     likes: amount(m.like_count),
     // Every comment hanging on this picture, replies and words on the picture
     // alike, counted where the rows live so the badge is right before the
@@ -484,10 +486,15 @@ export function toPostPayload(post: Post & { category?: string }): Record<string
 }
 
 /** Attachments the API can store: the database only accepts absolute http(s) URLs. */
-export function mediaPayload(items: Media[]): Array<{ kind: 'image' | 'video'; url: string; duration: number }> {
+export function mediaPayload(items: Media[]): Array<{ kind: 'image' | 'video'; url: string; duration: number; width?: number; height?: number }> {
   return (items || [])
     .filter(m => m.src && /^https?:/i.test(m.src))
-    .map(m => ({ kind: m.type === 'video' ? 'video' : 'image', url: m.src as string, duration: m.dur || 0 }));
+    .map(m => ({
+      kind: m.type === 'video' ? 'video' : 'image',
+      url: m.src as string,
+      duration: m.dur || 0,
+      ...(m.w && m.h ? { width: m.w, height: m.h } : {}),
+    }));
 }
 
 /**

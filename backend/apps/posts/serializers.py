@@ -10,7 +10,7 @@ class PostMediaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PostMedia
-        fields = ['id', 'kind', 'url', 'file', 'duration', 'position', 'like_count', 'comment_count']
+        fields = ['id', 'kind', 'url', 'file', 'duration', 'width', 'height', 'position', 'like_count', 'comment_count']
         # position is assigned from the order the client sends, never from the payload.
         read_only_fields = ['id', 'like_count', 'position', 'comment_count']
 

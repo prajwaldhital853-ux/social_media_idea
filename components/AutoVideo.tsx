@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 interface AutoVideoProps {
   src: string;
   dur?: number;
+  /** Width over height as the upload recorded it, so the box is right before metadata lands. */
+  ratio?: number;
   active?: boolean;
   observe?: boolean;
   loop?: boolean;
@@ -32,7 +34,7 @@ const PAUSE_SVG = <svg viewBox="0 0 24 24" width="26" height="26" fill="currentC
 const SOUND_SVG = <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm11.5 3c0-1.77-1-3.29-2.5-4.03v8.06c1.5-.74 2.5-2.26 2.5-4.03zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" /></svg>;
 const MUTED_SVG = <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3l2.1-2.1 1.4 1.4L18 13.4l2 2-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2-2.1-2.1 1.4-1.4 2.1 2.1z" /></svg>;
 
-export default function AutoVideo({ src, dur, active = true, observe = false, loop = false, seek = false, cover = false, preload = 'metadata', onOpen, rate, onLongPress, onBuffering }: AutoVideoProps) {
+export default function AutoVideo({ src, dur, ratio, active = true, observe = false, loop = false, seek = false, cover = false, preload = 'metadata', onOpen, rate, onLongPress, onBuffering }: AutoVideoProps) {
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -258,11 +260,13 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   };
 
   const progress = total > 0 ? Math.min(100, (current / total) * 100) : 0;
+  // The payload's stored shape stands in until the clip's own metadata replaces it.
+  const shownRatio = shape ? shape.ratio : ratio;
 
   return (
     <div
       className={`auto-video ${cover ? 'cover' : ''} ${shape ? shape.fit : ''}`}
-      style={shape ? ({ ['--av-ratio']: String(shape.ratio) } as React.CSSProperties) : undefined}
+      style={shownRatio ? ({ ['--av-ratio']: String(shownRatio) } as React.CSSProperties) : undefined}
       ref={wrap}
       onClick={onTap}
       onPointerDown={e => {

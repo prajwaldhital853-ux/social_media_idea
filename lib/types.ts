@@ -102,6 +102,8 @@ export interface Media {
   src?: string;
   gen?: string;
   dur?: number;
+  w?: number;
+  h?: number;
   blobId?: string;
   likes?: number;
   comments?: number;

@@ -1,5 +1,5 @@
 import { Media } from './types';
-import { resizeImage, uid, videoDuration } from './utils';
+import { resizeImage, uid, videoMeta } from './utils';
 import { putVideo } from './videoStore';
 import { API_ENABLED } from './api';
 import { uploadDataUrl, uploadFile, Progress } from './upload';
@@ -79,9 +79,13 @@ export async function mediaFromFile(
   if (!video) return imageFromFile(file, onProgress);
   const src = URL.createObjectURL(file);
   let dur = 0;
+  let w = 0;
+  let h = 0;
   try {
-    const seconds = await videoDuration(src);
-    dur = Number.isFinite(seconds) ? seconds : 0;
+    const meta = await videoMeta(src);
+    dur = Number.isFinite(meta.dur) ? meta.dur : 0;
+    w = meta.w;
+    h = meta.h;
   } catch {
     throw new Error('This video could not be read. Try another clip.');
   } finally {
@@ -90,12 +94,12 @@ export async function mediaFromFile(
   if (limits?.videoSeconds && dur > limits.videoSeconds) {
     throw new Error(`Choose a video up to ${limits.videoSeconds} seconds long, this one runs ${Math.round(dur)}.`);
   }
-  if (API_ENABLED) return { type: 'video', src: (await uploadFile(file, undefined, onProgress)).url, dur };
+  if (API_ENABLED) return { type: 'video', src: (await uploadFile(file, undefined, onProgress)).url, dur, w, h };
   const blobId = uid();
   try {
     await putVideo(blobId, file);
   } catch {
     throw new Error('This video could not be saved on your device. Free up space and try again.');
   }
-  return { type: 'video', src: URL.createObjectURL(file), dur, blobId };
+  return { type: 'video', src: URL.createObjectURL(file), dur, w, h, blobId };
 }

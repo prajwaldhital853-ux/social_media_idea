@@ -78,6 +78,26 @@ def mp4_duration(path):
     return round(duration / timescale, 1) if timescale else None
 
 
+def mp4_dimensions(path):
+    """Pixel width and height from the video track's tkhd box, so a reel card can
+    hold its shape from the first paint instead of collapsing until metadata lands.
+    Audio tracks carry zeros there, so the first sized track wins."""
+    data = Path(path).read_bytes()
+    at = 0
+    while True:
+        at = data.find(b'tkhd', at)
+        if at < 0:
+            return (None, None)
+        p = at + 4
+        at += 4
+        version = data[p] if p < len(data) else 0
+        base = p + 1 + 3 + (8 + 8 + 4 + 4 + 8 if version == 1 else 4 + 4 + 4 + 4 + 4)
+        wide = int.from_bytes(data[base + 52:base + 56], 'big') / 65536
+        tall = int.from_bytes(data[base + 56:base + 60], 'big') / 65536
+        if wide and tall:
+            return (round(wide), round(tall))
+
+
 class Command(BaseCommand):
     help = 'Seed a full believable Nepali demo network (idempotent; --purge to rebuild).'
 
@@ -375,7 +395,8 @@ class Command(BaseCommand):
                     self.reuse_clip(target, saved)
             saved.append(target)
             self.store_clip(target, name)
-            clips.append((f'/media/demo/{name}', mp4_duration(target)))
+            wide, tall = mp4_dimensions(target)
+            clips.append((f'/media/demo/{name}', mp4_duration(target), wide, tall))
         return clips
 
     def store_clip(self, target, name):
@@ -445,20 +466,23 @@ class Command(BaseCommand):
         self.posts_by_id = {post.id: post for post in rows}
 
         media = []
-        url, duration = self.clips[0]
-        media.append(PostMedia(post=rows[self.mixed_index], position=0, kind='video', url=url, duration=duration))
+        url, duration, wide, tall = self.clips[0]
+        media.append(PostMedia(post=rows[self.mixed_index], position=0, kind='video',
+                               url=url, duration=duration, width=wide, height=tall))
         # Eight items on the showcase post: the mosaic then shows five cells and
         # a +3, which is the layout a reviewer of a carousel wants to see.
         for position in range(1, 8):
             media.append(PostMedia(post=rows[self.mixed_index], position=position, kind='image',
                                    url=f'https://picsum.photos/seed/expo-pokhara-{position}/1600/1000'))
-        clip, seconds = self.clips[1]
-        media.append(PostMedia(post=rows[self.rain_index], position=0, kind='video', url=clip, duration=seconds))
+        clip, seconds, clip_w, clip_h = self.clips[1]
+        media.append(PostMedia(post=rows[self.rain_index], position=0, kind='video',
+                               url=clip, duration=seconds, width=clip_w, height=clip_h))
         for position, images, index in shapes:
             post = rows[position]
             if index < 0:
-                clip, seconds = self.clips[(-index - 1) % len(self.clips)]
-                media.append(PostMedia(post=post, position=0, kind='video', url=clip, duration=seconds))
+                clip, seconds, clip_w, clip_h = self.clips[(-index - 1) % len(self.clips)]
+                media.append(PostMedia(post=post, position=0, kind='video',
+                                       url=clip, duration=seconds, width=clip_w, height=clip_h))
                 continue
             for slot in range(images):
                 ratio = self.rng.choice(['1080/1350', '1600/900', '1080/1080', '1400/1000'])

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Media, Post } from '@/lib/types';
 import { useApp, PromoConfig } from '@/lib/AppContext';
-import { uid, videoDuration } from '@/lib/utils';
+import { uid, videoMeta } from '@/lib/utils';
 import { imageFromFile } from '@/lib/mediaFile';
 import { uploadFile, Progress } from '@/lib/upload';
 import { API_ENABLED } from '@/lib/api';
@@ -82,9 +82,9 @@ function Composer({ original }: { original?: Post }) {
         if (video) {
           const src = URL.createObjectURL(file);
           urls.current.push(src);
-          const dur = await videoDuration(src);
-          if (!Number.isFinite(dur) || dur > limits.videoSeconds) throw new Error(`Choose a video up to ${limits.videoSeconds} seconds long.`);
-          next.push(API_ENABLED ? { type: 'video', src: (await uploadFile(file, undefined, send(file))).url, dur } : { type: 'video', src, dur });
+          const meta = await videoMeta(src);
+          if (!Number.isFinite(meta.dur) || meta.dur > limits.videoSeconds) throw new Error(`Choose a video up to ${limits.videoSeconds} seconds long.`);
+          next.push(API_ENABLED ? { type: 'video', src: (await uploadFile(file, undefined, send(file))).url, dur: meta.dur, w: meta.w, h: meta.h } : { type: 'video', src, dur: meta.dur, w: meta.w, h: meta.h });
         } else {
           next.push(await imageFromFile(file, send(file)));
         }

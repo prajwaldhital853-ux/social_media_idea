@@ -326,6 +326,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
                 <PostVideo
                   src={item.src || ''}
                   duration={item.dur}
+                  ratio={item.w && item.h ? item.w / item.h : undefined}
                   preview={!single}
                   onOpen={() => (single ? openReel(index) : openMedia(index))}
                 />

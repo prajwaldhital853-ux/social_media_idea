@@ -245,7 +245,7 @@ export const resizeImage = (file: File, max = 2560): Promise<string> => {
   });
 };
 
-export const videoDuration = (url: string): Promise<number> => {
+export const videoMeta = (url: string): Promise<{ dur: number; w: number; h: number }> => {
   return new Promise((res, rej) => {
     const v = document.createElement('video');
     v.preload = 'metadata';
@@ -254,7 +254,7 @@ export const videoDuration = (url: string): Promise<number> => {
     }, 8000);
     v.onloadedmetadata = () => {
       clearTimeout(to);
-      res(v.duration);
+      res({ dur: v.duration || 0, w: v.videoWidth || 0, h: v.videoHeight || 0 });
     };
     v.onerror = () => {
       clearTimeout(to);

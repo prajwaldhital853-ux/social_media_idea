@@ -102,6 +102,8 @@ class PostMedia(models.Model):
     url = models.URLField(blank=True)
     file = models.FileField(upload_to='posts/', blank=True)
     duration = models.FloatField(null=True, blank=True)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
     like_count = models.PositiveIntegerField(default=0)
 
