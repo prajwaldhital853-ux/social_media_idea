@@ -70,6 +70,11 @@ class DeviceTrust(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='trusted_devices')
     device_id = models.CharField(max_length=80)
     label = models.CharField(max_length=160, blank=True)
+    # What the browser handed over the last time it proved itself here. The trust
+    # answer only needs the id, but a sign-in letter has to say something a person
+    # recognises, and until now the only record of a device was 'web-4f2a9c11'.
+    last_ip = models.CharField(max_length=60, blank=True)
+    last_agent = models.CharField(max_length=300, blank=True)
     trusted_at = models.DateTimeField(auto_now_add=True)
     last_seen = models.DateTimeField(auto_now=True)
 

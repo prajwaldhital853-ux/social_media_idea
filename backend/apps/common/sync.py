@@ -74,6 +74,7 @@ def me_payload(user):
         'twoStep': profile.two_step,
         'notifyEmail': profile.notify_email,
         'notifyFollowEmail': profile.notify_follow_email,
+        'notifyLoginEmail': profile.notify_login_email,
         'joined': user.date_joined,
         'coins': int(wallet.balance) if wallet else 0,
         'susp': {'until': user.suspended_until, 'reason': user.suspend_reason} if suspended else None,

@@ -27,7 +27,7 @@ from .auth import (
     clear_auth_cookies, decode_token, hash_code, set_auth_cookies,
 )
 from .models import DeviceTrust, EmailOTP, RefreshSession, User
-from . import passwords, safety
+from . import alerts, passwords, safety
 from .tasks import deliver_otp_email
 
 LOCK_THRESHOLD = 3
@@ -304,12 +304,20 @@ def _otp_response(otp):
     return {'challenge': otp.pk, 'expires_in': OTP_MINUTES * 60}
 
 
-def _trust_device(user, device_id, label=''):
-    if device_id:
-        DeviceTrust.objects.update_or_create(
-            user=user, device_id=device_id,
-            defaults={'label': label[:160] or request_label(user)},
-        )
+def _trust_device(request, user, device_id, label=''):
+    if not device_id:
+        return
+    # The two new columns are written here because nothing else ever kept them. A
+    # trusted device used to be only its id, and a letter telling an owner that a
+    # stranger is in their account cannot describe the stranger as 'web-4f2a9c11'.
+    DeviceTrust.objects.update_or_create(
+        user=user, device_id=device_id,
+        defaults={
+            'label': label[:160] or request_label(user),
+            'last_ip': client_ip(request)[:60],
+            'last_agent': (request.META.get('HTTP_USER_AGENT') or '')[:300],
+        },
+    )
 
 
 def request_label(user):
@@ -317,12 +325,17 @@ def request_label(user):
 
 
 def _finish_login(request, user, device_id):
+    # Asked before the row below is written. Once this browser sits on the trust list
+    # it is no longer a stranger, so this is the only moment the question can be put.
+    stranger = alerts.unknown_device(user, device_id)
     user.failed_attempts = 0
     user.locked_until = None
     user.last_ip = client_ip(request)[:60]
     user.last_device = (device_id or '')[:80]
     user.save(update_fields=['failed_attempts', 'locked_until', 'last_ip', 'last_device'])
-    _trust_device(user, device_id)
+    _trust_device(request, user, device_id)
+    if stranger:
+        alerts.alert_signin(request, user, device_id)
     resp = Response({'user': {'id': user.pk, 'username': user.username, 'email': user.email}})
     return set_auth_cookies(resp, user, device_id)
 
@@ -437,7 +450,7 @@ def signup(request):
             return Response({'detail': message, 'email': [message]}, status=400)
         passwords.remember(user)
         _queue_welcome(user)
-        _trust_device(user, device_id)
+        _trust_device(request, user, device_id)
         resp = Response({'user': {'id': user.pk, 'username': user.username, 'email': user.email}},
                         status=status.HTTP_201_CREATED)
         return set_auth_cookies(resp, user, device_id)
@@ -504,6 +517,11 @@ def login(request):
     encoded = user.password
     if not user.check_password(password):
         user.failed_attempts += 1
+        # An attempt is worth as much to the owner as a success, and more: the person
+        # being guessed at has no bell to read it from, because they are not signed in.
+        # Only a browser this account has never met gets the letter, so the owner's own
+        # typo on their own laptop stays quiet.
+        alerts.alert_attempt(request, user, _issued_device(request))
         if user.failed_attempts >= LOCK_THRESHOLD:
             # The cooloff closes this account and this browser, never the public
             # address shared by a household or mobile carrier.

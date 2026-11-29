@@ -21,6 +21,10 @@ class Profile(models.Model):
     # notices on the other, each switchable without touching the other.
     notify_email = models.BooleanField(default=True)
     notify_follow_email = models.BooleanField(default=True)
+    # A letter for every browser this account has never signed in on, right or wrong
+    # password. The one notice a member cannot get from the in-app bell, because the
+    # person who broke in is reading the bell.
+    notify_login_email = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

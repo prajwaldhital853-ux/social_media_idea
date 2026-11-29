@@ -72,6 +72,7 @@ export function mapMe(p: any): User {
     twoStep: p.twoStep !== false,
     notifyEmail: p.notifyEmail !== false,
     notifyFollowEmail: p.notifyFollowEmail !== false,
+    notifyLoginEmail: p.notifyLoginEmail !== false,
     joined: at(p.joined),
     coins: Math.round(amount(p.coins)),
   };
@@ -553,6 +554,7 @@ export function profilePatch(data: any): Partial<User> {
   if (data.two_step !== undefined) patch.twoStep = data.two_step;
   if (data.notify_email !== undefined) patch.notifyEmail = !!data.notify_email;
   if (data.notify_follow_email !== undefined) patch.notifyFollowEmail = !!data.notify_follow_email;
+  if (data.notify_login_email !== undefined) patch.notifyLoginEmail = !!data.notify_login_email;
   if (data.dob !== undefined) patch.dob = data.dob || '';
   if (data.country !== undefined) patch.country = data.country || '';
   if (data.city !== undefined) patch.city = data.city || patch.city;
@@ -569,6 +571,7 @@ export function toProfilePayload(patch: Record<string, any>): Record<string, any
     ['name', 'name'], ['bio', 'bio'], ['avatar', 'avatar_url'], ['cover', 'cover_url'],
     ['province', 'province'], ['private', 'is_private'], ['twoStep', 'two_step'],
     ['notifyEmail', 'notify_email'], ['notifyFollowEmail', 'notify_follow_email'],
+    ['notifyLoginEmail', 'notify_login_email'],
     ['dob', 'dob'], ['country', 'country'], ['city', 'city'], ['website', 'website'],
     ['phone', 'phone'], ['links', 'links'],
   ];

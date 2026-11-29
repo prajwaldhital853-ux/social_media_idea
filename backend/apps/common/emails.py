@@ -106,6 +106,73 @@ def queue_welcome_email(user, *, name='', username='', verified=True):
     )
 
 
+# Said once at the foot of both sign-in letters. It answers the question a person
+# always has about an email that names a login: whether the cure is in the letter.
+LOGIN_ALERT_FOOTNOTE = (
+    'No link in this letter signs anything in, and Exposing never asks for your '
+    'password by email. You can switch these letters off under Settings, in the '
+    'Privacy section.'
+)
+
+
+def _stamp(when):
+    # Named, because this deployment keeps its clock in UTC while its members do not,
+    # and a sign-in alert whose time is quietly five hours off is a clue nobody trusts.
+    zone = str(getattr(settings, 'TIME_ZONE', 'UTC') or 'UTC').replace('_', ' ')
+    return f"{timezone.localtime(when).strftime('%d %b %Y at %H:%M')} ({zone})"
+
+
+def queue_login_alert_email(user, *, attempted, when, ip, device, model, system, browser, device_id):
+    """Tell the owner a browser they have never used reached their account.
+
+    It goes to the address on the account row and never to the one in the request, so
+    somebody guessing at a login cannot have the platform mail their own invention to
+    a stranger's inbox. Nothing here is asked back: the letter only says what the
+    server saw, and the door it came to is the password form.
+    """
+    machine = f'{device} ({model})' if model else device
+    details = (
+        ('When', _stamp(when)),
+        ('Device', machine),
+        ('System', system or 'not stated'),
+        ('Browser', browser or 'not stated'),
+        ('IP address', ip or 'not recorded'),
+        ('Browser id', device_id or 'this browser sent none'),
+    )
+    if attempted:
+        return queue_event_email(
+            user.email,
+            'Someone tried to sign in to your Exposing account',
+            'A wrong password was tried on your account',
+            f'Somebody tried to open @{user.username} from {machine} on {_stamp(when)}. The '
+            'password was wrong, so nothing was opened and your posts, messages and wallet '
+            'stayed where they are.\n\n'
+            'Three wrong passwords from one browser closes that account and that browser for '
+            'a few minutes, so a stranger keeps being refused.\n\n'
+            'If that was not you, set a new password now. Changing it signs every other '
+            'browser out of this account, so an intruder loses their seat with it.',
+            details=details,
+            cta_label='Change my password',
+            cta_path='/forgot',
+            footnote=LOGIN_ALERT_FOOTNOTE,
+        )
+    return queue_event_email(
+        user.email,
+        'A new device signed in to your Exposing account',
+        'Your account was opened on a device you have not used before',
+        f'@{user.username} was signed in from {machine} on {_stamp(when)}. This browser had '
+        'never signed in to this account before, which is why you are reading this.\n\n'
+        'If that was you, nothing needs doing and you can close this letter.\n\n'
+        'If it was not you, change your password now. Changing it signs every other browser '
+        'out of this account, so the stranger loses their seat as soon as the new password '
+        'is saved.',
+        details=details,
+        cta_label='Change my password',
+        cta_path='/forgot',
+        footnote=LOGIN_ALERT_FOOTNOTE,
+    )
+
+
 def queue_report_email(report):
     """Tell the address the Client chose in the console that a complaint arrived.
 

@@ -26,6 +26,8 @@ export interface User {
   /** Email a member about new followers as well as the in-app bell. */
   notifyEmail?: boolean;
   notifyFollowEmail?: boolean;
+  /** Email about a sign-in, or a wrong password, from a browser never used before. */
+  notifyLoginEmail?: boolean;
   website?: string;
   phone?: string;
   links?: ProfileLink[];
