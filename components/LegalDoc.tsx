@@ -24,7 +24,8 @@ const OTHERS = [
   { href: '/legal/privacy', key: 'privacy' as const },
   { href: '/legal/terms', key: 'terms' as const },
   { href: '/legal/user-policy', key: 'userPolicy' as const },
-  { href: '/legal/cookies', key: 'cookies' as const }
+  { href: '/legal/cookies', key: 'cookies' as const },
+  { href: '/contact', key: 'contact' as const }
 ];
 
 export default function LegalDoc({ title, updated, intro, sections, children }: LegalDocProps) {
@@ -55,7 +56,7 @@ export default function LegalDoc({ title, updated, intro, sections, children }: 
 
         <footer className="legal-foot">
           <b>Exposing</b>
-          <nav aria-label="Policies">
+          <nav aria-label="Policies and contact">
             {OTHERS.map(o => <Link key={o.href} href={o.href}>{t(o.key)}</Link>)}
           </nav>
           <p>© 2026 Exposing · NepTech Solutions. {t('rights')}</p>

@@ -7056,6 +7056,39 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .legal-foot nav a:hover { text-decoration: underline; }
 .legal-foot p { margin: 0; font-size: 12.5px; color: var(--muted); }
 
+/* ---------- Contact ---------- */
+/* The address is the page's one job, so it is a card of its own rather than
+   another line of prose a person has to copy out by hand. */
+.contact-card {
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+  margin: 0 0 26px; padding: 16px; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--surface);
+}
+.contact-label { font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.contact-mail {
+  font-size: 19px; font-weight: 800; color: var(--ink); text-decoration: none;
+  overflow-wrap: anywhere; letter-spacing: -.01em;
+}
+.contact-mail:hover { color: var(--brand); text-decoration: underline; }
+.contact-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-top: 2px; }
+.contact-send {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 18px; border-radius: 9999px; border: 1px solid transparent;
+  background: var(--brand); color: var(--on-brand); font: inherit; font-size: 13.5px;
+  font-weight: 750; text-decoration: none; white-space: nowrap;
+  transition: background .15s ease, transform .15s ease;
+}
+.contact-send svg { width: 15px; height: 15px; }
+.contact-send:hover { background: var(--brand-d); }
+.contact-send:active { transform: scale(.97); }
+.contact-hint { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.contact-ways { display: flex; flex-direction: column; gap: 9px; }
+.contact-way {
+  padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.contact-way b { display: block; font-size: 13.5px; font-weight: 750; }
+.contact-way p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+
 /* ---------- Notifications ---------- */
 .notif-view { animation: fadeIn .2s ease; }
 .notif-mark { padding: 7px 12px; font-size: 12.5px; }

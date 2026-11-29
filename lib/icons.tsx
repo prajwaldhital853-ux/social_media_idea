@@ -89,6 +89,12 @@ export const IC = {
       <path d="M9 13h6M9 17h4" />
     </svg>
   ),
+  mail: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M4 7l7.1 5.3a1.6 1.6 0 001.8 0L20 7" />
+    </svg>
+  ),
   chev: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
       <path d="M15 5l-7 7 7 7" />
