@@ -24,10 +24,10 @@ from django.core import signing
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.utils import timezone
 
-from apps.common import pulse
+from apps.common import media, pulse
 from apps.common.api import person
 from apps.common.emails import mail_delivery_problem, queue_coin_decision_email
 from apps.notifications.services import notify
@@ -383,6 +383,21 @@ def proof_file(req, actor_id, token, ttl=PROOF_TTL):
     name = _media_name(_proof_url(req, which))
     if not name:
         return None, (f'There is no {which} screenshot on this request.', 404)
+    # The proof was written to a row, and the disk only ever holds what predates
+    # that, so the row is read first. Asking the storage backend alone made a
+    # screenshot the database was holding answer as a lost file, and the desk saw
+    # a broken picture where a receipt was waiting.
+    held = media.blob_bytes(name)
+    if held is not None:
+        body, mime = held
+        response = HttpResponse(body, content_type=mime)
+        response['Content-Disposition'] = 'inline'
+        response['Content-Length'] = str(len(body))
+        # A bank slip has no business in a shared cache, whatever the link's own
+        # lifetime does to it.
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response, None
     try:
         handle = default_storage.open(name)
     except (FileNotFoundError, OSError, NotImplementedError):
