@@ -210,9 +210,9 @@ export async function autoPush(): Promise<PushState> {
   return (await enablePush()).ok ? 'on' : 'off';
 }
 
-/** Remember that this browser was switched off by hand, so arrival leaves it be. */
+/** Remember that this tab was switched off by hand, so arrival leaves it be. */
 export function mutePush(): void {
-  remember(window.localStorage, MUTED);
+  remember(window.sessionStorage, MUTED);
 }
 
 /** Silence this browser, here and at the server, in whichever order they work. */
