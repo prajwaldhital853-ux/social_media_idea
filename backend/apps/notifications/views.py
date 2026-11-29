@@ -237,6 +237,10 @@ def _staff_allowed(permissions, frame):
         return bool(permissions & {'coins_view', 'coins_review', 'coin_ledger'})
     if kind == 'promotion':
         return bool(permissions & {'promotions_view', 'promotions_review'})
+    # A campaign's tally is the same desk's business as the campaign itself: the seat
+    # that signed it off is the one asked why nothing came back from it.
+    if kind == 'promo_metric':
+        return bool(permissions & {'promotions_view', 'promotions_review'})
     if kind == 'warning':
         return bool(permissions & {'users', 'user_actions', 'warnings'})
     return kind == 'audit'

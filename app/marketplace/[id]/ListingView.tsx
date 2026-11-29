@@ -23,7 +23,7 @@ import type { Listing } from '@/lib/types';
 export default function ListingPage() {
   const params = useParams();
   const router = useRouter();
-  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, openPromo, pendingPromo, isListingSaved, toggleListingSave } = useApp();
+  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, openPromo, pendingPromo, isListingSaved, toggleListingSave, trackPromo } = useApp();
   const lang = db.lang;
   const marketOff = featureLock('marketplace');
   const promoOff = featureLock('promotion');
@@ -89,6 +89,10 @@ export default function ListingPage() {
   const seller = db.users.find(u => u.id === listing.uid);
   const mine = me?.id === listing.uid;
   const promo = activePromo('listing', listing.id);
+  // The row names its own campaign, so the credit does not depend on this tab having
+  // pulled the campaign into its cache — a disclosed paid listing must count the chat
+  // it started whether or not activePromo found the row here.
+  const promoId = promo?.id || listing.promoId;
   // The promote door follows the campaign, not the card: a listing already running (or
   // held back paused) offers no second one, and a waiting order only offers the sentence
   // about what it waits for.
@@ -134,7 +138,12 @@ export default function ListingPage() {
     // credited to that listing's own run, at the server's door rather than here.
     const link = `${window.location.origin}/marketplace/${listing.id}`;
     const asked = `${t('listingAsk', { title: listing.title })} ${link}`;
-    router.push(`/messages/${seller?.username || listing.uid}?text=${encodeURIComponent(asked)}${promo ? `&promo=${promo.id}` : ''}`);
+    router.push(`/messages/${seller?.username || listing.uid}?text=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
+  };
+
+  /** Reading the seller's own page off a paid listing is the answer the payer bought. */
+  const visitSeller = () => {
+    if (promoId && !mine) void trackPromo(promoId, 'profile');
   };
 
   const save = () => {
@@ -255,7 +264,7 @@ export default function ListingPage() {
             {marketOff && <p className="feature-off-note">{marketOff.msg}</p>}
 
             {seller && (
-              <Link href={`/u/${seller.username}`} className="listing-seller-card">
+              <Link href={`/u/${seller.username}`} className="listing-seller-card" onClick={visitSeller}>
                 <Avatar user={seller} size={52} />
                 <span className="listing-seller-id">
                   <b>{seller.name}{seller.verified && <VerifiedBadge />}</b>

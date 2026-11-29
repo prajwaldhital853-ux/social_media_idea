@@ -30,16 +30,41 @@ const DECAY = 0.62;
 let ctx: AudioContext | null = null;
 
 /**
- * No browser lets a page make a sound before it has been interacted with, and the one
- * that decides is the click that opened the site. Until that happens the chime is
- * simply not tried, so a tab loaded behind another never queues up a noise.
+ * The browser will not let a page make a sound until it has been interacted with, and
+ * the AudioContext is born asleep until that touch happens. So the context is built and
+ * woken inside the gesture itself, which is the only moment the browser is obliged to
+ * honour it. The listener stays attached because a gesture after the motif is written is
+ * worth nothing: the browser has already let go of that sound.
+ *
+ * Safari is the reason `strike` is here. iOS in particular asks that something actually
+ * be played through the context inside the gesture before it treats the audio hardware as
+ * switched on, and a `resume()` alone has left it asleep. One frame of nothing costs no
+ * listener and no download, and it is what makes the first real chime of a session arrive
+ * rather than be silently dropped.
  */
-let touched = false;
+function strike(audio: AudioContext) {
+  const blank = audio.createBuffer(1, 1, audio.sampleRate || 44100);
+  const src = audio.createBufferSource();
+  src.buffer = blank;
+  src.connect(audio.destination);
+  src.start(0);
+}
+
+function wake() {
+  try {
+    const Ctor: AudioCtor | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext;
+    if (!Ctor) return;
+    if (!ctx) ctx = new Ctor();
+    if (ctx.state !== 'running') void ctx.resume().catch(() => { /* refused: the next touch is asked again */ });
+    try { strike(ctx); } catch { /* a browser that refuses a silent frame will refuse a loud one */ }
+  } catch { /* no audio here, and no complaint about it either */ }
+}
 if (typeof window !== 'undefined') {
-  const allow = () => { touched = true; };
-  window.addEventListener('pointerdown', allow, { once: true, passive: true });
-  window.addEventListener('keydown', allow, { once: true });
-  window.addEventListener('touchstart', allow, { once: true, passive: true });
+  window.addEventListener('pointerdown', wake, { passive: true });
+  window.addEventListener('pointerup', wake, { passive: true });
+  window.addEventListener('keydown', wake);
+  window.addEventListener('touchstart', wake, { passive: true });
+  window.addEventListener('touchend', wake, { passive: true });
 }
 
 /** One struck note: the fundamental, and its octave a fifth as loud for the bell edge. */
@@ -69,26 +94,61 @@ function voice(audio: AudioContext, out: AudioNode, freq: number, peak: number, 
   edge.stop(start + DECAY * 0.5 + 0.05);
 }
 
+/**
+ * The motif, wired and struck.
+ *
+ * Every note is placed against the audio clock, which only moves while the context is
+ * running. Scheduling from a paused clock is the quiet desktop bug: the resume takes a
+ * few hundred milliseconds, the clock jumps to now, and notes written for "two frames
+ * ago" all land in the past at once, which the browser plays as nothing.
+ */
+function playMotif() {
+  const audio = ctx;
+  if (!audio) return;
+  const soft = audio.createBiquadFilter();
+  soft.type = 'lowpass';
+  soft.frequency.value = 4200;
+  soft.Q.value = 0.6;
+  const master = audio.createGain();
+  master.gain.value = 1;
+  soft.connect(master);
+  master.connect(audio.destination);
+  const start = audio.currentTime + 0.02;
+  NOTES.forEach(([freq, peak], i) => voice(audio, soft, freq, peak, start + i * SPACING));
+  // A finished motif has nothing left to say, and one node left wired up forever is
+  // how a page that chimes all day ends up holding the whole session together.
+  window.setTimeout(() => { try { master.disconnect(); } catch { /* already gone */ } }, (DECAY + SPACING * NOTES.length + 0.3) * 1000);
+}
+
 export function playChime() {
-  if (typeof window === 'undefined' || !touched) return;
+  if (typeof window === 'undefined') return;
   const Ctor: AudioCtor | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext;
   if (!Ctor) return;
   try {
     if (!ctx) ctx = new Ctor();
-    const audio = ctx;
-    if (audio.state === 'suspended') void audio.resume();
-    const soft = audio.createBiquadFilter();
-    soft.type = 'lowpass';
-    soft.frequency.value = 4200;
-    soft.Q.value = 0.6;
-    const master = audio.createGain();
-    master.gain.value = 1;
-    soft.connect(master);
-    master.connect(audio.destination);
-    const start = audio.currentTime + 0.02;
-    NOTES.forEach(([freq, peak], i) => voice(audio, soft, freq, peak, start + i * SPACING));
-    // A finished motif has nothing left to say, and one node left wired up forever is
-    // how a page that chimes all day ends up holding the whole session together.
-    window.setTimeout(() => { try { master.disconnect(); } catch { /* already gone */ } }, (DECAY + SPACING * NOTES.length + 0.3) * 1000);
-  } catch { /* a browser that will not let a page speak is left to stay quiet */ }
+  } catch { /* a browser with no audio at all is simply left quiet */ }
+  if (!ctx) return;
+  const audio = ctx;
+  if (audio.state === 'running') {
+    playMotif();
+    return;
+  }
+  // Waking takes a few hundred milliseconds, so the notes are written after it lands and
+  // not before. A page nobody has ever touched stays refused, and the deadline is there so
+  // a sound asked for at one moment cannot arrive late enough to be confusing.
+  let settled = false;
+  const go = () => {
+    if (settled) return;
+    if (audio.state !== 'running') return;
+    settled = true;
+    audio.removeEventListener('statechange', go);
+    playMotif();
+  };
+  audio.addEventListener('statechange', go);
+  void audio.resume().then(go).catch(() => { /* the visitor has not touched this page yet */ });
+  window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    audio.removeEventListener('statechange', go);
+  }, 1200);
 }

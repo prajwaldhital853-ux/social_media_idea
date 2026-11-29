@@ -2548,6 +2548,9 @@ a.trend-item:hover { text-decoration: none; }
     border-radius: 9999px; background: var(--brand); color: var(--on-brand);
     font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center;
   }
+  /* On a tab the badge anchors to the icon, not to the whole tab row it would
+     otherwise drift to the far corner of. */
+  .mnav-badge-tab { top: 0; right: calc(50% - 20px); box-shadow: 0 0 0 2px var(--paper); }
   .mnav-new {
     position: absolute; top: 4px; right: calc(50% - 22px); min-width: 18px; height: 16px; padding: 0 4px;
     border-radius: 9999px; background: #d93025; color: #fff;
@@ -2650,7 +2653,14 @@ a.trend-item:hover { text-decoration: none; }
 .promoted-row { position: relative; display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); }
 .promoted-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--amber-ink); }
 .promoted-chip svg { width: 14px; height: 14px; }
-.promoted-why { font-size: 10px; padding: 2px; }
+/* The disclosure line sits at the far end of the label row and is styled as plain
+   text: a button that inherits the console's chip chrome reads as part of the "Promoted"
+   badge, which is how it ended up looking like nothing was there at all. */
+.promoted-why {
+  flex: 0 0 auto; margin-left: auto; padding: 2px 0; border: 0; background: none;
+  color: var(--muted); font: inherit; font-size: 11px; text-align: right; cursor: pointer;
+}
+.promoted-why:hover { text-decoration: underline; }
 .promoted-pop { position: absolute; top: 24px; left: 0; max-width: 300px; padding: 12px; z-index: 15; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); }
 /* The answer an advert was bought for. The grey bar and the bold dark label are
    the shape people already recognise as an ad's call to action, and the line

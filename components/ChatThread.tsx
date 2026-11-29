@@ -455,7 +455,7 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
             <Avatar user={other} size={76} />
             <b>{other.name}{other.verified && <VerifiedBadge />}</b>
             <span>@{other.username}</span>
-            <button type="button" className="chat-wave" onClick={() => sendMessage(other.id, '👋')}>
+            <button type="button" className="chat-wave" onClick={() => sendMessage(other.id, '👋', promo)}>
               <span aria-hidden>👋</span>{t('sayHi')}
             </button>
           </div>

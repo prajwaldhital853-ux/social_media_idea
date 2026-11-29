@@ -231,6 +231,26 @@ async function answered(page, selector, want, apiNeedle) {
 }
 
 /**
+ * The same, for a button that stops and asks first.
+ *
+ * Nothing in this console writes on the click that asks for it, so a walk that
+ * clicked the button and waited for the response would hang for forty seconds on
+ * a sheet nobody answered. The sheet is opened, read, and confirmed, and what the
+ * server said comes back the same way.
+ */
+async function ask(page, selector, want, sheetLabel, apiNeedle) {
+  const sheet = page.waitForSelector('.scrim .prompt', { timeout: 40000 });
+  const out = page.waitForResponse(res => new RegExp(apiNeedle).test(res.url())
+    && res.request().method() !== 'GET', { timeout: 40000 });
+  await clickText(page, selector, want);
+  await sheet;
+  const said = await text(page, '.scrim .prompt');
+  await clickText(page, '.prompt-right button', sheetLabel);
+  const res = await out;
+  return { status: res.status(), body: await res.json().catch(() => ({})), said };
+}
+
+/**
  * The roster answers the search box once per keystroke, so which rows are on
  * screen at any instant is whichever answer landed last. Everything read out of
  * it is therefore found by its own username, not by the number of rows.
@@ -2592,7 +2612,8 @@ try {
     turnedTo[key] = now + 1;
     await clearAndType(owner, `[data-knob="${key}"] input`, String(turnedTo[key]));
   }
-  const turned = await answered(owner, '[data-algo-save]', 'Save', 'admin/promotions/algorithm/');
+  const turned = await ask(owner, '[data-algo-save]', 'Save', 'Save the dials',
+    'admin/promotions/algorithm/');
   const doorNow = (await statusOf(unseated, '/api/promotions/config/')).body;
   ok('relevance weights, the floor, the daily cap, the repeat limit and the organic gap all move without code',
     turned.status === 200
@@ -2612,13 +2633,48 @@ try {
     untouched.status === 400 && /no dial has been turned/.test(untouched.body.detail),
     `${untouched.status} · ${untouched.body.detail}`);
 
-  await tap(owner, '[data-knob="promo_global_pause"] button[data-pause="1"]');
-  const pausedAll = await answered(owner, '[data-algo-save]', 'Save the dials', 'admin/promotions/algorithm/');
+  // The reach check is the other half of this desk. Turning a dial is the easy part;
+  // noticing that a dial was turned into a break is the thing nobody used to do, so
+  // the platform now runs the feed's own gates and says what stopped a card.
+  const reachDoor = (await statusOf(owner, '/api/admin/promotions/health/')).body;
+  const chips = await many(owner, '[data-health-verdict] .health-item > span:last-child');
+  ok('the desk opens with the reach system counted, not asserted, and the counts are the code\'s',
+    chips.length === 5 && chips[0] === `${reachDoor.counts.live} running`
+      && chips[2] === `${reachDoor.counts.broken} broken` && /members reachable$/.test(chips[4]),
+    chips.join(' · ').slice(0, 150));
+  // The rows that reach as bought are folded away under trouble, so open them: a
+  // campaign being healthy has to be readable too, not just the absence of red.
+  if (await owner.$('[data-health-fine]')) await tap(owner, '[data-health-fine]');
+  const checkedRow = reachDoor.campaigns.find(row => row.level !== 'ok') || reachDoor.campaigns[0];
+  const rowSaid = checkedRow ? await see(owner, `[data-campaign="${checkedRow.id}"]`) : 'no campaign on the desk';
+  ok('each campaign is measured against its own audience: the members who fit it and what the ledger proves',
+    !!checkedRow && rowSaid.includes(`${checkedRow.audience} member`)
+      && rowSaid.includes('fit its audience')
+      && rowSaid.includes('handed a card in the last day') && !rowSaid.includes('undefined'),
+    rowSaid.replace(/\s+/g, ' ').slice(0, 170));
+  await shot(owner, 'reach-5-reach-check');
+
+  const shownBefore = await text(owner, '[data-pause-state]');
+  const stopped = await ask(owner, '[data-pause-act]', 'Pause every promotion',
+    'Pause every promotion', 'admin/promotions/algorithm/');
   const doorPaused = (await statusOf(unseated, '/api/promotions/config/')).body;
-  ok('one switch stops every paid campaign at once, and the open door says so for the feed to obey',
-    pausedAll.status === 200 && doorPaused.global_pause === true
-      && /pause every promotion/i.test(pausedAll.body.detail),
-    `${pausedAll.status} · global_pause ${doorPaused.global_pause}`);
+  ok('one press stops every paid campaign, the sheet says who it lands on, and the open door obeys',
+    stopped.status === 200 && doorPaused.global_pause === true
+      && /being shown to members right now/.test(stopped.said)
+      && /pause their campaign from its own page/.test(stopped.said)
+      && /pause every promotion/i.test(stopped.body.detail),
+    `${stopped.status} · global_pause ${doorPaused.global_pause} · ${stopped.body.detail}`.slice(0, 150));
+  const shownAfter = await until(owner, '[data-pause-state]', 'stopped for every member');
+  const offered = await many(owner, '[data-knob="promo_global_pause"] button');
+  const namedByCheck = await until(owner, '[data-check="paused"]', 'switched off for the whole platform');
+  const verdictOn = await until(owner, '[data-health-verdict] .health-summary b', 'not working');
+  ok('a seat reads the live state in words and is handed one button, the way back, never two alike chips',
+    shownBefore.includes('being shown') && shownAfter.includes('stopped for every member')
+      && offered.length === 1 && offered[0].includes('Put paid reach back'),
+    `${shownBefore} / ${shownAfter} / ${offered.length} button: ${offered.join('/')}`);
+  ok('and the same screen that was pressed reports the stop as the reason nothing is being shown',
+    namedByCheck.includes('Turn the switch back on') && verdictOn === 'Paid reach is not working',
+    `${verdictOn} · ${namedByCheck.replace(/\s+/g, ' ').slice(0, 110)}`);
   await owner.goto(`${BASE}/promotions`, { waitUntil: 'domcontentloaded' });
   await owner.waitForSelector('.promo, .panel.empty', { timeout: 40000 });
   const stoppedWarning = await lineText(owner, '[data-paused-all]');
@@ -2633,12 +2689,34 @@ try {
     `${stillRunning.results.filter(row => row.status === 'active').length} still active · `
     + `${stillRunning.counts.reserved} coins still reserved`);
   await owner.goto(`${BASE}/algorithm`, { waitUntil: 'domcontentloaded' });
-  await owner.waitForSelector('[data-knob="promo_global_pause"]', { timeout: 40000 });
-  await tap(owner, '[data-knob="promo_global_pause"] button[data-pause="off"]');
-  await answered(owner, '[data-algo-save]', 'Save', 'admin/promotions/algorithm/');
+  await owner.waitForSelector('[data-pause-act]', { timeout: 40000 });
+  const backOn = await ask(owner, '[data-pause-act]', 'Put paid reach back',
+    'Put paid reach back', 'admin/promotions/algorithm/');
+  await until(owner, '[data-pause-state]', 'Paid reach is being shown');
+  await waitGone(owner, '[data-check="paused"]');
   const doorOff = (await statusOf(unseated, '/api/promotions/config/')).body;
-  ok('turning it back off is the same one switch, so a spam wave is not a two-hour incident',
-    doorOff.global_pause === false, `global_pause ${doorOff.global_pause}`);
+  ok('turning it back off is the same one button, so a spam wave is not a two-hour incident',
+    backOn.status === 200 && doorOff.global_pause === false
+      && /start being placed again/.test(backOn.said),
+    `${backOn.status} · global_pause ${doorOff.global_pause}`);
+
+  // A dial turned into a break has to be caught by the screen that turned it, or the
+  // check is a museum exhibit. Zero is legal at the desk and fatal at the feed.
+  await clearAndType(owner, '[data-knob="promo_daily_cap"] input', '0');
+  await ask(owner, '[data-algo-save]', 'Save', 'Save the dials', 'admin/promotions/algorithm/');
+  const zeroCap = await until(owner, '[data-check="daily"]', 'may be handed 0 promotions a day');
+  const capDoor = (await statusOf(unseated, '/api/promotions/config/')).body;
+  ok('turn the daily cap to zero and the desk says the feed chooses nothing, beside the box that did it',
+    capDoor.caps.daily === 0 && zeroCap.includes('Set Promotions per person per day above zero'),
+    zeroCap.replace(/\s+/g, ' ').slice(0, 160));
+  await clearAndType(owner, '[data-knob="promo_daily_cap"] input', String(turnedTo.promo_daily_cap));
+  await ask(owner, '[data-algo-save]', 'Save', 'Save the dials', 'admin/promotions/algorithm/');
+  await waitGone(owner, '[data-check="daily"]');
+  const capBack = (await statusOf(unseated, '/api/promotions/config/')).body;
+  ok('and the check lets go the moment the number does, with no deploy and nobody called',
+    capBack.caps.daily === turnedTo.promo_daily_cap
+      && !(await owner.$('[data-check="daily"]')),
+    `daily cap back to ${capBack.caps.daily}, the line gone`);
   await shot(owner, 'reach-5-dials');
 
   // 11.9, reading paid reach and deciding it are two different keys.

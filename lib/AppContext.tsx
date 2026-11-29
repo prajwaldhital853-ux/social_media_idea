@@ -580,6 +580,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [serverMode, selfId, pathname, pullBadges]);
 
   /**
+   * The comment chime, and the rules about when a page is allowed to make a noise.
+   *
+   * Both the live line and the tray watch come through here, so the throttle, the mute
+   * and the visibility test are written once. `sound` is read from a ref because the
+   * stream is built one time per seat and never rebuilt when a preference changes —
+   * a listener that closed over the old value would keep chiming for somebody who had
+   * just asked for quiet.
+   */
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  /** When this tab stopped being watchable, and when it started again. */
+  const hiddenAt = useRef(0);
+  const wokeAt = useRef(0);
+  const lastChime = useRef(0);
+  useEffect(() => {
+    const fold = () => {
+      if (document.visibilityState === 'hidden') hiddenAt.current = Date.now();
+      else wokeAt.current = Date.now();
+    };
+    fold();
+    document.addEventListener('visibilitychange', fold);
+    return () => document.removeEventListener('visibilitychange', fold);
+  }, []);
+
+  const chimeNow = () => {
+    if (!soundRef.current || document.visibilityState !== 'visible') return;
+    // Two people answering at once is one event to the person reading it, and this is
+    // what keeps the live line and the tray watch from saying the same thing twice.
+    const now = Date.now();
+    if (now - lastChime.current < 1200) return;
+    lastChime.current = now;
+    playChime();
+  };
+
+  /**
    * The bell's live line. Server-Sent Events push every new notification row;
    * when the stream dies three times in a row the hook drops to HTTP polling
    * with a growing interval, and keeps trying the stream again every minute.
@@ -589,7 +624,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!serverMode || !selfId) return;
 
     const POLL_BASE = 15000;
-    const POLL_CAP = 300000;
+    // A polling seat is a seat whose live wire failed, and the poll carries the two
+    // lists a reader stares at while they wait: the tray and the inbox. Let its
+    // stride grow past a minute and a chat that arrived six minutes ago is still
+    // "nothing new" on a screen that was open the whole time, which reads as the
+    // site needing a manual refresh to tell the truth.
+    const POLL_CAP = 60000;
 
     let es: EventSource | null = null;
     let errors = 0;
@@ -613,6 +653,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // list, so a thread that only refreshes while the reader is standing in
         // /messages never reaches anyone who is not already there.
         void refreshList('inbox', inboxListDef(selfId));
+      }
+      if (row.kind === 'comment' || row.kind === 'reply') chimeNow();
+      if (row.kind === 'reaction' && row.target_id) {
+        // The tally frame and this bell row ride the same wire, but only the row
+        // replays after a reconnect: a seat that blinked at the wrong moment lost
+        // the pulse forever and sat on yesterday's count until a manual reload.
+        // The bell row names the same post, so it is the number's second chance.
+        const target = String(row.target_id).split('#m')[0];
+        if (target && dbRef.current.posts.some(x => x.id === target)) {
+          api.get<any>(`/api/posts/${target}/`)
+            .then(fresh => merge(postsFragment(currentMe()?.id || null)([fresh])))
+            .catch(() => undefined);
+        }
       }
       if (row.kind === 'follow_request' || row.kind === 'follow_accept') {
         // Asking and answering both move an edge the cache still holds in its
@@ -899,29 +952,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [serverMode, selfId]);
 
-  /** The moment this tab came back from the background, when its missed rows all land at once. */
-  const wokeAt = useRef(0);
-  useEffect(() => {
-    const wake = () => { if (document.visibilityState === 'visible') wokeAt.current = Date.now(); };
-    document.addEventListener('visibilitychange', wake);
-    return () => document.removeEventListener('visibilitychange', wake);
-  }, []);
-
   /**
-   * The comment chime: a word written on the member's own post is heard as well as
-   * counted, but only by somebody who is looking at the page when it happens.
-   *
-   * The tray is watched rather than the stream, because the tray fills three ways —
-   * the live line, the fallback poll, and the refresh that runs the moment a tab wakes —
-   * and a sound hung off one of them would go quiet for a comment that arrived by
-   * another. Nothing tells the three apart, so what decides is the tab being visible,
-   * the trip back from the background being old enough that its burst has been seen, and
-   * a handful of rows landing together being a list caught up rather than a comment
-   * written. A reply is mapped to a comment already, so a thread on the member's post
-   * speaks for itself the same way.
+   * The tray is watched beside the live line, because the tray fills three ways — the
+   * stream, the fallback poll, and the refresh that runs the moment a tab wakes — and a
+   * sound hung off one of them would go quiet for a comment that arrived by another.
+   * The stream already spoke for its own rows, so what this catches is a comment that
+   * reached the page by the slower doors.
    */
   const heard = useRef<Set<string> | null>(null);
-  const lastChime = useRef(0);
   useEffect(() => {
     if (!serverMode || !selfId) { heard.current = null; return; }
     const rows = db.notifications;
@@ -935,16 +973,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const fresh = rows.filter(n => !seen.has(n.id));
     if (!fresh.length) return;
     fresh.forEach(n => seen.add(n.id));
-    if (!sound || document.visibilityState !== 'visible') return;
     const now = Date.now();
-    if (now - wokeAt.current < 2500) return;
-    const news = fresh.filter(n => n.kind === 'comment');
-    if (!news.length || news.length > 2) return;
-    // Two people answering at once is one event to the person reading it.
-    if (now - lastChime.current < 1500) return;
-    lastChime.current = now;
-    playChime();
-  }, [serverMode, selfId, db.notifications, sound]);
+    // A tab that closed its stream while it was covered reopens it and gets one burst of
+    // everything written in its absence. Stepping away for a moment is still worth
+    // hearing about; an hour is a backlog, and a page that rings on a backlog is a page
+    // that gets muted. Only a catch-up right after the return is judged this way.
+    if (now - wokeAt.current < 8000 && wokeAt.current - hiddenAt.current > 120000) return;
+    if (!fresh.some(n => n.kind === 'comment')) return;
+    chimeNow();
+  }, [serverMode, selfId, db.notifications]);
 
   async function bootstrap() {
     try {
@@ -1651,7 +1688,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const myReaction = (targetType: Target, targetId: string) => {
     const self = currentMe();
     if (!self) return null;
-    return db.reactions.find(r => r.targetType === targetType && r.targetId === targetId && r.uid === self.id)?.kind || null;
+    // A tap made this session wins, because the row the server answered with may
+    // be a page old. Past that, the server's own answer rides the row itself: a
+    // fresh reload starts with no session rows at all, and the highlight used to
+    // die with them even though the reaction was sitting in the database.
+    const mine = db.reactions.find(r => r.targetType === targetType && r.targetId === targetId && r.uid === self.id)?.kind;
+    if (mine) return mine;
+    if (targetType === 'post') return db.posts.find(p => p.id === targetId)?.myReaction || null;
+    if (targetType === 'media') {
+      const [postId, position] = targetId.split('#m');
+      return db.posts.find(p => p.id === postId)?.myMediaReactions?.[Number(position)] || null;
+    }
+    return db.comments.find(c => c.id === targetId)?.myReaction || null;
   };
 
   /** Server aggregates in API mode; the demo cache counts its own reaction rows. */
@@ -1759,10 +1807,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const existing = myReaction(targetType, targetId);
     const off = existing === kind;
     const nextKind: ReactionKind | null = off ? null : kind;
-    setDb(prev => ({
+    // The row's own answer moves with the tap, so an un-reaction is not undone
+    // by the older page still wearing the reaction the reader just took off.
+    const stamp = (prev: Database, kindNow: ReactionKind | null): Database => {
+      if (targetType === 'post') {
+        return { ...prev, posts: prev.posts.map(p => (p.id === targetId ? { ...p, myReaction: kindNow || undefined } : p)) };
+      }
+      if (targetType === 'comment') {
+        return { ...prev, comments: prev.comments.map(c => (c.id === targetId ? { ...c, myReaction: kindNow || undefined } : c)) };
+      }
+      const [postId, position] = targetId.split('#m');
+      const pos = Number(position);
+      return { ...prev, posts: prev.posts.map(p => {
+        if (p.id !== postId) return p;
+        const perPhoto = { ...(p.myMediaReactions || {}) };
+        if (kindNow) perPhoto[pos] = kindNow; else delete perPhoto[pos];
+        return { ...p, myMediaReactions: perPhoto };
+      }) };
+    };
+    setDb(prev => stamp({
       ...prev,
-      reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev)
-    }));
+      reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev),
+    }, nextKind));
     if (!API_ENABLED) return;
     bumpCount(targetType, targetId, (nextKind ? 1 : 0) - (existing ? 1 : 0));
     bumpKinds(targetType, targetId, existing, nextKind);
@@ -1770,12 +1836,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (off) await api.del('/api/reactions/toggle/', { target_type: targetType, target_id: targetId });
       else await api.post('/api/reactions/', { target_type: targetType, target_id: targetId, kind });
     } catch (err) {
-      setDb(prev => ({
+      setDb(prev => stamp({
         ...prev,
         reactions: existing
           ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: existing, ts: Date.now() }]
           : mine(prev)
-      }));
+      }, existing));
       bumpCount(targetType, targetId, (existing ? 1 : 0) - (nextKind ? 1 : 0));
       bumpKinds(targetType, targetId, nextKind, existing);
       showToast(errText(err, 'Sign in to react.'));
@@ -2002,7 +2068,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...prev,
         // A receipt still waiting from an earlier session was delivered long ago.
         messages: [...prev.messages.map(m => (m.from === self.id && m.status === 'sent' ? { ...m, status: 'delivered' as const } : m)), sent],
-        notifications: [{ id: uid(), uid: to, kind: 'message', actor: self.id, text: 'sent you a message', href: `/messages/${self.username}`, ts: Date.now(), read: false }, ...prev.notifications]
+        notifications: [{ id: uid(), uid: to, kind: 'message', actor: self.id, text: 'sent you a message', href: `/messages/${self.username}`, ts: Date.now(), read: false }, ...prev.notifications],
+        // Against a server the chat door writes the campaign's own number; here the
+        // sentence leaving this composer is that same event, and a payer watching an
+        // offline build would otherwise see a chat arrive and their count not move.
+        ...(promo ? {
+          promotions: prev.promotions.map(row => (row.id !== promo ? row : { ...row, messages: (row.messages ?? 0) + 1 })),
+        } : {}),
       }));
       setTimeout(() => setDb(prev => ({
         ...prev,

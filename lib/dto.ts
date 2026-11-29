@@ -179,8 +179,22 @@ export function mapPost(row: any): Post {
     views: amount(row.views),
     reactionKinds: row.reaction_kinds || undefined,
     people: (row.reaction_people || []).map((p: any) => ({ id: idOf(p.id), name: p.name, kind: reactionKind(p.kind), me: !!p.me })),
+    // Whose reaction was theirs is the one fact a signed-out page never gets and
+    // a signed-in page must never lose: the highlight after a reload reads this,
+    // not the session's own writes, which a refresh throws away.
+    myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
+    myMediaReactions: Object.keys(row.my_media_reactions || {}).length
+      ? Object.fromEntries(Object.entries(row.my_media_reactions)
+        .map(([position, kind]) => [Number(position), reactionKind(kind as string)]))
+      : undefined,
     category: row.category || undefined,
     promoted: !!row.promoted,
+    // Two shapes carry the same fact: the feed's placed card names the campaign, and
+    // every other door labels the row with its id. Either one is enough to count a tap.
+    promoId: row.promo ? idOf(row.promo.id) : row.promo_id ? idOf(row.promo_id) : undefined,
+    // The card itself travels with the placed row, so the "Why am I seeing this?"
+    // line can name the audience on a tab that never pulled the campaign shelf.
+    promo: row.promo ? mapPromotion(row.promo) : undefined,
   };
 }
 
@@ -197,6 +211,7 @@ export function mapComment(row: any): Comment {
     notices: mapNotices(row.notices),
     likes: amount(row.like_count),
     replies: amount(row.reply_count),
+    myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
     isPostAuthor: !!row.is_post_author,
   };
 }

@@ -10,6 +10,7 @@ export type AdminPulseKind =
   | 'staff_notice'
   | 'coin_request'
   | 'promotion'
+  | 'promo_metric'
   | 'coins'
   | 'warning';
 
@@ -72,6 +73,24 @@ export interface AdminPromotionPulse {
   status: string;
 }
 
+/**
+ * A campaign's own tally moved: somebody was shown, opened, visited or wrote.
+ *
+ * A counter rises through a queryset update, which fires no signal and so no
+ * `promotion` pulse — and a seat watching the queue would otherwise read a
+ * campaign as dead while its ledger was filling up. The frame carries the whole
+ * new totals rather than a delta so a dropped or repeated frame cannot drift the
+ * row, and the desk asks the open door for the real figures on any doubt.
+ */
+export interface AdminPromoMetricPulse {
+  kind: 'promo_metric';
+  id: PulseId;
+  impressions: number;
+  clicks: number;
+  profile_visits: number;
+  messages: number;
+}
+
 export interface AdminCoinsPulse {
   kind: 'coins';
   user_id: PulseId;
@@ -91,6 +110,7 @@ export type AdminPulse =
   | AdminStaffNoticePulse
   | AdminCoinRequestPulse
   | AdminPromotionPulse
+  | AdminPromoMetricPulse
   | AdminCoinsPulse
   | AdminWarningPulse;
 
@@ -112,7 +132,7 @@ const subscriptions = new Set<Subscription>();
 const healthListeners = new Set<() => void>();
 const PULSE_KINDS: ReadonlySet<string> = new Set<AdminPulseKind>([
   'comment', 'post_new', 'reaction', 'audit', 'staff_notice',
-  'coin_request', 'promotion', 'coins', 'warning',
+  'coin_request', 'promotion', 'promo_metric', 'coins', 'warning',
 ]);
 const NOTICE_KINDS: ReadonlySet<string> = new Set([
   'report', 'coin_request', 'signup', 'coin_proof', 'coin_refund', 'promotion', 'alert',
@@ -235,6 +255,9 @@ export function parseAdminPulse(data: string): AdminPulse | null {
       break;
     case 'promotion':
       if (!isPulseId(value.id) || typeof value.status !== 'string') return null;
+      break;
+    case 'promo_metric':
+      if (!isPulseId(value.id) || typeof value.impressions !== 'number') return null;
       break;
     case 'coin_request':
       if (!isPulseId(value.id) || !isPulseId(value.user_id) || typeof value.status !== 'string') return null;

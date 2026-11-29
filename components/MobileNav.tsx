@@ -20,6 +20,9 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
   const inChat = /^\/messages\/[^/]+/.test(pathname);
   const [compactPost, setCompactPost] = useState(false);
   const unread = db.unread ? db.unread.notifications : (me ? db.notifications.filter(n => n.uid === me.id && !n.read).length : 0);
+  // The chat tab counts the same rows the desktop rail counts, so a message that
+  // arrived while this screen was open does not hide behind the bell it also raised.
+  const unreadMsg = db.unread ? db.unread.messages : (me ? db.messages.filter(m => m.to === me.id && !m.read).length : 0);
   const feedNew = useNewCount('feed');
   const reelsNew = useNewCount('reels');
 
@@ -58,11 +61,13 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
   const renderTabs = () => tabs.map(tab => {
     const active = tab.href === '/' ? pathname === '/' : tab.self ? pathname === profileHref : pathname.startsWith(tab.href);
     const fresh = badgeFor(tab.href);
+    const chat = tab.href === '/messages' ? unreadMsg : 0;
     const lock = tab.gate ? featureLock(tab.gate) : null;
     return <Link key={tab.href} href={tab.href} aria-label={tab.label} aria-current={active ? 'page' : undefined} title={lock ? lock.msg : tab.label}
       className={`mnav-tab ${active ? 'active' : ''}${lock ? ' f-off' : ''}`} {...(lock ? lock.props : {})}>
       {tab.icon}
       {fresh > 0 && !lock && <span className="mnav-new">{fresh > 99 ? '99+' : `+${fresh}`}</span>}
+      {chat > 0 && !lock && <span className="mnav-badge mnav-badge-tab" aria-label={`${chat} unread messages`}>{chat > 9 ? '9+' : chat}</span>}
     </Link>;
   });
 

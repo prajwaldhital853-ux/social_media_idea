@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from apps.common.api import person
 from apps.common.pagination import KeysetPagination
 from apps.moderation.models import Report
+from apps.promotions import health
 from apps.promotions.models import Promotion
 from apps.promotions.services import campaign_figures
 
@@ -210,3 +211,18 @@ def algorithm_desk(request):
         })
     code, body = promotions.write_algorithm(request.user, request.data)
     return Response(body, status=code)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+@rbac.staff_only('promotion_algorithm')
+def promotion_health(request):
+    """Whether paid reach can work at all, checked from the dials the feed obeys.
+
+    This prints beside the knobs a seat turns, because every reach trouble this site
+    has had was a knob set to something that quietly stops the feed choosing: a
+    platform-wide pause nobody noticed, a gap wider than a page of posts, an audience
+    band no member can answer. None of those raise an error at the feed, so the desk
+    asks the question instead and reads the same gates back.
+    """
+    return Response(health.report())

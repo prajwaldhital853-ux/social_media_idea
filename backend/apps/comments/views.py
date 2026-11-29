@@ -35,6 +35,17 @@ def _pulse_comments(post, *, row=None, deleted_ids=None, parent_id=None, author_
         user_id=post.author_id).values_list('is_private', flat=True).first()
     if room:
         pulse.to_site('comment', **event)
+    else:
+        # A post the room spray cannot carry still has an audience: its author's
+        # followers are exactly the people allowed to read it, and a tally that
+        # reaches them leaves no seat showing yesterday's number beside a card
+        # that has moved on. The frame stays content-free, one wire per follower,
+        # so the count never lands in front of somebody the post itself refuses.
+        from apps.follows.models import Follow
+        for follower_id in Follow.objects.filter(
+            followee_id=post.author_id, status=Follow.Status.ACCEPTED,
+        ).values_list('follower_id', flat=True):
+            pulse.to_user(follower_id, 'comment', **event)
 
     detail = {**event, 'action': 'create' if row else 'delete',
               # Each picture of this post carries a number of its own, and the

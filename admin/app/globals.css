@@ -2453,6 +2453,87 @@ button.key:hover { border-color: #c3c9d1; color: var(--ink); background: #F7F8FA
 
 .algo-switch > span { margin: 0; }
 
+/* The one switch that stops paid reach entirely. Two look-alike chips, one of them
+   filled brand red because it is the selected one, read as an alarm either way: a
+   seat could not tell whether they were looking at a setting or a fault. So the
+   state is stated in words, coloured by whether reach is flowing, and the only
+   button beside it is the one that turns that state off. */
+.algo-stop {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.algo-stop-what {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11.4px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.algo-stop-state { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 650; }
+
+.algo-stop-state svg { width: 15px; height: 15px; }
+
+.algo-stop-state.health-ok { color: var(--green-ink); }
+
+.algo-stop-state.health-down { color: var(--red); }
+
+.algo-stop .btn { justify-self: start; }
+
+.algo-stop-note { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 3px; }
+
+/* The reach answer, row by row. A dot for the level, one line for what was checked,
+   the sentence the code wrote, and the fix under it in its own voice, so a seat
+   reads the trouble and the way out without hunting for either. */
+.algo-checks { display: flex; flex-direction: column; }
+
+.algo-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+  animation: fade 0.2s var(--ease) both;
+}
+
+.algo-check:last-child { border-bottom: 0; }
+
+.algo-check .health-dot { margin-top: 5px; }
+
+.algo-check-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.algo-check-body b { font-size: 13px; }
+
+.algo-check-body p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 78ch;
+}
+
+.algo-check-line { border-left: 2px solid var(--line); padding-left: 8px; }
+
+.algo-fix { color: rgba(16, 17, 20, 0.62); }
+
+.algo-check-name { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+
+.algo-check-name a { color: var(--ink); text-decoration: none; }
+
+.algo-check-name a:hover { text-decoration: underline; }
+
+.algo-more { align-self: flex-start; margin: 9px 0 1px; }
+
+[data-theme='dark'] .algo-fix { color: #9AA4B0; }
+
 /* ── contract 6.9/6.10: the safety, records and limits screens ─────────── */
 
 /* A number the site already refuses, marked beside the box so a seat knows which

@@ -615,7 +615,12 @@ def write_algorithm(actor, posted):
     if not updates:
         return 400, {'detail': 'Nothing to save, no dial has been turned.'}
     settings_store.write(actor, updates)
-    labels = [cached[key]['label'] for key in updates]
+    # A switch has to be named with the state it was left in. "Saved pause every
+    # promotion" is read the same way whether reach was stopped or put back, and the
+    # one dial this desk is dangerous about is exactly the one that flips both ways.
+    labels = [cached[key]['label'] if cached[key]['type'] != 'bool'
+              else f'{cached[key]["label"]} is {"on" if updates[key] else "off"}'
+              for key in updates]
     record(actor, 'promotion_algorithm', 'promotion reach controls',
            'Changed ' + ', '.join(label.lower() for label in labels) + '.')
     return 200, {

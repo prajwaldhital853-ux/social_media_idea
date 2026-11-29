@@ -17,6 +17,7 @@ number a client POSTs.
 """
 
 from datetime import timedelta
+import random
 import statistics
 
 from django.db import IntegrityError, transaction as db_atomic
@@ -436,7 +437,7 @@ def mark_promoted(items, target_type=Promotion.Target.POST):
 def place(cards, promos, organic, gap):
     """Interleave the paid cards into an ordinary page, and say which were placed.
 
-    Every paid card waits `gap` ordinary rows before it takes its place, so a
+    Every paid card waits about `gap` ordinary rows before it takes its place, so a
     campaign sits in the middle of what the reader came for instead of over it.
     Only a card that reaches the page is written to the ledger: the reach a payer
     is charged for is the reach a person actually saw. A gap wider than one page can
@@ -444,14 +445,20 @@ def place(cards, promos, organic, gap):
     nobody sells, so the card the page still owes takes its last seat.
     """
     step = max(1, gap)
+    # The row the advert lands on is drawn inside the spacing the desk set, not fixed
+    # to it: a campaign parked in the same seat of every page reads as a broken feed to
+    # a reader who refreshes, and it hands one payer the top of everyone's scroll.
+    # The draw never undercuts the gap by more than two ordinary posts.
+    want = random.randint(max(1, step - 2), step)
     paid = list(zip(cards, promos))
     merged, since, shown = [], 0, []
     for item in organic:
-        if paid and since >= step:
+        if paid and since >= want:
             card, promo = paid.pop(0)
             merged.append(card)
             shown.append(promo)
             since = 0
+            want = step
         merged.append(item)
         since += 1
     # A short page can owe several cards; two adverts glued to the tail is not the
@@ -553,18 +560,31 @@ def credited(user, promo_id, other_id):
     one who paid for it, and the reach ledger says this reader was handed the card.
     Anything else is a conversation that was going to happen anyway, and billing it
     to a campaign would sell the payer a result their coins never bought.
+
+    The reader's own tab is allowed to name the campaign, but it is not trusted to
+    know it: a walk that leaves the advert through the author's name lands on a
+    profile page that was never handed the id, and the message typed there is the
+    exact result the payer bought. So a blank, or a name that fails every test
+    below, falls back to the ledger alone — which can only ever answer with a
+    campaign this person was actually shown.
     """
-    key = str(promo_id or '')
-    if not key.isdigit() or not user.is_authenticated:
+    if not user.is_authenticated:
         return None
-    promo = Promotion.objects.filter(
-        pk=int(key), owner_id=other_id, status=Promotion.Status.ACTIVE,
-    ).first()
-    if promo is None:
-        return None
-    if not PromoImpression.objects.filter(promotion=promo, viewer=user).exists():
-        return None
-    return promo
+    named = str(promo_id or '')
+
+    def found(key=None):
+        qs = PromoImpression.objects.select_related('promotion').filter(
+            viewer=user, promotion__owner_id=other_id, promotion__status=Promotion.Status.ACTIVE,
+        )
+        if key is not None:
+            qs = qs.filter(promotion_id=int(key))
+        # One message answers one advert. When a reader was handed several of the
+        # same payer's campaigns, the card they met last is the one they walked from.
+        row = qs.first()
+        return row.promotion if row is not None else None
+
+    promo = found(named) if named.isdigit() else None
+    return promo if promo is not None else found()
 
 
 def _rate(numerator, denominator, places):
@@ -636,7 +656,7 @@ def campaign_figures(promos):
 
 
 def report_to_owner(promo_id):
-    """Tell the payer what their campaign has added up to, in the ledger's own numbers.
+    """Tell the payer, and every staff seat, what their campaign has added up to.
 
     The counters rise through a queryset `update()`, which fires no signal and so no
     pulse, which left an analytics screen showing the figures as of the moment its tab
@@ -645,6 +665,11 @@ def report_to_owner(promo_id):
     carries the totals rather than a delta so a repeated frame is harmless, and it
     carries the divided figures too — a payer watching a campaign sees the cost per
     thousand move with the showing that produced it, not only after a reload.
+
+    Staff get the same frame for one extra reason: a seat checking whether an
+    advert is working has to watch the answer arrive, not reload a page and hope.
+    A campaign that shows no message ever is the difference between a reach trouble
+    and a paying customer who never got the result they bought.
     """
     try:
         from apps.common import pulse
@@ -659,6 +684,9 @@ def report_to_owner(promo_id):
                           conversion_rate=tuned.get('conversion_rate'),
                           engagement_rate=tuned.get('engagement_rate'),
                           quality=tuned.get('quality'))
+            pulse.to_staff('promo_metric', id=str(promo.pk),
+                           impressions=promo.impressions, clicks=promo.clicks,
+                           profile_visits=promo.profile_visits, messages=promo.messages)
     except Exception:  # noqa: BLE001 - the number is already banked; the wire is a courtesy
         pass
 
@@ -707,6 +735,13 @@ def candidates(user, limit=2, target_type=None, tuned=None):
         ).values('promotion_id').annotate(total=Count('id')):
             shown[row['promotion_id']] = row['total']
     priors = ad_priors(promos, dial['weights'])
+    # One advert holding every seat all day is how a paid campaign reads as a bug from
+    # the reader's chair. So the shelf is ordered in bands, not to the last decimal: a
+    # campaign this person has not met today leads one they have, and inside a band the
+    # seat is drawn rather than inherited from the price or the age of the buy. A
+    # reader who genuinely prefers one campaign still gets it — the band is the
+    # interest dial's own width, so a clear lead stays a clear lead.
+    band = max(1.0, abs(float(dial['floor'] or 1)) / 2)
     named, strangers = [], []
     for promo in promos:
         if dial['repeat'] and shown.get(promo.pk, 0) >= dial['repeat']:
@@ -717,13 +752,16 @@ def candidates(user, limit=2, target_type=None, tuned=None):
             continue
         score = scores.score(promo, user)
         prior = priors.get(promo.pk, 0)
+        met = 1 if shown.get(promo.pk, 0) else 0
         # The same money and the same wait still break a tie, so one campaign
         # cannot outwait the rest of the shelf.
         wallet = (-float(promo.budget or 0), promo.created_at)
+        seat = (-round(score / band), met, random.random(), -score)
         if promo.owner_id == user.pk or score >= dial['floor']:
-            named.append(((-score,) + wallet, promo))
+            named.append((seat + wallet, promo))
         else:
-            strangers.append(((-prior,) + wallet + (-score,), promo))
+            strangers.append(((-round(prior / band), met, random.random(), -prior)
+                              + wallet + (-score,), promo))
     # Equally likely people, equally willing payers: the bigger buy leads, and the
     # older campaign leads inside that. A named reader never waits behind a stranger.
     for tier in (named, strangers):

@@ -271,14 +271,24 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
               // arrived yet is still something somebody bought.
               const promo = activePromo('post', slide.post.id);
               const paid = (!!promo || slide.post.promoted) && !own;
+              // The clip's own row names the campaign that bought it, so a tap on a
+              // disclosed paid clip is counted whether or not this tab holds the
+              // campaign — a label with no tally behind it is a broken promise.
+              const promoId = promo?.id || slide.post.promoId;
               const askReel = () => {
-                if (promo && !own) void trackPromo(promo.id, 'click');
+                if (promoId && !own) void trackPromo(promoId, 'click');
                 const seed = slide.post.text?.trim()
                   ? t('promoAsk', { text: slide.post.text.trim().slice(0, 80) })
                   : t('promoAskBare');
                 router.push(me
-                  ? `/messages/${slide.author.username}?text=${encodeURIComponent(seed)}${promo ? `&promo=${promo.id}` : ''}`
+                  ? `/messages/${slide.author.username}?text=${encodeURIComponent(seed)}${promoId ? `&promo=${promoId}` : ''}`
                   : '/login');
+              };
+              // Going to look at the person behind a paid clip is the answer the payer
+              // is closest to a sale, and until the tap is written down the number
+              // simply does not exist.
+              const visitAuthor = () => {
+                if (promoId && !own) void trackPromo(promoId, 'profile');
               };
               return (
                 <div className="reel-slide" key={slide.key}>
@@ -335,7 +345,7 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
                   )}
                   <div className="reel-rail">
                     <div className="reel-avatar">
-                      <Link href={`/u/${slide.author.username}`} aria-label={slide.author.name}>
+                      <Link href={`/u/${slide.author.username}`} aria-label={slide.author.name} onClick={visitAuthor}>
                         <Avatar user={slide.author} size={46} />
                       </Link>
                       {!own && !isBlocked(slide.author.id) && (
@@ -396,7 +406,7 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
                         </button>
                       </div>
                     )}
-                    <Link href={`/u/${slide.author.username}`} className="reel-author">
+                    <Link href={`/u/${slide.author.username}`} className="reel-author" onClick={visitAuthor}>
                       {slide.author.name || slide.author.username}
                       {slide.author.verified && <VerifiedBadge size={14} />}
                     </Link>
