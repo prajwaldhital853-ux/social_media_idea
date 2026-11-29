@@ -25,10 +25,17 @@ from .auth import _holds_a_seat, decode_token, set_auth_cookies
 from .models import RefreshSession, SavedAccount
 from . import safety
 
-COOKIE = 'exposing_saved'
-# The roster cookie is only ever sent to these two paths, so a leak through any
-# other request this browser makes — an image, a log, a proxy — cannot carry it.
-PATH = '/api/auth/saved'
+COOKIE = 'exposing_roster'
+# Scoped to the auth doors rather than to `saved` alone, because the key has to
+# arrive on the request that *writes* the roster: a cookie filed under
+# `/api/auth/saved` is never sent to `/api/auth/login/`, so every sign-in minted
+# a fresh roster and the list could never hold a second account. It stays
+# HttpOnly, Lax, secure and off every other path on the site.
+#
+# The name is new along with the path on purpose. A browser that already holds a
+# roster cookie under the old path would otherwise send two cookies with the
+# same name, and which one the server reads is a detail nobody can see from here.
+PATH = '/api/auth'
 LIMIT = 3
 # The cookie and the seat are the same length on purpose: the roster outliving the
 # session it points at would be a promise the server cannot keep.
@@ -123,14 +130,16 @@ def remember(request, response, user, device_id=''):
     live = _rows(key_hash)
     existing = next((row for row in live if row.user_id == user.pk), None)
     if existing is None:
-        if len(live) >= LIMIT:
-            return _set_cookie(response, key)
-        try:
-            SavedAccount.objects.create(user=user, key_hash=key_hash, device_id=(device_id or '')[:80])
-        except Exception:
-            # A second tab signing in at the same instant hits the unique pair.
-            # Whoever lost the race already has the row, which is the outcome.
-            pass
+        # A row that names no device can never be switched to: `_live_session`
+        # matches the seat by device, so filing it would offer a shortcut that
+        # always fails. The key still goes out, so the next visit can file it.
+        if device_id and len(live) < LIMIT:
+            try:
+                SavedAccount.objects.create(user=user, key_hash=key_hash, device_id=device_id[:80])
+            except Exception:
+                # A second tab signing in at the same instant hits the unique pair.
+                # Whoever lost the race already has the row, which is the outcome.
+                pass
     else:
         existing.device_id = (device_id or existing.device_id or '')[:80]
         existing.save()

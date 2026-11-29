@@ -973,4 +973,10 @@ def google(request):
 @permission_classes([IsAuthenticated])
 def me(request):
     from apps.common.sync import me_payload
-    return Response(me_payload(request.user))
+    resp = Response(me_payload(request.user))
+    # Every account that was already sitting in a seat when the switcher shipped
+    # has a live session and no roster row, because rows used to be minted only
+    # at the sign-in door - and a browser that clears its storage keeps the seat
+    # while losing the cookie that named its roster. This page load is the one
+    # thing every visit does, so the roster rebuilds itself here.
+    return switching.remember(request, resp, request.user, _seat_device(request, request.user))
