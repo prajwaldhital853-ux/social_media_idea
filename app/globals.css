@@ -8274,6 +8274,18 @@ a.market-card { text-decoration: none; }
   .shell.feed-page .media-mosaic.mixed { height: 500px; }
 }
 
+/* A photo taken on a phone is taller than it is wide, and the desktop column is
+   600px across, so such a picture arrived as a card over a thousand pixels tall:
+   it swallowed the whole window and pushed the rest of the feed off the page.
+   The picture is still shown whole and still uncropped, the frame simply stops
+   growing and the dark box a clip already sits in holds the sides. The phone is
+   untouched, because there the hand sets the width and the same photo fits. */
+@media (min-width: 1024px) {
+  .media-mosaic.single-photo img { max-height: min(70svh, 620px); }
+  /* The post's own page is where a picture is looked at, so it keeps more room. */
+  .thread-view .post-featured .media-mosaic.single-photo img { max-height: min(80svh, 720px); }
+}
+
 /* The reels rail is a thumb target list. The circles were sized for a cursor,
    and the running total belonged under the icon rather than inside it, so the
    button keeps its disc and every count hangs in the same band below it. */
