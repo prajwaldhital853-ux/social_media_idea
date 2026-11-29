@@ -9494,3 +9494,41 @@ html { overscroll-behavior-y: none; }
   color: #f2f3f4;
   text-align: center;
 }
+
+/* The account switcher: the seats this one browser may stand up again without a
+   password. Every row the server returns is a session that is still alive, so a
+   sign-out, an admin lock or an expiry takes the row away on the next read. */
+.acct-menu { width: min(268px, calc(100vw - 32px)); padding: 8px; }
+.acct-menu-head {
+  font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted); padding: 4px 8px 6px;
+}
+.acct-row { display: flex; align-items: center; gap: 4px; border-radius: 12px; padding: 3px 4px; }
+.acct-row:hover { background: var(--soft); }
+.acct-row.is-current { opacity: .72; }
+.acct-row-pick {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  background: none; border: 0; padding: 4px 6px; margin: 0; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; border-radius: 10px;
+}
+.acct-row-pick:disabled { cursor: wait; opacity: .6; }
+.acct-row-name {
+  display: flex; flex-direction: column; min-width: 0;
+  font-size: 14px; font-weight: 750; letter-spacing: -.01em;
+}
+.acct-row-sub { font-size: 12px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-row-tag { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--muted); padding-right: 4px; }
+.acct-row-drop {
+  flex-shrink: 0; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: 9999px; color: var(--muted); cursor: pointer; padding: 0;
+}
+.acct-row-drop:hover { background: var(--red-soft); color: var(--danger); }
+.acct-add {
+  display: flex; align-items: center; gap: 9px; margin-top: 4px;
+  border-top: 1px solid var(--line); border-radius: 0 0 12px 12px;
+}
+.acct-menu-note { font-size: 11.5px; color: var(--muted); padding: 6px 8px 2px; line-height: 1.4; }
+.icon-btn.busy { opacity: .55; pointer-events: none; }
+@media (max-width: 768px) {
+  .acct-menu { right: -44px; }
+}

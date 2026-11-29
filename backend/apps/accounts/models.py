@@ -77,6 +77,32 @@ class DeviceTrust(models.Model):
         constraints = [models.UniqueConstraint(fields=['user', 'device_id'], name='one_trust_per_user_device')]
 
 
+class SavedAccount(models.Model):
+    """One account kept on the account switcher of the browser that signed into it.
+
+    The switcher is not a second kind of login, so it stores no second kind of
+    secret: the row only says "this browser has a live seat for this account".
+    `key_hash` names the browser (the hash of a random id held in an HttpOnly,
+    path-scoped cookie), and switching spends the RefreshSession the account
+    already owns. Sign out, an admin lock and a password reset all end that
+    session, which ends the switch with it — nothing here can outlive a seat.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_accounts')
+    key_hash = models.CharField(max_length=64)
+    device_id = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['key_hash', 'user'], name='one_save_per_browser_account'),
+        ]
+        indexes = [
+            models.Index(fields=['key_hash', '-last_used_at'], name='saved_browser_recent'),
+        ]
+
+
 class EmailOTP(models.Model):
     PURPOSES = [
         ('login', 'New device login'), ('unlock', 'Account unlock'),

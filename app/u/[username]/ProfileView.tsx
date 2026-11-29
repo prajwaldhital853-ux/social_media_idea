@@ -9,6 +9,7 @@ import NoticeBanner from '@/components/NoticeBanner';
 import Avatar from '@/components/Avatar';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import EditProfileModal from '@/components/EditProfileModal';
+import AccountSwitcher from '@/components/AccountSwitcher';
 import ImageCropper from '@/components/ImageCropper';
 import Lightbox from '@/components/Lightbox';
 import { useApp } from '@/lib/AppContext';
@@ -336,6 +337,7 @@ export default function UserProfilePage() {
                 {IC.bookmark}
               </button>
             )}
+            {own && <AccountSwitcher />}
             <button type="button" className="icon-btn" aria-label={t('share')} title={t('share')} onClick={() => void shareProfile()}>{IC.share}</button>
             {!own && who && (
               <div className="post-menu-wrap">

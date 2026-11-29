@@ -1,10 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import switching, views
 
 urlpatterns = [
     path('auth/signup/', views.signup),
     path('auth/login/', views.login),
+    path('auth/saved/', switching.saved_list),
+    path('auth/saved/<int:pk>/switch/', switching.switch_account),
+    path('auth/saved/<int:pk>/', switching.remove_saved),
     path('auth/otp/', views.otp_verify),
     path('auth/otp/resend/', views.otp_resend),
     path('auth/refresh/', views.refresh),
