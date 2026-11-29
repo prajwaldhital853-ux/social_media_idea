@@ -668,7 +668,9 @@ export const I18N = {
     emailNotVerified: 'That email address is not verified yet, so it cannot sign in. We just sent a fresh code to it.',
     waking: 'The server sleeps between visits. Waking it takes about half a minute on the first try…',
     googleHandoff: 'Finishing the Google account for {email}: pick a username, birth date and country.',
-    googleUnavailable: 'Google sign-in is unavailable right now.'
+    googleUnavailable: 'Google sign-in is unavailable right now.',
+    muteChime: 'Stop the sound for new comments',
+    unmuteChime: 'Play a soft sound for new comments'
   },
   ne: {
     home: 'गृहपृष्ठ',
@@ -1331,7 +1333,9 @@ export const I18N = {
     emailNotVerified: 'त्यो इमेल ठेगाना अझै प्रमाणित भएको छैन, त्यसैले साइन इन हुन सकेन। हामीले भर्खरै नयाँ कोड पठाएका छौं।',
     waking: 'सर्भर सुतिरहेको छ। पहिलो पटक उठ्न करिब आधा मिनेट लाग्न सक्छ…',
     googleHandoff: '{email} गूगल खाता पूरा गर्नुहोस्: प्रयोगकर्तानाम, जन्ममिति र देश छान्नुहोस्।',
-    googleUnavailable: 'अहिले गूगल साइन इन उपलब्ध छैन।'
+    googleUnavailable: 'अहिले गूगल साइन इन उपलब्ध छैन।',
+    muteChime: 'नयाँ टिप्पणीको आवाज बन्द गर्नुहोस्',
+    unmuteChime: 'नयाँ टिप्पणीमा नरम आवाज बजाउनुहोस्'
   }
 } as const;
 

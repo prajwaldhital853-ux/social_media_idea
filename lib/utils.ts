@@ -28,6 +28,7 @@ export const uid = (): string => {
 export const KEY = 'exposing-demo-v1';
 export const THEME_KEY = 'exposing-theme';
 export const LANG_KEY = 'exposing-lang';
+export const SOUND_KEY = 'exposing-sound';
 export const DAY = 86400000;
 
 export const hash = (s: string): number => {
