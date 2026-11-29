@@ -590,6 +590,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [serverMode, selfId, pathname, pullBadges]);
 
   /**
+   * The comment chime, and the rules about when a page is allowed to make a noise.
+   *
+   * Both the live line and the tray watch come through here, so the throttle, the mute
+   * and the visibility test are written once. `sound` is read from a ref because the
+   * stream is built one time per seat and never rebuilt when a preference changes —
+   * a listener that closed over the old value would keep chiming for somebody who had
+   * just asked for quiet.
+   */
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  /** When this tab stopped being watchable, and when it started again. */
+  const hiddenAt = useRef(0);
+  const wokeAt = useRef(0);
+  const lastChime = useRef(0);
+  useEffect(() => {
+    const fold = () => {
+      if (document.visibilityState === 'hidden') hiddenAt.current = Date.now();
+      else wokeAt.current = Date.now();
+    };
+    fold();
+    document.addEventListener('visibilitychange', fold);
+    return () => document.removeEventListener('visibilitychange', fold);
+  }, []);
+
+  const chimeNow = () => {
+    if (!soundRef.current || document.visibilityState !== 'visible') return;
+    // Two people answering at once is one event to the person reading it, and this is
+    // what keeps the live line and the tray watch from saying the same thing twice.
+    const now = Date.now();
+    if (now - lastChime.current < 1200) return;
+    lastChime.current = now;
+    playChime();
+  };
+
+  /**
    * The bell's live line. Server-Sent Events push every new notification row;
    * when the stream dies three times in a row the hook drops to HTTP polling
    * with a growing interval, and keeps trying the stream again every minute.
@@ -624,6 +659,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // /messages never reaches anyone who is not already there.
         void refreshList('inbox', inboxListDef(selfId));
       }
+      if (row.kind === 'comment' || row.kind === 'reply') chimeNow();
       if (row.kind === 'follow_request' || row.kind === 'follow_accept') {
         // Asking and answering both move an edge the cache still holds in its
         // old shape. The requests panel and every follow button read that
@@ -909,29 +945,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [serverMode, selfId]);
 
-  /** The moment this tab came back from the background, when its missed rows all land at once. */
-  const wokeAt = useRef(0);
-  useEffect(() => {
-    const wake = () => { if (document.visibilityState === 'visible') wokeAt.current = Date.now(); };
-    document.addEventListener('visibilitychange', wake);
-    return () => document.removeEventListener('visibilitychange', wake);
-  }, []);
-
   /**
-   * The comment chime: a word written on the member's own post is heard as well as
-   * counted, but only by somebody who is looking at the page when it happens.
-   *
-   * The tray is watched rather than the stream, because the tray fills three ways —
-   * the live line, the fallback poll, and the refresh that runs the moment a tab wakes —
-   * and a sound hung off one of them would go quiet for a comment that arrived by
-   * another. Nothing tells the three apart, so what decides is the tab being visible,
-   * the trip back from the background being old enough that its burst has been seen, and
-   * a handful of rows landing together being a list caught up rather than a comment
-   * written. A reply is mapped to a comment already, so a thread on the member's post
-   * speaks for itself the same way.
+   * The tray is watched beside the live line, because the tray fills three ways — the
+   * stream, the fallback poll, and the refresh that runs the moment a tab wakes — and a
+   * sound hung off one of them would go quiet for a comment that arrived by another.
+   * The stream already spoke for its own rows, so what this catches is a comment that
+   * reached the page by the slower doors.
    */
   const heard = useRef<Set<string> | null>(null);
-  const lastChime = useRef(0);
   useEffect(() => {
     if (!serverMode || !selfId) { heard.current = null; return; }
     const rows = db.notifications;
@@ -945,16 +966,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const fresh = rows.filter(n => !seen.has(n.id));
     if (!fresh.length) return;
     fresh.forEach(n => seen.add(n.id));
-    if (!sound || document.visibilityState !== 'visible') return;
     const now = Date.now();
-    if (now - wokeAt.current < 2500) return;
-    const news = fresh.filter(n => n.kind === 'comment');
-    if (!news.length || news.length > 2) return;
-    // Two people answering at once is one event to the person reading it.
-    if (now - lastChime.current < 1500) return;
-    lastChime.current = now;
-    playChime();
-  }, [serverMode, selfId, db.notifications, sound]);
+    // A tab that closed its stream while it was covered reopens it and gets one burst of
+    // everything written in its absence. Stepping away for a moment is still worth
+    // hearing about; an hour is a backlog, and a page that rings on a backlog is a page
+    // that gets muted. Only a catch-up right after the return is judged this way.
+    if (now - wokeAt.current < 8000 && wokeAt.current - hiddenAt.current > 120000) return;
+    if (!fresh.some(n => n.kind === 'comment')) return;
+    chimeNow();
+  }, [serverMode, selfId, db.notifications]);
 
   async function bootstrap() {
     try {
