@@ -234,6 +234,8 @@ export interface CoinRequest {
   method: 'bank' | 'qr';
   reference: string;
   screenshot?: string;
+  /** The receipt a bank hands over as a document instead of a picture. */
+  pdf?: string;
   ts: number;
   status: 'pending' | 'approved' | 'rejected' | 'refunded';
   note?: string;

@@ -267,7 +267,8 @@ def queue_coin_request_email(coin_request):
             ('Amount', f'NPR {coin_request.amount}'),
             ('Paid by', 'bank transfer' if coin_request.method == 'bank' else 'QR / wallet'),
             ('Their reference', coin_request.reference or 'not given'),
-            ('Payment proof', 'attached' if coin_request.screenshot_url else 'none attached'),
+            ('Payment proof', 'attached'
+             if (coin_request.screenshot_url or coin_request.pdf_url) else 'none attached'),
             ('Filed at', timezone.localtime(coin_request.created_at).strftime('%d %b %Y at %H:%M')),
         ),
         cta_label='Open the coins desk',

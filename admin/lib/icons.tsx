@@ -22,6 +22,7 @@ export const IC = {
   check: svg(<path d="M5 13l4 4 10-10"/>),
   x: svg(<path d="M6 6l12 12M18 6L6 18"/>),
   plus: svg(<path d="M12 5v14M5 12h14"/>),
+  minus: svg(<path d="M5 12h14"/>),
   refresh: svg(<><path d="M20 12a8 8 0 10-3 6.2"/><path d="M20 6v6h-6"/></>),
   copy: svg(<><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M14 5h5v5"/></>),
   alert: svg(<><path d="M12 4l8 15H4l8-15z"/><path d="M12 10v4M12 17h.01"/></>),

@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .features import notice as feature_notice
-from .media import CLIP_MAX, save_upload
+from .media import CLIP_MAX, PDF_MAX, PDF_TYPE, save_upload
 
 MAX_BYTES = 150 * 1024 * 1024
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
@@ -24,7 +24,9 @@ EXTENSIONS = {
     'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp',
     'image/gif': '.gif', 'image/avif': '.avif',
     'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov',
+    'application/pdf': '.pdf',
 }
+PDF_HEAD = b'%PDF-'
 
 
 def _kind(content_type):
@@ -32,7 +34,24 @@ def _kind(content_type):
         return 'image'
     if content_type in VIDEO_TYPES:
         return 'video'
+    if content_type == PDF_TYPE:
+        return 'pdf'
     return None
+
+
+def _is_pdf(upload):
+    """Whether the bytes say PDF, which is the only claim a filename gets to make.
+
+    Without this, a member's "receipt" is whatever the client declared it to be, and
+    the desk opens a file whose first five bytes turned out to be something else.
+    """
+    try:
+        upload.seek(0)
+        head = upload.read(len(PDF_HEAD))
+        upload.seek(0)
+    except (AttributeError, OSError, ValueError):
+        return False
+    return head == PDF_HEAD
 
 
 @api_view(['POST'])
@@ -43,7 +62,7 @@ def upload(request):
         return Response({'detail': 'No file received.'}, status=400)
     kind = _kind(upload.content_type or '')
     if not kind:
-        return Response({'detail': 'Only JPEG, PNG, WebP, GIF, AVIF, MP4, WebM or MOV files are allowed.'}, status=400)
+        return Response({'detail': 'Only JPEG, PNG, WebP, GIF, AVIF, MP4, WebM, MOV or PDF files are allowed.'}, status=400)
     if kind == 'video':
         # The composer hides the reel choice when the desk closes it, and this is the
         # same answer for a client that never got that message. A photo still uploads:
@@ -53,6 +72,17 @@ def upload(request):
             return refused
     if upload.size > MAX_BYTES:
         return Response({'detail': 'File is larger than 150 MB.'}, status=400)
+    # A receipt is pages of text and a stamp, so it gets its own ceiling rather than
+    # the one a video needs, and it is the only type here verified by its bytes: what
+    # comes back out is opened by a person at the bank desk.
+    if kind == 'pdf':
+        if upload.size > PDF_MAX:
+            return Response({
+                'detail': f'A payment PDF has to be under {PDF_MAX // 1024 // 1024} MB, '
+                          f'this one is {round(upload.size / 1024 ** 2, 1)} MB.',
+            }, status=400)
+        if not _is_pdf(upload):
+            return Response({'detail': 'That file is not a PDF, whatever its name says.'}, status=400)
     # A clip is kept in the database now, because on a hosted server that is the only
     # place a rebuild cannot erase, and a row carries a lighter ceiling than a disk
     # ever did. Naming the number here is what turns a vanished reel into a file the
