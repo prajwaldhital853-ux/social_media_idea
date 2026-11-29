@@ -670,7 +670,9 @@ export const I18N = {
     googleHandoff: 'Finishing the Google account for {email}: pick a username, birth date and country.',
     googleUnavailable: 'Google sign-in is unavailable right now.',
     muteChime: 'Stop the sound for new comments',
-    unmuteChime: 'Play a soft sound for new comments'
+    unmuteChime: 'Play a soft sound for new comments',
+    soundAlerts: 'Comment sound',
+    soundAlertsSub: 'A soft chime when someone comments on your post while the site is open. Turning it on plays the sound once so you know it works.'
   },
   ne: {
     home: 'गृहपृष्ठ',
@@ -1335,7 +1337,9 @@ export const I18N = {
     googleHandoff: '{email} गूगल खाता पूरा गर्नुहोस्: प्रयोगकर्तानाम, जन्ममिति र देश छान्नुहोस्।',
     googleUnavailable: 'अहिले गूगल साइन इन उपलब्ध छैन।',
     muteChime: 'नयाँ टिप्पणीको आवाज बन्द गर्नुहोस्',
-    unmuteChime: 'नयाँ टिप्पणीमा नरम आवाज बजाउनुहोस्'
+    unmuteChime: 'नयाँ टिप्पणीमा नरम आवाज बजाउनुहोस्',
+    soundAlerts: 'टिप्पणीको आवाज',
+    soundAlertsSub: 'साइट खुलाइरहँदा कसैले तपाईंको पोस्टमा टिप्पणी गरे नरम आवाज बज्छ। चालु गर्दा एक पटक बजेर काम गर्छ भन्ने देखाउँछ।'
   }
 } as const;
 

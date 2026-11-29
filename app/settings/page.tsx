@@ -16,7 +16,7 @@ import { KEY } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 
 export default function SettingsPage() {
-  const { db, me, t, theme, toggleTheme, updateLang, setDb, showToast, showConfirm, logout, updateProfile, serverMode, ready, incomingRequests } = useApp();
+  const { db, me, t, theme, toggleTheme, sound, toggleSound, updateLang, setDb, showToast, showConfirm, logout, updateProfile, serverMode, ready, incomingRequests } = useApp();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -225,6 +225,15 @@ export default function SettingsPage() {
               <small>{pushOn === 'blocked' ? t('pushBlockedSub') : t('pushAlertsSub')}</small>
             </span>
             <button type="button" role="switch" aria-checked={pushOn === 'on'} disabled={pushBusy || pushOn === 'unsupported'} aria-label={t('pushAlerts')} className={`switch ${pushOn === 'on' ? 'on' : ''}`} onClick={() => setPush(pushOn !== 'on')}>
+              <span className="switch-knob" />
+            </button>
+          </div>
+          <div className="settings-row">
+            <span className="settings-row-copy">
+              <b>{t('soundAlerts')}</b>
+              <small>{t('soundAlertsSub')}</small>
+            </span>
+            <button type="button" role="switch" aria-checked={sound} aria-label={t('soundAlerts')} className={`switch ${sound ? 'on' : ''}`} onClick={toggleSound}>
               <span className="switch-knob" />
             </button>
           </div>
