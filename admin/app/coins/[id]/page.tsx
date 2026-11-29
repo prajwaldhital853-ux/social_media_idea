@@ -34,6 +34,7 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
   const [reason, setReason] = useState('');
   const [proof, setProof] = useState<{ which: 'payment' | 'refund'; link: ProofLink } | null>(null);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [broken, setBroken] = useState<Record<string, string>>({});
   const [working, setWorking] = useState(false);
   const [mail, setMail] = useState('');
   const timer = useRef<number | null>(null);
@@ -78,6 +79,7 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
 
   const showProof = async (which: 'payment' | 'refund') => {
     setError(null);
+    setBroken(prev => ({ ...prev, [which]: '' }));
     try {
       setClosed(prev => ({ ...prev, [which]: false }));
       setProof({ which, link: await api<ProofLink>(`admin/coins/${params.id}/receipt-link/${which === 'refund' ? '?for=refund' : ''}`) });
@@ -206,10 +208,15 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
 
             <Section title="The payment proof">
               {row.has_proof ? (
-                proof?.which === 'payment' && !closed.payment ? (
+                proof?.which === 'payment' && !closed.payment && !broken.payment ? (
                   <div className="proof" data-proof>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={proof.link.href} alt={`Payment proof for @${row.card.username}`} className="proof-img"/>
+                    <img
+                      src={proof.link.href}
+                      alt={`Payment proof for @${row.card.username}`}
+                      className="proof-img"
+                      onError={() => setBroken(prev => ({ ...prev, payment: 'That receipt is not on the server any more. Ask them to send it again.' }))}
+                    />
                     <p className="note row">
                       {IC.lock}
                       <span>This link closes after {Math.round(proof.link.expires_in / 60)} minutes and is
@@ -220,9 +227,11 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
                   <div className="proof-shut">
                     <button type="button" className="btn ghost tiny" disabled={working}
                       onClick={() => void showProof('payment')} data-proof-open>
-                      {IC.eye}<span>{closed.payment ? 'Ask for the link again' : 'Open the payment proof'}</span>
+                      {IC.eye}<span>{closed.payment || broken.payment ? 'Ask for the link again' : 'Open the payment proof'}</span>
                     </button>
-                    {closed.payment && <p className="note row"><span>That view has closed. Nothing was downloaded.</span></p>}
+                    {broken.payment
+                      ? <p className="note row" data-proof-broken><span>{broken.payment}</span></p>
+                      : closed.payment && <p className="note row"><span>That view has closed. Nothing was downloaded.</span></p>}
                   </div>
                 )
               ) : (
@@ -257,10 +266,15 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
                   )}
                 </ul>
                 {refund.has_proof ? (
-                  proof?.which === 'refund' && !closed.refund ? (
+                  proof?.which === 'refund' && !closed.refund && !broken.refund ? (
                     <div className="proof" data-refund-proof>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={proof.link.href} alt={`Refund proof for @${row.card.username}`} className="proof-img"/>
+                      <img
+                        src={proof.link.href}
+                        alt={`Refund proof for @${row.card.username}`}
+                        className="proof-img"
+                        onError={() => setBroken(prev => ({ ...prev, refund: 'That screenshot is not on the server any more. Ask them to attach it again.' }))}
+                      />
                       <p className="note row">
                         {IC.lock}
                         <span>The screenshot they attached to the refund ask. It closes with the same
@@ -268,10 +282,13 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
                       </p>
                     </div>
                   ) : (
-                    <button type="button" className="btn ghost tiny" disabled={working}
-                      onClick={() => void showProof('refund')} data-refund-proof-open>
-                      {IC.eye}<span>{closed.refund ? 'Ask for that link again' : 'Open their refund screenshot'}</span>
-                    </button>
+                    <>
+                      <button type="button" className="btn ghost tiny" disabled={working}
+                        onClick={() => void showProof('refund')} data-refund-proof-open>
+                        {IC.eye}<span>{closed.refund || broken.refund ? 'Ask for that link again' : 'Open their refund screenshot'}</span>
+                      </button>
+                      {!!broken.refund && <p className="note row" data-refund-proof-broken><span>{broken.refund}</span></p>}
+                    </>
                   )
                 ) : (
                   <p className="empty-note">{IC.x}<span>They did not attach a screenshot to the ask.</span></p>
