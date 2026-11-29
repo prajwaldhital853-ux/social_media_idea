@@ -8284,10 +8284,10 @@ a.market-card { text-decoration: none; }
 /* A photo taken on a phone is taller than it is wide, and the desktop column is
    600px across, so such a picture arrived as a card over a thousand pixels tall:
    it swallowed the whole window and pushed the rest of the feed off the page.
-   The frame now stops at the picture rather than at the column, so the cap makes
-   a tall photo narrower instead of banding it in black on either side, and the
-   space left around it is the card's own colour whatever the browser decides.
-   Nothing here reaches a hand, where the screen already sets the width. */
+   The frame hugs the picture rather than the column, and the cap is high enough
+   that an ordinary portrait still fills the card at full width; only a genuinely
+   tall shot is scaled down to stay inside the window, and it narrows rather than
+   banding in black. Nothing here reaches a hand, where the screen sets the width. */
 @media (min-width: 1024px) {
   .media-mosaic.single-photo {
     width: fit-content;
@@ -8302,10 +8302,10 @@ a.market-card { text-decoration: none; }
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: min(70svh, 620px);
+    max-height: min(92svh, 860px);
   }
   /* The post's own page is where a picture is looked at, so it keeps more room. */
-  .thread-view .post-featured .media-mosaic.single-photo img { max-height: min(80svh, 720px); }
+  .thread-view .post-featured .media-mosaic.single-photo img { max-height: min(92svh, 900px); }
 }
 
 /* The reels rail is a thumb target list. The circles were sized for a cursor,
