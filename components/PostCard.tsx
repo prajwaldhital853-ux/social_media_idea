@@ -109,7 +109,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
   const [sharing, setSharing] = useState(false);
   const warmed = useRef(false);
 
-  const promo = activePromo('post', post.id);
+  const promo = activePromo('post', post.id) || post.promo;
   // The disclosure comes from the server's own answer, not only from what this cache
   // happens to hold: a card whose campaign row has not landed here yet is still a
   // post somebody paid for, and a reader is owed the line over it either way.
@@ -234,19 +234,19 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
       {paid && (
         <div className="promoted-row">
           <span className="promoted-chip">{IC.chart}{t('promoted')}</span>
-          {promo && (
-            <button type="button" className="promoted-why" onClick={e => { e.stopPropagation(); setWhyOpen(v => !v); }}>
-              {t('whySee')}
-            </button>
-          )}
-          {whyOpen && promo && (
+          <button type="button" className="promoted-why" onClick={e => { e.stopPropagation(); setWhyOpen(v => !v); }}>
+            {t('whySee')}
+          </button>
+          {whyOpen && (
             <div className="promoted-pop" onClick={e => e.stopPropagation()}>
               <p>{me ? t('promoWhy') : t('promoWhyGuest')}</p>
-              <p className="promoted-target">
-                {[promo.category && `#${promo.category}`, `${promo.ageMin}–${promo.ageMax}`,
-                  promo.country || t('allLocations')].filter(Boolean).join(' · ')}
-                {(promo.cities || []).length ? `: ${(promo.cities || []).join(', ')}` : ''}
-              </p>
+              {promo && (
+                <p className="promoted-target">
+                  {[promo.category && `#${promo.category}`, `${promo.ageMin}–${promo.ageMax}`,
+                    promo.country || t('allLocations')].filter(Boolean).join(' · ')}
+                  {(promo.cities || []).length ? `: ${(promo.cities || []).join(', ')}` : ''}
+                </p>
+              )}
               {!own && menuItem(t('hidePromo'), () => { setPromoHidden(true); showToast(t('promoHidden')); })}
             </div>
           )}
@@ -279,7 +279,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
             {!own && (
               <FeedFollow author={author} />
             )}
-            <span className="post-time">{ago(post.ts, db.lang)}</span>
+            {!paid && <span className="post-time">{ago(post.ts, db.lang)}</span>}
             {post.audience === 'followers' && <span className="post-audience" title="Followers only">{IC.users}</span>}
             {post.edited && <span className="post-edited">· {t('edited')}</span>}
             <div className="post-menu-wrap">

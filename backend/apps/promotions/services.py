@@ -17,6 +17,7 @@ number a client POSTs.
 """
 
 from datetime import timedelta
+import random
 import statistics
 
 from django.db import IntegrityError, transaction as db_atomic
@@ -436,7 +437,7 @@ def mark_promoted(items, target_type=Promotion.Target.POST):
 def place(cards, promos, organic, gap):
     """Interleave the paid cards into an ordinary page, and say which were placed.
 
-    Every paid card waits `gap` ordinary rows before it takes its place, so a
+    Every paid card waits about `gap` ordinary rows before it takes its place, so a
     campaign sits in the middle of what the reader came for instead of over it.
     Only a card that reaches the page is written to the ledger: the reach a payer
     is charged for is the reach a person actually saw. A gap wider than one page can
@@ -444,14 +445,20 @@ def place(cards, promos, organic, gap):
     nobody sells, so the card the page still owes takes its last seat.
     """
     step = max(1, gap)
+    # The row the advert lands on is drawn inside the spacing the desk set, not fixed
+    # to it: a campaign parked in the same seat of every page reads as a broken feed to
+    # a reader who refreshes, and it hands one payer the top of everyone's scroll.
+    # The draw never undercuts the gap by more than two ordinary posts.
+    want = random.randint(max(1, step - 2), step)
     paid = list(zip(cards, promos))
     merged, since, shown = [], 0, []
     for item in organic:
-        if paid and since >= step:
+        if paid and since >= want:
             card, promo = paid.pop(0)
             merged.append(card)
             shown.append(promo)
             since = 0
+            want = step
         merged.append(item)
         since += 1
     # A short page can owe several cards; two adverts glued to the tail is not the
@@ -728,6 +735,13 @@ def candidates(user, limit=2, target_type=None, tuned=None):
         ).values('promotion_id').annotate(total=Count('id')):
             shown[row['promotion_id']] = row['total']
     priors = ad_priors(promos, dial['weights'])
+    # One advert holding every seat all day is how a paid campaign reads as a bug from
+    # the reader's chair. So the shelf is ordered in bands, not to the last decimal: a
+    # campaign this person has not met today leads one they have, and inside a band the
+    # seat is drawn rather than inherited from the price or the age of the buy. A
+    # reader who genuinely prefers one campaign still gets it — the band is the
+    # interest dial's own width, so a clear lead stays a clear lead.
+    band = max(1.0, abs(float(dial['floor'] or 1)) / 2)
     named, strangers = [], []
     for promo in promos:
         if dial['repeat'] and shown.get(promo.pk, 0) >= dial['repeat']:
@@ -738,13 +752,16 @@ def candidates(user, limit=2, target_type=None, tuned=None):
             continue
         score = scores.score(promo, user)
         prior = priors.get(promo.pk, 0)
+        met = 1 if shown.get(promo.pk, 0) else 0
         # The same money and the same wait still break a tie, so one campaign
         # cannot outwait the rest of the shelf.
         wallet = (-float(promo.budget or 0), promo.created_at)
+        seat = (-round(score / band), met, random.random(), -score)
         if promo.owner_id == user.pk or score >= dial['floor']:
-            named.append(((-score,) + wallet, promo))
+            named.append((seat + wallet, promo))
         else:
-            strangers.append(((-prior,) + wallet + (-score,), promo))
+            strangers.append(((-round(prior / band), met, random.random(), -prior)
+                              + wallet + (-score,), promo))
     # Equally likely people, equally willing payers: the bigger buy leads, and the
     # older campaign leads inside that. A named reader never waits behind a stranger.
     for tier in (named, strangers):

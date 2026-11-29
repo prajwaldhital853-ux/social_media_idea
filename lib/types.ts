@@ -101,6 +101,11 @@ export interface Post {
    * tap they made on the advert they were actually shown.
    */
   promoId?: string;
+  /**
+   * The campaign card the feed placed on this row. The disclosure prints from it, so
+   * a reader whose cache never pulled the shelf still learns who bought the advert.
+   */
+  promo?: Promotion;
 }
 
 export interface Media {

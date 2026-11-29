@@ -184,6 +184,9 @@ export function mapPost(row: any): Post {
     // Two shapes carry the same fact: the feed's placed card names the campaign, and
     // every other door labels the row with its id. Either one is enough to count a tap.
     promoId: row.promo ? idOf(row.promo.id) : row.promo_id ? idOf(row.promo_id) : undefined,
+    // The card itself travels with the placed row, so the "Why am I seeing this?"
+    // line can name the audience on a tab that never pulled the campaign shelf.
+    promo: row.promo ? mapPromotion(row.promo) : undefined,
   };
 }
 
