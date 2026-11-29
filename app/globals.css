@@ -6367,15 +6367,19 @@ textarea {
 .dp-box[aria-invalid="true"] { border-color: var(--red); box-shadow: none; }
 .dp-box.login-input { border-radius: 4px; padding: 8px 12px; margin-bottom: 12px; }
 .dp-box.login-input:focus-within { border-width: 1px; box-shadow: none; }
-.dp-seg {
+/* The segments carry `.dp-box` in their selectors because the editor drops the
+   picker inside a `.field`, whose own input rule is a rank above a lone class
+   and was stretching the day into a full-width bordered box, month and year
+   pushed out of sight past the edge. */
+.dp-box .dp-seg {
   flex: 0 0 auto; width: 2.4ch; min-width: 0; border: 0; border-radius: 6px; background: transparent;
   color: inherit; font-family: inherit; font-size: 16px; font-weight: 600; padding: 4px 2px;
   text-align: center; outline: none; appearance: none; -webkit-appearance: none;
 }
-.dp-seg-mon { width: 3.9ch; }
-.dp-seg-yr { width: 4.6ch; }
-.dp-seg:focus { background: rgba(127, 127, 127, .16); }
-.dp-seg::placeholder { color: var(--muted); font-weight: 500; }
+.dp-box .dp-seg-mon { width: 3.9ch; }
+.dp-box .dp-seg-yr { width: 4.6ch; }
+.dp-box .dp-seg:focus { background: rgba(127, 127, 127, .16); box-shadow: none; }
+.dp-box .dp-seg::placeholder { color: var(--muted); font-weight: 500; }
 .dp-dot { color: var(--muted); font-size: 14px; }
 .dp-open {
   flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
@@ -7987,6 +7991,28 @@ a.market-card { text-decoration: none; }
   .people-page-list { max-width: 640px; }
 }
 
+/* The keyboard on a phone. Safari lifts the whole page the instant the compose
+   row is tapped, because for the few frames the keyboard takes to arrive the
+   thread is still drawn at the old height and the page has room to move. Then
+   `--visible-height` lands, the thread shortens to the space that is really
+   there, that lift falls outside the page, and the browser slides it back down.
+   Because the document scrolls smoothly, the slide takes seconds, which is what
+   reads as the thread climbing the screen and crawling back. A thread never
+   needs the page to move: it sizes itself to the visible height and scrolls
+   inside its own box, so the screen is pinned and the correction has nowhere to
+   travel. `:has` and `clip` are both missing on an old iOS, where this block is
+   ignored rather than applied wrongly. */
+@media (max-width: 1023px) {
+  html:has(.chat-page) {
+    overflow: clip;
+    scroll-behavior: auto;
+  }
+  /* The general input rule gives a focused field 200px of breathing room on a
+     phone, which is a lift nobody asked for when the box already sits above the
+     keyboard. */
+  .chat-page .chat-compose input { scroll-margin: 12px; }
+}
+
 /* ============================================================
    Desktop canvas. The page is a soft gray field and the gutters
    between the three columns do the separating that hairline
@@ -9467,4 +9493,42 @@ html { overscroll-behavior-y: none; }
   border-color: rgba(255, 255, 255, .18);
   color: #f2f3f4;
   text-align: center;
+}
+
+/* The account switcher: the seats this one browser may stand up again without a
+   password. Every row the server returns is a session that is still alive, so a
+   sign-out, an admin lock or an expiry takes the row away on the next read. */
+.acct-menu { width: min(268px, calc(100vw - 32px)); padding: 8px; }
+.acct-menu-head {
+  font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted); padding: 4px 8px 6px;
+}
+.acct-row { display: flex; align-items: center; gap: 4px; border-radius: 12px; padding: 3px 4px; }
+.acct-row:hover { background: var(--soft); }
+.acct-row.is-current { opacity: .72; }
+.acct-row-pick {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  background: none; border: 0; padding: 4px 6px; margin: 0; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; border-radius: 10px;
+}
+.acct-row-pick:disabled { cursor: wait; opacity: .6; }
+.acct-row-name {
+  display: flex; flex-direction: column; min-width: 0;
+  font-size: 14px; font-weight: 750; letter-spacing: -.01em;
+}
+.acct-row-sub { font-size: 12px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-row-tag { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--muted); padding-right: 4px; }
+.acct-row-drop {
+  flex-shrink: 0; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: 9999px; color: var(--muted); cursor: pointer; padding: 0;
+}
+.acct-row-drop:hover { background: var(--red-soft); color: var(--danger); }
+.acct-add {
+  display: flex; align-items: center; gap: 9px; margin-top: 4px;
+  border-top: 1px solid var(--line); border-radius: 0 0 12px 12px;
+}
+.acct-menu-note { font-size: 11.5px; color: var(--muted); padding: 6px 8px 2px; line-height: 1.4; }
+.icon-btn.busy { opacity: .55; pointer-events: none; }
+@media (max-width: 768px) {
+  .acct-menu { right: -44px; }
 }

@@ -111,6 +111,14 @@ interface AppContextType {
   login: (userId: string) => void;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
+  /** The accounts this browser alone may be switched back to without a password. */
+  saved: SavedAccount[];
+  /** Ask the server who is still switchable here. Runs when the switcher opens. */
+  refreshSaved: () => Promise<void>;
+  /** Stand up a saved seat: no password, only the session this browser already holds. */
+  switchAccount: (id: string) => Promise<AuthResult>;
+  /** Take one account off this browser's switcher. */
+  removeSaved: (id: string) => Promise<void>;
   theme: ThemeMode;
   toggleTheme: () => void;
   /** Whether a comment that lands on an open page is allowed to make a sound. */
@@ -202,6 +210,15 @@ export interface SignupPayload {
   city?: string;
   /** The server-signed hand-off from the Google door; the raw google block is gone. */
   ticket?: string;
+}
+
+/** One account this browser may be handed back to without a password. */
+export interface SavedAccount {
+  id: string;
+  username: string;
+  name: string;
+  avatar: string;
+  is_current: boolean;
 }
 
 export interface AuthResult {
@@ -347,6 +364,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [feedTab, setFeedTab] = useState<'foryou' | 'following'>('foryou');
   const [toast, setToast] = useState<string | null>(null);
   const [confirmBox, setConfirmBox] = useState<{ text: string; onYes: () => void } | null>(null);
+  const [saved, setSaved] = useState<SavedAccount[]>([]);
 
   /** Async continuations read the cache through this ref, never a captured render. */
   const dbRef = useRef(db);
@@ -1153,6 +1171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     setDb(prev => ({ ...prev, meId: null, unread: undefined }));
     setDrawerOpen(false);
+    setSaved([]);
     forgetLists();
     if (!API_ENABLED) return;
     // Signing out is the end of this browser's claim on the account's news.
@@ -1161,6 +1180,65 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await api.post('/api/auth/logout/', {});
     } catch { /* the cookie is already cleared */ }
     router.push('/login');
+  };
+
+  /**
+   * Who this browser may stand a seat up for again. The server decides: it drops
+   * any account whose session ended, so signing out, an admin lock or an expiry
+   * removes the shortcut by itself and this list can never outlive a login.
+   */
+  const refreshSaved = useCallback(async () => {
+    if (!API_ENABLED) return;
+    try {
+      const data = await api.get<any>('/api/auth/saved/');
+      setSaved(((data?.accounts || []) as any[]).map(row => ({
+        id: idOf(row.id),
+        username: row.username || '',
+        name: row.name || row.username || '',
+        avatar: row.avatar || '',
+        is_current: !!row.is_current,
+      })));
+    } catch { /* no roster is the honest answer, not an empty one */ }
+  }, []);
+
+  /**
+   * Hand the browser back to an account it already signed into. The only thing
+   * spent is the session this browser holds, and the cache is wiped first: the
+   * feed, the chats and the wallet on screen belong to the person leaving, and
+   * showing them to the person arriving is the real risk a switcher carries.
+   */
+  const switchAccount = async (id: string): Promise<AuthResult> => {
+    if (!API_ENABLED) return { ok: false, status: 0, detail: 'Local accounts are kept in this browser only.' };
+    try {
+      const data = await api.post(`/api/auth/saved/${id}/switch/`, {});
+      setDb(prev => ({
+        ...emptyDb(),
+        lang: prev.lang,
+        users: prev.users,
+        settings: prev.settings,
+      }));
+      setDrawerOpen(false);
+      forgetLists();
+      const result = await finishAuth(data);
+      void refreshSaved();
+      router.push('/');
+      return result;
+    } catch (err) {
+      const failure = authResult(err);
+      if (failure.status === 404 || failure.status === 410) void refreshSaved();
+      return failure;
+    }
+  };
+
+  const removeSaved = async (id: string) => {
+    setSaved(prev => prev.filter(row => row.id !== id));
+    if (!API_ENABLED) return;
+    try {
+      await api.del(`/api/auth/saved/${id}/`);
+    } catch (err) {
+      void refreshSaved();
+      showToast(errText(err, 'The account could not be removed.'));
+    }
   };
 
   const updateProfile = async (patch: Record<string, any>) => {
@@ -2472,6 +2550,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         requestPromotion, cancelPromotion, activePromo, openPromo, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
+        saved, refreshSaved, switchAccount, removeSaved,
         theme, toggleTheme,
         sound, toggleSound,
         drawerOpen, openDrawer: () => setDrawerOpen(true), closeDrawer: () => setDrawerOpen(false),

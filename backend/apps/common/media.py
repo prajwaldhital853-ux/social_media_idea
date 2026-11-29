@@ -67,6 +67,21 @@ def save_upload(name, upload):
     return default_storage.save(name, upload)
 
 
+def blob_bytes(name):
+    """An upload's bytes out of its row, and what kind of file they turn out to be.
+
+    Most media leaves through `serve_media`, which looks in the row first. Anything
+    read by hand instead has to make the same look: a picture sent after uploads
+    moved into rows never reaches the disk, so a disk-only read reports a file the
+    database is holding as one that was lost.
+    """
+    blob = MediaBlob.objects.filter(key=name).first()
+    if blob is None:
+        return None
+    mime = blob.content_type or CONTENT_TYPES.get(os.path.splitext(name)[-1].lower(), '')
+    return bytes(blob.data), mime or 'application/octet-stream'
+
+
 def _true_type(target, declared):
     """What the bytes are, when the suffix the upload arrived with says otherwise.
 

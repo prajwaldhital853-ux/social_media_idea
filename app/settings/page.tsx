@@ -9,7 +9,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import EditProfileModal from '@/components/EditProfileModal';
 import { useApp } from '@/lib/AppContext';
 import { api } from '@/lib/api';
-import { autoPush, disablePush, enablePush, mutePush, pushState, PushState } from '@/lib/push';
+import { autoPush, bravePushHint, disablePush, enablePush, mutePush, pushState, PushState } from '@/lib/push';
 import { mapPerson } from '@/lib/dto';
 import { User } from '@/lib/types';
 import { KEY } from '@/lib/utils';
@@ -28,6 +28,13 @@ export default function SettingsPage() {
    */
   const [pushOn, setPushOn] = useState<PushState>('off');
   const [pushBusy, setPushBusy] = useState(false);
+  /** Brave on a computer drops every card at the door until its own switch is
+      flipped, and nothing in the subscription says so, so it is asked for here. */
+  const [braveHint, setBraveHint] = useState(false);
+
+  useEffect(() => {
+    void bravePushHint().then(setBraveHint);
+  }, []);
 
   useEffect(() => {
     // The site asks for the right as soon as it opens, so the answer may still
@@ -231,7 +238,10 @@ export default function SettingsPage() {
           <div className="settings-row">
             <span className="settings-row-copy">
               <b>{t('pushAlerts')}</b>
-              <small>{pushOn === 'blocked' ? t('pushBlockedSub') : t('pushAlertsSub')}</small>
+              <small>
+                {pushOn === 'blocked' ? t('pushBlockedSub') : t('pushAlertsSub')}
+                {braveHint && ` ${t('pushBraveHint')}`}
+              </small>
             </span>
             <button type="button" role="switch" aria-checked={pushOn === 'on'} disabled={pushBusy || pushOn === 'unsupported'} aria-label={t('pushAlerts')} className={`switch ${pushOn === 'on' ? 'on' : ''}`} onClick={() => setPush(pushOn !== 'on')}>
               <span className="switch-knob" />

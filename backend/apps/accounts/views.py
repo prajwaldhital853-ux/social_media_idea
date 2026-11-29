@@ -27,7 +27,7 @@ from .auth import (
     clear_auth_cookies, decode_token, hash_code, set_auth_cookies,
 )
 from .models import DeviceTrust, EmailOTP, RefreshSession, User
-from . import alerts, passwords, safety
+from . import alerts, passwords, safety, switching
 from .tasks import deliver_otp_email
 
 LOCK_THRESHOLD = 3
@@ -337,7 +337,7 @@ def _finish_login(request, user, device_id):
     if stranger:
         alerts.alert_signin(request, user, device_id)
     resp = Response({'user': {'id': user.pk, 'username': user.username, 'email': user.email}})
-    return set_auth_cookies(resp, user, device_id)
+    return switching.remember(request, set_auth_cookies(resp, user, device_id), user, device_id)
 
 
 def _queue_welcome(user):
@@ -700,7 +700,12 @@ def logout(request):
     if token:
         try:
             payload = decode_token(token, 'refresh')
-            RefreshSession.objects.filter(jti=payload['jti']).update(revoked_at=timezone.now())
+            session = RefreshSession.objects.filter(jti=payload['jti']).select_related('user').first()
+            if session:
+                RefreshSession.objects.filter(jti=session.jti).update(revoked_at=timezone.now())
+                # Ending the seat also ends the shortcut back into it, so a switcher
+                # can never hold an account this browser was deliberately signed out of.
+                switching.forget(request, session.user)
         except Exception:
             pass
     return clear_auth_cookies(Response({'detail': 'Signed out.'}))

@@ -144,6 +144,12 @@ def on_signup(instance, created, **kwargs):
     """
     if not created or _demo(instance):
         return
+    if instance.provider == 'google':
+        # Google hands over an address it already owns, and the verified flag is
+        # written on the save after this one, so an unverified read here is a
+        # timing artifact rather than work waiting at the desk.
+        announce('signup', f'@{instance.username} joined via Google', '/people', 'users')
+        return
     unverified = not instance.email_verified
     announce(
         'signup',

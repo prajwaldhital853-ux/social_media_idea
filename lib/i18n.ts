@@ -272,6 +272,15 @@ export const I18N = {
     postsCount: 'Posts',
     joined: 'Joined',
     editProfile: 'Edit profile',
+    switchAccount: 'Switch account',
+    switchAccountsTitle: 'Accounts on this device',
+    accountActive: 'Active now',
+    addAnotherAccount: 'Add another account',
+    removeThisAccount: 'Remove',
+    removeAccountAsk: 'Remove this account from this device? Signing back in needs the password.',
+    switchLimitNote: 'Up to 3 accounts can be saved on this device.',
+    switchFailed: 'That account could not be opened. Sign in again.',
+    switchedTo: 'Signed in',
     follow: 'Follow',
     unfollow: 'Following',
     followBack: 'Follow back',
@@ -674,7 +683,8 @@ export const I18N = {
     muteChime: 'Stop the sound for new comments',
     unmuteChime: 'Play a soft sound for new comments',
     soundAlerts: 'Comment sound',
-    soundAlertsSub: 'A soft chime when someone comments on your post while the site is open. Turning it on plays the sound once so you know it works.'
+    soundAlertsSub: 'A soft chime when someone comments on your post while the site is open. Turning it on plays the sound once so you know it works.',
+    pushBraveHint: 'Brave on a computer keeps Google push turned off by default. For alerts to arrive, open brave://settings/privacy and turn on "Google push notification messaging".'
   },
   ne: {
     home: 'गृहपृष्ठ',
@@ -944,6 +954,15 @@ export const I18N = {
     postsCount: 'पोस्ट',
     joined: 'सामेल भएको',
     editProfile: 'प्रोफाइल सम्पादन',
+    switchAccount: 'खाता फेर्नुहोस्',
+    switchAccountsTitle: 'यस यन्त्रमा रहेका खाताहरू',
+    accountActive: 'अहिले सक्रिय',
+    addAnotherAccount: 'अर्को खाता थप्नुहोस्',
+    removeThisAccount: 'हटाउनुहोस्',
+    removeAccountAsk: 'यो खाता यस यन्त्रबाट हटाउने? फेरि प्रवेश गर्न पासवर्ड चाहिन्छ।',
+    switchLimitNote: 'यस यन्त्रमा बढीमा ३ खाता सुरक्षित राख्न सकिन्छ।',
+    switchFailed: 'त्यो खाता खोल्न सकिएन। फेरि प्रवेश गर्नुहोस्।',
+    switchedTo: 'प्रवेश भयो',
     follow: 'फलो',
     unfollow: 'फलो गरिएको',
     followBack: 'फलो ब्याक',
@@ -1343,7 +1362,8 @@ export const I18N = {
     muteChime: 'नयाँ टिप्पणीको आवाज बन्द गर्नुहोस्',
     unmuteChime: 'नयाँ टिप्पणीमा नरम आवाज बजाउनुहोस्',
     soundAlerts: 'टिप्पणीको आवाज',
-    soundAlertsSub: 'साइट खुलाइरहँदा कसैले तपाईंको पोस्टमा टिप्पणी गरे नरम आवाज बज्छ। चालु गर्दा एक पटक बजेर काम गर्छ भन्ने देखाउँछ।'
+    soundAlertsSub: 'साइट खुलाइरहँदा कसैले तपाईंको पोस्टमा टिप्पणी गरे नरम आवाज बज्छ। चालु गर्दा एक पटक बजेर काम गर्छ भन्ने देखाउँछ।',
+    pushBraveHint: 'कम्प्युटरको ब्राभ ब्राउजरले गुगल पुस निर्धारित रूपमा बन्द राख्छ। सूचना आउन brave://settings/privacy खोलेर "Google push notification messaging" खुला गर्नुहोस्।'
   }
 } as const;
 
