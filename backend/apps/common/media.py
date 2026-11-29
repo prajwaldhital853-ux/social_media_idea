@@ -42,12 +42,21 @@ MAX_AGE = 86400
 
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
 VIDEO_TYPES = {'video/mp4', 'video/webm', 'video/quicktime'}
+# A payment PDF belongs in a row for the same reason a clip does, but it stays out of
+# `CONTENT_TYPES` above: a document the browser renders on this origin is exactly what
+# that whitelist was written to keep out. The desk reads it through its own signed
+# link, which answers nobody else.
+PDF_TYPE = 'application/pdf'
+# A bank receipt is a few pages of text and one stamp. Two megabytes is generous for
+# either, and the ceiling is what stops an upload door from becoming storage.
+PDF_MAX = 2 * 1024 * 1024
 # A clip now lives in a database row, so its ceiling is the database and the request
 # worker's memory rather than a disk quota. Twenty megabytes is a minute of phone
 # video at the length the post desk allows, and one clip of it is a rounding error
 # beside a hosted plan's storage while a hundred of them is a plan to move up.
 CLIP_MAX = 20 * 1024 * 1024
-BLOB_TYPES = IMAGE_TYPES | VIDEO_TYPES
+BLOB_TYPES = IMAGE_TYPES | VIDEO_TYPES | {PDF_TYPE}
+SERVED_TYPES = IMAGE_TYPES | VIDEO_TYPES
 
 
 def save_upload(name, upload):
@@ -67,6 +76,11 @@ def save_upload(name, upload):
     return default_storage.save(name, upload)
 
 
+def _blob_mime(blob):
+    """What a stored row is, from what the upload said or the name it arrived under."""
+    return blob.content_type or CONTENT_TYPES.get(os.path.splitext(blob.key)[-1].lower(), '')
+
+
 def blob_bytes(name):
     """An upload's bytes out of its row, and what kind of file they turn out to be.
 
@@ -78,8 +92,18 @@ def blob_bytes(name):
     blob = MediaBlob.objects.filter(key=name).first()
     if blob is None:
         return None
-    mime = blob.content_type or CONTENT_TYPES.get(os.path.splitext(name)[-1].lower(), '')
-    return bytes(blob.data), mime or 'application/octet-stream'
+    return bytes(blob.data), _blob_mime(blob) or 'application/octet-stream'
+
+
+def drop_blob(name):
+    """Take a stored file out of its row.
+
+    The retention sweep used to end at the storage backend, which was the whole file
+    when uploads lived on disk. Since a receipt is a row instead, that delete cleared
+    a path and left the bytes behind, and a purchase the desk was told had been
+    cleaned still had its bank slip readable by id.
+    """
+    MediaBlob.objects.filter(key=name).delete()
 
 
 def _true_type(target, declared):
@@ -191,6 +215,7 @@ def _blob_window(blob, start, length):
 def _serve_blob(request, blob):
     """One upload answered from its row, ranges included, so it survives a deploy."""
     size = blob.size
+    mime = _blob_mime(blob) or 'application/octet-stream'
     etag = f'"b{blob.pk}-{size:x}"'
     mtime = blob.created_at.timestamp()
     try:
@@ -211,7 +236,7 @@ def _serve_blob(request, blob):
         return response
 
     body = b'' if request.method == 'HEAD' else _blob_window(blob, start, end - start + 1)
-    response = HttpResponse(body, status=status, content_type=blob.content_type or 'application/octet-stream')
+    response = HttpResponse(body, status=status, content_type=mime)
     response['Content-Length'] = str(end - start + 1)
     response['Content-Disposition'] = 'inline'
     response['Accept-Ranges'] = 'bytes'
@@ -229,6 +254,12 @@ def serve_media(request, path):
         raise Http404
     blob = MediaBlob.objects.filter(key=path).first()
     if blob is not None:
+        # A receipt PDF sits in a row so it survives a rebuild, and it is the one
+        # upload this open door must never hand over: /media/ answers whoever asks,
+        # and a browser runs a document on the origin that served it. The desk reads
+        # the same bytes through a signed link that closes in two minutes.
+        if _blob_mime(blob) not in SERVED_TYPES:
+            raise Http404
         return _serve_blob(request, blob)
     try:
         target = safe_join(str(settings.MEDIA_ROOT), path)

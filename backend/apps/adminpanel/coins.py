@@ -14,6 +14,8 @@ Nothing in here re-implements the wallet. `wallet.apply()` is the only writer of
 balance, so a coin approval moves money exactly the way a promotion purchase does.
 """
 
+import os
+import re
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
@@ -39,6 +41,8 @@ from .models import AdminSetting, CoinReview
 
 PROOF_SALT = 'adminpanel.coin-proof'
 PROOF_TTL = 120
+# What each link is a link *to*, for the sentence a seat reads when it is missing.
+PROOF_NOUN = {'payment': 'screenshot', 'refund': 'screenshot', 'pdf': 'PDF'}
 
 MONEY = {
     'approve': CoinReview.Action.APPROVE,
@@ -101,6 +105,7 @@ def row(req, review):
         'status': req.status,
         'status_label': req.get_status_display(),
         'has_proof': bool(req.screenshot_url),
+        'has_pdf': bool(req.pdf_url),
         'created_at': req.created_at.isoformat(),
         'reviewed_at': req.reviewed_at.isoformat() if req.reviewed_at else None,
         'took': str(review.created_at - req.created_at).split('.')[0] if review else None,
@@ -371,8 +376,13 @@ def proof_token(req, actor, which='payment'):
     return signing.dumps({'r': req.pk, 'u': actor.pk, 'p': which}, salt=PROOF_SALT)
 
 
-def proof_file(req, actor_id, token, ttl=PROOF_TTL):
-    """Open a proof through its link. Returns (response, None) or (None, reason)."""
+def proof_file(req, actor_id, token, ttl=PROOF_TTL, download=False):
+    """Open a proof through its link. Returns (response, None) or (None, reason).
+
+    `download` moves nothing and widens nothing: it only renames the way the same
+    bytes are handed over, so a Save button reaches exactly the file the Open
+    button could already read.
+    """
     try:
         payload = signing.loads(token, max_age=ttl, salt=PROOF_SALT)
     except signing.BadSignature:
@@ -382,7 +392,7 @@ def proof_file(req, actor_id, token, ttl=PROOF_TTL):
     which = payload.get('p') or 'payment'
     name = _media_name(_proof_url(req, which))
     if not name:
-        return None, (f'There is no {which} screenshot on this request.', 404)
+        return None, (f'There is no {which} {PROOF_NOUN.get(which, "file")} on this request.', 404)
     # The proof was written to a row, and the disk only ever holds what predates
     # that, so the row is read first. Asking the storage backend alone made a
     # screenshot the database was holding answer as a lost file, and the desk saw
@@ -391,23 +401,54 @@ def proof_file(req, actor_id, token, ttl=PROOF_TTL):
     if held is not None:
         body, mime = held
         response = HttpResponse(body, content_type=mime)
-        response['Content-Disposition'] = 'inline'
+        response['Content-Disposition'] = _disposition(download, _proof_name(req, which, name))
         response['Content-Length'] = str(len(body))
         # A bank slip has no business in a shared cache, whatever the link's own
         # lifetime does to it.
         response['Cache-Control'] = 'private, no-store'
         response['X-Content-Type-Options'] = 'nosniff'
+        if mime == media.PDF_TYPE:
+            # The viewer a browser puts in front of an inline PDF fetches nothing, so
+            # a policy that allows nothing outward costs the seat no part of the
+            # document. `sandbox` is deliberately absent: it turns Chrome's own viewer
+            # into a blank page, and a receipt nobody can read is not a protection.
+            response['Content-Security-Policy'] = "default-src 'none'"
         return response, None
     try:
         handle = default_storage.open(name)
     except (FileNotFoundError, OSError, NotImplementedError):
         return None, ('The file behind that link is no longer on the server.', 404)
-    return FileResponse(handle, as_attachment=False), None
+    response = FileResponse(handle, as_attachment=False)
+    response['Content-Disposition'] = _disposition(download, _proof_name(req, which, name))
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response, None
+
+
+def _disposition(download, filename):
+    return f'{"attachment" if download else "inline"}; filename="{filename}"'
+
+
+def _proof_name(req, which, name):
+    """What the file is called when a seat saves it, from the shape it is stored in.
+
+    The extension comes out of our own stored path with anything that is not a
+    letter or a digit taken off it: the name a download suggests to the operating
+    system should not be able to carry the words the member typed.
+    """
+    base = f'coin-{req.pk}-{which}'
+    ext = os.path.splitext(name)[1].lower()
+    tail = re.sub(r'[^a-z0-9]', '', ext[1:])[:4]
+    return f'{base}.{tail}' if tail else base
 
 
 def _proof_url(req, which):
-    """The one picture a link was minted for: the payment, or the refund ask."""
-    return req.refund_screenshot_url if which == 'refund' else req.screenshot_url
+    """The one file a link was minted for: the receipt, its PDF, or the refund ask."""
+    if which == 'refund':
+        return req.refund_screenshot_url
+    if which == 'pdf':
+        return req.pdf_url
+    return req.screenshot_url
 
 
 def _media_name(url):
@@ -439,7 +480,9 @@ def sweep(now=None):
     held_days = settings_store.get('coin_proof_days')
     days = 30 if held_days is None else int(held_days)
     cutoff = now - timedelta(days=days)
-    held = CoinRequest.objects.filter(~Q(screenshot_url='') | ~Q(refund_screenshot_url=''))
+    held = CoinRequest.objects.filter(
+        ~Q(screenshot_url='') | ~Q(refund_screenshot_url='') | ~Q(pdf_url=''),
+    )
     # A refund the buyer asked for and the desk has not paid is still an open case:
     # the picture it was filed with is the one the seat has to look at before it wires
     # the money, so the clock does not run on it.
@@ -450,15 +493,19 @@ def sweep(now=None):
     ).exclude(open_refund)) + list(held.filter(status=CoinRequest.Status.PENDING, created_at__lt=cutoff))
     cleared = []
     for req in overdue:
-        for field in ('screenshot_url', 'refund_screenshot_url'):
+        for field in ('screenshot_url', 'refund_screenshot_url', 'pdf_url'):
             name = _media_name(getattr(req, field))
             if name:
                 try:
                     default_storage.delete(name)
                 except (FileNotFoundError, OSError, NotImplementedError):
                     pass
+                # The row is the file now. Deleting only the path left every receipt
+                # on the server, reachable by its stored name, after the desk was
+                # told the retention window had cleared it.
+                media.drop_blob(name)
             setattr(req, field, '')
-        req.save(update_fields=['screenshot_url', 'refund_screenshot_url'])
+        req.save(update_fields=['screenshot_url', 'refund_screenshot_url', 'pdf_url'])
         cleared.append(req.pk)
     # Deliberately not an audit row: the log is the story of what staff *did*, and a
     # sweep that runs whenever the queue is opened would turn "who is holding a

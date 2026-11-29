@@ -381,6 +381,7 @@ export function mapCoinRequest(row: any): CoinRequest {
     method: row.method === 'bank' ? 'bank' : 'qr',
     reference: row.reference || '',
     screenshot: mediaUrl(row.screenshot_url) || undefined,
+    pdf: mediaUrl(row.pdf_url) || undefined,
     ts: at(row.created_at),
     status: row.status || 'pending',
     proofAsked: !!row.proof_asked,

@@ -146,7 +146,7 @@ def _coin_requests(since, until):
         yield [
             item.pk, _stamp(item.created_at), item.user_id, item.user.username, item.coins,
             f'{item.amount:.2f}', item.method, item.reference, item.status, _stamp(item.reviewed_at),
-            by, action, reason, 'yes' if item.screenshot_url else 'no',
+            by, action, reason, 'yes' if (item.screenshot_url or item.pdf_url) else 'no',
         ]
 
 

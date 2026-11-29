@@ -8,7 +8,7 @@ import { useApp } from '@/lib/AppContext';
 import { api, API_ENABLED } from '@/lib/api';
 import { mapCoinRequest } from '@/lib/dto';
 import { pushListRow } from '@/lib/lists';
-import { mediaFromFile } from '@/lib/mediaFile';
+import { MAX_PDF_MB, mediaFromFile, pdfFromFile } from '@/lib/mediaFile';
 import { IC } from '@/lib/icons';
 import { uid } from '@/lib/utils';
 import { CoinRequest } from '@/lib/types';
@@ -31,6 +31,8 @@ export default function CoinRequestForm({ method }: { method: 'bank' | 'qr' }) {
   const [coinsText, setCoinsText] = useState('100');
   const [reference, setReference] = useState('');
   const [screenshot, setScreenshot] = useState('');
+  const [pdf, setPdf] = useState('');
+  const [pdfName, setPdfName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { rows } = useRequestRows();
@@ -92,6 +94,24 @@ export default function CoinRequestForm({ method }: { method: 'bank' | 'qr' }) {
     }
   };
 
+  // The same door as the screenshot, because a bank that gives you a statement to
+  // download gives you nothing worth screenshotting. It is its own field so a newer
+  // picture never throws the receipt away, and it is capped far tighter than a photo
+  // because a receipt is text rather than a camera.
+  const pickPdf = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    try {
+      setPdf(await pdfFromFile(file));
+      setPdfName(file.name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('e_type'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Two iOS habits land here at once: the page keeps the keyboard's scroll
   // offset and the file chooser's focus after a submit that navigates from
   // underneath them, and by the time the answer arrives the tap's activation is
@@ -108,6 +128,7 @@ export default function CoinRequestForm({ method }: { method: 'bank' | 'qr' }) {
       try {
         const row = await api.post<any>('/api/wallet/requests/', {
           coins, amount, method, reference: reference.trim(), screenshot_url: screenshot || '',
+          pdf_url: pdf || '',
         });
         const saved = mapCoinRequest(row);
         merge({ coinRequests: [saved] });
@@ -125,12 +146,14 @@ export default function CoinRequestForm({ method }: { method: 'bank' | 'qr' }) {
     }
     const request: CoinRequest = {
       id: uid(), uid: me.id, coins, amount, method,
-      reference: reference.trim(), screenshot: screenshot || undefined,
+      reference: reference.trim(), screenshot: screenshot || undefined, pdf: pdf || undefined,
       ts: Date.now(), status: 'pending',
     };
     setDb(prev => ({ ...prev, coinRequests: [request, ...prev.coinRequests] }));
     setReference('');
     setScreenshot('');
+    setPdf('');
+    setPdfName('');
     setError('');
     showToast(t('requestSent'));
     toRequests();
@@ -253,6 +276,25 @@ export default function CoinRequestForm({ method }: { method: 'bank' | 'qr' }) {
         />
         {screenshot && <img src={screenshot} alt={t('screenshot')} className="wallet-shot-preview" />}
       </label>
+
+      <div className="wallet-shot">
+        <span>{t('paymentPdf')} ({t('optional')})</span>
+        <input
+          type="file"
+          accept="application/pdf"
+          onChange={e => { void pickPdf(e.target.files?.[0]); e.target.value = ''; }}
+        />
+        <p className="wallet-hint">{t('pdfHint', { n: MAX_PDF_MB })}</p>
+        {pdf && (
+          <p className="wallet-file" data-pdf-chip>
+            {IC.pdf}
+            <span title={pdfName}>{pdfName}</span>
+            <button type="button" className="wallet-file-x" onClick={() => { setPdf(''); setPdfName(''); }}>
+              {IC.x}<span>{t('remove')}</span>
+            </button>
+          </p>
+        )}
+      </div>
 
       {error && <p className="wallet-error">{error}</p>}
 

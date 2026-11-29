@@ -6927,6 +6927,21 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .wallet-shot input::file-selector-button:hover { background: var(--tint); }
 .wallet-shot-preview { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+/* The PDF a member attached, named back to them. A file input shows its own text,
+   so the chip is what says "this one is still going with the request". */
+.wallet-file {
+  display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 10px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--tint);
+  color: var(--ink); font-size: 12.5px; font-weight: 600; max-width: 320px;
+}
+.wallet-file > svg { flex: none; color: var(--muted); }
+.wallet-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wallet-file-x {
+  display: flex; align-items: center; gap: 3px; margin-left: auto; flex: none;
+  border: 0; background: none; padding: 2px 4px; border-radius: 6px; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 650;
+}
+.wallet-file-x:hover, .wallet-file-x:focus-visible { color: var(--red); outline: none; background: var(--paper); }
 .wallet-submit {
   align-self: flex-start; padding: 11px 20px; border: 0; border-radius: 10px;
   background: var(--brand); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;

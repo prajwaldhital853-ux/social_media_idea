@@ -682,6 +682,8 @@ export interface CoinAsk {
   status: 'pending' | 'approved' | 'rejected' | 'refunded';
   status_label: string;
   has_proof: boolean;
+  /** A bank statement uploaded in place of a screenshot, held as its own file. */
+  has_pdf?: boolean;
   created_at: string;
   reviewed_at: string | null;
   took: string | null;

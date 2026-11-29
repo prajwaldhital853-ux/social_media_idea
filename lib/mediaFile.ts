@@ -6,6 +6,8 @@ import { uploadDataUrl, uploadFile, Progress } from './upload';
 
 export const MAX_VIDEO_MB = 150;
 export const MAX_PHOTO_MB = 10;
+/** A bank receipt is pages of text, so it is held to far less than a photo album. */
+export const MAX_PDF_MB = 2;
 
 const mb = (bytes: number) => Math.max(1, Math.round(bytes / (1024 * 1024)));
 
@@ -45,6 +47,23 @@ async function resizeImageSafe(file: File, max = 2560): Promise<string> {
   } catch {
     throw new Error('This photo could not be read. Try another one.');
   }
+}
+
+/**
+ * A payment receipt the desk has to read. The bytes go to /api/uploads/ and only the
+ * URL is kept, same as a photo, but nothing is re-encoded on the way: a bank's own
+ * PDF is the evidence, and a picture of it is a weaker claim than the file itself.
+ */
+export async function pdfFromFile(file: File, onProgress?: Progress): Promise<string> {
+  if (file.type !== 'application/pdf') {
+    throw new Error('Choose the payment receipt as a PDF file.');
+  }
+  if (!file.size) throw new Error('That file is empty, choose another one.');
+  if (file.size > MAX_PDF_MB * 1024 * 1024) {
+    throw new Error(`Payment PDF must be under ${MAX_PDF_MB} MB, this one is ${mb(file.size)} MB.`);
+  }
+  if (!API_ENABLED) return URL.createObjectURL(file);
+  return (await uploadFile(file, file.name, onProgress)).url;
 }
 
 /**

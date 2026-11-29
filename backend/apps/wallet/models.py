@@ -67,6 +67,11 @@ class CoinRequest(models.Model):
     method = models.CharField(max_length=20, default='qr')
     reference = models.CharField(max_length=80, blank=True)
     screenshot_url = models.URLField(blank=True)
+    # Some banks give a downloadable statement line instead of anything to screenshot.
+    # A separate column, not a second use of the picture one: the desk shows the
+    # receipt and the document beside it, and a screenshot that replaces an earlier
+    # one must not silently throw the PDF away.
+    pdf_url = models.URLField(blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     created_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)

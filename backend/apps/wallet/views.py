@@ -76,7 +76,7 @@ class CoinRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = CoinRequest
         fields = ['id', 'user', 'username', 'coins', 'amount', 'method', 'reference',
-                  'screenshot_url', 'status', 'created_at', 'resubmitted_at',
+                  'screenshot_url', 'pdf_url', 'status', 'created_at', 'resubmitted_at',
                   'refund_requested_at', 'refunded_at', 'refund_refused_at',
                   'refund_reference', 'refund_reason', 'refund_refuse_reason']
         read_only_fields = ['id', 'user', 'status', 'created_at', 'resubmitted_at',

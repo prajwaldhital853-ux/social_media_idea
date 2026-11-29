@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Banner from '@/components/Banner';
 import ConsoleShell from '@/components/ConsoleShell';
 import { useConfirm } from '@/components/Confirm';
+import ProofLight from '@/components/ProofLight';
 import { api } from '@/lib/api';
 import { IC } from '@/lib/icons';
 import { useAdminEvent } from '@/lib/live';
@@ -19,6 +20,9 @@ const STANDINGS: Record<string, { tone: string; label: string }> = {
   refunded: { tone: 'mute', label: 'Refund paid' },
 };
 
+/** Which file a receipt link was minted for. One window at a time, by design. */
+type Proof = 'payment' | 'refund' | 'pdf';
+
 /**
  * One payment request on its own page. The proof is the only thing on here that
  * is private, so it opens on a click and closes on its own clock, and the verb
@@ -32,9 +36,10 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
   const [verb, setVerb] = useState<'reject' | 'proof' | 'refused' | null>(null);
   const [reason, setReason] = useState('');
-  const [proof, setProof] = useState<{ which: 'payment' | 'refund'; link: ProofLink } | null>(null);
+  const [proof, setProof] = useState<{ which: Proof; link: ProofLink } | null>(null);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [broken, setBroken] = useState<Record<string, string>>({});
+  const [zoom, setZoom] = useState<Proof | null>(null);
   const [working, setWorking] = useState(false);
   const [mail, setMail] = useState('');
   const timer = useRef<number | null>(null);
@@ -66,8 +71,8 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
 
   // The link is a two-minute window on purpose, so the picture closes itself when
   // the window does rather than staying on screen as if it were still private. Each
-  // of the two pictures a purchase can carry keeps its own window: opening the
-  // refund screenshot must not be the thing that shuts the payment receipt.
+  // of the files a purchase can carry keeps its own clock: a receipt that went shut
+  // while the seat was reading the refund stays shut, and reopens on a fresh mint.
   useEffect(() => {
     if (!proof) return undefined;
     const { which, link } = proof;
@@ -77,17 +82,22 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
     };
   }, [proof]);
 
-  const showProof = async (which: 'payment' | 'refund') => {
+  const showProof = async (which: Proof) => {
     setError(null);
     setBroken(prev => ({ ...prev, [which]: '' }));
     try {
       setClosed(prev => ({ ...prev, [which]: false }));
-      setProof({ which, link: await api<ProofLink>(`admin/coins/${params.id}/receipt-link/${which === 'refund' ? '?for=refund' : ''}`) });
+      setProof({
+        which,
+        link: await api<ProofLink>(`admin/coins/${params.id}/receipt-link/${which === 'payment' ? '' : `?for=${which}`}`),
+      });
     } catch (err) {
       setProof(null);
       if (!noteGate(err)) setError((err as Error).message);
     }
   };
+
+  const closeLight = useCallback(() => setZoom(null), []);
 
   const submit = async (which: 'approve' | 'reject' | 'proof' | 'paid' | 'refused') => {
     const sure = await confirm({
@@ -167,6 +177,17 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
     >
       <Banner banner={banner} />
 
+      {/* The light only ever shows the window that is still open: when the two minutes
+          run out the picture goes away behind it as well, so a maximised receipt cannot
+          outlive the link it was minted from. */}
+      {zoom && row && proof?.which === zoom && !closed[zoom] && (
+        <ProofLight
+          src={proof.link.href}
+          title={`${zoom === 'payment' ? 'Payment receipt' : 'Refund screenshot'} · @${row.card.username}`}
+          onClose={closeLight}
+        />
+      )}
+
       {mail && (
         <p className="note row" data-mail>
           <span>{mail}</span>
@@ -217,6 +238,12 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
                       className="proof-img"
                       onError={() => setBroken(prev => ({ ...prev, payment: 'That receipt is not on the server any more. Ask them to send it again.' }))}
                     />
+                    <div className="proof-bar" data-proof-bar>
+                      <button type="button" className="btn ghost tiny" onClick={() => setZoom('payment')}
+                        title="Open the receipt larger and zoom it from there">
+                        {IC.expand}<span>Zoom in or out</span>
+                      </button>
+                    </div>
                     <p className="note row">
                       {IC.lock}
                       <span>This link closes after {Math.round(proof.link.expires_in / 60)} minutes and is
@@ -236,6 +263,34 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
                 )
               ) : (
                 <p className="empty-note">{IC.x}<span>They have not uploaded a receipt yet.</span></p>
+              )}
+              {/* A bank that hands over a statement gives the member nothing worth
+                  screenshotting, so the file is its own row: opening it in a tab and
+                  saving it both run through the same minted link the picture uses. */}
+              {row.has_pdf && (
+                <div className="proof-file" data-pdf-row>
+                  {proof?.which === 'pdf' && !closed.pdf ? (
+                    <>
+                      <a className="btn ghost tiny" href={proof.link.href} target="_blank" rel="noopener noreferrer"
+                        data-pdf-view>
+                        {IC.eye}<span>Open the PDF</span>
+                      </a>
+                      <a className="btn ghost tiny" href={`${proof.link.href}&dl=1`} download data-pdf-download>
+                        {IC.download}<span>Download the PDF</span>
+                      </a>
+                    </>
+                  ) : (
+                    <button type="button" className="btn ghost tiny" disabled={working}
+                      onClick={() => void showProof('pdf')} data-pdf-open>
+                      {IC.download}<span>{closed.pdf ? 'Ask for the PDF link again' : 'Open the payment PDF'}</span>
+                    </button>
+                  )}
+                  <p className="fineprint">
+                    {closed.pdf
+                      ? 'That window closed with the receipt link. Ask for it again.'
+                      : 'The file they uploaded beside the picture, under the same two-minute link.'}
+                  </p>
+                </div>
               )}
               {!!row.resubmitted_at && (
                 <p className="fineprint" data-resent-note>
@@ -275,6 +330,12 @@ export default function CoinRequestPage({ params }: { params: { id: string } }) 
                         className="proof-img"
                         onError={() => setBroken(prev => ({ ...prev, refund: 'That screenshot is not on the server any more. Ask them to attach it again.' }))}
                       />
+                      <div className="proof-bar" data-refund-proof-bar>
+                        <button type="button" className="btn ghost tiny" onClick={() => setZoom('refund')}
+                          title="Open the screenshot larger and zoom it from there">
+                          {IC.expand}<span>Zoom in or out</span>
+                        </button>
+                      </div>
                       <p className="note row">
                         {IC.lock}
                         <span>The screenshot they attached to the refund ask. It closes with the same

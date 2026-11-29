@@ -140,18 +140,24 @@ def coin_proof_link(request, pk):
     """Mint the short-lived link, then the console points an image at it.
 
     `?for=refund` mints the picture the buyer attached to a refund ask instead of the
-    payment receipt, so neither one is ever handed out as a URL that outlives the click.
+    payment receipt, and `?for=pdf` the statement they uploaded in place of one, so
+    none of the three is ever handed out as a URL that outlives the click.
     """
     req = CoinRequest.objects.filter(pk=pk).first()
     if req is None:
         return Response({'detail': 'No coin request with that id.'}, status=404)
-    which = 'refund' if request.query_params.get('for') == 'refund' else 'payment'
+    asked = request.query_params.get('for')
+    which = asked if asked in coins.PROOF_NOUN else 'payment'
     if not coins._proof_url(req, which):
-        return Response({'detail': f'There is no {which} screenshot on this request.'}, status=404)
+        return Response(
+            {'detail': f'There is no {which} {coins.PROOF_NOUN[which]} on this request.'},
+            status=404,
+        )
     token = coins.proof_token(req, request.user, which)
     return Response({
         'href': f'/api/admin/coins/{pk}/receipt/?t={token}',
         'expires_in': coins.PROOF_TTL,
+        'which': which,
     })
 
 
@@ -164,6 +170,9 @@ def coin_proof(request, pk, t=None):
     The session check is not enough on its own: a proof URL that stays valid
     forever ends up in a browser history, and a seat that was switched off should
     not be able to open a link it was handed while it still had the pen.
+
+    `?dl=1` asks for the same bytes as a file to keep rather than a page to look at.
+    It is a name on the download, not a second door: the token still decides.
     """
     token = t or request.query_params.get('t')
     if not token:
@@ -171,7 +180,9 @@ def coin_proof(request, pk, t=None):
     req = CoinRequest.objects.filter(pk=pk).first()
     if req is None:
         return Response({'detail': 'No coin request with that id.'}, status=404)
-    response, error = coins.proof_file(req, request.user.pk, token)
+    response, error = coins.proof_file(
+        req, request.user.pk, token, download=request.query_params.get('dl') == '1',
+    )
     if error is not None:
         body, status = error
         return Response({'detail': body}, status=status)
