@@ -19,18 +19,6 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-/* Which account each open tab holds, by tab id. A page tells the worker who it
-   is when it loads and when it comes back to the front; a tab that never said
-   is treated as somebody else's, which is the only reading that does not swallow
-   a card. */
-const seats = {};
-
-self.addEventListener('message', (event) => {
-  const user = event.data && event.data.user;
-  const id = event.source && event.source.id;
-  if (id && typeof user === 'string' && user) seats[id] = user;
-});
-
 self.addEventListener('push', (event) => {
   let card = {};
   try {
@@ -50,20 +38,7 @@ self.addEventListener('push', (event) => {
   // A card that replaces another is silent unless it asks to be heard again —
   // which is how a second message from the same person still makes a noise.
   if (card.renotify) options.renotify = true;
-  event.waitUntil((async () => {
-    // Somebody reading the page in front of them does not need to be told about
-    // it. The tray updates live, so a card here would only cover up the thing
-    // it is describing — the wake-up is for the background and the closed tab.
-    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const live = {};
-    tabs.forEach((tab) => { live[tab.id] = true; });
-    Object.keys(seats).forEach((id) => { if (!live[id]) delete seats[id]; });
-    const reading = card.to
-      ? tabs.some((tab) => tab.visibilityState === 'visible' && seats[tab.id] === card.to)
-      : tabs.some((tab) => tab.visibilityState === 'visible');
-    if (reading) return;
-    await self.registration.showNotification(card.title || 'Exposing', options);
-  })());
+  event.waitUntil(self.registration.showNotification(card.title || 'Exposing', options));
 });
 
 self.addEventListener('notificationclick', (event) => {

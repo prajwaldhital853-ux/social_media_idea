@@ -116,11 +116,6 @@ def _payload(row):
         # The bell row's own page: it marks itself read, shows the warning or
         # comment it came from, and needs no route table kept in step with this.
         'url': f'/notifications/{row.pk}',
-        # Who the card is for. One browser runs one worker for every account
-        # signed in on it, and a worker that is not told whose card this is
-        # cannot tell a member who is already reading the site from somebody
-        # else's tab that happens to be in front.
-        'to': (row.recipient.username if row.recipient_id else '')[:64],
     }
 
 
@@ -135,7 +130,6 @@ def notice_card(notice):
         'tag': f'staff:{notice.kind}:{notice.pk}'[:120],
         'renotify': True,
         'url': notice.href or '/overview',
-        'to': (notice.recipient.username if notice.recipient_id else '')[:64],
     }
 
 

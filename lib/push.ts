@@ -225,26 +225,6 @@ export async function autoPush(): Promise<PushState> {
   return (await enablePush()).ok ? 'on' : 'off';
 }
 
-/**
- * Tell the worker which account this tab holds.
- *
- * One browser is one worker, and a worker that cannot tell whose tab is in
- * front of it swallows a card meant for the member who is away because somebody
- * else's tab happens to be visible.
- */
-export function announceSeat(username: string): void {
-  if (!pushSupported() || !username) return;
-  try {
-    navigator.serviceWorker.getRegistration().then((reg) => {
-      // A worker that is still starting takes the message too and keeps it
-      // through activation, which is the common case right after the address is
-      // taken for the first time.
-      const target = reg && (reg.active || reg.waiting || reg.installing);
-      if (target) target.postMessage({ user: username });
-    }).catch(() => { /* no worker yet: nothing is filed either */ });
-  } catch { /* nothing to tell */ }
-}
-
 /** Remember that this tab turned alerts off by hand, so arrival leaves it be. */
 export function mutePush(): void {
   remember(window.sessionStorage, MUTED);

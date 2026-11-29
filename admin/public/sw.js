@@ -21,18 +21,6 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-/* Which seat each open tab holds, by tab id. A screen tells the worker who it is
-   when it loads and when it comes back to the front; a tab that never said is
-   treated as somebody else's, which is the only reading that does not swallow a
-   notice meant for the seat that is away from the desk. */
-const seats = {};
-
-self.addEventListener('message', (event) => {
-  const user = event.data && event.data.user;
-  const id = event.source && event.source.id;
-  if (id && typeof user === 'string' && user) seats[id] = user;
-});
-
 self.addEventListener('push', (event) => {
   let card = {};
   try {
@@ -49,19 +37,7 @@ self.addEventListener('push', (event) => {
   };
   // A card that replaces another is silent unless it asks to be heard again.
   if (card.renotify) options.renotify = true;
-  event.waitUntil((async () => {
-    // A staffer already looking at the console sees the tray move on its own; a
-    // card over the top of the thing it describes is in the way, not a help.
-    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const live = {};
-    tabs.forEach((tab) => { live[tab.id] = true; });
-    Object.keys(seats).forEach((id) => { if (!live[id]) delete seats[id]; });
-    const reading = card.to
-      ? tabs.some((tab) => tab.visibilityState === 'visible' && seats[tab.id] === card.to)
-      : tabs.some((tab) => tab.visibilityState === 'visible');
-    if (reading) return;
-    await self.registration.showNotification(card.title || 'Exposing staff', options);
-  })());
+  event.waitUntil(self.registration.showNotification(card.title || 'Exposing staff', options));
 });
 
 self.addEventListener('notificationclick', (event) => {
