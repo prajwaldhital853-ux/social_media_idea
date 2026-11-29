@@ -8281,28 +8281,6 @@ a.market-card { text-decoration: none; }
   .shell.feed-page .media-mosaic.mixed { height: 500px; }
 }
 
-/* A photo taken on a phone is taller than it is wide, and the desktop column is
-   600px across, so such a picture arrived as a card over a thousand pixels tall:
-   it swallowed the whole window and pushed the rest of the feed off the page.
-   The picture spans the card at full width and the card follows the picture's own
-   height, so ordinary shapes fill the card exactly. The only ceiling left is the
-   window itself for a genuinely tall shot, and since the frame's dark letterbox
-   colour is dropped the room a contained photo leaves takes the card's own colour
-   and reads as padding rather than bars. Nothing here reaches a hand, where the
-   screen already sets the width. */
-@media (min-width: 1024px) {
-  .media-mosaic.single-photo { background: transparent; border-color: transparent; }
-  .media-mosaic.single-photo img {
-    width: 100%;
-    height: auto;
-    max-width: 100%;
-    max-height: min(100svh, 880px);
-    object-fit: contain;
-  }
-  /* The post's own page is where a picture is looked at, so it keeps more room. */
-  .thread-view .post-featured .media-mosaic.single-photo img { max-height: min(100svh, 920px); }
-}
-
 /* The reels rail is a thumb target list. The circles were sized for a cursor,
    and the running total belonged under the icon rather than inside it, so the
    button keeps its disc and every count hangs in the same band below it. */
