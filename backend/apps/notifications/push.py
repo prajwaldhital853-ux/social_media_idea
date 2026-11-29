@@ -85,11 +85,11 @@ def _fan_out(recipient_id, payload):
         # Silence is the reason a card that never arrived could not be traced:
         # "the switch is on" says nothing about whose browser the server holds.
         if not subs:
-            logger.warning('push: nobody holds a filed browser for %s', payload.get('to') or recipient_id)
+            logger.warning('push: nobody holds a filed browser for account %s', recipient_id)
             return
         for sub in subs:
             _send(sub, payload)
-        logger.warning('push: card for %s handed to %d browser(s)', payload.get('to'), len(subs))
+        logger.warning('push: card for account %s handed to %d browser(s)', recipient_id, len(subs))
     except Exception:
         logger.exception('Could not deliver a push notification')
 
