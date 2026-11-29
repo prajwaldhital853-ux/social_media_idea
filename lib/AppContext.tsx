@@ -665,6 +665,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void refreshList('inbox', inboxListDef(selfId));
       }
       if (row.kind === 'comment' || row.kind === 'reply') chimeNow();
+      if (row.kind === 'reaction' && row.target_id) {
+        // The tally frame and this bell row ride the same wire, but only the row
+        // replays after a reconnect: a seat that blinked at the wrong moment lost
+        // the pulse forever and sat on yesterday's count until a manual reload.
+        // The bell row names the same post, so it is the number's second chance.
+        const target = String(row.target_id).split('#m')[0];
+        if (target && dbRef.current.posts.some(x => x.id === target)) {
+          api.get<any>(`/api/posts/${target}/`)
+            .then(fresh => merge(postsFragment(currentMe()?.id || null)([fresh])))
+            .catch(() => undefined);
+        }
+      }
       if (row.kind === 'follow_request' || row.kind === 'follow_accept') {
         // Asking and answering both move an edge the cache still holds in its
         // old shape. The requests panel and every follow button read that
