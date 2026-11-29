@@ -280,7 +280,6 @@ export const I18N = {
     removeAccountAsk: 'Remove this account from this device? Signing back in needs the password.',
     switchLimitNote: 'Up to 3 accounts can be saved on this device.',
     noSavedAccounts: 'No other account is saved on this browser yet.',
-    addAccountNote: 'You are signed in as another account here. Signing in now keeps both on this device.',
     switchFailed: 'That account could not be opened. Sign in again.',
     switchedTo: 'Signed in',
     follow: 'Follow',

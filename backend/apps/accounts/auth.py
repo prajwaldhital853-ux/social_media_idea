@@ -93,6 +93,11 @@ def clear_auth_cookies(response):
     response.delete_cookie('exposing_access', path='/')
     response.delete_cookie('exposing_refresh', path='/api/auth')
     response.delete_cookie('exposing_csrf', path='/')
+    # Django cannot carry two cookies of one name on two paths in one response,
+    # so the roster key lives under the name it was written with. It is not an
+    # auth cookie: the account switcher of a shared browser is meant to outlive
+    # signing out of one of the accounts it holds.
+    response.delete_cookie('exposing_saved', path='/api/auth/saved')
     return response
 
 

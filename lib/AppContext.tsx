@@ -370,6 +370,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dbRef = useRef(db);
   dbRef.current = db;
 
+  /**
+   * Set the moment a sign-out starts and cleared only by a sign-in this person
+   * asked for. A live badge poll, a focus re-pull or a socket event can land
+   * while the logout request is still on the wire, and the server still holds
+   * the old cookies at that instant: without this the answered sync writes the
+   * session back and the login screen bounces to the feed a second later.
+   */
+  const signedOut = useRef(false);
+
   /** Stable identity: screens list it in an effect's deps to fetch once per subject. */
   const merge = useCallback((frag: Fragment) => setDb(cur => applyFragment(cur, frag)), []);
 
@@ -525,6 +534,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Write the one round-trip that hydrates session, graph, saves, promotions and counters. */
   const pullSession = async (): Promise<User | null> => {
+    if (signedOut.current) return null;
     let payload: any;
     try {
       payload = await api.get<any>('/api/sync/');
@@ -1056,6 +1066,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!data?.user) {
       return { ok: true, status: 200, challenge, expiresIn, emailHint: data?.email_hint, newDevice: !!data?.new_device };
     }
+    // A sign-in the person just completed is the only thing that reopens the
+    // cache after a sign-out, and it has to be reopened before the session is
+    // read back, or this very request would be the one holding it shut.
+    signedOut.current = false;
     const user = await pullSession();
     setReady(true);
     // A sign-in is the one moment the roster gains a row, so the switcher reads
@@ -1172,6 +1186,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    signedOut.current = true;
     setDb(prev => ({ ...prev, meId: null, unread: undefined }));
     setDrawerOpen(false);
     setSaved([]);

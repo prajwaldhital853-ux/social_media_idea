@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Avatar from '@/components/Avatar';
 import { useApp } from '@/lib/AppContext';
 import { useDismiss } from '@/lib/useDismiss';
@@ -41,9 +40,8 @@ const PLUS = (
  * the door that puts a second account onto this browser.
  */
 export default function AccountSwitcher() {
-  const router = useRouter();
   const {
-    t, saved, refreshSaved, switchAccount, removeSaved, showConfirm, showToast, serverMode, ready, isAuthenticated,
+    t, saved, refreshSaved, switchAccount, removeSaved, showConfirm, showToast, serverMode, ready, isAuthenticated, logout,
   } = useApp();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
@@ -123,7 +121,7 @@ export default function AccountSwitcher() {
           {others.length === 0 && !full && (
             <div className="acct-menu-note">{t('noSavedAccounts')}</div>
           )}
-          <button type="button" className="post-menu-item acct-add" onClick={() => { setOpen(false); router.push('/login?add=1'); }}>
+          <button type="button" className="post-menu-item acct-add" onClick={() => { setOpen(false); void logout(); }}>
             {PLUS}<span>{t('addAnotherAccount')}</span>
           </button>
           {full && <div className="acct-menu-note">{t('switchLimitNote')}</div>}
