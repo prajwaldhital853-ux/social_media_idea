@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from apps.comments.models import Comment
 from apps.common.api import person, reactor_page, reactions_of_target
-from apps.notifications.services import notify
+from apps.notifications.services import notify_latest
 from apps.posts.models import Post, PostMedia
 from apps.posts.views import visible_posts
 
@@ -130,7 +130,10 @@ def _notify_target(request, target_type, target_id):
             owner = post.author if post else None
             href_kind = 'post'
     if owner and owner.pk != request.user.pk:
-        notify(owner, request.user, 'reaction', f'{request.user.username} reacted to your {target_type}.', href_kind, target_id)
+        # A like toggled on and off in a burst is one event repeated, not fifty:
+        # the row is re-stamped instead of piled, so the tray keeps room for
+        # everything else and the device push replaces its card in place.
+        notify_latest(owner, request.user, 'reaction', f'{request.user.username} reacted to your {target_type}.', href_kind, target_id)
 
 
 class ReactionViewSet(viewsets.ModelViewSet):

@@ -62,15 +62,20 @@ def _trim(recipient):
 
 
 def notify_latest(recipient, actor, kind, text, target_type='', target_id=''):
-    """One row per person and event, re-stamped when that person repeats it.
+    """One row per person, kind and thing, re-stamped when that person repeats it.
 
     Chat is the case that needs it: a twelve-message thread would otherwise leave
     twelve identical bell rows and twelve unread on the badge, burying everything
-    else the tray holds.
+    else the tray holds. Reactions share it: a like toggled on and off in a burst
+    is one event repeated, not fifty, so the row is re-stamped instead of piled
+    and the device push replaces its card in place rather than queueing another.
     """
     if recipient is None or (actor is not None and recipient.pk == actor.pk):
         return None
-    row = Notification.objects.filter(recipient=recipient, actor=actor, kind=kind).first()
+    row = Notification.objects.filter(
+        recipient=recipient, actor=actor, kind=kind,
+        target_type=target_type, target_id=str(target_id),
+    ).first()
     if row is None:
         return notify(recipient, actor, kind, text, target_type, target_id)
     now = timezone.now()
