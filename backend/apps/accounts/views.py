@@ -702,10 +702,18 @@ def logout(request):
             payload = decode_token(token, 'refresh')
             session = RefreshSession.objects.filter(jti=payload['jti']).select_related('user').first()
             if session:
-                RefreshSession.objects.filter(jti=session.jti).update(revoked_at=timezone.now())
-                # Ending the seat also ends the shortcut back into it, so a switcher
-                # can never hold an account this browser was deliberately signed out of.
-                switching.forget(request, session.user)
+                if switching.keeps(request, session.user):
+                    # A browser that carries the account switcher signs out of the
+                    # seat in front of it, not out of the account: the person is
+                    # making room for a second profile on the same machine, and
+                    # every other app on the planet leaves the first one a tap
+                    # away. Removing it from the switcher is what ends the seat.
+                    switching.touch(request, session.user, session.device_id)
+                else:
+                    RefreshSession.objects.filter(jti=session.jti).update(revoked_at=timezone.now())
+                    # A seat nobody may come back to: an account the switcher is not
+                    # allowed to carry loses its row along with its session.
+                    switching.forget(request, session.user)
         except Exception:
             pass
     return clear_auth_cookies(Response({'detail': 'Signed out.'}))

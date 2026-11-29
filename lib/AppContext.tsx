@@ -1058,6 +1058,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const user = await pullSession();
     setReady(true);
+    // A sign-in is the one moment the roster gains a row, so the switcher reads
+    // the list the server just wrote instead of waiting for the next page load.
+    void refreshSaved();
     return {
       ok: true,
       status: 200,
@@ -1220,7 +1223,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDrawerOpen(false);
       forgetLists();
       const result = await finishAuth(data);
-      void refreshSaved();
       router.push('/');
       return result;
     } catch (err) {

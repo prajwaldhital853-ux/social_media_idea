@@ -116,17 +116,40 @@ def _rows(key_hash):
 def remember(request, response, user, device_id=''):
     """File this account under this browser's roster, and hand the browser the key.
 
-    Called from the one place every sign-in finishes, so there is no second path
-    that can create a switch without a real login behind it. The cap refuses the
-    fourth account instead of evicting one: silently dropping a seat nobody asked
-    to lose is worse than telling them the list is full.
+    The cap refuses the fourth account instead of evicting one: silently dropping
+    a seat nobody asked to lose is worse than telling them the list is full.
     """
     if not _switchable(user):
         return response
     key = _key_of(request) or secrets.token_urlsafe(32)
+    _file(key, user, device_id)
+    return _set_cookie(response, key)
+
+
+def touch(request, user, device_id=''):
+    """Re-file an account on a roster this browser already carries."""
+    key = _key_of(request)
+    if key and _switchable(user):
+        _file(key, user, device_id)
+
+
+def keeps(request, user):
+    """Whether a sign-out leaves this account on the switcher instead of ending it.
+
+    Signing out of one profile on a browser that carries several is how somebody
+    makes room for the next one, so the row stays and the seat under it stays
+    live. Nothing here is looser than it looks: only this browser holds the key,
+    the row is removable from the menu, and every door that truly ends a seat, a
+    password reset or an admin lock, revokes it - and a roster entry is only ever
+    a pointer at a live session, so it goes with it.
+    """
+    return bool(_key_of(request)) and _switchable(user)
+
+
+def _file(key, user, device_id):
     key_hash = _hash(key)
     # Counted from the live rows, not the table: three seats that died in the
-    # background must not fill the list and refuse the account being signed in now.
+    # background must not fill the list and refuse the account being filed now.
     live = _rows(key_hash)
     existing = next((row for row in live if row.user_id == user.pk), None)
     if existing is None:
@@ -143,13 +166,13 @@ def remember(request, response, user, device_id=''):
     else:
         existing.device_id = (device_id or existing.device_id or '')[:80]
         existing.save()
-    return _set_cookie(response, key)
 
 
 def forget(request, user):
     """Drop one account from the roster this browser holds.
 
-    Sign-out calls it: the seat is gone, so the shortcut back into it goes too.
+    Sign-out calls it for a browser with no switcher on it: the seat ends, so the
+    shortcut back into it ends with it.
     """
     key = _key_of(request)
     if not key or user is None:
@@ -230,7 +253,15 @@ def remove_saved(request, pk):
     key = _key_of(request)
     enforce(f'saved-forget:{client_ip(request)}', 20, 60)
     if key:
-        # Filtered by the key the caller presented, and the answer is the same
-        # whether the row was theirs, somebody else's or never existed.
-        SavedAccount.objects.filter(pk=pk, key_hash=_hash(key)).delete()
+        rows = list(SavedAccount.objects.filter(pk=pk, key_hash=_hash(key)))
+        for row in rows:
+            # Removing an account from the switcher is the honest way to end it:
+            # the seat it was filed from goes with the row, so the next visit to
+            # that profile costs a password. A sign-out alone no longer does this.
+            RefreshSession.objects.filter(
+                user_id=row.user_id, device_id=row.device_id, revoked_at__isnull=True,
+            ).update(revoked_at=timezone.now())
+        SavedAccount.objects.filter(pk__in=[row.pk for row in rows]).delete()
+    # The answer is the same whether the row was theirs, somebody else's or never
+    # existed, so the door cannot be used to probe which accounts a browser holds.
     return Response(status=204)

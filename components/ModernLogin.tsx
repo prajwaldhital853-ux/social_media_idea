@@ -35,9 +35,17 @@ export default function ModernLogin() {
   /** Which door the server closed: the account, this browser, or a staff-banned connection. */
   const [banScope, setBanScope] = useState('email');
 
+  /**
+   * Arriving with `?add=1` means a second account is being put onto a browser
+   * that already holds one, so the signed-in visitor must not be bounced back to
+   * the feed they just came from.
+   */
+  const [adding] = useState(() => typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('add') === '1');
+
   useEffect(() => {
-    if (db.meId) router.replace('/');
-  }, [db.meId, router]);
+    if (db.meId && !adding) router.replace('/');
+  }, [db.meId, adding, router]);
 
   useEffect(() => {
     if (!lockedFor) return;
@@ -225,6 +233,7 @@ export default function ModernLogin() {
       <div className="login-content">
         <BrandLogo height={64} className="login-brand" href="/" />
         <h1 className="login-title">{t('loginTitle')}</h1>
+        {adding && db.meId ? <p className="auth-notice" role="status">{t('addAccountNote')}</p> : null}
         {waking ? <p className="auth-notice" role="status">{t('waking')}</p> : null}
 
         {step.kind === 'form' && lockedFor === null ? <>

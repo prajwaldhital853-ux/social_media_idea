@@ -123,7 +123,7 @@ export default function AccountSwitcher() {
           {others.length === 0 && !full && (
             <div className="acct-menu-note">{t('noSavedAccounts')}</div>
           )}
-          <button type="button" className="post-menu-item acct-add" onClick={() => { setOpen(false); router.push('/login'); }}>
+          <button type="button" className="post-menu-item acct-add" onClick={() => { setOpen(false); router.push('/login?add=1'); }}>
             {PLUS}<span>{t('addAnotherAccount')}</span>
           </button>
           {full && <div className="acct-menu-note">{t('switchLimitNote')}</div>}
