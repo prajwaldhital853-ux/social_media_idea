@@ -256,6 +256,19 @@ export const IC = {
       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
       <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
     </svg>
+  ),
+  sound: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 5.2 6.4 9.4H2.9v5.2h3.5L11 18.8z" />
+      <path d="M15.4 9.3a4 4 0 0 1 0 5.4" />
+      <path d="M18.3 6.6a8 8 0 0 1 0 10.8" />
+    </svg>
+  ),
+  soundOff: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 5.2 6.4 9.4H2.9v5.2h3.5L11 18.8z" />
+      <path d="M15.6 9.6l5.5 4.8M21.1 9.6l-5.5 4.8" />
+    </svg>
   )
 };
 

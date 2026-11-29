@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Database, Follow, User, Post, Comment, ThemeMode, ReactionKind, NotificationKind, FeatureFlags, Promotion, Message, CoinRequest, Notice } from './types';
 import { getDb, save, emptyDb } from './storage';
 import { hydrateVideoSrcs } from './videoStore';
-import { THEME_KEY, LANG_KEY, uid, ageFromDob, reactionRank } from './utils';
+import { THEME_KEY, LANG_KEY, SOUND_KEY, uid, ageFromDob, reactionRank } from './utils';
 import { I18N, TranslationKey } from './i18n';
 import { api, API_ENABLED, ApiError, onWakeChange } from './api';
 import { merge as applyFragment, Fragment } from './store';
@@ -15,6 +15,7 @@ import {
   mapReport, mapSettings, mediaPayload, profilePatch, reactionsOfPost, toPostPayload, toProfilePayload,
 } from './dto';
 import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshList, removeListRow, walletFragment } from './lists';
+import { playChime } from './chime';
 import { emitLive, onLive } from './live';
 import { announceSeat, autoPush, disablePush, pushSupported } from './push';
 import { bumpNew } from './newCount';
@@ -112,6 +113,9 @@ interface AppContextType {
   isAuthenticated: boolean;
   theme: ThemeMode;
   toggleTheme: () => void;
+  /** Whether a comment that lands on an open page is allowed to make a sound. */
+  sound: boolean;
+  toggleSound: () => void;
   drawerOpen: boolean;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -336,6 +340,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [waking, setWaking] = useState(false);
   const [serverMode, setServerMode] = useState(API_ENABLED);
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [sound, setSound] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [composerPostId, setComposerPostId] = useState<string | null | undefined>(undefined);
   const [createChooserOpen, setCreateChooserOpen] = useState(false);
@@ -404,6 +409,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute('data-theme', next);
     const storedLang = localStorage.getItem(LANG_KEY);
     if (storedLang === 'en' || storedLang === 'ne') setDb(prev => (prev.lang === storedLang ? prev : { ...prev, lang: storedLang }));
+    // Nobody is asked about the chime, so the only answer that survives is the one this
+    // browser was last told. Silence is the choice, never the accident: the default is
+    // on because a sound nobody heard would be a feature nobody has.
+    if (localStorage.getItem(SOUND_KEY) === 'off') setSound(false);
     if (API_ENABLED) {
       void bootstrap();
       return;
@@ -899,6 +908,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [serverMode, selfId]);
+
+  /** The moment this tab came back from the background, when its missed rows all land at once. */
+  const wokeAt = useRef(0);
+  useEffect(() => {
+    const wake = () => { if (document.visibilityState === 'visible') wokeAt.current = Date.now(); };
+    document.addEventListener('visibilitychange', wake);
+    return () => document.removeEventListener('visibilitychange', wake);
+  }, []);
+
+  /**
+   * The comment chime: a word written on the member's own post is heard as well as
+   * counted, but only by somebody who is looking at the page when it happens.
+   *
+   * The tray is watched rather than the stream, because the tray fills three ways —
+   * the live line, the fallback poll, and the refresh that runs the moment a tab wakes —
+   * and a sound hung off one of them would go quiet for a comment that arrived by
+   * another. Nothing tells the three apart, so what decides is the tab being visible,
+   * the trip back from the background being old enough that its burst has been seen, and
+   * a handful of rows landing together being a list caught up rather than a comment
+   * written. A reply is mapped to a comment already, so a thread on the member's post
+   * speaks for itself the same way.
+   */
+  const heard = useRef<Set<string> | null>(null);
+  const lastChime = useRef(0);
+  useEffect(() => {
+    if (!serverMode || !selfId) { heard.current = null; return; }
+    const rows = db.notifications;
+    if (!heard.current) {
+      // The first fill is history. Nobody was watching when any of it was written, and
+      // a page that greeted every unread row with a chime would be muted by lunchtime.
+      if (rows.length) heard.current = new Set(rows.map(n => n.id));
+      return;
+    }
+    const seen = heard.current;
+    const fresh = rows.filter(n => !seen.has(n.id));
+    if (!fresh.length) return;
+    fresh.forEach(n => seen.add(n.id));
+    if (!sound || document.visibilityState !== 'visible') return;
+    const now = Date.now();
+    if (now - wokeAt.current < 2500) return;
+    const news = fresh.filter(n => n.kind === 'comment');
+    if (!news.length || news.length > 2) return;
+    // Two people answering at once is one event to the person reading it.
+    if (now - lastChime.current < 1500) return;
+    lastChime.current = now;
+    playChime();
+  }, [serverMode, selfId, db.notifications, sound]);
 
   async function bootstrap() {
     try {
@@ -2333,6 +2389,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const toggleSound = () => {
+    const next = !sound;
+    setSound(next);
+    if (typeof window !== 'undefined') localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+    // Turning it back on is the one moment a person wants to hear it, and the click is
+    // the gesture the browser was waiting for, so the answer arrives as the sound itself.
+    if (next) playChime();
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -2346,6 +2411,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
         theme, toggleTheme,
+        sound, toggleSound,
         drawerOpen, openDrawer: () => setDrawerOpen(true), closeDrawer: () => setDrawerOpen(false),
         composerPostId,
         openComposer: (postId = null) => setComposerPostId(postId),

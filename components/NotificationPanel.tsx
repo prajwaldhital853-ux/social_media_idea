@@ -13,7 +13,7 @@ import { Notification } from '@/lib/types';
 
 export default function NotificationPanel({ close }: { close: () => void }) {
   const router = useRouter();
-  const { me, t, markAllRead, markRead, serverMode, ready } = useApp();
+  const { me, t, markAllRead, markRead, serverMode, ready, sound, toggleSound } = useApp();
   const [tab, setTab] = useState<'all' | 'unread'>('all');
   const { rows, unread, feed } = useNotifications();
 
@@ -50,6 +50,13 @@ export default function NotificationPanel({ close }: { close: () => void }) {
             {IC.check}
           </button>
         )}
+        <button
+          type="button" className="panel-act" onClick={toggleSound}
+          title={sound ? t('muteChime') : t('unmuteChime')}
+          aria-label={sound ? t('muteChime') : t('unmuteChime')}
+        >
+          {sound ? IC.sound : IC.soundOff}
+        </button>
         <button type="button" className="panel-act" onClick={close} aria-label={t('close')}>{IC.x}</button>
       </header>
 
