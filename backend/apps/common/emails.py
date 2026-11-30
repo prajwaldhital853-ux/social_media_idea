@@ -84,7 +84,7 @@ def mail_delivery_problem():
 
 
 def queue_event_email(to, subject, heading, message, details=(), cta_label='', cta_path='',
-                      footnote=''):
+                      footnote='', support=None):
     """Hand one finished event to the mail queue without putting its provider on the request."""
     if not to:
         return None
@@ -93,7 +93,7 @@ def queue_event_email(to, subject, heading, message, details=(), cta_label='', c
         cta = _absolute(cta_path) if cta_label and cta_path else ''
         return send_off_request(
             send_branded_email, to, subject, heading, message, tuple(details),
-            cta_label, cta, footnote, logo, support_context(),
+            cta_label, cta, footnote, logo, support if support is not None else support_context(),
         )
     except Exception:
         logger.exception('Could not queue the %s email for %s', subject, to)
@@ -238,6 +238,22 @@ def _inbox(*keys):
     except Exception:
         logger.exception('Could not read the request inbox settings')
     return ''
+
+
+def money_context():
+    """The support block of a letter about money, with the money box as its reply address.
+
+    A coin receipt and a campaign decision both end with "reply to this email", and a
+    reply about a payment that lands in the general box is a week older by the time
+    somebody who can settle it reads it. The requests inbox is the box the desk already
+    reads for that kind of request, so it is the same address printed and the same
+    address a reply goes to. Empty falls back to the general contact, never to nothing.
+    """
+    values = support_context()
+    inbox = _inbox('request_inbox', 'report_inbox')
+    if inbox:
+        values['email'] = inbox
+    return values
 
 
 def console_link(path):
@@ -398,6 +414,7 @@ def queue_coin_decision_email(user, *, action, coins, amount, balance=None, requ
         cta_label='Open your wallet',
         cta_path='/wallet',
         footnote=footnote,
+        support=money_context(),
     )
 
 
@@ -455,4 +472,5 @@ def queue_refund_request_email(coin_request, *, locked=None):
         cta_label='Open your wallet',
         cta_path='/wallet/requests',
         footnote=footnote,
+        support=money_context(),
     )

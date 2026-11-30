@@ -28,7 +28,7 @@ from django.db import transaction as db_atomic
 from django.utils import timezone
 
 from apps.common.config import PACKAGE_CATALOG
-from apps.common.emails import mail_delivery_problem, queue_event_email
+from apps.common.emails import mail_delivery_problem, money_context, queue_event_email
 from apps.marketplace.models import Listing
 from apps.notifications.services import notify
 from apps.posts.models import Post
@@ -483,6 +483,7 @@ def decide(promo, actor, action, reason='', choice=''):
            + (f', {reason}' if reason else ''))
     letter = _letter(promo, action, reason, refund, taken)
     if letter:
+        letter['support'] = money_context()
         queue_event_email(promo.owner.email, **letter)
     return 200, {
         'detail': _said(action, promo, refund, taken),
