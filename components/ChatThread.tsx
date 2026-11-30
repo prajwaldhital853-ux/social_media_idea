@@ -141,7 +141,9 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
   useEffect(() => {
     if (!seed) return;
     setText(seed);
-    inputRef.current?.focus();
+    // Arriving here is a request to write, so the keyboard is wanted — the page under
+    // it is not. preventScroll keeps the thread where the reader left it.
+    inputRef.current?.focus({ preventScroll: true });
   }, [seed]);
 
   const meId = me?.id;
@@ -395,7 +397,10 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
     if (chatOff) { showToast(chatOff.msg); return; }
     void sendMessage(other.id, text, promo);
     setText('');
-    inputRef.current?.focus();
+    // Usually the field never lost focus and this asks for nothing. When it did, the
+    // thread is already sized to the space above the keyboard, so the browser's own
+    // "bring it into view" has no distance to travel and is refused outright.
+    if (document.activeElement !== inputRef.current) inputRef.current?.focus({ preventScroll: true });
   };
 
   // Typing is a tell, not a telegraph: at most one frame every two seconds, and
@@ -512,6 +517,15 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
           className={`chat-send${chatOff ? ' f-off' : ''}`}
           disabled={chatOff ? false : !text.trim()}
           aria-label={t('send')}
+          // A tap on a button takes the focus with it, so sending starts putting the
+          // keyboard away one frame before the next message asks for it back. That
+          // dismissal-and-re-raise is what makes iOS move the page: at the moment it
+          // re-raises, the field is still drawn where the keyboard is landing, so the
+          // viewport pans up to reveal it, and pans back once the thread shrinks to the
+          // height that is really there. The field is the only thing this screen types
+          // into, so the tap is told not to steal it. Submit rides on the click, which
+          // this leaves alone.
+          onMouseDown={e => e.preventDefault()}
           {...(chatOff ? chatOff.props : {})}
         >{IC.send}</button>
       </form>

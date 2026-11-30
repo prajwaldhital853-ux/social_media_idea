@@ -8071,6 +8071,12 @@ a.market-card { text-decoration: none; }
   html:has(.chat-page) {
     overflow: clip;
     scroll-behavior: auto;
+    /* A thread has no fixed chrome to clear, so the notch-sized scroll offset the rest
+       of the site keeps is nothing but a distance for the page to travel when a
+       keyboard arrives. `env(safe-area-inset-top)` reads zero with a Safari bar above
+       the page and around fifty pixels in the Home Screen app, which is how the same
+       tap can jump one and sit still in the other. */
+    scroll-padding-top: 0;
   }
   /* The general input rule gives a focused field 200px of breathing room on a
      phone, which is a lift nobody asked for when the box already sits above the
