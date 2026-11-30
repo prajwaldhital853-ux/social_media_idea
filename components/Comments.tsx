@@ -405,8 +405,6 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   const renderComment = (comment: Comment, isReply = false) => {
     const author = db.users.find(u => u.id === comment.uid);
     if (!author) return null;
-    const commentReactions = db.reactions.filter(r => r.targetType === 'comment' && r.targetId === comment.id);
-    const kinds = REACTIONS.map(r => r.kind).filter(k => commentReactions.some(r => r.kind === k));
     const replies = isReply ? [] : getReplies(comment.id);
     const replyCount = isReply ? 0 : replyTotal(comment);
     const threadOpen = !!openThreads[comment.id];
@@ -440,12 +438,6 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
                 )}
               </div>
               <p><CommentText text={comment.text} replyToName={replyToName} /></p>
-              {kinds.length > 0 && (
-                <span className="comment-bubble-reactions">
-                  {kinds.map(kind => <span key={kind} className="comment-reaction-badge" title={kind}><ReactionIcon kind={kind} /></span>)}
-                  <em>{commentReactions.length}</em>
-                </span>
-              )}
             </div>
           </div>
           <div className="comment-meta">

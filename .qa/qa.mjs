@@ -498,9 +498,9 @@ const viewBtn = await d.evaluate(() => {
   return b.textContent.trim();
 });
 await sleep(400);
-const threadInfo = await d.evaluate(() => ({ replies: document.querySelectorAll('[data-comment="c1"] .comment-replies .comments-row').length, badge: !!document.querySelector('[data-comment="c1r1"] .comment-bubble-reactions .reaction-art') }));
+const threadInfo = await d.evaluate(() => ({ replies: document.querySelectorAll('[data-comment="c1"] .comment-replies .comments-row').length, like: !!document.querySelector('[data-comment="c1r1"] .comment-meta .reaction-trigger'), pill: !!document.querySelector('[data-comment="c1r1"] .comment-bubble-reactions') }));
 ok('desktop: View 4 replies expands thread', viewBtn?.includes('View 4 replies') && threadInfo.replies === 4, `${viewBtn} / ${threadInfo.replies}`);
-ok('desktop: reply reaction badge uses ReactionIcon art', threadInfo.badge);
+ok('desktop: reply likes in its own row and wears no bubble pill', threadInfo.like && !threadInfo.pill);
 await shot(d, 'desktop-comments-thread');
 
 await d.evaluate(() => { [...document.querySelectorAll('[data-comment="c1r1"] .comment-action-btn')].find(b => b.textContent === 'Reply').click(); });

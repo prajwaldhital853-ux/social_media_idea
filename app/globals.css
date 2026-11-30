@@ -2951,38 +2951,6 @@ a.trend-item:hover { text-decoration: none; }
   font-weight: 600;
 }
 
-.comment-bubble-reactions {
-  position: absolute;
-  right: -6px;
-  bottom: -8px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 2px 6px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.comment-bubble-reactions em {
-  font-style: normal;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  margin-left: 2px;
-}
-
-.comment-reaction-badge {
-  display: inline-flex;
-  align-items: center;
-}
-
-.comment-reaction-badge .reaction-art {
-  width: 15px;
-  height: 15px;
-}
-
 .comment-bubble {
   position: relative;
   display: inline-block;
