@@ -73,6 +73,7 @@ export function mapMe(p: any): User {
     notifyEmail: p.notifyEmail !== false,
     notifyFollowEmail: p.notifyFollowEmail !== false,
     notifyLoginEmail: p.notifyLoginEmail !== false,
+    notifyMessagePreview: p.notifyMessagePreview !== false,
     joined: at(p.joined),
     coins: Math.round(amount(p.coins)),
   };
@@ -560,6 +561,7 @@ export function profilePatch(data: any): Partial<User> {
   if (data.notify_email !== undefined) patch.notifyEmail = !!data.notify_email;
   if (data.notify_follow_email !== undefined) patch.notifyFollowEmail = !!data.notify_follow_email;
   if (data.notify_login_email !== undefined) patch.notifyLoginEmail = !!data.notify_login_email;
+  if (data.notify_message_preview !== undefined) patch.notifyMessagePreview = !!data.notify_message_preview;
   if (data.dob !== undefined) patch.dob = data.dob || '';
   if (data.country !== undefined) patch.country = data.country || '';
   if (data.city !== undefined) patch.city = data.city || patch.city;

@@ -92,7 +92,7 @@ export default function SettingsPage() {
     );
   }
 
-  const setFlag = async (key: 'twoStep' | 'private' | 'notifyEmail' | 'notifyFollowEmail' | 'notifyLoginEmail', on: boolean) => {
+  const setFlag = async (key: 'twoStep' | 'private' | 'notifyEmail' | 'notifyFollowEmail' | 'notifyLoginEmail' | 'notifyMessagePreview', on: boolean) => {
     const flip = (value: boolean) => setDb(prev => ({ ...prev, users: prev.users.map(u => (u.id === me.id ? { ...u, [key]: value } : u)) }));
     flip(on);
     if (!serverMode) return showToast(t('savedOk'));
@@ -253,6 +253,15 @@ export default function SettingsPage() {
               </small>
             </span>
             <button type="button" role="switch" aria-checked={pushOn === 'on'} disabled={pushBusy || pushOn === 'unsupported'} aria-label={t('pushAlerts')} className={`switch ${pushOn === 'on' ? 'on' : ''}`} onClick={() => setPush(pushOn !== 'on')}>
+              <span className="switch-knob" />
+            </button>
+          </div>
+          <div className="settings-row">
+            <span className="settings-row-copy">
+              <b>{t('messagePreview')}</b>
+              <small>{t('messagePreviewSub')}</small>
+            </span>
+            <button type="button" role="switch" aria-checked={me.notifyMessagePreview !== false} aria-label={t('messagePreview')} className={`switch ${me.notifyMessagePreview !== false ? 'on' : ''}`} onClick={() => setFlag('notifyMessagePreview', me.notifyMessagePreview === false)}>
               <span className="switch-knob" />
             </button>
           </div>

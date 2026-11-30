@@ -17,6 +17,7 @@ import json
 import logging
 import threading
 import time
+from urllib.parse import urljoin
 
 from django.conf import settings
 from django.db import connections
@@ -43,6 +44,12 @@ SEND_TIMEOUT = 10
 # Refusals this many deep mean the address is dead rather than the service being
 # busy, and the row stops being worth signing for.
 GIVE_UP_AFTER = 12
+
+# How many of a sender's newest lines one card carries. The card shares a tag with
+# the last one from the same person, so the sixth message pushes the first off the
+# top and a burst reads as the tail of a conversation instead of a wall of buzzes.
+PREVIEW_LINES = 5
+PREVIEW_WIDTH = 90
 
 
 def configured():
@@ -101,8 +108,84 @@ def _name(user):
     return (getattr(profile, 'display_name', '') or user.username) if profile else user.username
 
 
+def _absolute(value):
+    """A card image is fetched by the operating system, not by the page, so a
+    root-relative avatar path has no site to be relative to and must arrive whole."""
+    link = str(value or '')
+    if not link:
+        return ''
+    if link.startswith('http'):
+        return link
+    try:
+        return urljoin(settings.SITE_URL.rstrip('/') + '/', link)
+    except ValueError:
+        return ''
+
+
+def _preview_on(user):
+    profile = getattr(user, 'profile', None)
+    return bool(getattr(profile, 'notify_message_preview', True))
+
+
+def _latest_words(recipient, actor):
+    """What the sender last wrote, oldest line first, empty when they wrote nothing.
+
+    Read off the thread instead of the bell row: that row is deliberately one per
+    conversation and carries the sender's name, never the message.
+    """
+    from apps.messages.models import Conversation
+
+    conversation = (
+        Conversation.objects.filter(participants=recipient)
+        .filter(participants=actor)
+        .first()
+    )
+    if conversation is None:
+        return []
+    rows = list(
+        conversation.messages.filter(sender=actor)
+        .order_by('-created_at', '-pk')
+        .values_list('text', flat=True)[:PREVIEW_LINES]
+    )
+    return [str(line).strip()[:PREVIEW_WIDTH] for line in reversed(rows) if str(line or '').strip()]
+
+
+def _message_card(row):
+    """A chat card: who wrote, what they said, and the two taps the reader wants.
+
+    The receiver decides how much of their own inbox a stranger's lock screen
+    shows, so the words are quoted only while their switch is on; with it off the
+    card says a message arrived and lets the thread be read in the app.
+    """
+    name = _name(row.actor)
+    preview = _preview_on(row.recipient)
+    lines = _latest_words(row.recipient, row.actor) if preview else []
+    username = row.actor.username
+    return {
+        'title': name[:60],
+        'body': '\n'.join(lines) if lines else (row.text or f'{name} sent you a message.')[:300],
+        'tag': f'message:{row.actor.pk}'[:120],
+        'renotify': True,
+        # Straight to the thread, so the tap lands where the answer is typed rather
+        # than on a bell row that would then send the reader there anyway. Opening
+        # the thread marks the row read, so the tray clears behind the card.
+        'url': f'/messages/{username}',
+        'icon': _absolute(getattr(getattr(row.actor, 'profile', None), 'avatar_url', '')),
+        'actions': [
+            {'action': 'reply', 'title': 'Reply'},
+            {'action': 'read', 'title': 'Mark as read'},
+        ],
+        # Whose thread the card belongs to, so a worker can clear the bell without
+        # a page load. It is a username and nothing else: no token rides a card,
+        # because the push service is a third party holding the sealed bytes.
+        'read': username,
+    }
+
+
 def _payload(row):
     """The card the operating system draws. A link and a sentence — never a secret."""
+    if row.kind == 'message' and row.actor_id:
+        return _message_card(row)
     return {
         'title': _name(row.actor)[:60],
         'body': (row.text or 'Something new is waiting for you on Exposing.')[:180],
@@ -138,7 +221,12 @@ def _deliver(row_pk):
         # A thread must not inherit the request's connection: the request
         # returns and puts it back in the pool while this is still holding it.
         connections.close_all()
-        row = Notification.objects.select_related('actor', 'recipient').filter(pk=row_pk).first()
+        row = (
+            Notification.objects
+            .select_related('actor', 'recipient', 'actor__profile', 'recipient__profile')
+            .filter(pk=row_pk)
+            .first()
+        )
         if row is None or row.kind in QUIET:
             return
     except Exception:

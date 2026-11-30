@@ -28,6 +28,8 @@ export interface User {
   notifyFollowEmail?: boolean;
   /** Email about a sign-in, or a wrong password, from a browser never used before. */
   notifyLoginEmail?: boolean;
+  /** Quote what a message says on the push card, or name the sender and nothing more. */
+  notifyMessagePreview?: boolean;
   website?: string;
   phone?: string;
   links?: ProfileLink[];

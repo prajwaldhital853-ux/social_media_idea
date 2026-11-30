@@ -127,7 +127,7 @@ function ShareCard({ target, preview }: { target: LinkTarget; preview?: boolean 
  * actually leaves the composer, which is the only thing worth billing an advert
  * for.
  */
-export default function ChatThread({ other, seed, promo }: { other: User; seed?: string; promo?: string }) {
+export default function ChatThread({ other, seed, promo, reply }: { other: User; seed?: string; promo?: string; reply?: boolean }) {
   const router = useRouter();
   const { db, me, t, setDb, markThreadRead, sendMessage, serverMode, featureLock, showToast } = useApp();
   const chatOff = featureLock('messages');
@@ -145,6 +145,14 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
     // it is not. preventScroll keeps the thread where the reader left it.
     inputRef.current?.focus({ preventScroll: true });
   }, [seed]);
+
+  useEffect(() => {
+    // A card's Reply button has nowhere to type, so it brings the reader here and
+    // takes the field instead. The thread is not scrolled: the keyboard's own band
+    // already sizes it, and moving the page under it is the jump that was fixed.
+    if (!reply) return;
+    inputRef.current?.focus({ preventScroll: true });
+  }, [reply]);
 
   const meId = me?.id;
   const otherId = other.id;

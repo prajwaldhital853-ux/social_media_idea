@@ -2297,6 +2297,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void pullBadges();
   }, [pullBadges]);
 
+  useEffect(() => {
+    // A card's "Mark as read" button is pressed with no page in front of it, and
+    // the worker cannot do the call itself: it has no access to cookies, so it
+    // cannot carry the seat's token. The window that is open does the reading,
+    // and the bell clears without anybody navigating anywhere.
+    if (!pushSupported()) return;
+    const onRead = async (event: MessageEvent) => {
+      const username = (event.data as { read?: unknown } | null)?.read;
+      if (typeof username !== 'string' || !username) return;
+      if (!dbRef.current.users.some(u => u.username === username)) {
+        // A first message from somebody this session never met has no cached row
+        // to read, and quietly fetching the person is the only way to clear it
+        // without dragging the reader into a thread they did not ask to open.
+        const found = await loadPerson(username).catch(() => null);
+        if (!found) return;
+      }
+      void markThreadRead(username, { force: true });
+    };
+    navigator.serviceWorker.addEventListener('message', onRead);
+    return () => navigator.serviceWorker.removeEventListener('message', onRead);
+  }, [markThreadRead, loadPerson]);
+
   const addReport = async (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => {
     const self = currentMe();
     if (!self) return;
