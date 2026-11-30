@@ -8045,13 +8045,14 @@ a.market-card { text-decoration: none; }
    inside its own box, so the screen is pinned and the correction has nowhere to
    travel. The pin is hung on a `data-chat` seat marked on the root by the shell
    rather than on `:has(.chat-page)`, because `:has` is missing below iOS 15.4 and
-   a phone that cannot read the selector was left with none of this, which is how
-   one client's iPhone climbed and another's sat still. `hidden` is the spelling
-   every one of them knows: it leaves the page no distance to travel, and a
-   document with no room to scroll cannot be scrolled to reveal a field. */
+   a phone that cannot read the selector was left with none of this. */
 @media (max-width: 1023px) {
   html[data-chat] {
     overflow: hidden;
+    /* `clip` is the spelling that refuses even a scroll the browser asks for itself,
+       and a keyboard reveal is exactly that. `hidden` above is the one an older
+       Safari keeps when it cannot read the line under it. */
+    overflow: clip;
     scroll-behavior: auto;
     /* A thread has no fixed chrome to clear, so the notch-sized scroll offset the rest
        of the site keeps is nothing but a distance for the page to travel when a
@@ -8060,6 +8061,14 @@ a.market-card { text-decoration: none; }
        tap can jump one and sit still in the other. */
     scroll-padding-top: 0;
   }
+  /* The Home Screen install moves the web view's own scroll when the keyboard rises,
+     not the document's, so the rule above cannot refuse it: the whole page climbs,
+     name bar and compose row together, and settles back once the new height lands.
+     That is why it happens on the first tap of a visit and never again while the
+     keyboard stays up. A body fixed to the screen is one screen tall and has nothing
+     below it, so there is no distance left for that scroll to travel and the thread
+     is the only thing on the page that moves. */
+  html[data-chat-app] body { position: fixed; inset: 0; overflow: hidden; }
   /* The general input rule gives a focused field 200px of breathing room on a
      phone, which is a lift nobody asked for when the box already sits above the
      keyboard. */

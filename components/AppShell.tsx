@@ -86,8 +86,20 @@ export default function AppShell({ children }: AppShellProps) {
   // `:has()`, which an older Safari cannot evaluate and would skip the whole rule.
   useEffect(() => {
     const root = document.documentElement;
-    if (inChat) root.setAttribute('data-chat', '');
-    return () => { if (inChat) root.removeAttribute('data-chat'); };
+    if (!inChat) return;
+    root.setAttribute('data-chat', '');
+    // The Home Screen install is the only surface where iOS answers the keyboard by
+    // moving the whole page, and it moves the web view's own scroll rather than the
+    // document's, which no overflow rule can refuse. A body fixed to the screen leaves
+    // that scroll nothing to travel. A Safari tab is answered by the browser and is
+    // left exactly as it is.
+    const installed = (navigator as Navigator & { standalone?: boolean }).standalone === true
+      || window.matchMedia('(display-mode: standalone)').matches;
+    if (installed) root.setAttribute('data-chat-app', '');
+    return () => {
+      root.removeAttribute('data-chat');
+      root.removeAttribute('data-chat-app');
+    };
   }, [inChat]);
 
   useEffect(() => {
