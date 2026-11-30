@@ -8011,11 +8011,7 @@ a.market-card { text-decoration: none; }
 @media (max-width: 768px) {
   .chat-page .main { padding-top: 0; padding-bottom: 0; }
   .chat-page .chat-view {
-    /* `--keyboard-reserve` is the band this phone's keyboard took last time, held
-       from the tap until the real one is measured, so the compose row is already
-       above where the keyboard lands and the installed WebView has nothing to
-       move the page for. It is zero everywhere else and on every other phone. */
-    height: calc(var(--visible-height, 100vh) - var(--keyboard-reserve, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(var(--visible-height, 100vh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
   .about-follows { grid-template-columns: repeat(3, 1fr); }
   .listing-layout { grid-template-columns: 1fr; gap: 14px; padding: 12px 12px 0; }
@@ -8030,7 +8026,7 @@ a.market-card { text-decoration: none; }
 }
 @media (min-width: 769px) {
   .shell:not(.focused-page) .detail-header { top: 56px; }
-  .chat-page .chat-view { height: calc(var(--visible-height, 100vh) - var(--keyboard-reserve, 0px) - 56px); }
+  .chat-page .chat-view { height: calc(var(--visible-height, 100vh) - 56px); }
   .people-page-list { max-width: 640px; }
 }
 
@@ -8065,10 +8061,25 @@ a.market-card { text-decoration: none; }
      not the document's, so the rule above cannot refuse it: the whole page climbs,
      name bar and compose row together, and settles back once the new height lands.
      That is why it happens on the first tap of a visit and never again while the
-     keyboard stays up. A body fixed to the screen is one screen tall and has nothing
-     below it, so there is no distance left for that scroll to travel and the thread
-     is the only thing on the page that moves. */
-  html[data-chat-app] body { position: fixed; inset: 0; overflow: hidden; }
+     keyboard stays up. The scroll only has somewhere to travel if the page is taller
+     than the band the keyboard leaves, and `inset: 0` is exactly that mistake: a fixed
+     box sizes against the layout viewport, which in the install keeps its full height
+     under the keyboard, so half a screen of empty page sat below the thread for the
+     native scroll to climb into. Pinning the page to the measured band instead leaves
+     the scroll nothing to travel at every frame of the keyboard's arrival. */
+  html[data-chat-app] { height: var(--visible-height, 100vh); }
+  html[data-chat-app] body {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--visible-top, 0px);
+    height: var(--visible-height, 100vh);
+    overflow: hidden;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  html[data-chat-app] .chat-page .shell,
+  html[data-chat-app] .chat-page .main { height: 100%; min-height: 0; }
+  html[data-chat-app] .chat-page .chat-view { height: 100%; }
   /* The general input rule gives a focused field 200px of breathing room on a
      phone, which is a lift nobody asked for when the box already sits above the
      keyboard. */
