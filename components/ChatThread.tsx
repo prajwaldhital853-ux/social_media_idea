@@ -559,18 +559,30 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     };
   }, [emojiOpen]);
 
-  // A swipe is the thumb's shortcut for the menu's Reply, so it fires on touch
-  // only: a mouse drag across a bubble is somebody selecting text.
-  const swipeStart = (row: Message, event: React.PointerEvent) => {
+  // A swipe is the thumb's shortcut for the menu's Reply, so it fires on touch only:
+  // a mouse drag across a bubble is somebody selecting text. Both ends are caught on
+  // the thread rather than on the bubble, because a swipe slight enough to be worth
+  // doing still walks off a short message, and an end that lands on the padding
+  // underneath would otherwise be an end nobody heard.
+  const swipeStart = (event: React.PointerEvent) => {
     if (event.pointerType === 'mouse') { swipe.current = null; return; }
-    swipe.current = { id: row.id, x: event.clientX, y: event.clientY };
+    const bubble = (event.target as HTMLElement).closest<HTMLElement>('.chat-bubble');
+    const id = bubble?.dataset.msg;
+    swipe.current = id ? { id, x: event.clientX, y: event.clientY } : null;
   };
 
-  const swipeEnd = (row: Message, event: React.PointerEvent) => {
+  const swipeEnd = (event: React.PointerEvent) => {
     const start = swipe.current;
     swipe.current = null;
-    if (!start || start.id !== row.id) return;
-    if (Math.abs(event.clientX - start.x) > 44 && Math.abs(event.clientY - start.y) < 36) startReply(row);
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    // A thumb's width replies, which is the whole point of the gesture. What has to
+    // stay out of the way is a scroll, so the drag is judged sideways against itself
+    // rather than against a fixed budget on each axis.
+    if (Math.abs(dx) < 28 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    const row = thread.find(m => m.id === start.id);
+    if (row) startReply(row);
   };
 
   // Typing is a tell, not a telegraph: at most one frame every two seconds, and
@@ -609,7 +621,13 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         <span className="detail-header-spacer" />
       </header>
 
-      <div className="chat-thread" ref={threadRef}>
+      <div
+        className="chat-thread"
+        ref={threadRef}
+        onPointerDown={swipeStart}
+        onPointerUp={swipeEnd}
+        onPointerCancel={() => { swipe.current = null; }}
+      >
         {serverMode && (
           <div className="chat-older">
             {stream.error
@@ -669,8 +687,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                   )}
                   <div
                     className={`chat-bubble ${mine ? 'mine' : 'theirs'}`}
-                    onPointerDown={e => swipeStart(m, e)}
-                    onPointerUp={e => swipeEnd(m, e)}
+                    data-msg={m.id}
                   >
                     {m.reply && (
                       <span className="chat-quote">
