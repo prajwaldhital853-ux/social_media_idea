@@ -93,7 +93,9 @@ interface AppContextType {
   notify: (uid: string, kind: NotificationKind, text: string, href?: string, actor?: string) => void;
   markAllRead: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
-  sendMessage: (to: string, text: string, promo?: string) => Promise<void>;
+  sendMessage: (to: string, text: string, promo?: string, replyTo?: string) => Promise<void>;
+  editMessage: (id: string, text: string) => Promise<boolean>;
+  deleteMessage: (id: string) => Promise<boolean>;
   deleteConversation: (to: string) => Promise<boolean>;
   markThreadRead: (username: string, opts?: { force?: boolean }) => Promise<void>;
   addReport: (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => Promise<void>;
@@ -2160,13 +2162,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // `promo` is the campaign the advert was carrying the reader in from. It buys the
   // server nothing on its own — only a message that really left the composer is
   // counted, and only against a campaign the reach ledger says it was shown.
-  const sendMessage = async (to: string, text: string, promo?: string) => {
+  const sendMessage = async (to: string, text: string, promo?: string, replyTo?: string) => {
     const self = currentMe();
     const body = text.trim();
     if (!self || !body) return;
+    // The chip is drawn from the row this composer is answering, so the quote is
+    // on screen the moment the bubble is — not when the server hands the row back.
+    const quoted = replyTo ? dbRef.current.messages.find(m => m.id === replyTo) : undefined;
+    const card = quoted ? {
+      id: quoted.id,
+      from: quoted.from,
+      name: dbRef.current.users.find(u => u.id === quoted.from)?.name || quoted.from,
+      text: quoted.text,
+      deleted: quoted.deleted,
+    } : null;
     if (!API_ENABLED) {
       const id = uid();
-      const sent: Message = { id, from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' };
+      const sent: Message = { id, from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent', reply: card };
       setDb(prev => ({
         ...prev,
         // A receipt still waiting from an earlier session was delivered long ago.
@@ -2187,11 +2199,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const username = usernameOf(to);
     if (!username) return;
-    const optimistic = { id: uid(), from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' as const };
+    const optimistic = { id: uid(), from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' as const, reply: card };
     setDb(prev => ({ ...prev, messages: [...prev.messages, optimistic] }));
     try {
       const row = await api.post<any>(`/api/messages/${username}/`, {
-        text: body, ...(promo ? { promo } : {}),
+        text: body, ...(promo ? { promo } : {}), ...(replyTo ? { reply: replyTo } : {}),
       });
       const real = mapMessage(row, self.id, to);
       setDb(prev => {
@@ -2210,6 +2222,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setDb(prev => ({ ...prev, messages: prev.messages.filter(m => m.id !== optimistic.id) }));
       showToast(errText(err, 'Message not sent.'));
+    }
+  };
+
+  /**
+   * Reword one of my own messages inside the editing window. The bubble keeps its
+   * place and gains an "edited" mark, and the other person's screen follows on the
+   * same wire a new message uses. Nothing is sent until the tick is pressed, so a
+   * composer closed halfway leaves the original words exactly where they were.
+   */
+  const editMessage = async (id: string, text: string): Promise<boolean> => {
+    const self = currentMe();
+    const body = text.trim();
+    if (!self || !body) return false;
+    const before = dbRef.current.messages.find(m => m.id === id);
+    if (!before) return false;
+    const stamped = { ...before, text: body, edited: Date.now() };
+    setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? stamped : m)) }));
+    if (!API_ENABLED) return true;
+    try {
+      const row = await api.patch<any>(`/api/messages/item/${id}/edit/`, { text: body });
+      const real = mapMessage(row, self.id, before.to);
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? real : m)) }));
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? before : m)) }));
+      showToast(errText(err, 'The message could not be edited.'));
+      return false;
+    }
+  };
+
+  /**
+   * Take one of my messages out of both copies of the thread. The row stays and
+   * its words go, so nobody is left looking at a gap they cannot explain.
+   */
+  const deleteMessage = async (id: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self) return false;
+    const before = dbRef.current.messages.find(m => m.id === id);
+    if (!before) return false;
+    const retracted = { ...before, text: '', deleted: true };
+    setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? retracted : m)) }));
+    if (!API_ENABLED) return true;
+    try {
+      await api.del(`/api/messages/item/${id}/delete/`);
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? before : m)) }));
+      showToast(errText(err, 'The message could not be deleted.'));
+      return false;
     }
   };
 
@@ -2617,7 +2678,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toggleFollow, isFollowing, followState, requestFrom, incomingRequests, acceptRequest, declineRequest, removeFollower, mutualIds, followedIds,
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
-        notify, markAllRead, markRead, sendMessage, deleteConversation, markThreadRead, addReport, logAudit,
+        notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead, addReport, logAudit,
         requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,

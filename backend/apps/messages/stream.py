@@ -44,8 +44,25 @@ def _messages(user, other, since_ts, since_pk, limit=50):
         Message.objects.filter(conversation__participants=user)
         .filter(conversation__participants=other)
         .filter(Q(created_at__gt=since_ts) | Q(created_at=since_ts, pk__gt=since_pk))
-        .select_related('sender')
+        .select_related('sender__profile', 'reply__sender__profile')
         .order_by('created_at', 'pk')[:limit]
+    )
+
+
+def _changed(user, other, since, limit=20):
+    """Rows whose words moved or were retracted since the last look.
+
+    An edit leaves `created_at` where it was, so the page cursor above sails past
+    it: the thread needs a second cursor for the stamps that only ever appear on
+    an old row, or the other person's screen would keep the sentence that was
+    already taken back.
+    """
+    return list(
+        Message.objects.filter(conversation__participants=user)
+        .filter(conversation__participants=other)
+        .filter(Q(edited_at__gt=since) | Q(deleted_at__gt=since))
+        .select_related('sender__profile', 'reply__sender__profile')
+        .order_by('pk')[:limit]
     )
 
 
@@ -58,8 +75,11 @@ def _receipts(user, other):
     return row['reached'], row['seen']
 
 
-def _tick(user, other, since_ts, since_pk, reached, seen, typed_at):
-    """One look at the thread: the rows, receipts and typing beat to ship now."""
+def _tick(user, other, since_ts, since_pk, reached, seen, typed_at, changed):
+    """One look at the thread: the rows, edits, receipts and typing beat to ship now."""
+    # Taken before the reads: a change that commits while this is running lands
+    # after this stamp, so the next look finds it instead of losing it.
+    now = timezone.now()
     events = []
     for message in _messages(user, other, since_ts, since_pk):
         since_ts, since_pk = message.created_at, message.pk
@@ -67,6 +87,10 @@ def _tick(user, other, since_ts, since_pk, reached, seen, typed_at):
             'event_id': f'{message.created_at.isoformat()}|{message.pk}',
             'message': MessageSerializer(message).data,
         }))
+    # No event id on these: an edited row is older than the cursor, and a resume
+    # from it would replay the whole thread to catch one changed word.
+    for message in _changed(user, other, changed):
+        events.append(('chat', {'message': MessageSerializer(message).data}))
     my_reached, my_seen = _receipts(user, other)
     # A jump from sent straight to seen is one tick with both stamps already on
     # the row; the stronger receipt is the only one worth telling the client.
@@ -78,12 +102,15 @@ def _tick(user, other, since_ts, since_pk, reached, seen, typed_at):
     if beat and (not typed_at or beat > typed_at):
         typed_at = beat
         events.append(('typing', {'by': other.username}))
-    return events, since_ts, since_pk, my_reached or reached, my_seen or seen, typed_at
+    return events, since_ts, since_pk, my_reached or reached, my_seen or seen, typed_at, now
 
 
 async def _thread_events(user, other, since_ts, since_pk, interval, max_life, lease=''):
     deadline = time.monotonic() + max_life
     reached = seen = typed_at = None
+    # Edits are read off their own cursor, which starts where the page cursor
+    # starts: whatever the thread was handed a moment ago is already held.
+    changed = since_ts
     # The socket's group is also this stream's doorbell: whoever writes a row
     # rings it, and the tick that follows reads the database, not the frame. So
     # a message arrives as fast as the send that wrote it, and the interval is
@@ -103,8 +130,8 @@ async def _thread_events(user, other, since_ts, since_pk, interval, max_life, le
             # The proof of life is the loop itself: whoever holds a stream holds
             # the thread, and the flag lapses the moment this generator ends.
             mark_watching(user.pk, other.pk)
-            events, since_ts, since_pk, reached, seen, typed_at = await sync_to_async(_tick)(
-                user, other, since_ts, since_pk, reached, seen, typed_at,
+            events, since_ts, since_pk, reached, seen, typed_at, changed = await sync_to_async(_tick)(
+                user, other, since_ts, since_pk, reached, seen, typed_at, changed,
             )
             for name, payload in events:
                 event_id = payload.pop('event_id', None)

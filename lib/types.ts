@@ -193,6 +193,14 @@ export interface Notification {
   read: boolean;
 }
 
+export interface ChatQuote {
+  id: string;
+  from: string;
+  name: string;
+  text: string;
+  deleted?: boolean;
+}
+
 export interface Message {
   id: string;
   from: string;
@@ -204,6 +212,12 @@ export interface Message {
   status?: 'sent' | 'delivered' | 'read';
   /** Only the inbox answers this: how many messages are still unread in the thread. */
   unread?: number;
+  /** When I reworded this one. The bubble says "edited" from here, both ends see it. */
+  edited?: number;
+  /** Retracted by its sender: the row stays, its words are gone, the bubble says so. */
+  deleted?: boolean;
+  /** The row this message quotes, drawn as a chip above its own text. */
+  reply?: ChatQuote | null;
 }
 
 export interface Listing {

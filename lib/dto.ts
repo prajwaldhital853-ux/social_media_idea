@@ -291,6 +291,7 @@ export function mapNotification(row: any): Notification {
 
 export function mapMessage(row: any, meId: string, otherId: string): Message {
   const sender = idOf(row.sender);
+  const quote = row.reply_card;
   return {
     id: idOf(row.id),
     from: sender,
@@ -299,6 +300,17 @@ export function mapMessage(row: any, meId: string, otherId: string): Message {
     ts: at(row.created_at),
     read: !!row.read_at,
     status: row.status || undefined,
+    edited: row.edited_at ? at(row.edited_at) : undefined,
+    deleted: !!row.deleted_at,
+    reply: quote
+      ? {
+        id: idOf(quote.id),
+        from: idOf(quote.sender),
+        name: quote.name || '',
+        text: quote.text || '',
+        deleted: !!quote.deleted,
+      }
+      : null,
   };
 }
 

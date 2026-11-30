@@ -36,6 +36,15 @@ class Message(models.Model):
     text = models.TextField()
     delivered_at = models.DateTimeField(null=True, blank=True)
     read_at = models.DateTimeField(null=True, blank=True)
+    # The two stamps a reader can point at. An edit is marked, never hidden: a
+    # sentence that quietly changes under somebody is worse than one that says it did.
+    edited_at = models.DateTimeField(null=True, blank=True)
+    # A retract keeps the row and empties it, so the thread keeps its shape, the
+    # unread tally stays honest and both sides are told the same thing happened.
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    # One level, never a chain: a reply quotes the row it answers and the chip is
+    # drawn from that row, so nothing has to walk a list of parents.
+    reply = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='replies')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
