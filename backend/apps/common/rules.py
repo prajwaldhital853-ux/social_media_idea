@@ -15,6 +15,11 @@ from rest_framework.response import Response
 
 from apps.common.ratelimit import client_ip, enforce, left
 
+# What one comment or one chat message may hold, and the character backstop under it.
+# lib/utils.ts carries the same two numbers for the fields that type into them.
+WORD_LIMIT = 1000
+WORD_CHARS = 12000
+
 
 def blocked_wording(request, kind):
     """None when this write may be saved, otherwise the 400 to hand back instead."""
@@ -80,6 +85,24 @@ def seat(request):
     """
     pk = getattr(getattr(request, 'user', None), 'pk', None)
     return f'account:{pk}' if pk else f'address:{client_ip(request)}'
+
+
+def word_limit_error(text, kind):
+    """The sentence a draft this size is refused with, or None when it fits.
+
+    One ceiling for a comment and for a chat message, counted in words the way the
+    composer counts them: the same thought costs very different character counts in
+    Devanagari, in romanised Nepali and in English, and it is the words that run on.
+    The character backstop underneath it is for a draft with no spaces in it, which
+    no word count would catch. The composer stops taking keys at the same numbers,
+    but it is site code, so a stale tab or a hand-written request is judged here too.
+    """
+    words = len(text.split())
+    if words > WORD_LIMIT:
+        return f'A {kind} runs to {WORD_LIMIT} words. Yours is {words}.'
+    if len(text) > WORD_CHARS:
+        return f'A {kind} runs to {WORD_CHARS} characters. Yours is {len(text)}.'
+    return None
 
 
 def post_limits_gate(request):

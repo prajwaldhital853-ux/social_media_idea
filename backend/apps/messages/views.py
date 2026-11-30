@@ -13,6 +13,7 @@ from apps.accounts.models import User
 from apps.common.api import person
 from apps.common.features import notice as feature_notice
 from apps.common.pagination import KeysetPagination, decode_cursor
+from apps.common.rules import word_limit_error
 from apps.follows.models import Block, Follow
 from apps.notifications.models import Notification
 from apps.notifications.services import notify_latest
@@ -195,8 +196,9 @@ def thread(request, username):
         text = (request.data.get('text') or '').strip()
         if not text:
             return Response({'detail': 'Message text is required.'}, status=400)
-        if len(text) > 2000:
-            return Response({'detail': 'Message too long (2000 characters max).'}, status=400)
+        too_long = word_limit_error(text, 'message')
+        if too_long:
+            return Response({'detail': too_long}, status=400)
         if Block.objects.filter(
             Q(blocker=request.user, blocked=other) | Q(blocker=other, blocked=request.user)
         ).exists():
@@ -344,8 +346,9 @@ def edit_message(request, pk):
     text = (request.data.get('text') or '').strip()
     if not text:
         return Response({'detail': 'Message text is required.'}, status=400)
-    if len(text) > 2000:
-        return Response({'detail': 'Message too long (2000 characters max).'}, status=400)
+    too_long = word_limit_error(text, 'message')
+    if too_long:
+        return Response({'detail': too_long}, status=400)
     message.text = text
     message.edited_at = timezone.now()
     message.save(update_fields=['text', 'edited_at'])

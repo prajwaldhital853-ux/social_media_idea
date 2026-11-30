@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useApp } from '@/lib/AppContext';
-import { ago, uid, REACTIONS, reactionMeta } from '@/lib/utils';
+import { ago, capWords, uid, WORD_CHARS, REACTIONS, reactionMeta } from '@/lib/utils';
 import { Comment, ReactionKind } from '@/lib/types';
 import { IC } from '@/lib/icons';
 import { commentsFragment, forgetLists, loadList, loadMoreList, pushListRow, removeListRow, useList } from '@/lib/lists';
@@ -618,9 +618,9 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
                 enterKeyHint="enter"
                 aria-label="Write a comment"
                 placeholder={replyingTo ? 'Write a reply…' : `Comment as ${me.name}`}
-                maxLength={1000}
+                maxLength={WORD_CHARS}
                 value={text}
-                onChange={e => setText(e.target.value)}
+                onChange={e => setText(capWords(e.target.value))}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                     e.preventDefault();

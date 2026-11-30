@@ -9,7 +9,7 @@ import VerifiedBadge from './VerifiedBadge';
 import { useApp } from '@/lib/AppContext';
 import { api } from '@/lib/api';
 import { IC } from '@/lib/icons';
-import { ago } from '@/lib/utils';
+import { ago, capWords, WORD_CHARS } from '@/lib/utils';
 import { useBackClose } from '@/lib/useBackClose';
 import { pushListRow, threadFragment, useList } from '@/lib/lists';
 import { merge as applyFragment } from '@/lib/store';
@@ -660,6 +660,10 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                       type="button"
                       className="chat-bubble-menu"
                       aria-label={t('messageOptions')}
+                      // The field keeps the seat it already holds: a tap that moved focus
+                      // away would put the keyboard away, and the reader would have to
+                      // raise it again after picking what to do with the message.
+                      onPointerDown={e => e.preventDefault()}
                       onClick={e => openMenu(m, e.currentTarget)}
                     >{IC.chev}</button>
                   )}
@@ -726,12 +730,12 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
             ref={inputRef}
             rows={1}
             value={text}
-            onChange={e => { setText(e.target.value); noteTyping(); }}
+            onChange={e => { setText(capWords(e.target.value)); noteTyping(); }}
             placeholder={chatOff ? chatOff.msg : t('typeMessage')}
             aria-label={t('typeMessage')}
             title={chatOff ? chatOff.msg : undefined}
             readOnly={!!chatOff}
-            maxLength={2000}
+            maxLength={WORD_CHARS}
             autoComplete="off"
             autoCapitalize="sentences"
             autoCorrect="on"
@@ -846,9 +850,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
               ref={editRef}
               className="chat-edit-field"
               value={editText}
-              onChange={e => setEditText(e.target.value)}
+              onChange={e => setEditText(capWords(e.target.value))}
               rows={3}
-              maxLength={2000}
+              maxLength={WORD_CHARS}
               aria-label={t('editMessage')}
             />
             <p className="chat-edit-note">{t('editMarkNote')}</p>
