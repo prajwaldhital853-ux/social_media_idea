@@ -18,10 +18,10 @@ MARKETPLACE_CATEGORIES = [
     'Electronics', 'Vehicles', 'Property', 'Fashion', 'Home & Garden', 'Jobs', 'Services', 'Other',
 ]
 
-COUNTRIES = [
-    'Nepal', 'India', 'United States', 'United Kingdom', 'Australia',
-    'Japan', 'Germany', 'Other',
-]
+# The platform is Nepali, and both the profile city and the city a campaign is aimed at
+# come out of the Nepali list. A longer country box only invites a member to be written
+# out of every audience in the country.
+COUNTRIES = ['Nepal']
 
 MIN_AGE = 13
 COIN_PRICE = 10

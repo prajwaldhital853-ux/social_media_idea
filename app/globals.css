@@ -2767,6 +2767,23 @@ a.trend-item:hover { text-decoration: none; }
 }
 .promote-city-list button:hover { background: var(--line); color: var(--ink); }
 .promote-city-note { font-size: 11.5px; color: var(--muted); }
+/* A city box that answers only with a name from the list: the rows hang under the
+   field they belong to and ride above whatever the page stacks next to it. */
+.city-pick { position: relative; }
+.promote-city-add .city-pick { flex: 1; min-width: 0; }
+.city-pick input { width: 100%; }
+.city-pick-list {
+  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0;
+  margin: 0; padding: 4px; list-style: none; max-height: 214px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: var(--paper); box-shadow: 0 12px 28px rgba(0, 0, 0, .16);
+}
+.city-pick-list li {
+  padding: 8px 10px; border-radius: 6px;
+  font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.city-pick-list li.on { background: var(--brand-tint); color: var(--brand); }
+.city-pick-none { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
 .promote-charge-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .promote-form select, .promote-form input:not([type="checkbox"]), .report-form textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; }
 .promote-summary { display: flex; justify-content: space-between; gap: 8px; }

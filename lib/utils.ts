@@ -112,7 +112,17 @@ export const initials = (name: string): string => {
   return (first + last).toUpperCase();
 };
 
-export const COUNTRIES = ['Nepal', 'India', 'United States', 'United Kingdom', 'Australia', 'Japan', 'Germany', 'Other'];
+// The platform is Nepali: a member picks a Nepali city, and a campaign is aimed inside
+// Nepal. A box that offers eight countries asks a question nobody is answering.
+export const COUNTRIES = ['Nepal'];
+
+/**
+ * The country box for a profile that was written while the list was longer. The saved
+ * word rides along so an old member is not shown an empty field, and one tap takes them
+ * back to the country everything here is measured in.
+ */
+export const countryOptions = (current?: string): string[] =>
+  current && !COUNTRIES.includes(current) ? [...COUNTRIES, current] : COUNTRIES;
 
 export const POST_TOPICS = ['General', 'Travel', 'Photography', 'Food', 'Tech', 'Sports', 'Music', 'News'];
 

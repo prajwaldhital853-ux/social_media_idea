@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useApp } from '@/lib/AppContext';
 import { IC } from '@/lib/icons';
+import { findCity } from '@/lib/cities';
+import CityPicker from './CityPicker';
 
 const LIMIT = 12;
 
@@ -14,39 +16,35 @@ interface CityTargetsProps {
 /**
  * The cities a campaign is aimed at. Naming any of them makes this a hard filter —
  * people outside the list are never shown the card — so a half-typed name must never
- * be stored as if it were an answer. Everything is committed on Enter or the Add
- * button, and the list stays visible so a payer can see what they actually locked in.
+ * be stored as if it were an answer. Nothing enters the list that the city book does
+ * not know, and the list stays visible so a payer can see what they actually locked in.
  */
 export default function CityTargets({ cities, onChange }: CityTargetsProps) {
   const { t } = useApp();
   const [text, setText] = useState('');
   const full = cities.length >= LIMIT;
 
-  const add = () => {
-    const name = text.trim().replace(/,+$/, '').slice(0, 40);
+  const add = (name: string) => {
+    const city = findCity(name);
     setText('');
-    if (!name || full) return;
-    if (cities.some(c => c.toLowerCase() === name.toLowerCase())) return;
-    onChange([...cities, name]);
+    if (!city || full) return;
+    if (cities.some(c => c.toLowerCase() === city.toLowerCase())) return;
+    onChange([...cities, city]);
   };
 
   return (
     <div className="promote-cities">
       <div className="promote-city-add">
-        <input
-          type="text"
-          value={text}
-          maxLength={40}
+        <CityPicker
+          text={text}
+          onText={setText}
+          onPick={add}
+          exclude={cities}
           placeholder={t('cityAdd')}
-          autoComplete="off"
-          aria-label={t('cities')}
-          onChange={e => setText(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
-            else if (e.key === 'Backspace' && !text && cities.length) onChange(cities.slice(0, -1));
-          }}
+          ariaLabel={t('cities')}
+          maxLength={40}
         />
-        <button type="button" className="wallet-button" onClick={add} disabled={!text.trim() || full}>
+        <button type="button" className="wallet-button" onClick={() => add(text)} disabled={!findCity(text) || full}>
           {t('addCity')}
         </button>
       </div>
