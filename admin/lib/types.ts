@@ -652,6 +652,7 @@ export interface WelcomeMail {
   provider: string;
   sender: string;
   reply_to: string;
+  reply_to_money?: string;
   site: string;
   provider_key: boolean;
   dispatch: string;

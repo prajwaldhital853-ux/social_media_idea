@@ -53,6 +53,25 @@ def support_context():
     return values
 
 
+# The box a member is told to write back to about money. It is a constant on purpose:
+# the requests inbox says where the desk's own copies land, and a seat that points that
+# at a personal mailbox would then print somebody's private address on every receipt.
+MONEY_REPLY = 'info@exposing.online'
+
+
+def money_context():
+    """The support block of a letter about money, with the platform's money box as its reply address.
+
+    A coin receipt and a campaign decision both end with "reply to this email", and a
+    reply about a payment belongs at the box the Client named for that, not at whichever
+    mailbox a seat last typed into a notification field. The phone and the form still come
+    off the desk, because those are the platform's own and not a staff routing choice.
+    """
+    values = support_context()
+    values['email'] = MONEY_REPLY
+    return values
+
+
 def mail_delivery_problem():
     """Why a letter would never leave this box, said in a sentence a seat can act on.
 
@@ -259,28 +278,6 @@ def _inboxes(*keys):
     except Exception:
         logger.exception('Could not read the request inbox settings')
     return []
-
-
-def _inbox(*keys):
-    """The first address of the first of these settings that holds one."""
-    found = _inboxes(*keys)
-    return found[0] if found else ''
-
-
-def money_context():
-    """The support block of a letter about money, with the money box as its reply address.
-
-    A coin receipt and a campaign decision both end with "reply to this email", and a
-    reply about a payment that lands in the general box is a week older by the time
-    somebody who can settle it reads it. The requests inbox is the box the desk already
-    reads for that kind of request, so it is the same address printed and the same
-    address a reply goes to. Empty falls back to the general contact, never to nothing.
-    """
-    values = support_context()
-    inbox = _inbox('request_inbox', 'report_inbox')
-    if inbox:
-        values['email'] = inbox
-    return values
 
 
 def console_link(path):

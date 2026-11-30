@@ -313,6 +313,7 @@ export default function WelcomePage() {
                 ['Provider', desk.mail?.provider || 'reading…'],
                 ['Sent from', desk.mail?.sender || 'reading…'],
                 ['Replies go to', desk.mail?.reply_to || 'not filled in'],
+                ['Money letters reply to', desk.mail?.reply_to_money || 'reading…'],
                 ['Links point at', desk.mail?.site || 'reading…'],
                 ['Posting', desk.mail
                   ? (desk.mail.dispatch === 'queue'

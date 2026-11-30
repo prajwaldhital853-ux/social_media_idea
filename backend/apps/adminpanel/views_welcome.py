@@ -181,7 +181,8 @@ def welcome_mail_test(request):
     """Send one real letter through this deployment's own mail settings.
 
     The contact details written here are the reply-to of every letter the platform
-    posts, so the desk that edits them is the desk that has to prove they work.
+    posts but the money ones, which answer at the platform's own money box, so the desk
+    that edits them is the desk that has to prove they work.
     """
     to = str(request.data.get('to') or '').strip().lower()
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
