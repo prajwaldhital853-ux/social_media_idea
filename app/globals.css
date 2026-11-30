@@ -7341,14 +7341,20 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .chat-draft-card + .chat-compose-wrap .chat-compose { padding-top: 4px; }
 .chat-link-card.draft { margin-top: 0; cursor: default; border: 1px solid var(--line); }
 .chat-compose {
-  flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+  flex-shrink: 0; display: flex; align-items: flex-end; gap: 8px;
   padding: 10px 12px; background: var(--paper);
 }
-.chat-compose input {
+/* The draft box is the comment box's shape: it grows downward with the lines that
+   are typed instead of pushing the words sideways. Its scrollers are hidden, not
+   the scroll, so a draft past the ceiling keeps moving under the caret without the
+   browser's gray bars taking slices out of the pill. */
+.chat-compose textarea {
   flex: 1; min-width: 0; border: 0; outline: 0; background: var(--surface); color: var(--ink);
-  border-radius: 22px; padding: 11px 16px; font: inherit; font-size: 16px;
+  border-radius: 22px; padding: 11px 16px; font: inherit; font-size: 16px; line-height: 1.4;
+  resize: none; max-height: 120px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
 }
-.chat-compose input:focus { box-shadow: 0 0 0 2px var(--brand-ring); }
+.chat-compose textarea::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.chat-compose textarea:focus { box-shadow: 0 0 0 2px var(--brand-ring); }
 .chat-typing {
   display: flex; align-items: center; gap: 4px; padding: 0 16px 8px;
   font-size: 12px; color: var(--muted);
@@ -8163,7 +8169,7 @@ a.market-card { text-decoration: none; }
   /* The general input rule gives a focused field 200px of breathing room on a
      phone, which is a lift nobody asked for when the box already sits above the
      keyboard. */
-  .chat-page .chat-compose input { scroll-margin: 12px; }
+  .chat-page .chat-compose textarea { scroll-margin: 12px; }
 
   /* A Safari tab is answered by the browser and is left to it. iOS lifts the whole
      document to show the field it was asked for, and a thread sized to the shrinking
@@ -9633,7 +9639,7 @@ html { overscroll-behavior-y: none; }
   background: transparent;
 }
 .f-off svg { filter: grayscale(1); }
-.chat-compose.f-off input { cursor: not-allowed; }
+.chat-compose.f-off textarea { cursor: not-allowed; }
 
 .feature-off-note {
   margin: 0 0 12px;

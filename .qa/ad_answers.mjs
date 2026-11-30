@@ -314,9 +314,9 @@ try {
   const carried = await reader.page.evaluate(() => location.search);
 
   const sentence = `Is the ${Date.now().toString().slice(-4)} bowl still available?`;
-  await reader.page.waitForSelector('.chat-compose input', { timeout: 40000 });
+  await reader.page.waitForSelector('.chat-compose textarea', { timeout: 40000 });
   await reader.page.evaluate(text => {
-    const input = document.querySelector('.chat-compose input');
+    const input = document.querySelector('.chat-compose textarea');
     const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     set.call(input, text);
     input.dispatchEvent(new Event('input', { bubbles: true }));

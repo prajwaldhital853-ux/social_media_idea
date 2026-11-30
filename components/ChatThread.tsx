@@ -22,7 +22,6 @@ const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', 
 // The server owns this window; the menu only hides a door that would be refused.
 const EDIT_MS = 20 * 60 * 1000;
 const MENU_W = 176;
-const MENU_H = 168;
 
 function dayStart(ts: number) {
   const d = new Date(ts);
@@ -144,13 +143,13 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   const lang = db.lang;
   const [text, setText] = useState(seed || '');
   const [typing, setTyping] = useState(false);
-  const [menu, setMenu] = useState<{ id: string; left: number; top: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; left: number; top: number; bottom: number } | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [editText, setEditText] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
   const anchor = useRef<number | null>(null);
   const swipe = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -170,6 +169,16 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     if (!reply) return;
     inputRef.current?.focus({ preventScroll: true });
   }, [reply]);
+
+  // The field grows with the draft the way the comment box does, so a second line is
+  // written instead of pushed sideways. It stops short of a quarter of the screen: past
+  // that the thread underneath is too thin to read while typing, and the words scroll.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [text]);
 
   const meId = me?.id;
   const otherId = other.id;
@@ -432,17 +441,30 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   /**
    * The bubble's own menu, portaled onto the body. Inside the thread's scroller a
    * menu hung below its row and lengthened the list it sat in, so it is measured
-   * against the viewport and opened upward whenever there is no room below.
+   * against the viewport instead. The mark's own numbers are kept and the menu is
+   * placed once it exists: reserving the tallest it could ever be made a two-row
+   * menu think it had no room, flip upward, and land it on the header of a thread
+   * that had plenty of space underneath its bubble.
    */
   const openMenu = (row: Message, button: HTMLElement) => {
     if (menu?.id === row.id) { setMenu(null); return; }
     const rect = button.getBoundingClientRect();
-    const below = rect.bottom + 6;
-    setMenu({
-      id: row.id,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - MENU_W - 8)),
-      top: below + MENU_H > window.innerHeight ? Math.max(8, rect.top - MENU_H - 6) : below,
-    });
+    setMenu({ id: row.id, left: rect.left, top: rect.top, bottom: rect.bottom });
+  };
+
+  // Called while the portal is being committed, so the first painted frame already
+  // carries the position the menu's real height was worked out from.
+  const placeMenu = (node: HTMLDivElement | null) => {
+    if (!node || !menu) return;
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+    node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth - width - 8))}px`;
+    const below = menu.bottom + 6;
+    node.style.top = `${
+      below + height <= window.innerHeight - 8
+        ? below
+        : Math.max(8, Math.min(menu.top - height - 6, window.innerHeight - height - 8))
+    }px`;
   };
 
   const startReply = (row: Message) => {
@@ -700,8 +722,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
           </div>
         )}
         <form className={`chat-compose${chatOff ? ' f-off' : ''}`} onSubmit={submit}>
-          <input
+          <textarea
             ref={inputRef}
+            rows={1}
             value={text}
             onChange={e => { setText(e.target.value); noteTyping(); }}
             placeholder={chatOff ? chatOff.msg : t('typeMessage')}
@@ -710,7 +733,24 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
             readOnly={!!chatOff}
             maxLength={2000}
             autoComplete="off"
-            onKeyDown={e => { if (e.key === 'Escape' && replyTo) { e.preventDefault(); setReplyTo(null); } }}
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            enterKeyHint="enter"
+            onKeyDown={e => {
+              if (e.key === 'Escape') {
+                if (replyTo) { e.preventDefault(); setReplyTo(null); }
+                return;
+              }
+              if (e.key !== 'Enter' || e.altKey || e.isComposing) return;
+              if (e.shiftKey) return;
+              // Shift is the desktop habit and Ctrl/Cmd is the one the comment box
+              // already teaches. A phone's keyboard has neither within reach while it
+              // writes, so there the plain return key keeps the line break this field
+              // was widened for and the arrow button does the sending.
+              if (!e.ctrlKey && !e.metaKey && window.matchMedia('(pointer: coarse)').matches) return;
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }}
           />
           {!chatOff && (
             <button
@@ -753,8 +793,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         const own = row.from === me?.id;
         return createPortal(
           <div
+            ref={placeMenu}
             className="post-menu chat-menu" role="menu"
-            style={{ left: menu.left, top: menu.top, width: MENU_W }}
+            style={{ width: MENU_W }}
             onClick={e => e.stopPropagation()}
           >
             <button type="button" role="menuitem" onClick={() => { const r = row; setMenu(null); startReply(r); }}>

@@ -131,9 +131,9 @@ const rowTexts = page => page.evaluate(() => ({
 }));
 
 const sendFromCompose = async (page, text) => {
-  await page.waitForSelector('.chat-compose input', { timeout: 15000 });
+  await page.waitForSelector('.chat-compose textarea', { timeout: 15000 });
   await page.evaluate(t => {
-    const input = document.querySelector('.chat-compose input');
+    const input = document.querySelector('.chat-compose textarea');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     setter.call(input, t);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -247,7 +247,7 @@ const openTray = async page => {
 
     // ---------- 2. delivery with the socket refused ----------------------
     await goto(b, `/messages/${A.user}`);
-    await b.waitForSelector('.chat-compose input', { timeout: 25000 });
+    await b.waitForSelector('.chat-compose textarea', { timeout: 25000 });
     await sleep(2500);
     const stamp = `over the wire ${Date.now()}`;
     await sendFromCompose(a, stamp);
@@ -268,11 +268,11 @@ const openTray = async page => {
 
     // typing rides the same wire
     await goto(a, `/messages/${B.user}`);
-    await a.waitForSelector('.chat-compose input', { timeout: 20000 });
+    await a.waitForSelector('.chat-compose textarea', { timeout: 20000 });
     await sleep(2000);
     let typingSeen = false;
     for (let i = 0; i < 8 && !typingSeen; i += 1) {
-      await a.type('.chat-compose input', 'h');
+      await a.type('.chat-compose textarea', 'h');
       await sleep(500);
       typingSeen = await b.evaluate(() => !!document.querySelector('.chat-typing'));
     }

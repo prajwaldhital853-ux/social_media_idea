@@ -65,9 +65,9 @@ const waitReceipt = async (page, want, ms) => {
   return null;
 };
 const sendFromCompose = async page => {
-  await page.waitForSelector('.chat-compose input', { timeout: 10000 });
+  await page.waitForSelector('.chat-compose textarea', { timeout: 10000 });
   await page.evaluate(text => {
-    const input = document.querySelector('.chat-compose input');
+    const input = document.querySelector('.chat-compose textarea');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     setter.call(input, text);
     input.dispatchEvent(new Event('input', { bubbles: true }));
