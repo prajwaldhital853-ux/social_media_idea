@@ -449,7 +449,10 @@ export default function UserProfilePage() {
                     <span className="market-card-body">
                       <b className="market-card-price">NPR {l.price.toLocaleString('en-US')}</b>
                       <span className="market-card-title">{l.title}</span>
-                      <span className="market-card-loc">{IC.globe}{l.location} · {ago(l.ts, db.lang)}</span>
+                      <span className="market-card-loc">
+                        {IC.globe}{l.location}
+                        {!(l.promoted && l.status === 'active') && <> · {ago(l.ts, db.lang)}</>}
+                      </span>
                     </span>
                   </Link>
                 );

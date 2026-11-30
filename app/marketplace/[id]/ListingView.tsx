@@ -23,7 +23,7 @@ import type { Listing } from '@/lib/types';
 export default function ListingPage() {
   const params = useParams();
   const router = useRouter();
-  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, openPromo, pendingPromo, isListingSaved, toggleListingSave, trackPromo } = useApp();
+  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, pendingPromo, isListingSaved, toggleListingSave, trackPromo } = useApp();
   const lang = db.lang;
   const marketOff = featureLock('marketplace');
   const promoOff = featureLock('promotion');
@@ -89,6 +89,10 @@ export default function ListingPage() {
   const seller = db.users.find(u => u.id === listing.uid);
   const mine = me?.id === listing.uid;
   const promo = activePromo('listing', listing.id);
+  // The paid line and the age are one answer, here and on the grid: a reader who is
+  // shown the Promoted tag is not also told how long the offer has been sitting, and
+  // a reader outside the towns the seller bought is neither.
+  const boosted = !!listing.promoted || (!!promo && (mine || promoEligible(promo)));
   // The row names its own campaign, so the credit does not depend on this tab having
   // pulled the campaign into its cache — a disclosed paid listing must count the chat
   // it started whether or not activePromo found the row here.
@@ -169,7 +173,7 @@ export default function ListingPage() {
                 <span className="listing-photos-empty">{IC.store}</span>
               )}
               {listing.status === 'sold' && <span className="listing-sold-flag">{t('sold')}</span>}
-              {(promo || listing.promoted) && listing.status === 'active' && <span className="listing-promoted-flag">{IC.chart}{t('promoted')}</span>}
+              {boosted && listing.status === 'active' && <span className="listing-promoted-flag">{IC.chart}{t('promoted')}</span>}
               {images.length > 1 && (
                 <div className="listing-photos-nav">
                   <button type="button" aria-label={t('back')} disabled={photo === 0} onClick={() => setPhoto(p => Math.max(0, p - 1))}>{IC.back}</button>
@@ -206,7 +210,9 @@ export default function ListingPage() {
             <p className="listing-meta">
               <span>{IC.store}{listing.category}</span>
               <span>{IC.globe}{listing.location}</span>
-              <span>{IC.calendar}{ago(listing.ts, lang)}</span>
+              {!(boosted && listing.status === 'active') && (
+                <span>{IC.calendar}{ago(listing.ts, lang)}</span>
+              )}
             </p>
             {listing.desc && (
               <div className="listing-desc-wrap">

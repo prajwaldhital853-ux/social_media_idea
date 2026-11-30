@@ -183,7 +183,13 @@ export default function MarketplacePage() {
                 <span className="market-card-body">
                   <b className="market-card-price">NPR {l.price.toLocaleString('en-US')}</b>
                   <span className="market-card-title">{l.title}</span>
-                  <span className="market-card-loc">{IC.globe}{l.location} · {ago(l.ts, lang)}</span>
+                  <span className="market-card-loc">
+                    {IC.globe}{l.location}
+                    {/* An advert carries no age, same as a promoted post: "2d ago" under
+                        a Promoted line reads as a stale offer, and the payer bought the
+                        row for the reach, not for how long it has been sitting. */}
+                    {!(boosted && l.status === 'active') && <> · {ago(l.ts, lang)}</>}
+                  </span>
                   {seller && (
                     <span className="market-card-seller">
                       <Avatar user={seller} size={22}/>
