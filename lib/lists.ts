@@ -20,7 +20,7 @@ import { User } from './types';
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
 /** How a re-read of page one treats the rows already on screen. */
-type Mode = 'append' | 'refresh' | 'rebuild';
+type Mode = 'append' | 'refresh' | 'reload' | 'rebuild';
 
 export interface ListDef {
   path: string;
@@ -40,9 +40,12 @@ export interface ListState {
   /** When page one last was answered, so a screen can pair "I have now seen the
    *  newest rows" with the reading that showed them to it. */
   pulled: number;
+  /** How many of `ids` came from the last page-one answer, so a quiet re-read of
+   *  the head can tell it apart from the pages the reader pulled underneath. */
+  head: number;
 }
 
-const IDLE: ListState = { ids: [], cursor: null, loaded: false, done: false, loading: false, refreshing: false, error: null, pulled: 0 };
+const IDLE: ListState = { ids: [], cursor: null, loaded: false, done: false, loading: false, refreshing: false, error: null, pulled: 0, head: 0 };
 
 const states = new Map<string, ListState>();
 /** When each list last answered page one, so a screen returning to it knows whether the answer is stale. */
@@ -114,9 +117,9 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
   // pull read as an answer rather than as a spinner that changed nothing.
   set(key, mode === 'append'
     ? { loading: true, error: null }
-    : mode === 'refresh'
-      ? { refreshing: true, error: null }
-      : { ids: [], cursor: null, loaded: false, done: false, loading: true, refreshing: false, error: null });
+    : mode === 'rebuild'
+      ? { ids: [], cursor: null, loaded: false, done: false, head: 0, loading: true, refreshing: false, error: null }
+      : { refreshing: true, error: null });
   try {
     const page = await api.get<{ results: any[]; next_cursor: string | null; has_more: boolean }>(
       apiPath(def.path),
@@ -125,11 +128,20 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     const rows = page.results || [];
     if (apply) apply(def.frag(rows));
     const ids = (def.ids || (r => r.map(row => idOf(row.id))))(rows);
-    const prev = snapshot(key).ids;
+    const state = snapshot(key);
+    const prev = state.ids;
     const now = Date.now();
+    // A page-one answer says nothing about the pages the reader pulled underneath
+    // it, so a background top-up keeps them. Dropping them is what makes an inbox
+    // jump: the rows go, the document becomes shorter than the scroll position,
+    // and a browser without scroll anchoring — every iPhone — clamps the window to
+    // the new end. The reader is left at the head of a list they had read past.
+    // A screen that asked for page one (`reload`) still gets exactly what it asked
+    // for, and a rebuild starts the reading over on purpose.
+    const kept = !cursor && mode === 'refresh' ? prev.slice(state.head).filter(id => !ids.includes(id)) : [];
     set(key, {
-      // A refresh answers with page one, so it replaces; a later page appends.
-      ids: cursor ? [...prev, ...ids.filter(id => !prev.includes(id))] : ids,
+      ids: cursor ? [...prev, ...ids.filter(id => !prev.includes(id))] : [...ids, ...kept],
+      head: cursor ? state.head : ids.length,
       cursor: page.next_cursor || null,
       done: !page.has_more,
       loaded: true,
@@ -137,7 +149,7 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
       refreshing: false,
       // Only a page-one answer is a reading of the head of the list, so only one
       // moves the stamp a screen waits on to call the new rows seen.
-      pulled: cursor ? snapshot(key).pulled : now,
+      pulled: cursor ? state.pulled : now,
     });
     // Only a page-one answer settles the question of how fresh a screen is. A
     // later page tells you nothing about whether the head of the list moved.
@@ -149,7 +161,7 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     // already said the failure out loud, and an error line over a page that
     // still reads fine is worse than a page that is a beat stale.
     if (mode === 'rebuild' && before.ids.length) {
-      set(key, { ids: before.ids, cursor: before.cursor, done: before.done, loaded: true, loading: false, refreshing: false, error: null });
+      set(key, { ids: before.ids, cursor: before.cursor, done: before.done, head: before.head, loaded: true, loading: false, refreshing: false, error: null });
       return;
     }
     // Rows that are already on screen outlive a failed re-read; only a list
@@ -161,16 +173,22 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
 }
 
 /**
- * The three entry points below take a caller-facing list name and its filters;
- * the `*At` variants behind them take the already-composed state key, which is
- * what the hook holds. Composing twice would name a state nobody reads.
+ * The entry points below take a caller-facing list name and its filters; the
+ * `*At` variants behind them take the already-composed state key, which is what
+ * the hook holds. Composing twice would name a state nobody reads.
  */
 function loadAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
   return fetchPage(sk, def, query, null);
 }
 
+/** Top up the head quietly: whatever the reader had paged to underneath it stays on screen. */
 function refreshAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
   return fetchPage(sk, def, query, null, 'refresh');
+}
+
+/** Page one, asked for by name: the answer replaces the whole reading. */
+function reloadAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+  return fetchPage(sk, def, query, null, 'reload');
 }
 
 /** Re-read page one and let the screen redraw itself: the rows on the way out are cleared first. */
@@ -251,13 +269,19 @@ export function loadList(key: string, def: ListDef, query?: Query): Promise<void
   return loadAt(stateKey(key, query), def, query);
 }
 
-/** Re-read page one in place: the rows on screen stay until the answer lands. */
+/** Re-read page one in place: the rows on screen stay, and so do the pages below the head. */
 export function refreshList(key: string, def: ListDef, query?: Query): Promise<void> {
   return refreshAt(stateKey(key, query), def, query);
 }
 
 export function loadMoreList(key: string, def: ListDef, query?: Query): Promise<void> {
   return loadMoreAt(stateKey(key, query), def, query);
+}
+
+/** A row leaves the reading, and with it the head it was counted in. */
+function withoutId(state: ListState, id: string): Partial<ListState> {
+  const at = state.ids.indexOf(id);
+  return { ids: state.ids.filter(row => row !== id), head: at < state.head ? state.head - 1 : state.head };
 }
 
 /**
@@ -271,7 +295,9 @@ export function pushListRow(key: string, query: Query | undefined, id: string): 
   const state = snapshot(sk);
   if (!state.loaded || state.ids.includes(id)) return;
   const oldest = query?.order === 'oldest';
-  set(sk, { ids: oldest ? [...state.ids, id] : [id, ...state.ids] });
+  set(sk, oldest
+    ? { ids: [...state.ids, id] }
+    : { ids: [id, ...state.ids], head: state.head + 1 });
 }
 
 export function removeListRow(key: string, query: Query | undefined, id: string): void {
@@ -279,7 +305,7 @@ export function removeListRow(key: string, query: Query | undefined, id: string)
   const sk = stateKey(key, query);
   const state = snapshot(sk);
   if (!state.loaded || !state.ids.includes(id)) return;
-  set(sk, { ids: state.ids.filter(row => row !== id) });
+  set(sk, withoutId(state, id));
 }
 
 /**
@@ -294,7 +320,7 @@ export function dropListRow(id: string): void {
   let touched = false;
   states.forEach((state, sk) => {
     if (state.loaded && state.ids.includes(id)) {
-      states.set(sk, { ...state, ids: state.ids.filter(row => row !== id) });
+      states.set(sk, { ...state, ...withoutId(state, id) });
       touched = true;
     }
   });
@@ -363,7 +389,7 @@ export function useList(key: string, def: ListDef, query?: Query, enabled = true
     error: state.error,
     pulled: state.pulled,
     loadMore: () => (enabled ? loadMoreAt(sk, defRef.current, queryRef.current) : Promise.resolve()),
-    reload: () => (enabled ? refreshAt(sk, defRef.current, queryRef.current) : Promise.resolve()),
+    reload: () => (enabled ? reloadAt(sk, defRef.current, queryRef.current) : Promise.resolve()),
   };
 }
 
