@@ -18,7 +18,7 @@ from apps.marketplace.models import Listing
 from apps.posts.models import Post
 from apps.wallet.models import Wallet, locked_coins
 
-from . import services
+from . import closing, services
 from .models import PromoImpression, Promotion, PromoEvent
 
 
@@ -197,6 +197,10 @@ def promotion_list(request):
         )
         queue_promotion_request_email(promo)
         return Response(_row(promo), status=status.HTTP_201_CREATED)
+    # The list a payer reads is the list they are answerable for, so the clock is
+    # checked on the way in: a run that finished is shown as finished even if no
+    # keep-alive ping has been able to say so yet.
+    closing.close_expired()
     qs = Promotion.objects.filter(owner=request.user).select_related('owner')
     paginator = KeysetPagination()
     rows = paginator.paginate_queryset(qs, request)

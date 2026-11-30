@@ -24,7 +24,7 @@ from rest_framework.response import Response
 from apps.common.api import person
 from apps.common.pagination import KeysetPagination
 from apps.moderation.models import Report
-from apps.promotions import health
+from apps.promotions import closing, health
 from apps.promotions.models import Promotion
 from apps.promotions.services import campaign_figures
 
@@ -93,6 +93,9 @@ def promotion_queue(request):
     state = request.query_params.get('state') or 'waiting'
     if state not in STATES:
         return Response({'detail': f'Pick one of: {", ".join(STATES)}.'}, status=400)
+    # A campaign whose run has timed out belongs under Ended, not under Live, and
+    # the seat reading the queue is the second door that is opened on its own.
+    closing.close_expired()
     qs = _base()
     signed = _signed_ids()
     if state == 'waiting':

@@ -266,6 +266,9 @@ export function hrefOf(kind: string, targetType: string, targetId: string, actor
   // proof sits in the console queue rather than on a member screen.
   if (targetType === 'coin_request') return '/admin';
   if (targetType === 'wallet') return '/wallet';
+  // A campaign's numbers live on the payer's own list, so that is where a bell row
+  // about it goes, including the one that says the run has ended.
+  if (targetType === 'promotion') return '/wallet/promotions';
   return undefined;
 }
 
