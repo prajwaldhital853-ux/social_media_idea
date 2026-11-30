@@ -639,6 +639,8 @@ export interface WelcomeLine {
 }
 
 export interface WelcomeCard {
+  // The switch beside the wording boxes: off means the platform shows a newcomer nothing.
+  shown: boolean;
   message: string;
   tagline: string;
   contact: { label: string; value: string }[];

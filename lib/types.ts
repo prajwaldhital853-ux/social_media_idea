@@ -380,8 +380,15 @@ export interface Settings {
    * The wording the console's desk writes for the first load: the sentence on
    * the card, the line under it, and the contacts below that. Empty until a seat
    * says something, because the platform's own wording is what the server sends.
+   * `shown` is the switch beside those boxes: off means the desk told the platform
+   * to show a newcomer nothing, with the lines still written behind it.
    */
-  wording?: { message?: string; tagline?: string; contact?: { label: string; value: string }[] };
+  wording?: {
+    shown?: boolean;
+    message?: string;
+    tagline?: string;
+    contact?: { label: string; value: string }[];
+  };
 }
 
 export interface Database {

@@ -11,7 +11,9 @@ const SEEN = 'exposing-welcomed';
  * *signed in* — it is a welcome to the account, so the signin and signup screens stay clean
  * and the card only comes up once somebody is actually in.
  *
- * Nothing on the desk means no card: an empty box is not a welcome.
+ * Nothing on the desk means no card: an empty box is not a welcome. The desk can also say
+ * so on purpose, with the switch beside the boxes, and then a newcomer is shown nothing
+ * while the sentences stay written for the day the switch moves back.
  */
 export default function WelcomeCard() {
   const { db, me, ready } = useApp();
@@ -20,6 +22,7 @@ export default function WelcomeCard() {
 
   useEffect(() => {
     if (!ready || !me) return;
+    if (wording && wording.shown === false) return;
     if (!((wording?.message || '').trim() || (wording?.tagline || '').trim())) return;
     try {
       if (localStorage.getItem(SEEN)) return;

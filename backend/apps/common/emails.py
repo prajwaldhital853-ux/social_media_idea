@@ -182,46 +182,67 @@ def queue_login_alert_email(user, *, attempted, when, ip, device, model, system,
 
 
 def queue_report_email(report):
-    """Tell the address the Client chose in the console that a complaint arrived.
+    """Tell the addresses the Client chose in the console that a complaint arrived.
 
     The inbox is a setting rather than a constant because the person who reads
     reports changes without a deploy. An empty or unparseable box says nothing:
     then the console queue is the only place a report is meant to be seen, and a
     settings screen must not be able to mail a stranger's complaint to a typo.
+    Every seat is posted its own letter rather than one message addressed to all
+    of them, so answering a complaint does not reveal who else reads the box.
     """
     try:
         from apps.adminpanel.settings_store import get
 
-        inbox = str(get('report_inbox') or '').strip()
+        inboxes = _addresses(get('report_inbox'))
     except Exception:
         logger.exception('Could not read the complaints inbox setting')
         return None
-    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]{2,}', inbox):
+    if not inboxes:
         return None
     reporter = report.reporter
-    return queue_event_email(
-        inbox,
-        'A complaint was filed on Exposing',
-        'Someone reported content',
-        f'@{reporter.username} reported the {report.target_type} below. It is open in the '
-        'console review queue, where the decision is written.',
-        details=(
-            ('Reported by', f'@{reporter.username}'),
-            ('Their email', reporter.email or ''),
-            ('Target', f'{report.target_type} #{report.target_id}'),
-            ('Reason', report.reason),
-            ('Their words', report.details),
-            ('Filed at', _stamp(report.created_at)),
-        ),
-        footnote='This address is set under Console → First-load wording, and can be changed there at any time.',
-    )
+    for inbox in inboxes:
+        queue_event_email(
+            inbox,
+            'A complaint was filed on Exposing',
+            'Someone reported content',
+            f'@{reporter.username} reported the {report.target_type} below. It is open in the '
+            'console review queue, where the decision is written.',
+            details=(
+                ('Reported by', f'@{reporter.username}'),
+                ('Their email', reporter.email or ''),
+                ('Target', f'{report.target_type} #{report.target_id}'),
+                ('Reason', report.reason),
+                ('Their words', report.details),
+                ('Filed at', _stamp(report.created_at)),
+            ),
+            footnote='This address is set under Console → First-load wording, and can be changed there at any time.',
+        )
+    return len(inboxes)
 
 
-_INBOX = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]{2,}')
+_INBOX = re.compile(r'[^\s@,;]+@[^\s@,;]+\.[^\s@]{2,}')
+_INBOX_SPLIT = re.compile(r'[,\n;]+')
 
 
-def _inbox(*keys):
-    """The first of these settings that holds a whole address.
+def _addresses(value):
+    """Every whole address one desk line names, in the order it was written.
+
+    An inbox holds up to three seats so a complaint lands in the admin's box and the
+    moderator's box at the same time. A line with a typo in the second seat still has
+    to mail the first, so each piece is judged on its own rather than the line as a
+    whole, and a repeat is dropped so nobody gets the same letter twice.
+    """
+    out = []
+    for part in _INBOX_SPLIT.split(str(value or '')):
+        one = part.strip().lower()
+        if _INBOX.fullmatch(one) and one not in out:
+            out.append(one)
+    return out
+
+
+def _inboxes(*keys):
+    """Every address the first of these settings that names one holds.
 
     A request letter has one fallback, the complaints box: a deployment that told
     the platform where complaints go has already named the person who reads the
@@ -232,12 +253,18 @@ def _inbox(*keys):
         from apps.adminpanel.settings_store import get
 
         for key in keys:
-            value = str(get(key) or '').strip()
-            if _INBOX.fullmatch(value):
-                return value
+            found = _addresses(get(key))
+            if found:
+                return found
     except Exception:
         logger.exception('Could not read the request inbox settings')
-    return ''
+    return []
+
+
+def _inbox(*keys):
+    """The first address of the first of these settings that holds one."""
+    found = _inboxes(*keys)
+    return found[0] if found else ''
 
 
 def money_context():
@@ -272,60 +299,66 @@ def queue_coin_request_email(coin_request):
     """Tell the desk money was ordered, while the proof is still fresh.
 
     A request that sits unread is a member who paid and got nothing, and the coins
-    desk only gets read when somebody remembers it is there.
+    desk only gets read when somebody remembers it is there. Every seat the requests
+    inbox names is told, because the one who clears a payment is not always the one
+    who happens to open their mailbox first.
     """
-    inbox = _inbox('request_inbox', 'report_inbox')
-    if not inbox:
+    inboxes = _inboxes('request_inbox', 'report_inbox')
+    if not inboxes:
         return None
     buyer = coin_request.user
-    return queue_event_email(
-        inbox,
-        'A coin purchase is waiting on Exposing',
-        'Someone paid for coins',
-        f'@{buyer.username} filed a coin purchase for {coin_request.coins} coins. It is open in '
-        'the coins desk, where the payment proof is checked and the coins are credited.',
-        details=(
-            ('Member', f'@{buyer.username}'),
-            ('Their email', buyer.email or ''),
-            ('Coins asked for', f'{coin_request.coins} coins'),
-            ('Amount', f'NPR {coin_request.amount}'),
-            ('Paid by', 'bank transfer' if coin_request.method == 'bank' else 'QR / wallet'),
-            ('Their reference', coin_request.reference or 'not given'),
-            ('Payment proof', 'attached'
-             if (coin_request.screenshot_url or coin_request.pdf_url) else 'none attached'),
-            ('Filed at', _stamp(coin_request.created_at)),
-        ),
-        cta_label='Open the coins desk',
-        cta_path=console_link('/coins'),
-        footnote='This address is set under Console → First-load wording, beside the complaints inbox.',
-    )
+    for inbox in inboxes:
+        queue_event_email(
+            inbox,
+            'A coin purchase is waiting on Exposing',
+            'Someone paid for coins',
+            f'@{buyer.username} filed a coin purchase for {coin_request.coins} coins. It is open in '
+            'the coins desk, where the payment proof is checked and the coins are credited.',
+            details=(
+                ('Member', f'@{buyer.username}'),
+                ('Their email', buyer.email or ''),
+                ('Coins asked for', f'{coin_request.coins} coins'),
+                ('Amount', f'NPR {coin_request.amount}'),
+                ('Paid by', 'bank transfer' if coin_request.method == 'bank' else 'QR / wallet'),
+                ('Their reference', coin_request.reference or 'not given'),
+                ('Payment proof', 'attached'
+                 if (coin_request.screenshot_url or coin_request.pdf_url) else 'none attached'),
+                ('Filed at', _stamp(coin_request.created_at)),
+            ),
+            cta_label='Open the coins desk',
+            cta_path=console_link('/coins'),
+            footnote='This address is set under Console → First-load wording, beside the complaints inbox.',
+        )
+    return len(inboxes)
 
 
 def queue_promotion_request_email(promo):
     """The same courtesy for the reach somebody has bought with their coins."""
-    inbox = _inbox('request_inbox', 'report_inbox')
-    if not inbox:
+    inboxes = _inboxes('request_inbox', 'report_inbox')
+    if not inboxes:
         return None
     owner = promo.owner
-    return queue_event_email(
-        inbox,
-        'A promotion order is waiting on Exposing',
-        'Someone bought reach',
-        f'@{owner.username} ordered a promotion for {promo.budget} coins. Until a seat approves '
-        'it the campaign runs nowhere and the coins are not yet spent.',
-        details=(
-            ('Member', f'@{owner.username}'),
-            ('Their email', owner.email or ''),
-            ('Package', str(promo.package or 'not named')),
-            ('Coins', f'{promo.budget} coins'),
-            ('Promoting', f'{promo.target_type} #{promo.target_id}'),
-            ('Category', promo.category or 'whole city'),
-            ('Filed at', _stamp(promo.created_at)),
-        ),
-        cta_label='Open the promotions desk',
-        cta_path=console_link('/promotions'),
-        footnote='This address is set under Console → First-load wording, beside the complaints inbox.',
-    )
+    for inbox in inboxes:
+        queue_event_email(
+            inbox,
+            'A promotion order is waiting on Exposing',
+            'Someone bought reach',
+            f'@{owner.username} ordered a promotion for {promo.budget} coins. Until a seat approves '
+            'it the campaign runs nowhere and the coins are not yet spent.',
+            details=(
+                ('Member', f'@{owner.username}'),
+                ('Their email', owner.email or ''),
+                ('Package', str(promo.package or 'not named')),
+                ('Coins', f'{promo.budget} coins'),
+                ('Promoting', f'{promo.target_type} #{promo.target_id}'),
+                ('Category', promo.category or 'whole city'),
+                ('Filed at', _stamp(promo.created_at)),
+            ),
+            cta_label='Open the promotions desk',
+            cta_path=console_link('/promotions'),
+            footnote='This address is set under Console → First-load wording, beside the complaints inbox.',
+        )
+    return len(inboxes)
 
 
 def queue_staff_created_email(user, *, password, role, permissions=(), by=''):

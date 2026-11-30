@@ -456,6 +456,7 @@ export function mapSettings(config: any): Settings {
     googleClientId: config.googleClientId || undefined,
     wording: config.wording && Object.keys(config.wording).length
       ? {
+        shown: config.wording.shown !== false,
         message: config.wording.message || '',
         tagline: config.wording.tagline || '',
         contact: (config.wording.contact || []).map((row: any) => ({ label: row.label || '', value: row.value || '' })),

@@ -258,16 +258,17 @@ DEFAULTS = {
     # Who gets told a complaint arrived. The Client asked for this to be a setting,
     # not a constant, because the person who reads reports changes without a deploy.
     # The complaints box they supplied is the default, so a deployment that never
-    # opens the console still tells someone that a report landed.
+    # opens the console still tells someone that a report landed. Up to three seats,
+    # so an admin and a moderator both learn it without anybody forwarding a thread.
     'report_inbox': ('complaints@exposing.online', 'str', 'Complaints inbox',
-                     'A copy of every report is mailed here as it arrives. Empty keeps complaints '
-                     'inside the console queue.', 'platform'),
+                     'A copy of every report is mailed to these addresses, up to three, as it '
+                     'arrives. Empty keeps complaints inside the console queue.', 'platform'),
     # A coin purchase and a promotion order are money arriving, and the person who
     # clears them is not always the person who reads complaints. Empty falls back to
     # the complaints box so a deployment that filled one box is not silently mute.
     'request_inbox': ('info@exposing.online', 'str', 'Requests inbox',
-                      'A coin purchase and a promotion order are mailed here as they arrive. '
-                      'Empty sends them to the complaints inbox.', 'platform'),
+                      'A coin purchase and a promotion order are mailed to these addresses, up to '
+                      'three, as they arrive. Empty sends them to the complaints inbox.', 'platform'),
     # The console is deployed apart from the member site, so a letter that invites
     # somebody to sign in cannot guess its address. It is a setting for the same
     # reason the Client asked for the complaints inbox: a domain can move, and a
@@ -283,6 +284,13 @@ DEFAULTS = {
                         'The sentence on the card a visitor sees first.', 'platform'),
     'tagline': ('Expose the work.', 'str', 'Tagline',
                 'The short line under the welcome message and in the page title.', 'platform'),
+    # The one answer on this desk that is not a line of wording. Turning it off is the
+    # Client's way of saying the platform shows nothing on a first sign-in -- the boxes
+    # keep their sentences, so switching it back on puts the same card out again rather
+    # than an emptied one. Only the card is hidden: the open read still answers.
+    'welcome_card': (True, 'bool', 'Show the welcome card',
+                     'Off: nobody is shown the first-load card when they sign in, and the wording '
+                     'boxes above stay written for when it is switched back on.', 'platform'),
 }
 
 GROUPS = {'safety': 'Safety and audit', 'payments': 'Coins and payments',

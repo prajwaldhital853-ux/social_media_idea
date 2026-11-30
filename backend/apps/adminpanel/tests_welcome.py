@@ -29,7 +29,8 @@ class CardTests(WelcomeTestCase):
         """Seven days is the Client’s deadline, not the visitor’s problem."""
         out = self.client.get(CARD_URL)
         self.assertEqual(out.status_code, 200)
-        self.assertEqual(set(out.data), {'message', 'tagline', 'contact'})
+        self.assertEqual(set(out.data), {'shown', 'message', 'tagline', 'contact'})
+        self.assertTrue(out.data['shown'], 'the desk ships with the card out')
         self.assertTrue(out.data['message'].startswith('Welcome to Exposing'))
         self.assertEqual(out.data['tagline'], 'Expose the work.')
         self.assertEqual(out.data['contact'], [{'label': 'Email', 'value': 'contact@exposing.online'}])

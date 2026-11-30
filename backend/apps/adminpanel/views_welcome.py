@@ -32,12 +32,12 @@ LINES = (
      'Left off the card and the email when the box is empty.'),
     ('contact_form', 'form', 200, 'Support form link',
      'The link at the bottom of the card, and the one an enforcement email points at.'),
-    ('report_inbox', 'report_inbox', 120, 'Complaints inbox',
-     'A copy of every report a user files is mailed to this address as it arrives. '
+    ('report_inbox', 'report_inbox', 400, 'Complaints inbox',
+     'A copy of every report a user files is mailed to these addresses as it arrives, up to three. '
      'Left empty, complaints stay inside the console queue.'),
-    ('request_inbox', 'request_inbox', 120, 'Requests inbox',
-     'A coin purchase and a promotion order are mailed to this address the moment a member '
-     'files them. Left empty, they go to the complaints inbox instead.'),
+    ('request_inbox', 'request_inbox', 400, 'Requests inbox',
+     'A coin purchase and a promotion order are mailed to these addresses the moment a member '
+     'files them, up to three. Left empty, they go to the complaints inbox instead.'),
     ('console_url', 'console_url', 200, 'Console address',
      'The link a staff letter points at, and the desk a request email asks someone to open.'),
 )
@@ -49,11 +49,35 @@ CONTACT_LABELS = (('contact_email', 'Email'), ('contact_phone', 'Phone'),
 MAIL_KEYS = frozenset({'report_inbox', 'request_inbox', 'console_url'})
 MAIL_LABELS = frozenset({'Complaints inbox', 'Requests inbox', 'Console address'})
 
+# How many people one inbox may name, and what counts as a whole address inside it.
+# Three is the Client's number: an admin, a moderator and one more seat reading the
+# same complaint without anybody forwarding a thread they may already have answered.
+INBOX_SLOTS = 3
+INBOX_KEYS = frozenset({'report_inbox', 'request_inbox'})
+ADDRESS = re.compile(r'[^\s@,;]+@[^\s@,;]+\.[^\s@]{2,}$')
+INBOX_SPLIT = re.compile(r'[,\n;]+')
+
+# The switch that decides whether the card appears at all. It is not one of the
+# LINES above: a yes/no cannot be read with the same "empty means fall back" rule,
+# because for this row the empty answer would be the card nobody asked to hide.
+SHOW_KEY = 'welcome_card'
+SHOW_FIELD = 'show_card'
+SHOW_LABEL = 'Welcome card'
+TRUTHY = ('1', 'true', 'yes', 'on')
+
+
+def inbox_line(value):
+    """The addresses one desk line holds, cleaned, and the pieces that are not addresses."""
+    parts = [one.strip() for one in INBOX_SPLIT.split(str(value or '')) if one.strip()]
+    bad = [one for one in parts if not ADDRESS.fullmatch(one)]
+    return parts, bad
+
 
 def card():
     """What the site is handed, with nothing behind a login."""
     values = settings_store.values()
     return {
+        'shown': bool(values[SHOW_KEY]),
         'message': values['welcome_message'],
         'tagline': values['tagline'],
         'contact': [{'label': label, 'value': values[key]}
@@ -85,7 +109,8 @@ def welcome_desk(request):
     if request.method == 'GET':
         return Response({'lines': lines(), 'card': card(), 'mail': maildesk.status()})
 
-    stored = {row.key: (row.value or '') for row in AdminSetting.objects.filter(key__in=BY_KEY)}
+    stored = {row.key: (row.value or '')
+              for row in AdminSetting.objects.filter(key__in=set(BY_KEY) | {SHOW_KEY})}
     updates, too_long = {}, []
     for key, field, limit, label, _help in LINES:
         if field not in request.data:
@@ -94,6 +119,17 @@ def welcome_desk(request):
         if len(value) > limit:
             too_long.append(f'{label} is {len(value)} characters and the line holds {limit}.')
             continue
+        if key in INBOX_KEYS:
+            # Three people, each of whom has to be a whole address. Saving a line with
+            # a typo in the second seat would quietly mail one person and not the others.
+            parts, bad = inbox_line(value)
+            if bad:
+                too_long.append(f'{label} has {", ".join(bad)}, which is not an email address.')
+                continue
+            if len(parts) > INBOX_SLOTS:
+                too_long.append(f'{label} holds {INBOX_SLOTS} addresses, this line has {len(parts)}.')
+                continue
+            value = ', '.join(parts)
         updates[key] = value
     if too_long:
         return Response({'detail': ' '.join(too_long)}, status=400)
@@ -101,18 +137,37 @@ def welcome_desk(request):
     # shows: a line that falls back to the platform's own wording is still
     # unwritten, and saving it again would be an edit that changed nothing.
     moved = [BY_KEY[key][3] for key in updates if stored.get(key, '') != updates[key]]
+    # The switch is a yes/no rather than another sentence, so it is compared against
+    # the answer the platform boots with instead of against a typed string: a seat
+    # that turns it off and back on again on the same visit changed nothing.
+    show = None
+    if SHOW_FIELD in request.data:
+        raw = str(stored.get(SHOW_KEY) or '').strip().lower()
+        was_on = True if raw == '' else raw in TRUTHY
+        show = str(request.data.get(SHOW_FIELD) or '').strip().lower() in TRUTHY
+        if show != was_on:
+            moved.append(SHOW_LABEL)
     if not moved:
         return Response({'detail': 'Nothing to save, the card already says exactly this.'}, status=400)
+    if show is not None:
+        updates[SHOW_KEY] = show
 
     # The inbox and the console address are not a sentence the visitor reads, so the
     # promise about the first load would be a lie when only those moved.
-    wording = [name for name in moved if name not in MAIL_LABELS]
+    wording = [name for name in moved if name not in MAIL_LABELS and name != SHOW_LABEL]
+    mail = [name for name in moved if name in MAIL_LABELS]
     tail = (' The website reads it on the next first load; a line left empty falls back to the '
             'platform’s own wording.' if wording
-            else ' The next letter the platform posts uses the new value.')
+            else ' The next letter the platform posts uses the new value.' if mail else '')
+    if SHOW_LABEL in moved:
+        tail += (' The card is ' + ('shown again' if show else 'put away') + ' on the next first '
+                 'load, and every line above keeps the wording it holds, so switching it back on '
+                 'does not need the sentences typed again.')
     settings_store.write(request.user, updates)
-    record(request.user, 'welcome_text', 'first-load wording',
-           'Wrote ' + ', '.join(moved) + '.')
+    written = ('Wrote ' + ', '.join(wording + mail) + '. ') if (wording or mail) else ''
+    if SHOW_LABEL in moved:
+        written += ('Put the first-load card away.' if not show else 'Showed the first-load card again.')
+    record(request.user, 'welcome_text', 'first-load wording', written)
     return Response({
         'lines': lines(), 'card': card(), 'mail': maildesk.status(),
         'detail': f'Saved {", ".join(moved).lower()}.{tail}',
