@@ -148,7 +148,33 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     if (!serverMode || !me || !postId) return undefined;
     const source = new EventSource(`/api/notifications/stream/?post=${encodeURIComponent(postId)}`);
     const absorb = (raw: any) => {
-      if (!raw || raw.kind !== 'comment' || String(raw.post_id) !== postId) return;
+      if (!raw || String(raw.post_id) !== postId) return;
+      // A like under somebody else's comment is a number on a row this sheet owns.
+      // The frame carries the whole tally, never a step, so a duplicate arriving on
+      // a reconnect and one dropped on a busy tick both leave the page correct.
+      if (raw.kind === 'reaction') {
+        if (raw.target === 'comment') {
+          const row = dbRef.current.comments.find(comment => comment.id === String(raw.id));
+          if (row) {
+            merge({ comments: [{ ...row, likes: Math.max(0, Number(raw.likes) || 0) }] });
+          }
+          return;
+        }
+        const liked = dbRef.current.posts.find(row => row.id === postId);
+        if (!liked) return;
+        const tally = Math.max(0, Number(raw.likes) || 0);
+        if (raw.target === 'media') {
+          const position = Number(raw.position);
+          const media = (liked.media || []).map((m, i) => (
+            i === position ? { ...m, likes: tally, reactionKinds: raw.kinds || undefined } : m
+          ));
+          merge({ posts: [{ ...liked, media }] });
+          return;
+        }
+        merge({ posts: [{ ...liked, likes: tally, reactionKinds: raw.kinds || undefined }] });
+        return;
+      }
+      if (raw.kind !== 'comment') return;
       const count = Math.max(0, Number(raw.comments) || 0);
       const post = dbRef.current.posts.find(row => row.id === postId);
       if (post) {
