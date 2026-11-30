@@ -503,23 +503,6 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
       <form className={`chat-compose${chatOff ? ' f-off' : ''}`} onSubmit={submit}>
         <input
           ref={inputRef}
-          // The tap that raises the keyboard is the one that moves this page. In the
-          // Home Screen app a WKWebView answers a field it believes the keyboard will
-          // cover by sliding the whole page up, and walks it back a beat later, once
-          // the thread has been resized to the space that is really there — which is
-          // the climb and the crawl, and it happens only in the installed app because
-          // a Safari tab owns those bands itself. Asking for the field with
-          // `preventScroll` takes the lift away at its start rather than hiding it
-          // afterwards. Only a field that does not already have focus is taken over:
-          // a reader tapping into the middle of a draft is owed the caret they aimed
-          // at, and by then the keyboard is up and there is nothing left to pan for.
-          onPointerDown={e => {
-            const el = e.currentTarget;
-            if (chatOff || document.activeElement === el) return;
-            e.preventDefault();
-            el.focus({ preventScroll: true });
-            el.setSelectionRange(el.value.length, el.value.length);
-          }}
           value={text}
           onChange={e => { setText(e.target.value); noteTyping(); }}
           placeholder={chatOff ? chatOff.msg : t('typeMessage')}

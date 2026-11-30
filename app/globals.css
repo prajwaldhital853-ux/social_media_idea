@@ -8056,18 +8056,6 @@ a.market-card { text-decoration: none; }
      phone, which is a lift nobody asked for when the box already sits above the
      keyboard. */
   .chat-page .chat-compose input { scroll-margin: 12px; }
-  /* iOS still answers the tap its own way: it slides the visible band down the
-     page by about the height of the keyboard, and it does that before this box
-     has been resized to the height that is really there, so the pan is never
-     walked back. What the reader is left with is the band sitting below the
-     thread: the compose row somewhere near its top, black where the rest of the
-     page used to be, and on a long draft nothing but black. The distance of that
-     slide is measured every frame a field is open, so the thread is pushed down
-     by exactly that much and lands where the eye already is. With no keyboard up
-     the distance is zero and nothing moves. Gated on a field being open, because
-     a reader who pinched the page up has the same distance measured and has not
-     asked for anything to move. */
-  html[data-typing='true'] .chat-page .chat-view { transform: translateY(var(--visible-top, 0px)); }
 }
 
 /* ============================================================
