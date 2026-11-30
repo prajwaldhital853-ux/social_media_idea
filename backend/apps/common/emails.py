@@ -2,6 +2,8 @@
 
 import logging
 import re
+from datetime import timedelta
+from datetime import timezone as utc_offset
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urljoin
 
@@ -115,11 +117,17 @@ LOGIN_ALERT_FOOTNOTE = (
 )
 
 
+# Every member of this platform lives on one clock, and the server does not keep it.
+# Nepal sits five hours and forty-five minutes ahead of UTC and has never moved its
+# watches for summer, so a fixed offset is the whole rule — and it needs no zone
+# database on the machine that sends the letter.
+NEPAL = utc_offset(timedelta(hours=5, minutes=45))
+
+
 def _stamp(when):
-    # Named, because this deployment keeps its clock in UTC while its members do not,
-    # and a sign-in alert whose time is quietly five hours off is a clue nobody trusts.
-    zone = str(getattr(settings, 'TIME_ZONE', 'UTC') or 'UTC').replace('_', ' ')
-    return f"{timezone.localtime(when).strftime('%d %b %Y at %H:%M')} ({zone})"
+    # Named, because a sign-in alert whose time is quietly five hours off is a clue
+    # nobody trusts, and "5:34" is not when anybody in Nepal signed in.
+    return f"{timezone.localtime(when, NEPAL).strftime('%d %b %Y at %H:%M')} (Nepal time)"
 
 
 def queue_login_alert_email(user, *, attempted, when, ip, device, model, system, browser, device_id):
@@ -203,7 +211,7 @@ def queue_report_email(report):
             ('Target', f'{report.target_type} #{report.target_id}'),
             ('Reason', report.reason),
             ('Their words', report.details),
-            ('Filed at', timezone.localtime(report.created_at).strftime('%d %b %Y at %H:%M')),
+            ('Filed at', _stamp(report.created_at)),
         ),
         footnote='This address is set under Console → First-load wording, and can be changed there at any time.',
     )
@@ -269,7 +277,7 @@ def queue_coin_request_email(coin_request):
             ('Their reference', coin_request.reference or 'not given'),
             ('Payment proof', 'attached'
              if (coin_request.screenshot_url or coin_request.pdf_url) else 'none attached'),
-            ('Filed at', timezone.localtime(coin_request.created_at).strftime('%d %b %Y at %H:%M')),
+            ('Filed at', _stamp(coin_request.created_at)),
         ),
         cta_label='Open the coins desk',
         cta_path=console_link('/coins'),
@@ -296,7 +304,7 @@ def queue_promotion_request_email(promo):
             ('Coins', f'{promo.budget} coins'),
             ('Promoting', f'{promo.target_type} #{promo.target_id}'),
             ('Category', promo.category or 'whole city'),
-            ('Filed at', timezone.localtime(promo.created_at).strftime('%d %b %Y at %H:%M')),
+            ('Filed at', _stamp(promo.created_at)),
         ),
         cta_label='Open the promotions desk',
         cta_path=console_link('/promotions'),
@@ -414,7 +422,7 @@ def queue_refund_request_email(coin_request, *, locked=None):
         ('Amount paid', f'NPR {paid}'),
         ('Paid by', 'bank transfer' if coin_request.method == 'bank' else 'QR / wallet'),
         ('Coins locked', f'{locked} coins' if locked else ''),
-        ('Filed at', timezone.localtime(filed).strftime('%d %b %Y at %H:%M')),
+        ('Filed at', _stamp(filed)),
     ]
     message = (
         f'Purchase #{coin_request.pk} is with the coins desk. The {coin_request.coins} coins it bought are '
