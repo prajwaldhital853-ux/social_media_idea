@@ -489,6 +489,14 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     void sendMessage(other.id, text, promo, replyTo?.id);
     setText('');
     setReplyTo(null);
+    // Sending is the one moment the reader's own place in the history stops mattering:
+    // whatever they had scrolled up to, the message they just wrote is the thing they
+    // want to see, so the foot is taken back and held there. The row itself lands a
+    // frame later and the watcher above carries it, which is why this runs on the
+    // thread's own scroller rather than asking the page to move.
+    foot.current = 0;
+    const box = threadRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
     // Usually the field never lost focus and this asks for nothing. When it did, the
     // thread is already sized to the space above the keyboard, so the browser's own
     // "bring it into view" has no distance to travel and is refused outright.

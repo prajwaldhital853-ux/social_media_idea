@@ -72,6 +72,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   const [closing, setClosing] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const revealId = useRef<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const close = useRef(onClose);
@@ -321,6 +322,52 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     requestAnimationFrame(() => { el.focus(); const pos = start + emoji.length; el.setSelectionRange(pos, pos); });
   };
 
+  /**
+   * Bring the row that was just written into the band a reader can actually see, however
+   * far up the page they were when they sent it. A sheet owns its scroll, so a number
+   * moves it. On a post page the thread runs the length of the document, where a bare
+   * `scrollIntoView` drags every ancestor with it, hands the page's own smooth scroll a
+   * distance it spends a second or two crossing, and drops the fresh row under the compose
+   * bar that floats at the foot of a phone screen. So the distance is measured here against
+   * that bar and applied in one frame, with the smooth behaviour switched off for it: an
+   * animated window scroll is the one a phone skips or refuses while a keyboard is up, and
+   * the instant move is what iOS and Android both honour.
+   */
+  const reveal = (id: string) => {
+    const box = list.current;
+    const row = box?.querySelector<HTMLElement>(`[data-comment="${id}"]`);
+    if (!box || !row) return;
+    const owns = /auto|scroll/.test(getComputedStyle(box).overflowY);
+    const edges = box.getBoundingClientRect();
+    const bar = dialog.current?.querySelector<HTMLElement>('.comments-compose')?.getBoundingClientRect();
+    const head = owns ? edges.top + 8 : 8;
+    const foot = owns ? edges.bottom - 8 : Math.min(window.innerHeight, bar?.top ?? window.innerHeight) - 8;
+    const rect = row.getBoundingClientRect();
+    // A row taller than the band has no position that shows all of it, so it gets its
+    // beginning, which is the part that says who wrote it and what they said.
+    const delta = rect.height > foot - head || rect.top < head
+      ? rect.top - head
+      : rect.bottom > foot ? rect.bottom - foot : 0;
+    if (!delta) return;
+    if (owns) { box.scrollTop += delta; return; }
+    const root = document.documentElement;
+    const was = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, window.scrollY + delta);
+    if (was) root.style.scrollBehavior = was;
+    else root.style.removeProperty('scroll-behavior');
+  };
+
+  // A send cannot reveal its own row: the list has not been redrawn yet. The id waits
+  // here and the move runs on the frame the row exists, which is also the frame the new
+  // row has finished changing the height of everything under it.
+  useEffect(() => {
+    const id = revealId.current;
+    if (!id) return;
+    revealId.current = null;
+    reveal(id);
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() || !me || sending) return;
@@ -358,14 +405,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     setText('');
     setReplyingTo(null);
     setEmojiOpen(false);
-    if (list.current) {
-      if (parentId) {
-        const row = list.current.querySelector(`[data-comment="${parentId}"]`);
-        row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } else {
-        list.current.scrollTop = sort === 'newest' ? 0 : list.current.scrollHeight;
-      }
-    }
+    revealId.current = saved.id;
     inputRef.current?.focus();
   };
 
