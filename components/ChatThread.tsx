@@ -22,6 +22,10 @@ const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', 
 // The server owns this window; the menu only hides a door that would be refused.
 const EDIT_MS = 20 * 60 * 1000;
 const MENU_W = 176;
+// How far above the newest row a reader may be and still count as "watching the foot".
+// Inside this band the thread follows new messages and the keyboard; outside it the
+// thread keeps the history they climbed to, which is the whole point of scrolling up.
+const FOOT_PIN = 44;
 
 function dayStart(ts: number) {
   const d = new Date(ts);
@@ -152,7 +156,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
   const anchor = useRef<number | null>(null);
-  const swipe = useRef<{ id: string; x: number; y: number } | null>(null);
+  const swipe = useRef<{ id: string; x: number; y: number; row: HTMLElement } | null>(null);
 
   useEffect(() => {
     if (!seed) return;
@@ -404,15 +408,68 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   const draft = draftLink ? shareTarget(draftLink[0]) : null;
   const hasDraft = !!draft;
 
-  // Only a new message — or a different conversation — pulls the reader to the
-  // foot of the thread; rows added above stay exactly where they were. The preview
-  // takes its height out of the same column, so a draft that gains or loses a card
-  // re-pins the foot instead of clipping the last row off the bottom.
+  // The thread is held by the distance between the reader and its foot, not by the row
+  // that happens to be newest. Three things move that foot and none of them is a new
+  // message: the column getting shorter when the keyboard rises, the reply bar appears
+  // or the composer grows a line; a row that lengthens after it landed, which is a
+  // shared card's picture finally arriving; and a page re-read that fills the thread
+  // underneath a foot it had no rows for. Each one leaves the newest message sitting
+  // above the visible band with the reader asked to scroll down to find it. So the box,
+  // the newest row and the list are all watched, and every change is answered by putting
+  // the foot back where it was. A reader who climbed up into the history is outside
+  // FOOT_PIN and is left exactly where they are.
   const newest = thread.length ? thread[thread.length - 1].id : '';
+  const foot = useRef(0);
+  const otherSeen = useRef('');
+  const watch = useRef<ResizeObserver | null>(null);
+
   useEffect(() => {
     const el = threadRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [newest, otherId, hasDraft]);
+    if (!el) return;
+    const note = () => {
+      foot.current = Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+    };
+    const hold = () => {
+      if (foot.current <= FOOT_PIN) el.scrollTop = el.scrollHeight;
+      else el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - foot.current);
+      note();
+    };
+    const seen = new ResizeObserver(hold);
+    seen.observe(el);
+    watch.current = seen;
+    el.addEventListener('scroll', note, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', note);
+      seen.disconnect();
+      watch.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    // Opening a different inbox is a fresh foot, whatever the last one was left at.
+    if (otherSeen.current !== otherId) {
+      otherSeen.current = otherId;
+      foot.current = 0;
+    }
+    if (foot.current <= FOOT_PIN) {
+      el.scrollTop = el.scrollHeight;
+      foot.current = 0;
+    } else {
+      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - foot.current);
+    }
+  }, [newest, thread.length, otherId, hasDraft]);
+
+  // The same watcher, pointed at the bottom row instead of the column: whatever the
+  // newest message grows into after it is on screen moves the foot with it.
+  useEffect(() => {
+    const seen = watch.current;
+    const tail = threadRef.current?.lastElementChild;
+    if (!seen || !tail) return;
+    seen.observe(tail);
+    return () => { seen.unobserve(tail); };
+  }, [newest, thread.length]);
 
   const loadOlder = async () => {
     const el = threadRef.current;
@@ -564,19 +621,45 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   // the thread rather than on the bubble, because a swipe slight enough to be worth
   // doing still walks off a short message, and an end that lands on the padding
   // underneath would otherwise be an end nobody heard.
+  //
+  // While the drag is alive the row rides under the thumb and a reply mark fades into
+  // the space it opens, so the reader knows which message they are about to answer
+  // before they let go. A drag that turns vertical gives the gesture up at once: a
+  // scroll must not shove a message sideways on its way past.
+  const clearSwipe = () => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    start.row.classList.remove('swiping');
+    start.row.style.removeProperty('--swipe-x');
+    start.row.style.removeProperty('--swipe-o');
+  };
+
   const swipeStart = (event: React.PointerEvent) => {
-    if (event.pointerType === 'mouse') { swipe.current = null; return; }
+    if (event.pointerType === 'mouse') { clearSwipe(); return; }
     const bubble = (event.target as HTMLElement).closest<HTMLElement>('.chat-bubble');
-    const id = bubble?.dataset.msg;
-    swipe.current = id ? { id, x: event.clientX, y: event.clientY } : null;
+    const row = bubble?.closest<HTMLElement>('.chat-bubble-row');
+    swipe.current = bubble && row ? { id: bubble.dataset.msg || '', x: event.clientX, y: event.clientY, row } : null;
+  };
+
+  const swipeMove = (event: React.PointerEvent) => {
+    const start = swipe.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dy) > Math.abs(dx) + 8) { clearSwipe(); return; }
+    const shift = Math.max(-40, Math.min(40, dx));
+    start.row.classList.add('swiping');
+    start.row.style.setProperty('--swipe-x', `${shift}px`);
+    start.row.style.setProperty('--swipe-o', String(Math.min(1, Math.abs(shift) / 24)));
   };
 
   const swipeEnd = (event: React.PointerEvent) => {
     const start = swipe.current;
-    swipe.current = null;
     if (!start) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
+    clearSwipe();
     // A thumb's width replies, which is the whole point of the gesture. What has to
     // stay out of the way is a scroll, so the drag is judged sideways against itself
     // rather than against a fixed budget on each axis.
@@ -625,8 +708,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         className="chat-thread"
         ref={threadRef}
         onPointerDown={swipeStart}
+        onPointerMove={swipeMove}
         onPointerUp={swipeEnd}
-        onPointerCancel={() => { swipe.current = null; }}
+        onPointerCancel={clearSwipe}
       >
         {serverMode && (
           <div className="chat-older">
