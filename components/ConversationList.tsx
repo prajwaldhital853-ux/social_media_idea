@@ -30,7 +30,7 @@ export default function ConversationList({ head, activeId }: ConversationListPro
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
 
-  const { conversations, inbox } = useInbox();
+  const { conversations, inbox, selfId } = useInbox();
 
   const needle = q.trim().toLowerCase();
   const shown = conversations.filter(c =>
@@ -53,7 +53,7 @@ export default function ConversationList({ head, activeId }: ConversationListPro
     <div className="inbox-column">
       {head}
 
-      {me && (
+      {selfId && (
         <div className="inbox-toolbar">
           <div className="inbox-search">
             {IC.search}
@@ -76,7 +76,7 @@ export default function ConversationList({ head, activeId }: ConversationListPro
         </div>
       )}
 
-      {!me ? null : shown.length === 0 ? (
+      {!selfId ? null : shown.length === 0 ? (
         serverMode && inbox.error ? (
           <div className="empty-state">
             <h2>{t('listFailed')}</h2>
