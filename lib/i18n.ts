@@ -527,6 +527,9 @@ export const I18N = {
     promoEndedNoRefund: 'Promotion ended. None of the coins it cost are refunded, used or unused alike.',
     promoDeleteHold: 'This post is under a promotion, or its promotion request is still waiting '
       + 'for approval. End the promotion first, then delete the post.',
+    promoEditHold: 'This {what} is under a promotion, or its promotion request is still waiting '
+      + 'for approval. Editing it would change what people are being shown without a fresh review. '
+      + 'End the promotion first, then edit the {what}.',
     about: 'About',
     media: 'Media',
     reels: 'Reels',
@@ -1225,6 +1228,9 @@ export const I18N = {
     promoEndedNoRefund: 'प्रोमोसन समाप्त भयो। यसमा खर्च भएका Coins मध्ये एउटा पनि फिर्ता आउँदैन।',
     promoDeleteHold: 'यो पोस्ट promotion अन्तर्गत छ, वा यसको promotion अनुरोध अझै स्वीकृतिको पर्खाइमा '
       + 'छ। पहिले promotion अन्त्य गर्नुहोस्, त्यसपछि यो पोस्ट मेट्नुहोस्।',
+    promoEditHold: 'यो {what} promotion अन्तर्गत छ, वा यसको promotion अनुरोध अझै स्वीकृतिको पर्खाइमा '
+      + 'छ। सम्पादन गर्दा नयाँ समीक्षाबिना मानिसहरूले देख्ने सामग्री फेरिन्छ। पहिले promotion अन्त्य '
+      + 'गर्नुहोस्, त्यसपछि यो {what} सम्पादन गर्नुहोस्।',
     about: 'परिचय',
     media: 'मिडिया',
     reels: 'रिलहरू',

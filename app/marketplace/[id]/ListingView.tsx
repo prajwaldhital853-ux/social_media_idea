@@ -23,7 +23,7 @@ import type { Listing } from '@/lib/types';
 export default function ListingPage() {
   const params = useParams();
   const router = useRouter();
-  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, pendingPromo, isListingSaved, toggleListingSave, trackPromo } = useApp();
+  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, promoLock, pendingPromo, isListingSaved, toggleListingSave, trackPromo } = useApp();
   const lang = db.lang;
   const marketOff = featureLock('marketplace');
   const promoOff = featureLock('promotion');
@@ -102,6 +102,11 @@ export default function ListingPage() {
   // about what it waits for.
   const held = mine ? openPromo('listing', listing.id) : undefined;
   const waiting = held?.status === 'pending' ? held : undefined;
+  // The campaign that closes the promote door closes this row's own doors too. What
+  // the bought audience is looking at was approved a moment ago, so a rewrite, a
+  // "sold" mark or a take-down waits until the run is over.
+  const holdOff = held ? promoLock('listing', listing.id) : null;
+  const editOff = marketOff || holdOff;
   // One order with the desk at a time, so an earlier request on one of the seller's
   // own posts closes this door until the desk answers it.
   const queued = mine ? pendingPromo() : undefined;
@@ -228,7 +233,7 @@ export default function ListingPage() {
             <div className="listing-actions">
               {mine ? (
                 <>
-                  <button type="button" className={`promote-submit${marketOff ? ' f-off' : ''}`} onClick={() => setEditing(true)} {...(marketOff ? marketOff.props : {})}>{IC.edit}{t('edit')}</button>
+                  <button type="button" className={`promote-submit${editOff ? ' f-off' : ''}`} onClick={() => setEditing(true)} {...(editOff ? editOff.props : {})}>{IC.edit}{t('edit')}</button>
                   {listing.status === 'active' && (!held || waiting) && (
                     <button
                       type="button"
@@ -242,15 +247,15 @@ export default function ListingPage() {
                     >{IC.chart}{t('promote')}</button>
                   )}
                   {listing.status === 'active' ? (
-                    <button type="button" className={`ghost-btn${marketOff ? ' f-off' : ''}`} onClick={() => setStatus('sold')} {...(marketOff ? marketOff.props : {})}>{IC.check}{t('markSold')}</button>
+                    <button type="button" className={`ghost-btn${editOff ? ' f-off' : ''}`} onClick={() => setStatus('sold')} {...(editOff ? editOff.props : {})}>{IC.check}{t('markSold')}</button>
                   ) : listing.status === 'sold' ? (
-                    <button type="button" className={`ghost-btn${marketOff ? ' f-off' : ''}`} onClick={() => setStatus('active')} {...(marketOff ? marketOff.props : {})}>{IC.store}{t('relist')}</button>
+                    <button type="button" className={`ghost-btn${editOff ? ' f-off' : ''}`} onClick={() => setStatus('active')} {...(editOff ? editOff.props : {})}>{IC.store}{t('relist')}</button>
                   ) : null}
                   <button
                     type="button"
-                    className={`ghost-btn danger${marketOff ? ' f-off' : ''}`}
+                    className={`ghost-btn danger${editOff ? ' f-off' : ''}`}
                     onClick={() => showConfirm(t('confirmDelete'), () => setStatus('removed'))}
-                    {...(marketOff ? marketOff.props : {})}
+                    {...(editOff ? editOff.props : {})}
                   >
                     {IC.x}{t('del')}
                   </button>

@@ -27,6 +27,14 @@ FEED_CACHE_SECONDS = 15
 PROMO_HOLD = ('This post is under a promotion, or its promotion request is still waiting for '
               'approval. End the promotion first, then delete the post.')
 
+# And what the edit door says. A payer had one picture and one sentence approved by a
+# moderator, and the reach they bought is spent on that promise; swapping either while
+# the run is open puts unreviewed material in front of the audience that was approved
+# for something else. The campaign ends, the row is the author's again.
+PROMO_EDIT_HOLD = ('This post is under a promotion, or its promotion request is still waiting '
+                   'for approval. Editing it would change what people are being shown without a '
+                   'fresh review. End the promotion first, then edit the post.')
+
 
 def _carries_video(request):
     """Whether this write asks to attach a moving picture.
@@ -171,6 +179,9 @@ class PostViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         """So is an edit that puts the wording back in after the fact, or one that
         re-commits more attachments than the limits desk allows."""
+        held = hold_on_target(self.get_object().pk)
+        if held:
+            return Response({'detail': PROMO_EDIT_HOLD}, status=status.HTTP_409_CONFLICT)
         refused = blocked_wording(request, 'post')
         if refused:
             return refused

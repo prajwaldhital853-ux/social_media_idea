@@ -104,6 +104,7 @@ interface AppContextType {
   updatePromotion: (id: string, patch: PromoTarget) => Promise<boolean>;
   activePromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
   openPromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
+  promoLock: (targetType: 'post' | 'listing', targetId: string) => FeatureLock | null;
   pendingPromo: () => Promotion | undefined;
   promoEligible: (promo: Promotion) => boolean;
   trackPromo: (promoId: string, kind: 'click' | 'profile') => void;
@@ -1468,6 +1469,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const updatePost = async (id: string, updates: Partial<Post>) => {
+    // Asked before the row is rewritten on screen: a campaign is still buying reach
+    // for what a moderator approved, and the server refuses this PATCH too. Throwing
+    // keeps the composer open over the draft instead of closing over a post that
+    // never saved, which is what the delete door already does.
+    if (openPromo('post', id)) {
+      throw new Error(t('promoEditHold', { what: t('dpost') }));
+    }
     const before = dbRef.current.posts.find(p => p.id === id);
     setDb(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === id ? { ...p, ...updates } : p)) }));
     if (!API_ENABLED) return;
@@ -2348,6 +2356,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       && (!p.ends || p.ends > Date.now()));
 
   /**
+   * The grey-with-a-reason the closed features already use, for a row a campaign is
+   * holding. A moderator approved one picture and one sentence, and the audience that
+   * was bought is being shown that promise; the author editing underneath the run
+   * changes what those people see without anybody looking again. The server refuses
+   * the write, so this only saves them from opening a form they cannot save in.
+   */
+  const promoLock = (targetType: 'post' | 'listing', targetId: string): FeatureLock | null => {
+    if (!openPromo(targetType, targetId)) return null;
+    const msg = t('promoEditHold', { what: t(targetType === 'listing' ? 'dlisting' : 'dpost') });
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
+
+  /**
    * The order this account still has with the desk, on any post or advert. Coins
    * only leave the wallet when a seat approves, so 300 coins could otherwise carry
    * two 200 coin orders and pay for both; one order at a time is what keeps a
@@ -2564,7 +2596,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
         notify, markAllRead, markRead, sendMessage, deleteConversation, markThreadRead, addReport, logAudit,
-        requestPromotion, cancelPromotion, activePromo, openPromo, pendingPromo, promoEligible, trackPromo,
+        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
         saved, refreshSaved, switchAccount, removeSaved,
