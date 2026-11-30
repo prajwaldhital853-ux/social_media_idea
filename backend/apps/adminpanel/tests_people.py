@@ -211,7 +211,7 @@ class SuspendTests(ReviewTestCase):
         self.assertEqual(letter.to, ['ordinary@test.local'])
         self.assertIn('suspended', letter.subject.lower())
         self.assertIn('selling counterfeits', letter.body)
-        self.assertIn('support@exposing.app', letter.body)
+        self.assertIn('contact@exposing.online', letter.body)
         self.assertIn('+977-9812345678', letter.body)
         self.assertIn('next request', letter.body)
         self.assertIn('Questions? Contact Exposing support', letter.alternatives[0].content)
@@ -374,7 +374,7 @@ class WarnTests(ReviewTestCase):
         self.assertEqual(bell.actor.username, 'night_mod')
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('Repeated harassment reports', mail.outbox[0].body)
-        self.assertIn('support@exposing.app', mail.outbox[0].body)
+        self.assertIn('contact@exposing.online', mail.outbox[0].body)
         self.assertIn('Questions? Contact Exposing support', mail.outbox[0].alternatives[0].content)
 
         entry = AuditLog.objects.filter(action='warn_user').first()

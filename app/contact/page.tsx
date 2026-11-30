@@ -4,9 +4,26 @@ import AppShell from '@/components/AppShell';
 import { useApp } from '@/lib/AppContext';
 import { IC } from '@/lib/icons';
 
-/** The one address a complaint is read from. Nothing on this page sends anything. */
-const COMPLAINTS = 'Exposingadmin@gmail.com';
+/**
+ * Three boxes, one per kind of ask, so a complaint and a payment question do not
+ * rot at the bottom of the same unread pile. Nothing on this page sends anything.
+ */
+const MAIL = {
+  complaints: 'complaints@exposing.online',
+  info: 'info@exposing.online',
+  contact: 'contact@exposing.online',
+};
+const COMPLAINTS = MAIL.complaints;
 const MAILTO = `mailto:${COMPLAINTS}?subject=${encodeURIComponent('Complaint about Exposing')}`;
+
+const ADDRESSES = [
+  { fits: 'A complaint or a report', addr: MAIL.complaints, subject: 'Complaint about Exposing',
+    p: 'Something posted about you, a post, comment or listing that breaks the rules, an account you want looked at, or a moderator decision you want appealed.' },
+  { fits: 'Coins, purchases and promotions', addr: MAIL.info, subject: 'A coin purchase on Exposing',
+    p: 'A purchase that has not been credited, a promotion order, a refund you are asking for, or a question about what your wallet and account hold.' },
+  { fits: 'Everything else', addr: MAIL.contact, subject: 'A question about Exposing',
+    p: 'A question about these policies, a data request, a press or business enquiry, or you cannot tell which of the two boxes above fits. This one always reaches someone.' },
+];
 
 const INCLUDE = [
   'Your Exposing username, written the way it appears on your profile.',
@@ -17,7 +34,7 @@ const INCLUDE = [
 ];
 
 const NEXT = [
-  'Mail sent here reaches the Exposing admin desk, which is the same desk that reads reports filed inside the app.',
+  'Every one of these addresses reaches the Exposing admin desk, which is the same desk that reads reports filed inside the app.',
   'A complaint that names a post, a comment, a listing or an account can be found and acted on. One that names nothing usually cannot, so the username matters more than the wording.',
   'There is no automatic reply. If a person needs the screenshot or the link again, they write back to the address you sent it from, so use one you can read.',
   'Nepali or English, either is fine.',
@@ -50,7 +67,8 @@ export default function ContactPage() {
           <h1>{t('contact')}</h1>
           <p className="legal-intro">
             Something posted about you, a payment that never arrived, an account you cannot open, a
-            decision you think was wrong: all of it comes to this one address. Write it out and send it.
+            decision you think was wrong. Each of those has a box of its own below. Write it out and
+            send it to the one that fits.
           </p>
         </header>
 
@@ -72,18 +90,34 @@ export default function ContactPage() {
           <p className="contact-hint">{t('subjectHint')}</p>
         </section>
 
+        <section className="legal-section" id="addresses">
+          <h2><span className="legal-num">1</span>{t('whichAddress')}</h2>
+          <div className="contact-ways">
+            {ADDRESSES.map(row => (
+              <div className="contact-way" key={row.addr}>
+                <b>{row.fits}</b>
+                <a
+                  className="contact-way-mail"
+                  href={`mailto:${row.addr}?subject=${encodeURIComponent(row.subject)}`}
+                >{row.addr}</a>
+                <p>{row.p}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="legal-section" id="include">
-          <h2><span className="legal-num">1</span>{t('whatToInclude')}</h2>
+          <h2><span className="legal-num">2</span>{t('whatToInclude')}</h2>
           <ul>{INCLUDE.map(line => <li key={line.slice(0, 40)}>{line}</li>)}</ul>
         </section>
 
         <section className="legal-section" id="next">
-          <h2><span className="legal-num">2</span>{t('whatHappensNext')}</h2>
+          <h2><span className="legal-num">3</span>{t('whatHappensNext')}</h2>
           <ul>{NEXT.map(line => <li key={line.slice(0, 40)}>{line}</li>)}</ul>
         </section>
 
         <section className="legal-section" id="faster">
-          <h2><span className="legal-num">3</span>{t('fasterInApp')}</h2>
+          <h2><span className="legal-num">4</span>{t('fasterInApp')}</h2>
           <div className="contact-ways">
             {FASTER.map(way => (
               <div className="contact-way" key={way.h}>

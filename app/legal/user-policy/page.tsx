@@ -59,7 +59,7 @@ export default function UserPolicyPage() {
         },
         {
           h: 'Appeals',
-          paras: ['If you think a decision was wrong, contact Exposingadmin@gmail.com or message the Exposing Team with the post or account in question. A different moderator reviews appeals. We will tell you the outcome and the reason.']
+          paras: ['If you think a decision was wrong, contact complaints@exposing.online or message the Exposing Team with the post or account in question. A different moderator reviews appeals. We will tell you the outcome and the reason.']
         }
       ]}
     />

@@ -37,7 +37,7 @@ def _absolute(value):
 
 def support_context():
     """Read the Client's contact settings before a mail thread loses the transaction."""
-    values = {'email': 'support@exposing.app', 'phone': '', 'form': ''}
+    values = {'email': 'contact@exposing.online', 'phone': '', 'form': ''}
     try:
         from apps.adminpanel.settings_store import get
 

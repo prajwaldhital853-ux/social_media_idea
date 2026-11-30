@@ -43,7 +43,7 @@ export default function CookiesPage() {
         },
         {
           h: 'Changes and contact',
-          paras: ['If we ever add optional cookies (for example, analytics), we will ask for consent first and update this page. Questions: Exposingadmin@gmail.com, or the Contact page linked below.']
+          paras: ['If we ever add optional cookies (for example, analytics), we will ask for consent first and update this page. Questions: contact@exposing.online, or the Contact page linked below.']
         }
       ]}
     />

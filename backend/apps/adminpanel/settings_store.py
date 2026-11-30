@@ -246,9 +246,10 @@ DEFAULTS = {
     'limit_video_mb': (150, 'int', 'Size of one video (MB)',
                        'The heaviest file the upload endpoint is expected to take.', 'platform'),
     # The wording a suspension email ends with. Contract 6.4 promises the person
-    # an appeal route, and 6.6 makes these editable from the dashboard; the
-    # address is the platform's own no-reply domain, not a placeholder to fill in.
-    'contact_email': ('support@exposing.app', 'str', 'Contact email for enforcement notices',
+    # an appeal route, and 6.6 makes these editable from the dashboard. The Client
+    # handed over the platform's own boxes, so the default is an address that is read
+    # rather than a placeholder on a domain nobody owns.
+    'contact_email': ('contact@exposing.online', 'str', 'Contact email for enforcement notices',
                       'Printed at the foot of a suspension or warning email.', 'platform'),
     'contact_phone': ('', 'str', 'Contact phone for enforcement notices',
                       'Left out of the email when blank.', 'platform'),
@@ -256,13 +257,15 @@ DEFAULTS = {
                      'The link at the bottom of an enforcement email, instead of the site root.', 'platform'),
     # Who gets told a complaint arrived. The Client asked for this to be a setting,
     # not a constant, because the person who reads reports changes without a deploy.
-    'report_inbox': ('', 'str', 'Complaints inbox',
+    # The complaints box they supplied is the default, so a deployment that never
+    # opens the console still tells someone that a report landed.
+    'report_inbox': ('complaints@exposing.online', 'str', 'Complaints inbox',
                      'A copy of every report is mailed here as it arrives. Empty keeps complaints '
                      'inside the console queue.', 'platform'),
     # A coin purchase and a promotion order are money arriving, and the person who
     # clears them is not always the person who reads complaints. Empty falls back to
     # the complaints box so a deployment that filled one box is not silently mute.
-    'request_inbox': ('', 'str', 'Requests inbox',
+    'request_inbox': ('info@exposing.online', 'str', 'Requests inbox',
                       'A coin purchase and a promotion order are mailed here as they arrive. '
                       'Empty sends them to the complaints inbox.', 'platform'),
     # The console is deployed apart from the member site, so a letter that invites

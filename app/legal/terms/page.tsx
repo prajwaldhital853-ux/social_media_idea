@@ -62,7 +62,7 @@ export default function TermsPage() {
         },
         {
           h: 'Contact',
-          paras: ['Questions about these terms: Exposingadmin@gmail.com, or message the Exposing Team account in the app.']
+          paras: ['Questions about these terms: contact@exposing.online, or message the Exposing Team account in the app.']
         }
       ]}
     />
