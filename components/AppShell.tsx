@@ -79,6 +79,17 @@ export default function AppShell({ children }: AppShellProps) {
     } catch { /* each list reports its own failure; the pull only has to unwind */ }
   };
 
+  // A chat thread pins the screen: the box sizes itself to the space that is really
+  // there and scrolls inside itself, so the page must have no room to move when a
+  // keyboard arrives. That refusal has to be readable by every iPhone that has one,
+  // so the thread is announced on the root element instead of being matched with
+  // `:has()`, which an older Safari cannot evaluate and would skip the whole rule.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (inChat) root.setAttribute('data-chat', '');
+    return () => { if (inChat) root.removeAttribute('data-chat'); };
+  }, [inChat]);
+
   useEffect(() => {
     if (!mounted) return;
     const idle = window.requestIdleCallback ?? ((fn: IdleRequestCallback) => setTimeout(fn, 300));

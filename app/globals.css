@@ -8039,11 +8039,15 @@ a.market-card { text-decoration: none; }
    reads as the thread climbing the screen and crawling back. A thread never
    needs the page to move: it sizes itself to the visible height and scrolls
    inside its own box, so the screen is pinned and the correction has nowhere to
-   travel. `:has` and `clip` are both missing on an old iOS, where this block is
-   ignored rather than applied wrongly. */
+   travel. The pin is hung on a `data-chat` seat marked on the root by the shell
+   rather than on `:has(.chat-page)`, because `:has` is missing below iOS 15.4 and
+   a phone that cannot read the selector was left with none of this, which is how
+   one client's iPhone climbed and another's sat still. `hidden` is the spelling
+   every one of them knows: it leaves the page no distance to travel, and a
+   document with no room to scroll cannot be scrolled to reveal a field. */
 @media (max-width: 1023px) {
-  html:has(.chat-page) {
-    overflow: clip;
+  html[data-chat] {
+    overflow: hidden;
     scroll-behavior: auto;
     /* A thread has no fixed chrome to clear, so the notch-sized scroll offset the rest
        of the site keeps is nothing but a distance for the page to travel when a
