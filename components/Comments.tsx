@@ -450,7 +450,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
           </div>
           <div className="comment-meta">
             <time>{ago(comment.ts, db.lang)}</time>
-            <ReactionButton targetType="comment" targetId={comment.id} small />
+            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly />
             <button type="button" className="comment-action-btn" onPointerDown={e => e.preventDefault()} onClick={() => handleReply(comment, author.name, isReply)}>
               Reply
             </button>
