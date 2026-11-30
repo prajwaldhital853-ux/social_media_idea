@@ -8164,6 +8164,19 @@ a.market-card { text-decoration: none; }
      phone, which is a lift nobody asked for when the box already sits above the
      keyboard. */
   .chat-page .chat-compose input { scroll-margin: 12px; }
+
+  /* A Safari tab is answered by the browser and is left to it. iOS lifts the whole
+     document to show the field it was asked for, and a thread sized to the shrinking
+     visual band is then shorter than the page that lift travels into: the space under
+     the compose row is not the thread at all, it is the bare background showing
+     through. The lift is bigger the taller the phone and the lower the field sits,
+     which is why one model shows the band and its neighbour does not. So a tab keeps a
+     whole screen of thread and lets the browser move it, and the measured pin stays
+     with the install, which moves its own web view instead of the document. The
+     refusal to scroll belongs to the install alone for the same reason: in a tab it
+     would only block the lift that was about to reveal the field. */
+  html[data-chat]:not([data-chat-app]) { overflow: visible; }
+  html[data-chat]:not([data-chat-app]) .chat-page .chat-view { height: 100vh; height: 100dvh; }
 }
 
 /* ============================================================
