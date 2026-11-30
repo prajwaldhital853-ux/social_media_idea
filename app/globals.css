@@ -8011,7 +8011,11 @@ a.market-card { text-decoration: none; }
 @media (max-width: 768px) {
   .chat-page .main { padding-top: 0; padding-bottom: 0; }
   .chat-page .chat-view {
-    height: calc(var(--visible-height, 100vh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    /* `--keyboard-reserve` is the band this phone's keyboard took last time, held
+       from the tap until the real one is measured, so the compose row is already
+       above where the keyboard lands and the installed WebView has nothing to
+       move the page for. It is zero everywhere else and on every other phone. */
+    height: calc(var(--visible-height, 100vh) - var(--keyboard-reserve, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
   .about-follows { grid-template-columns: repeat(3, 1fr); }
   .listing-layout { grid-template-columns: 1fr; gap: 14px; padding: 12px 12px 0; }
@@ -8026,7 +8030,7 @@ a.market-card { text-decoration: none; }
 }
 @media (min-width: 769px) {
   .shell:not(.focused-page) .detail-header { top: 56px; }
-  .chat-page .chat-view { height: calc(var(--visible-height, 100vh) - 56px); }
+  .chat-page .chat-view { height: calc(var(--visible-height, 100vh) - var(--keyboard-reserve, 0px) - 56px); }
   .people-page-list { max-width: 640px; }
 }
 
