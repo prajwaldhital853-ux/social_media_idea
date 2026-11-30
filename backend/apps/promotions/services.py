@@ -375,7 +375,21 @@ def hold_on_target(target_id, target_type=Promotion.Target.POST):
     ).filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now())).order_by('-created_at').first()
 
 
-def live_campaigns(target_ids, target_type=Promotion.Target.POST):
+def disclosed(promo, user):
+    """Whether this reader is owed the paid label on a row the campaign runs against.
+
+    A stranger has no town on file, and the anonymous shelf is one cached answer handed
+    to every visitor, so a stranger is shown the disclosure. A member the payer never
+    bought is not: for them this is an ordinary row, and a Promoted line over it reads
+    as a campaign aimed at the wrong city — which is the complaint that costs a payer
+    their next order.
+    """
+    if not getattr(user, 'is_authenticated', False):
+        return True
+    return audience_matches(promo, user)
+
+
+def live_campaigns(target_ids, target_type=Promotion.Target.POST, user=None):
     """Every campaign running right now against these rows, by advertised row id.
 
     A paid row does not stop being an advert because it reached the second page, the
@@ -384,7 +398,8 @@ def live_campaigns(target_ids, target_type=Promotion.Target.POST):
     to them, so this answers the disclosure question for any door that returns posts
     or listings. Metering stays where it was — a label spends no slot and writes no
     impression — so an organic read of a promoted row cannot inflate the reach a
-    package promised.
+    package promised. Hand it the reader and the label narrows with the audience: a row
+    outside the towns the payer named comes back unlabeled.
     """
     keys = [str(pk) for pk in target_ids if pk]
     if not keys:
@@ -394,7 +409,8 @@ def live_campaigns(target_ids, target_type=Promotion.Target.POST):
         target_type=target_type,
         target_id__in=keys,
     ).filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now())).select_related('owner')
-    return {str(promo.target_id): promo for promo in rows}
+    return {str(promo.target_id): promo for promo in rows
+            if user is None or disclosed(promo, user)}
 
 
 def promo_card(promo):
@@ -412,18 +428,21 @@ def promo_card(promo):
     }
 
 
-def mark_promoted(items, target_type=Promotion.Target.POST):
+def mark_promoted(items, target_type=Promotion.Target.POST, user=None):
     """Say, row by row, which of these rows somebody is paying to put in front of people.
 
     Every door that hands out rows of one kind goes through here, because a disclosure
     that only exists on the feed is not a disclosure: the same advert read on the
     author's profile, on the saved shelf or from a shared link looked like an ordinary
-    post, and the only copy wearing the label was the one the algorithm had placed. It
-    cannot be a per-reader answer either — the anonymous first page is one cached
-    response handed to every stranger — so what a paid row is made of is the same fact
-    for everyone, and the metering stays inside the slot the feed actually spent.
+    post, and the only copy wearing the label was the one the algorithm had placed.
+    What a paid row is made of stays the same fact for everyone — the metering still
+    lives inside the slot the feed actually spent — but hand it the reader and the
+    label narrows to the audience the payer bought, so a Kathmandu member reading an
+    advert aimed at Pokhara gets an ordinary row instead of a campaign aimed at the
+    wrong city. A stranger keeps the disclosure: no town is on file for them, and the
+    anonymous page is one cached answer handed to every visitor.
     """
-    live = live_campaigns([item.get('id') for item in items], target_type=target_type)
+    live = live_campaigns([item.get('id') for item in items], target_type=target_type, user=user)
     for item in items:
         promo = live.get(str(item.get('id')))
         if promo is None:

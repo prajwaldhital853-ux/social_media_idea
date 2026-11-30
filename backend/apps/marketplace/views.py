@@ -24,9 +24,10 @@ class ListingImageSerializer(serializers.ModelSerializer):
 class ListingListSerializer(serializers.ListSerializer):
     def to_representation(self, data):
         rows = list(data.all() if hasattr(data, 'all') else data)
-        self.context['_listing_notices'] = notice_map('listing', [row.pk for row in rows], self.context.get('request'))
+        request = self.context.get('request')
+        self.context['_listing_notices'] = notice_map('listing', [row.pk for row in rows], request)
         self.context['_listing_promos'] = live_campaigns(
-            [row.pk for row in rows], Promotion.Target.LISTING)
+            [row.pk for row in rows], Promotion.Target.LISTING, user=getattr(request, 'user', None))
         return [self.child.to_representation(row) for row in rows]
 
 
@@ -55,9 +56,16 @@ class ListingSerializer(serializers.ModelSerializer):
         return self.context['_listing_notices'].get(str(obj.pk), [])
 
     def campaign(self, obj):
-        """The ad bought on this offer, or None. One lookup for the whole page."""
+        """The ad bought on this offer, or None. One lookup for the whole page.
+
+        A page answers through the list serializer, which already asked the question
+        for this reader; a single read asks for itself, so an offer opened from a
+        shared link wears the paid line only for the towns the seller named.
+        """
         if '_listing_promos' not in self.context:
-            self.context['_listing_promos'] = live_campaigns([obj.pk], Promotion.Target.LISTING)
+            request = self.context.get('request')
+            self.context['_listing_promos'] = live_campaigns(
+                [obj.pk], Promotion.Target.LISTING, user=getattr(request, 'user', None))
         return self.context['_listing_promos'].get(str(obj.pk))
 
     def get_promoted(self, obj):

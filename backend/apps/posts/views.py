@@ -132,14 +132,16 @@ class PostViewSet(viewsets.ModelViewSet):
         """Every shelf wears the label, not just the one the algorithm was paid for.
 
         The cached anonymous page is labelled before it is stored, so a stranger who
-        arrives a minute later reads the same disclosure as the first one did.
+        arrives a minute later reads the same disclosure as the first one did. A member's
+        page is labelled for the member: a campaign bought for Pokhara wears the paid
+        line for the people in Pokhara and reads as an ordinary post elsewhere.
         """
-        mark_promoted(response.data.get('results') or [])
+        mark_promoted(response.data.get('results') or [], user=self.request.user)
         return response
 
     def retrieve(self, request, *args, **kwargs):
         response = super().retrieve(request, *args, **kwargs)
-        mark_promoted([response.data])
+        mark_promoted([response.data], user=request.user)
         return response
 
     def create(self, request, *args, **kwargs):
@@ -379,7 +381,7 @@ def _feed_page(request):
     # and until then it holds its paid card. Once the day's seats are spent its post
     # sinks back into the ordinary walk below, marked as promoted there too, or the
     # payer's advert turns up twice and only the copy nobody paid for wears the label.
-    mark_promoted(data)
+    mark_promoted(data, user=request.user)
     if promo_ids:
         # The sponsored slot is still a post: a private author or a followers-only
         # ad must not reach a stranger because somebody paid for it.

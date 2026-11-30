@@ -90,15 +90,37 @@ class PromotionTests(TestCase):
         self.assertEqual(paid_at, 4, 'the card lands mid-feed, not over the page')
         self.assertEqual(rows[paid_at]['id'], self.post.pk)
         self.assertEqual(PromoImpression.objects.filter(viewer=self.match).count(), 1)
-        # The audience buys placement and metering, not the label: someone outside
-        # it meets the post in the ordinary walk still wearing its disclosure, but
-        # nothing was written against their name.
+        # The label follows the audience, not the row: a person the payer never bought
+        # meets an ordinary post. A Promoted line over it reads to that member as a
+        # campaign aimed at the wrong town, which is the complaint that costs a payer
+        # their next order.
         for user in (self.old, self.foreign):
             feed = auth_client(user).get('/api/feed/')
-            self.assertEqual([r['id'] for r in feed.data['results'] if r.get('promoted')],
-                             [self.post.pk], 'the label follows the row for everyone')
+            self.assertEqual([r['id'] for r in feed.data['results'] if r.get('promoted')], [],
+                             'the paid line is worn only where the audience was bought')
             self.assertEqual(PromoImpression.objects.filter(viewer=user).count(), 0,
                              'no paid slot was metered to someone the campaign does not fit')
+
+    def test_a_city_campaign_labels_only_the_city_it_bought(self):
+        for i in range(6):
+            Post.objects.create(author=self.owner, text=f'neighbour {i}', audience='public')
+        self.promote(cities=['Pokhara'])
+        # Kathmandu sits outside the town the payer named, so the row reads to that
+        # member as somebody's ordinary post.
+        rows = auth_client(self.match).get('/api/feed/').data['results']
+        self.assertEqual([r['id'] for r in rows if r.get('promoted')], [],
+                         'a Pokhara buy is not disclosed in Kathmandu')
+        # The person in the town that was bought meets it as an advert and a metered slot.
+        pokhara = make_user('promopokhara', date_of_birth='1998-04-12', country='Nepal', city='Pokhara')
+        bought = auth_client(pokhara).get('/api/feed/').data['results']
+        self.assertEqual([r['id'] for r in bought if r.get('promoted')], [self.post.pk])
+        self.assertEqual(PromoImpression.objects.filter(viewer=pokhara).count(), 1)
+        # A stranger has no town on file and the anonymous page is one cached answer,
+        # so the disclosure stays on for them, and the payer still reads their own buy.
+        guest = self.client.get('/api/feed/').data['results']
+        self.assertIn(self.post.pk, [r['id'] for r in guest if r.get('promoted')])
+        own = auth_client(self.owner).get(f'/api/posts/{self.post.pk}/').data
+        self.assertTrue(own['promoted'], 'the seller reads their own advert as one')
 
     def test_a_gap_wider_than_a_page_still_delivers_the_card(self):
         from apps.adminpanel import settings_store
