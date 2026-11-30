@@ -8078,9 +8078,11 @@ a.market-card { text-decoration: none; }
     overflow: hidden;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   }
-  html[data-chat-app] .chat-page .shell,
-  html[data-chat-app] .chat-page .main { height: 100%; min-height: 0; }
-  html[data-chat-app] .chat-page .chat-view { height: 100%; }
+  /* The thread keeps the height measured above rather than `100%`: it sits inside
+     the page wrapper, whose height is whatever its content makes it, and a
+     percentage against such a parent collapses to that content. A thread with no
+     bounded box never grows its own scrollbar, so a long conversation cannot be
+     read and "load older" leaves the reader holding a page that will not move. */
   /* The general input rule gives a focused field 200px of breathing room on a
      phone, which is a lift nobody asked for when the box already sits above the
      keyboard. */
