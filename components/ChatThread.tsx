@@ -741,7 +741,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                 if (replyTo) { e.preventDefault(); setReplyTo(null); }
                 return;
               }
-              if (e.key !== 'Enter' || e.altKey || e.isComposing) return;
+              if (e.key !== 'Enter' || e.altKey || e.nativeEvent.isComposing) return;
               if (e.shiftKey) return;
               // Shift is the desktop habit and Ctrl/Cmd is the one the comment box
               // already teaches. A phone's keyboard has neither within reach while it
