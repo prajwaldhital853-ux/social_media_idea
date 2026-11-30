@@ -10,7 +10,13 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from .models import User
 
-ACCESS_TTL = timedelta(minutes=15)
+# How long one access cookie is honoured before the browser trades its refresh seat for
+# a new one. A short number is paid for by whoever comes back from lunch: a lapsed cookie
+# answers the first read after a quiet tab with a 401, then a refresh, then a replay of
+# every call the wake fired at once, which is the six-second button. Revocation does not
+# ride on this number, because `CookieJWTAuthentication` reads the account from the
+# database on every request and a suspended member stops being anybody on the next call.
+ACCESS_TTL = timedelta(hours=6)
 # A seat is ended by the person sitting in it, or by an admin locking the
 # account — never by a clock. Every refresh hands out a token this long again,
 # so a browser that is used at all rolls itself forward indefinitely; the number
@@ -61,9 +67,9 @@ def set_auth_cookies(response, user, device_id='', access_ttl=None):
     # Render and Vercel both speak https to the browser, so the cookies have to
     # carry Secure; local dev runs DEBUG=1 over http and must keep working.
     secure = not settings.DEBUG
-    # The console asks for a longer access token than a member sign-in: it has no
-    # refresh dance of its own, so a 15-minute access cookie reads to the person
-    # sitting at it as being signed out mid-task.
+    # The console hands its seat a cookie as long as the seat itself: it has no refresh
+    # dance of its own, so an access cookie that lapses reads to the person sitting at it
+    # as being signed out mid-task.
     response.set_cookie(
         'exposing_access', issue_access(user, access_ttl or ACCESS_TTL),
         max_age=int((access_ttl or ACCESS_TTL).total_seconds()),

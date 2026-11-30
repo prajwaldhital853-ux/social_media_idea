@@ -207,6 +207,27 @@ function refreshSession(): Promise<RefreshOutcome> {
   return refreshing;
 }
 
+/** When the API last answered a call as somebody with a working seat. */
+let lastAuthed = 0;
+/** Younger than this and the seat has had no time to lapse, so do not spend a call. */
+const PRIME_AFTER_MS = 2 * 60 * 1000;
+
+/**
+ * Put the session back in order before a returning tab asks it for anything.
+ *
+ * A phone that sat in a pocket gets its badge poll throttled to nothing, and by the time
+ * it is in front of a person again the access cookie has lapsed. Every read the wake fires
+ * then answers 401, waits on one shared refresh, and replays: three round trips per call
+ * instead of one, all of them queued behind a single worker, which is what a six-second
+ * button is made of. Renewing once on the frame the tab becomes visible costs that same
+ * round trip and leaves the burst with nothing to retry.
+ */
+export async function primeSession(): Promise<void> {
+  if (typeof document === 'undefined' || !API_ENABLED || !lastAuthed) return;
+  if (Date.now() - lastAuthed < PRIME_AFTER_MS) return;
+  await refreshSession();
+}
+
 /**
  * fetch with a deadline. A hung request is what left people staring at
  * "Checking…" until they closed the tab: without an abort there is no failure to
@@ -296,6 +317,7 @@ async function send(path: string, init: RequestInit, refresh = true, replay = tr
     error.requestId = res.headers.get('x-request-id') || (data?.request_id ?? '');
     throw error;
   }
+  lastAuthed = Date.now();
   return data;
 }
 

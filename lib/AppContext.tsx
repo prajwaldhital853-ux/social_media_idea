@@ -7,7 +7,7 @@ import { getDb, save, emptyDb } from './storage';
 import { hydrateVideoSrcs } from './videoStore';
 import { THEME_KEY, LANG_KEY, SOUND_KEY, uid, ageFromDob, reactionRank } from './utils';
 import { I18N, TranslationKey } from './i18n';
-import { api, API_ENABLED, ApiError, onWakeChange } from './api';
+import { api, API_ENABLED, ApiError, onWakeChange, primeSession } from './api';
 import { merge as applyFragment, Fragment } from './store';
 import { noteRoute } from './navStack';
 import {
@@ -967,9 +967,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (es) { es.close(); es = null; }
         stopPolling();
       } else {
-        void pullBadges();
-        refreshPage();
-        open();
+        // The seat first, then the reads. Coming back to a tab that went quiet is the one
+        // moment every call in the burst is certain to be answered with a 401 and made
+        // twice over, and a person standing at a button should not pay for that.
+        void primeSession().then(() => {
+          if (document.visibilityState !== 'visible') return;
+          void pullBadges();
+          refreshPage();
+          open();
+        });
       }
     };
 
