@@ -1,115 +1,359 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+  Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { ApiError } from '../lib/api';
-import { useApp } from '../lib/AppContext';
+import AuthCode from '../components/AuthCode';
+import { useApp, type AuthResult } from '../lib/AppContext';
+import { dark as theme } from '../lib/theme';
 
-// The site paints its login door dark no matter the theme; the app follows it.
-const palette = {
-  canvas: '#101114',
-  card: '#17191C',
-  ink: '#F2F3F4',
-  muted: '#8A9099',
-  line: '#2A2C30',
-  brand: '#C34B55',
+type Step =
+  | { kind: 'form' }
+  | { kind: 'code'; challenge: string; expiresAt?: number; hint?: string };
+
+/** 4:59, or 6:20:00. A repeat guesser is told the truth about a longer wait. */
+const clock = (s: number) => {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 };
 
-export default function Login() {
-  const { me, t, signIn, confirmOtp } = useApp();
+const GOOGLE_HINT = 'Google sign-in for the app is not wired yet. It needs the app\'s own Google client IDs and a built app; Expo Go cannot finish a Google sign-in.';
+
+export default function LoginScreen() {
+  const { t, signIn, confirmOtp, resendOtp } = useApp();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [challenge, setChallenge] = useState<string | null>(null);
-  const [hint, setHint] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step>({ kind: 'form' });
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** Seconds left on the cooloff, or null once it is over. */
+  const [lockedFor, setLockedFor] = useState<number | null>(null);
+  /** Which door the server closed: the account, this device, or the network. */
+  const [banScope, setBanScope] = useState('email');
+  const [toast, setToast] = useState('');
+  const [emailFocus, setEmailFocus] = useState(false);
+  const [passFocus, setPassFocus] = useState(false);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (message: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(''), 2600);
+  };
+
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   useEffect(() => {
-    if (me) router.replace('/feed');
-  }, [me, router]);
-
-  async function submit() {
-    if (busy) return;
-    setError('');
-    setBusy(true);
-    try {
-      if (challenge) {
-        await confirmOtp(challenge, code.trim());
-        router.replace('/feed');
-      } else {
-        const next = await signIn(email.trim().toLowerCase(), password);
-        if (next) {
-          setChallenge(next.challenge);
-          setHint(next.email_hint || '');
-          setPassword('');
-        }
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Something went wrong. Try again.');
-    } finally {
-      setBusy(false);
+    if (!lockedFor) return;
+    if (lockedFor <= 1) {
+      setLockedFor(null);
+      setNotice(t('lockedReady'));
+      return;
     }
-  }
+    const id = setTimeout(() => setLockedFor(lockedFor - 1), 1000);
+    return () => clearTimeout(id);
+  }, [lockedFor, t]);
 
-  const emailReadOnly = challenge !== null;
+  const done = (name: string) => {
+    showToast(t('welcome', { name }));
+    router.replace('/feed');
+  };
+
+  const attemptsLeftText = (n: number) => t(n === 1 ? 'attemptLeftOne' : 'attemptsLeft', { n });
+  const triesLeft = (n: number) => t(n === 1 ? 'codeTryOne' : 'codeTriesLeft', { n });
+
+  const afterAuth = (res: AuthResult) => {
+    if (res.ok && res.user) {
+      done(res.user.name || res.user.username || '');
+      return;
+    }
+    if (res.ok && res.challenge) {
+      setStep({
+        kind: 'code',
+        challenge: res.challenge,
+        expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        hint: res.emailHint,
+      });
+      return;
+    }
+    if (res.needsSignup && res.prefill) {
+      router.push({ pathname: '/signup', params: { email: res.prefill.email, name: res.prefill.name, ticket: res.prefill.ticket } });
+      return;
+    }
+    // The account simply has no password to type, because Google opened it.
+    if (res.googleOnly) {
+      setError('');
+      setNotice(res.detail || t('googleOnlyHint'));
+      return;
+    }
+    if (res.suspended) {
+      setError('');
+      setNotice(res.detail || t('suspNotice'));
+      return;
+    }
+    if (res.locked) {
+      setError('');
+      setNotice('');
+      setBanScope(res.banScope === 'ip' || res.banScope === 'device' ? res.banScope : 'email');
+      setLockedFor(res.retryIn !== undefined && res.retryIn !== null && res.retryIn > 0 ? res.retryIn : 0);
+      return;
+    }
+    // The password was right and the address was never confirmed: hand over the code.
+    if (res.emailNotVerified && res.challenge) {
+      setError('');
+      setNotice(t('emailNotVerified'));
+      setStep({
+        kind: 'code',
+        challenge: res.challenge,
+        expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        hint: res.emailHint || email.trim(),
+      });
+      return;
+    }
+    setError(res.attemptsLeft !== undefined && res.attemptsLeft > 0
+      ? `${res.detail || ''} ${attemptsLeftText(res.attemptsLeft)}`.trim()
+      : res.detail || t('needEmail'));
+  };
+
+  const submit = () => {
+    const value = email.trim();
+    if (!value) return setError(t('needEmail'));
+    if (!value.includes('@')) return setError(t('needEmailAt'));
+    if (!password) return setError(t('e_nopass'));
+    setError('');
+    setNotice('');
+    setBusy(true);
+    signIn(value.toLowerCase(), password)
+      .then(afterAuth)
+      .catch(() => setError(t('waking')))
+      .finally(() => setBusy(false));
+  };
+
+  const confirmCode = (code: string) => {
+    if (step.kind !== 'code') return;
+    setBusy(true);
+    confirmOtp(step.challenge, code)
+      .then((res) => {
+        if (res.ok && res.user) return done(res.user.name || res.user.username || '');
+        if (res.ok && res.challenge) {
+          setStep({ ...step, challenge: res.challenge, expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : step.expiresAt });
+          return;
+        }
+        setError(res.attemptsLeft !== undefined && res.attemptsLeft > 0
+          ? `${res.detail || t('wrongCode')} ${triesLeft(res.attemptsLeft)}`
+          : res.detail || t('wrongCode'));
+      })
+      .catch(() => setError(t('waking')))
+      .finally(() => setBusy(false));
+  };
+
+  const resend = () => {
+    if (step.kind !== 'code') return;
+    setBusy(true);
+    resendOtp(step.challenge)
+      .then((res) => {
+        if (res.error) return setError(res.error);
+        setStep({
+          ...step,
+          challenge: res.challenge || step.challenge,
+          expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        });
+        setError('');
+      })
+      .catch(() => setError(t('waking')))
+      .finally(() => setBusy(false));
+  };
+
+  const canSubmit = email.trim().length > 0 && password.length > 0 && !busy;
+  const banTitle = banScope === 'ip' ? t('banIpTitle') : banScope === 'device' ? t('banDeviceTitle') : t('lockedTitle');
+  const banDetail = banScope === 'ip' ? t('banIpDetail') : banScope === 'device' ? t('banDeviceDetail') : t('lockedDetail');
+
+  const goLegal = (doc: string) => router.push({ pathname: '/legal/[doc]', params: { doc } });
 
   return (
-    <KeyboardAvoidingView style={s.wrap} behavior={undefined}>
-      <View style={s.card}>
-        <Text style={s.word}>Exposing</Text>
-        <Text style={s.lead}>{challenge ? t('codeDetail') : t('signIn')}</Text>
-        {hint ? <Text style={s.hint}>{t('codeSentTo', { email: hint })}</Text> : null}
+    <View style={s.screen}>
+      <StatusBar barStyle="light-content" />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+          <View style={s.content}>
+            <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
+            <Text style={s.title}>{t('loginTitle')}</Text>
 
-        <TextInput
-          style={[s.field, emailReadOnly && s.fieldOff]}
-          placeholder={t('email')}
-          placeholderTextColor={palette.muted}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          editable={!emailReadOnly}
-        />
-        <TextInput
-          style={s.field}
-          placeholder={challenge ? '123456' : t('password')}
-          placeholderTextColor={palette.muted}
-          value={challenge ? code : password}
-          onChangeText={challenge ? setCode : setPassword}
-          secureTextEntry={challenge === null}
-          keyboardType={challenge ? 'number-pad' : 'default'}
-          autoCapitalize="none"
-        />
+            {step.kind === 'form' && lockedFor === null ? (
+              <View style={{ width: '100%' }}>
+                <Pressable style={s.google} onPress={() => showToast(GOOGLE_HINT)}>
+                  <Ionicons name="logo-google" size={18} color={theme.ink} />
+                  <Text style={s.googleText}>Sign in with Google</Text>
+                </Pressable>
+                <View style={s.divider}>
+                  <View style={s.dividerLine} />
+                  <Text style={s.dividerText}>{t('or')}</Text>
+                  <View style={s.dividerLine} />
+                </View>
 
-        {error ? <Text style={s.error}>{error}</Text> : null}
+                <TextInput
+                  style={[s.input, emailFocus ? s.inputFocus : null]}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  placeholder={t('email')}
+                  placeholderTextColor={theme.muted}
+                  value={email}
+                  onChangeText={setEmail}
+                  onFocus={() => setEmailFocus(true)}
+                  onBlur={() => setEmailFocus(false)}
+                />
+                <TextInput
+                  style={[s.input, passFocus ? s.inputFocus : null]}
+                  secureTextEntry
+                  autoComplete="password"
+                  placeholder={t('password')}
+                  placeholderTextColor={theme.muted}
+                  value={password}
+                  onChangeText={setPassword}
+                  onFocus={() => setPassFocus(true)}
+                  onBlur={() => setPassFocus(false)}
+                />
+                {error ? (
+                  <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
+                ) : null}
+                {notice ? (
+                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+                ) : null}
+                <Pressable style={[s.submit, canSubmit ? s.submitOn : null]} disabled={!canSubmit} onPress={submit}>
+                  <Text style={[s.submitText, canSubmit ? s.submitTextOn : null]}>
+                    {busy ? t('checking') : t('signIn')}
+                  </Text>
+                </Pressable>
+                <Pressable style={s.forgot} onPress={() => router.push('/forgot')}>
+                  <Text style={s.forgotText}>{t('forgot')}</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
-        <Pressable style={s.go} onPress={submit} disabled={busy || (!challenge && (!email || !password))}>
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.goText}>{challenge ? t('confirm') : t('signIn')}</Text>}
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+            {step.kind === 'code' ? (
+              <View style={{ width: '100%' }}>
+                {notice ? (
+                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+                ) : null}
+                <AuthCode
+                  title={t('codeTitle')}
+                  detail={t('codeDetail')}
+                  hint={step.hint ? t('codeSentTo', { email: step.hint }) : undefined}
+                  expiresAt={step.expiresAt}
+                  error={error}
+                  busy={busy}
+                  submitLabel={t('confirm')}
+                  resendLabel={t('resendCode')}
+                  backLabel={t('backToLogin')}
+                  onCode={confirmCode}
+                  onResend={resend}
+                  onBack={() => { setStep({ kind: 'form' }); setError(''); setNotice(''); }}
+                />
+              </View>
+            ) : null}
+
+            {lockedFor !== null ? (
+              <View style={{ width: '100%' }}>
+                <Text style={s.lockTitle}>{banTitle}</Text>
+                <Text style={s.lockDetail}>{banDetail}</Text>
+                {lockedFor > 0 ? (
+                  <Text style={s.lockClock}>{t('lockedWait', { time: clock(lockedFor) })}</Text>
+                ) : (
+                  <Pressable style={s.actions} onPress={() => setLockedFor(null)}>
+                    <Text style={s.link}>{t('backToLogin')}</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : null}
+
+            {lockedFor === null ? (
+              <Text style={s.footer}>
+                Don't have an account?{' '}
+                <Text style={s.link} onPress={() => router.push('/signup')}>{t('signUp')}</Text>
+              </Text>
+            ) : null}
+
+            <View style={s.legalRow}>
+              <Text style={s.legalLink} onPress={() => goLegal('privacy')}>{t('privacy')}</Text>
+              <Text style={s.legalLink} onPress={() => goLegal('terms')}>{t('terms')}</Text>
+              <Text style={s.legalLink} onPress={() => goLegal('user-policy')}>{t('userPolicy')}</Text>
+              <Text style={s.legalLink} onPress={() => goLegal('cookies')}>{t('cookies')}</Text>
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {toast ? (
+        <View style={s.toast}>
+          <Text style={s.toastText}>{toast}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: palette.canvas, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  card: { width: '100%', maxWidth: 420, backgroundColor: palette.card, borderRadius: 16, padding: 24, gap: 14 },
-  word: { fontSize: 30, fontWeight: '800', color: palette.ink, letterSpacing: 1 },
-  lead: { fontSize: 15, color: palette.muted },
-  hint: { fontSize: 13, color: palette.muted },
-  field: { borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 14, height: 48, fontSize: 16, color: palette.ink, backgroundColor: palette.canvas },
-  fieldOff: { opacity: 0.5 },
-  error: { color: palette.brand, fontSize: 13 },
-  go: { height: 48, borderRadius: 24, backgroundColor: palette.brand, alignItems: 'center', justifyContent: 'center' },
-  goText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  screen: { flex: 1, backgroundColor: theme.paper },
+  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  content: { width: '100%', maxWidth: 540 },
+  brand: { width: 230, height: 56, alignSelf: 'center', marginBottom: 20 },
+  title: { fontSize: 30, fontWeight: '800', color: theme.ink, marginBottom: 28, textAlign: 'center' },
+  google: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    minHeight: 40, borderRadius: 9999, borderWidth: 1, borderColor: theme.line,
+    paddingHorizontal: 16, paddingVertical: 10, marginBottom: 8,
+  },
+  googleText: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  divider: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: theme.line },
+  dividerText: { fontSize: 14, color: theme.muted, marginHorizontal: 12 },
+  input: {
+    width: '100%', borderWidth: 1, borderColor: theme.line, borderRadius: 4,
+    backgroundColor: theme.paper, color: theme.ink, fontSize: 15,
+    paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12,
+  },
+  inputFocus: { borderColor: theme.brand, borderWidth: 2 },
+  errorBox: {
+    backgroundColor: 'rgba(228,1,4,0.08)', borderColor: 'rgba(228,1,4,0.3)', borderWidth: 1,
+    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12,
+  },
+  error: { fontSize: 13, color: theme.red },
+  noticeBox: {
+    backgroundColor: theme.tint, borderColor: theme.line, borderWidth: 1,
+    borderRadius: 4, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12,
+  },
+  notice: { fontSize: 13, color: theme.ink },
+  submit: {
+    width: '100%', borderRadius: 9999, paddingVertical: 14, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: theme.surface, marginTop: 8,
+  },
+  submitOn: { backgroundColor: theme.ink },
+  submitText: { fontSize: 15, fontWeight: '700', color: theme.muted },
+  submitTextOn: { color: theme.paper },
+  forgot: { alignItems: 'center', marginTop: 12, paddingVertical: 2 },
+  forgotText: { fontSize: 14, color: theme.muted },
+  lockTitle: { fontSize: 20, fontWeight: '800', color: theme.ink, marginBottom: 8, textAlign: 'center' },
+  lockDetail: { fontSize: 14, color: theme.muted, textAlign: 'center', marginBottom: 10 },
+  lockClock: { fontSize: 26, fontWeight: '800', color: theme.brand, textAlign: 'center' },
+  actions: { alignItems: 'center', marginTop: 12 },
+  link: { fontSize: 14, color: theme.brand },
+  footer: { marginTop: 16, fontSize: 14, color: theme.muted, textAlign: 'center' },
+  legalRow: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center',
+    columnGap: 16, rowGap: 6, marginTop: 18,
+  },
+  legalLink: { fontSize: 12, color: theme.muted },
+  toast: {
+    position: 'absolute', bottom: 48, alignSelf: 'center', maxWidth: '86%',
+    backgroundColor: 'rgba(16,17,20,0.95)', borderRadius: 9999,
+    paddingHorizontal: 16, paddingVertical: 10,
+  },
+  toastText: { fontSize: 13, color: '#F2F3F4' },
 });
