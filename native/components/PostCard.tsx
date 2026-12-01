@@ -408,15 +408,17 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
                 </Text>
               )}
               {!own && !asked && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => { if (!me) { onNeedSignIn(); return; } void tapFollow(post.username, onToast); }}
-                  onPressIn={followPop.press}
-                  style={({ pressed }) => [s.follow, pressed ? s.soft : null, followPop.style]}
-                  hitSlop={4}
-                >
-                  <Text allowFontScaling={false} style={[s.followText, { color: theme.red }]}>{t('follow')}</Text>
-                </Pressable>
+                <Animated.View style={[s.pop, followPop.style]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => { if (!me) { onNeedSignIn(); return; } void tapFollow(post.username, onToast); }}
+                    onPressIn={followPop.press}
+                    style={({ pressed }) => [s.follow, pressed ? s.soft : null]}
+                    hitSlop={4}
+                  >
+                    <Text allowFontScaling={false} style={[s.followText, { color: theme.red }]}>{t('follow')}</Text>
+                  </Pressable>
+                </Animated.View>
               )}
               {!paid && (
                 <Text allowFontScaling={false} style={[s.time, { color: theme.muted }]}>{` \u00b7 ${ago(post.ts, lang)}`}</Text>
@@ -524,24 +526,26 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
               {shares > 0 ? compact(shares) : ''}
             </Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={saved ? t('unsave') : t('savePost')}
-            accessibilityState={{ selected: saved }}
-            onPress={() => {
-              if (!me) { onNeedSignIn(); return; }
-              const was = isSaved(post.id);
-              // The word lands with the touch rather than after the write: the bookmark
-              // on the card has already moved, and a door that refuses answers in its
-              // own toast a moment later.
-              onToast(was ? t('unsave') : t('saved'));
-              void flipSave(post.id, onToast);
-            }}
-            onPressIn={savePop.press}
-            style={({ pressed }) => [s.action, s.save, pressed ? s.soft : null, savePop.style]}
-          >
-            <Icon name={saved ? 'bookmarkFill' : 'bookmark'} size={22} color={saved ? theme.brand : theme.actionInk} />
-          </Pressable>
+          <Animated.View style={[s.save, savePop.style]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={saved ? t('unsave') : t('savePost')}
+              accessibilityState={{ selected: saved }}
+              onPress={() => {
+                if (!me) { onNeedSignIn(); return; }
+                const was = isSaved(post.id);
+                // The word lands with the touch rather than after the write: the bookmark
+                // on the card has already moved, and a door that refuses answers in its
+                // own toast a moment later.
+                onToast(was ? t('unsave') : t('saved'));
+                void flipSave(post.id, onToast);
+              }}
+              onPressIn={savePop.press}
+              style={({ pressed }) => [s.action, pressed ? s.soft : null]}
+            >
+              <Icon name={saved ? 'bookmarkFill' : 'bookmark'} size={22} color={saved ? theme.brand : theme.actionInk} />
+            </Pressable>
+          </Animated.View>
         </View>
 
         {total === 0 && (
@@ -777,6 +781,9 @@ const s = StyleSheet.create({
   },
   actionText: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
   save: { marginLeft: 'auto' },
+  // The node that carries a squeeze: an animated transform belongs to an Animated
+  // view, and a plain Pressable rejects one — it reads the value, not the node.
+  pop: { flexShrink: 0 },
   pressed: { transform: [{ scale: 0.95 }], opacity: 0.9 },
   // The buttons that squeeze under a thumb carry their own transform, so their pressed
   // state is only ever the fade: two transforms in one style list, and the last wins.
