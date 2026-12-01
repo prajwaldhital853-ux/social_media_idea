@@ -1,44 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, LayoutChangeEvent } from 'react-native';
+import { Dimensions, Keyboard, LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
- * The room the keys leave, measured the way the site measures it.
+ * The two numbers the site publishes from `components/ViewportSync.tsx`, measured the same
+ * way it measures them.
  *
- * `ViewportSync` publishes `--keyboard-bottom` as the difference between the layout
- * viewport and the visible one, because a browser shrinks the page for the keys on some
- * platforms and paints them straight over the page on others, and a modal window does
- * whichever its own window was told to do. React Native splits the same way, so nothing
- * is guessed from a height: the surface that has to move reports the height it held
- * before the keys and the height it holds now, and only what it did not give back is
- * added as padding.
+ * `--keyboard-bottom` is `max(0, innerHeight - visualViewport.height - offsetTop)`: the part
+ * of the keys the layout has not already given up. React Native gives the same answer from
+ * one reading, because a window that shrinks for the keyboard also moves its own bottom edge
+ * up to the keys. The surface that has to stay reachable is laid out, its bottom is found
+ * against the screen, and whatever is left between that edge and the top of the keys is what
+ * the reader has to lift by:
  *
- * A window that shrank for the keys has taken the whole of the band, so the padding is
- * zero and the bar rides up on its own. A window that painted the keys over it kept its
- * height, so the whole of the band comes back as padding. Which event arrives first does
- * not matter: the baseline is the tallest the surface has ever been, and a keyboard can
- * never lower it. Only a turn of the phone can, which is known by the width changing.
+ *   `pad  = max(0, keys - gap)`   the part of the keys that really covers this surface
+ *   `foot = max(0, inset - gap)`  the part of the phone's own bar still below it
  *
- * `band` rides the same distance on the keyboard's own clock for a node that is already
- * an Animated view; `pad` is the same number for one that is not.
+ * `gap` is the whole trick and it costs nothing to know: a window that resized for the keys
+ * reports a gap that already contains them, so `pad` lands on 0 and the bar is not lifted
+ * twice; a window that ended above the navigation bar reports that bar as its gap, so the
+ * strip that used to sit under the comment field and under the share sheet is never painted;
+ * a screen drawn edge to edge reports no gap at all and takes the full inset.
+ *
+ * Nothing is tweened, which is what the site does: it writes the property and lets the panel
+ * re-lay in one step, and `html[data-typing='true'] .comments-sheet { animation: none }`
+ * keeps a resize from replaying the entry. The reading is taken a beat after the last event,
+ * because the keys and the surface's reflow arrive in either order on Android, and answering
+ * the first of the two is what made the panel jump up and then back down again.
  */
 export default function useKeyboardBand() {
+  const insets = useSafeAreaInsets();
   const [keyboard, setKeyboard] = useState(0);
-  const [height, setHeight] = useState(0);
+  const [gap, setGap] = useState(0);
   const [pad, setPad] = useState(0);
-  const band = useRef(new Animated.Value(0));
-  const full = useRef(0);
-  const wide = useRef(0);
+  const [foot, setFoot] = useState(0);
+  const laid = useRef(false);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
-    const { width, height: h } = e.nativeEvent.layout;
-    const w = Math.round(width);
-    const at = Math.round(h);
-    if (w !== wide.current) {
-      wide.current = w;
-      full.current = 0;
-    }
-    if (!full.current || at > full.current) full.current = at;
-    setHeight(at);
+    const box = e.nativeEvent.layout;
+    laid.current = true;
+    setGap(Math.max(0, Dimensions.get('screen').height - (Math.max(0, Math.round(box.y)) + Math.round(box.height))));
   }, []);
 
   useEffect(() => {
@@ -48,14 +49,12 @@ export default function useKeyboardBand() {
   }, []);
 
   useEffect(() => {
-    const left = keyboard && full.current && height
-      ? Math.max(0, keyboard - Math.max(0, full.current - height))
-      : 0;
-    setPad(left);
-    Animated.timing(band.current, {
-      toValue: left, duration: 190, easing: Easing.out(Easing.quad), useNativeDriver: false,
-    }).start();
-  }, [band, height, keyboard]);
+    const at = setTimeout(() => {
+      setPad(Math.max(0, keyboard - gap));
+      setFoot(laid.current ? Math.max(0, insets.bottom - gap) : insets.bottom);
+    }, keyboard ? 90 : 0);
+    return () => clearTimeout(at);
+  }, [gap, keyboard, insets.bottom]);
 
-  return { keyboard, pad, band: band.current, onLayout };
+  return { keyboard, pad, foot, onLayout };
 }

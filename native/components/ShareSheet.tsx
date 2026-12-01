@@ -4,7 +4,6 @@ import {
   Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { api } from '../lib/api';
 import { Person, mapPerson } from '../lib/feed';
@@ -16,8 +15,9 @@ import Icon, { type IconName } from './Icon';
  * The share sheet, ported from components/ShareDialog.tsx: the same head, the same
  * search, the same preview card, the same grid of faces that gets picked rather than
  * tapped once, the same one ask before anything leaves, and the same row of apps under
- * it. The site opens it as a dialog centred on a desk and a sheet on a phone; this is
- * always a phone, so it rises from the foot the way the site's own does.
+ * it. The site opens it as a dialog centred on a desk and a sheet at the foot on a phone;
+ * either way it only fades in (`scaleIn` is an opacity keyframe), so the page behind never
+ * shows through a panel on its way up.
  */
 
 /** Who the last few shares went to, so the sheet opens with faces instead of a wait. */
@@ -60,7 +60,6 @@ function readRecent(raw: string | null): Person[] {
 
 export default function ShareSheet({ url, title, text, preview, onShared, onClose, onToast }: Props) {
   const { theme, me, t } = useApp();
-  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Person[] | null>(null);
   const [picked, setPicked] = useState<Person[]>([]);
@@ -68,7 +67,7 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
   const [sending, setSending] = useState(false);
   const [recent, setRecent] = useState<Person[]>([]);
   const [circles, setCircles] = useState<Person[]>([]);
-  const { keyboard, band: lift, onLayout } = useKeyboardBand();
+  const { pad, foot, onLayout } = useKeyboardBand();
   const rise = useRef(new Animated.Value(0)).current;
   const shade = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -77,8 +76,10 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
   useEffect(() => {
     live.current = true;
     Animated.parallel([
+      // `.modal-overlay { animation: fadeIn .2s }` and `.modal-content { animation:
+      // scaleIn .2s }`, and both of those keyframes only move opacity.
       Animated.timing(shade, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-      Animated.timing(rise, { toValue: 1, duration: 240, easing: Easing.bezier(0.2, 0.85, 0.25, 1), useNativeDriver: true }),
+      Animated.timing(rise, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: true }),
     ]).start();
     void AsyncStorage.getItem(RECENT_KEY).then(raw => {
       if (live.current) setRecent(readRecent(raw));
@@ -213,7 +214,7 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: shade, paddingBottom: keyboard ? lift : insets.bottom }]}>
+      <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: shade, paddingBottom: pad + 10 + foot }]}>
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
         <Band>
           <Animated.View
@@ -221,7 +222,7 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
               s.sheet,
               {
                 backgroundColor: theme.paper,
-                transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [640, 0] }) }],
+                opacity: rise,
               },
             ]}
           >
@@ -412,7 +413,10 @@ function Band({ children }: { children: React.ReactNode }) {
 }
 
 const s = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  // The site's mobile share dialog is bottom-anchored inside an overlay padded
+  // `10px 8px calc(10px + env(safe-area-inset-bottom))`, so the card floats clear of the
+  // phone's own bar with the same margin on both sides.
+  overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 8 },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(6,8,11,0.55)' },
   band: { width: '100%', maxWidth: 560 },
   sheet: {
@@ -422,8 +426,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 10,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderRadius: 20,
     shadowColor: '#000',
     shadowOpacity: 0.28,
     shadowRadius: 22,

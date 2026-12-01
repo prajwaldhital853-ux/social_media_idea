@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
 import {
@@ -130,7 +129,6 @@ export default function CommentSheet({
   onToast, presentation = 'sheet', threadHeader, focusSignal = 0,
 }: Props) {
   const { theme, me, lang, mode, t } = useApp();
-  const insets = useSafeAreaInsets();
   const sheet = presentation === 'sheet';
   const [rows, setRows] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -154,8 +152,9 @@ export default function CommentSheet({
 
   const [closing, setClosing] = useState(false);
   const rise = useRef(new Animated.Value(0));
+  const down = useRef(new Animated.Value(0));
   const shade = useRef(new Animated.Value(0));
-  const { keyboard, pad, band: kb, onLayout } = useKeyboardBand();
+  const { pad, foot, onLayout } = useKeyboardBand();
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
@@ -164,16 +163,21 @@ export default function CommentSheet({
 
   const targetId = String(postId);
 
-  /** The keys' band, measured against the surface that has to move. See lib/useKeyboardBand. */
+  /**
+   * The motion the site gives this sheet. `commentSheetIn` is a plain fade (`opacity: 0 →
+   * 1` in .16s) over an overlay that fades in .2s, so the panel is already standing at the
+   * foot of the screen while it appears. Sliding it up from below instead is what showed
+   * the page behind it for a second on every open.
+   */
   useEffect(() => {
     live.current = true;
     if (!sheet) return () => { live.current = false; };
     Animated.parallel([
-      // The overlay carries the keyboard's padding as well as its fade, and one node
-      // cannot be driven natively for one property and by JS for the other. The sheet
-      // below keeps the native driver; this fade crosses the same 200ms in JS.
+      // Neither node rides the native driver: the overlay carries the keyboard's padding as
+      // well as its fade, and one node cannot be driven natively for one property and by JS
+      // for the other, so both fades cross their 200ms the same way.
       Animated.timing(shade.current, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: false }),
-      Animated.timing(rise.current, { toValue: 1, duration: 160, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+      Animated.timing(rise.current, { toValue: 1, duration: 160, easing: Easing.out(Easing.ease), useNativeDriver: false }),
     ]).start();
     return () => {
       live.current = false;
@@ -187,7 +191,9 @@ export default function CommentSheet({
     if (closeTimer.current) return;
     setClosing(true);
     Keyboard.dismiss();
-    Animated.timing(rise.current, { toValue: 0, duration: 210, easing: Easing.in(Easing.ease), useNativeDriver: true }).start();
+    // `commentSheetOut { to { transform: translateY(100%); opacity: .6 } }` over .21s.
+    Animated.timing(rise.current, { toValue: 0.6, duration: 210, easing: Easing.in(Easing.ease), useNativeDriver: false }).start();
+    Animated.timing(down.current, { toValue: 1, duration: 210, easing: Easing.in(Easing.ease), useNativeDriver: false }).start();
     Animated.timing(shade.current, { toValue: 0, duration: 200, easing: Easing.in(Easing.ease), useNativeDriver: false }).start();
     closeTimer.current = setTimeout(() => onClose?.(), 215);
   }, [onClose, sheet]);
@@ -580,7 +586,7 @@ export default function CommentSheet({
   );
 
   const composer = me ? (
-    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + (keyboard ? 0 : insets.bottom) + (sheet ? 0 : pad) }]}>
+    <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
         {shown.map(kind => (
           <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -660,7 +666,7 @@ export default function CommentSheet({
       </View>
     </View>
   ) : (
-    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + (keyboard ? 0 : insets.bottom) + (sheet ? 0 : pad) }]}>
+    <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
       <Text style={[s.signIn, { color: theme.brand }]}>{t('needLogin')}</Text>
     </View>
   );
@@ -674,7 +680,7 @@ export default function CommentSheet({
         <ScrollView
           ref={scroll}
           style={s.list}
-          contentContainerStyle={s.pageList}
+          contentContainerStyle={[s.pageList, { paddingBottom: 84 + pad + foot }]}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => { if (menu) setMenu(null); }}
         >
@@ -682,7 +688,12 @@ export default function CommentSheet({
           {sortRow}
           <View style={s.pageRows}>{body}</View>
         </ScrollView>
-        {composer}
+        {/* The site pins this box to the foot of the window at `bottom:
+            var(--keyboard-bottom)` and lets the thread keep its own scroller, so the
+            field holds still while the keys push the band up. */}
+        <View style={[s.pin, { bottom: pad }]}>
+          {composer}
+        </View>
         {reporting !== null && (
           <ReportSheet
             targetType="comment"
@@ -700,7 +711,7 @@ export default function CommentSheet({
       <Animated.View
         pointerEvents={closing ? 'none' : 'auto'}
         onLayout={onLayout}
-        style={[s.overlay, { opacity: shade.current, paddingBottom: kb }]}
+        style={[s.overlay, { opacity: shade.current, paddingBottom: pad }]}
       >
         <Pressable style={s.shade} onPress={requestClose} accessibilityLabel={t('close')} />
         <Animated.View
@@ -711,8 +722,10 @@ export default function CommentSheet({
               // The site's own sheet: full height of the band the keys leave, capped at
               // 88% of it, so the grip and the close button stay under a thumb.
               height: '88%',
-              opacity: rise.current.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
-              transform: [{ translateY: rise.current.interpolate({ inputRange: [0, 1], outputRange: [win.height, 0] }) }],
+              opacity: rise.current,
+              // Only the way out travels: `commentSheetOut` pushes the panel down by its
+              // own height while the overlay fades. On the way in it does not move.
+              transform: [{ translateY: down.current.interpolate({ inputRange: [0, 1], outputRange: [0, Dimensions.get('screen').height] }) }],
             },
           ]}
         >
@@ -755,9 +768,16 @@ const s = StyleSheet.create({
     elevation: 24, overflow: 'hidden',
   },
   // The thread the post page carries: one scroller for the post and its comments, and
-  // the compose bar held at the foot of the screen outside it.
+  // the compose bar pinned over the foot of the screen, the way the site's
+  // `.post-page-comments .comments-compose { position: fixed; bottom: var(--keyboard-bottom) }`
+  // reads. The scroller reserves the bar's own 84px so the last comment clears it.
   page: { flex: 1 },
-  pageList: { paddingBottom: 12 },
+  pin: { position: 'absolute', left: 0, right: 0, zIndex: 100 },
+  pinShadow: {
+    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: -4 },
+    elevation: 6,
+  },
+  pageList: {},
   pageRows: { paddingHorizontal: 14, paddingTop: 2 },
 
   grip: { width: 36, height: 4, borderRadius: 4, opacity: 0.5, alignSelf: 'center', marginTop: 10, marginBottom: 4 },

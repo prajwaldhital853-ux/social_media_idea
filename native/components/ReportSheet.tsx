@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from './Icon';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
 import useKeyboardBand from '../lib/useKeyboardBand';
@@ -16,17 +15,17 @@ interface Props {
 }
 
 /**
- * The report dialog, opened over the card or the thread it is about. The site's
- * own overlay centres it in the band above the keyboard; Android's window already
- * hands the keys that band, so only iOS pays for it as padding here.
+ * The report dialog, opened over the card or the thread it is about. The site's overlay is
+ * the band the keys leave (`height: var(--visible-height)`) and centres the card inside it;
+ * `useKeyboardBand` measures how much of that band this window gave up itself, so the
+ * dialog lifts only by what the keys still cover.
  */
 export default function ReportSheet({ targetType, targetId, onClose, onToast }: Props) {
   const { theme, t } = useApp();
-  const insets = useSafeAreaInsets();
   const [reason, setReason] = useState<string>('r_spam');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  const { keyboard, pad, onLayout } = useKeyboardBand();
+  const { pad, onLayout } = useKeyboardBand();
   const pop = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -49,13 +48,11 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
     }
   };
 
-  const lift = pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
-
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: pop, backgroundColor: 'rgba(91,112,131,0.4)', paddingBottom: keyboard ? pad : insets.bottom }]}>
+      <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: pop, backgroundColor: 'rgba(91,112,131,0.4)', paddingBottom: pad }]}>
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
-        <Animated.View style={[s.card, { backgroundColor: theme.paper, borderColor: theme.line, opacity: pop, transform: [{ scale: lift }] }]}>
+        <Animated.View style={[s.card, { backgroundColor: theme.paper, borderColor: theme.line, opacity: pop }]}>
           <View style={[s.head, { borderBottomColor: theme.line }]}>
             <Text style={[s.headText, { color: theme.ink }]}>{t('reportTitle')}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel={t('close')}>
