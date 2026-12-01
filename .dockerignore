@@ -38,6 +38,10 @@ tsconfig.tsbuildinfo
 admin/tsconfig.json
 vercel.json
 
+# The Capacitor shells. They wrap the built site for a store, so a Python image has
+# no use for them, and `mobile/node_modules` is another hundred thousand files.
+mobile/
+
 # Repository machinery.
 .git/
 .gitignore
