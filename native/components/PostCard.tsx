@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { Post, ReactionKind, ago, compact, mixOf } from '../lib/feed';
@@ -17,6 +18,7 @@ import CommentSheet from './CommentSheet';
 import MediaViewer from './MediaViewer';
 import ReactorsSheet from './ReactorsSheet';
 import ReportSheet from './ReportSheet';
+import ShareSheet from './ShareSheet';
 
 /**
  * The feed's card, ported from components/PostCard.tsx at the sizes the phone
@@ -54,17 +56,34 @@ interface Props {
   onNeedSignIn: () => void;
   /** A block takes the author's rows off the list the reader is looking at. */
   onBlock: (authorId: number) => void;
+  /** The card on a post's own page: it is the whole post already, so it opens nothing. */
+  featured?: boolean;
+  /** The comments button on that page walks down to the thread instead of raising a sheet. */
+  onOpenThread?: () => void;
 }
+
+/**
+ * Whether a caption ran past the two lines the card gives it. The answer is kept per
+ * post because a list recycles its rows: measured again on every recycle, the row would
+ * be short, then tall, which is the jump a reverse scroll used to shake with.
+ */
+const overflow = new Map<number, boolean>();
 
 /**
  * The caption, clamped to two lines until the reader asks for the rest. The site
  * offers the toggle only to a caption that truly overflows, so the row measures the
  * whole text against its own box once, quietly, before deciding.
  */
-function Caption({ text, onOpenTag }: { text: string; onOpenTag: (token: string) => void }) {
+function Caption({ id, text, onOpenTag }: { id: number; text: string; onOpenTag: (token: string) => void }) {
   const { theme } = useApp();
+  const [seen, setSeen] = useState(id);
   const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState<boolean | null>(null);
+  const [overflows, setOverflows] = useState<boolean | null>(overflow.get(id) ?? null);
+  if (seen !== id) {
+    setSeen(id);
+    setExpanded(false);
+    setOverflows(overflow.get(id) ?? null);
+  }
   const body = text.split(TOKEN).map((part, i) => {
     if (part.startsWith('#') || part.startsWith('@')) {
       return (
@@ -83,7 +102,11 @@ function Caption({ text, onOpenTag }: { text: string; onOpenTag: (token: string)
       {overflows === null && (
         <Text
           importantForAccessibility="no"
-          onTextLayout={e => setOverflows(e.nativeEvent.lines.length > 2)}
+          onTextLayout={e => {
+            const past = e.nativeEvent.lines.length > 2;
+            overflow.set(id, past);
+            setOverflows(past);
+          }}
           style={[s.text, s.twin, { color: theme.ink }]}
         >
           {body}
@@ -105,8 +128,22 @@ function Caption({ text, onOpenTag }: { text: string; onOpenTag: (token: string)
   );
 }
 
-function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
+/**
+ * The squeeze a button gives under a thumb, which is what the site's `:active` rules
+ * are. A press answers on the touch itself rather than after the write it asked for.
+ */
+function usePop(from = 0.92) {
+  const v = useRef(new Animated.Value(1)).current;
+  const press = useCallback(() => {
+    v.setValue(from);
+    Animated.spring(v, { toValue: 1, friction: 4, tension: 220, useNativeDriver: true }).start();
+  }, [from, v]);
+  return { press, style: { transform: [{ scale: v }] } };
+}
+
+function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread }: Props) {
   const { theme, me, lang, t } = useApp();
+  const router = useRouter();
   useGraph();
   const [live, setLive] = useState<Record<string, Cell>>({});
   const [added, setAdded] = useState(0);
@@ -118,9 +155,11 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
   const [viewer, setViewer] = useState<number | null>(null);
   const [reactors, setReactors] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const menuBtn = useRef<React.ComponentRef<typeof View>>(null);
   const whyBtn = useRef<React.ComponentRef<typeof View>>(null);
-  const fade = useRef(new Animated.Value(0)).current;
+  const followPop = usePop();
+  const savePop = usePop();
 
   /** A popover is placed by the button that opened it, measured before it shows. */
   const showAt = (node: React.ComponentRef<typeof View>, set: (a: Anchor) => void) => {
@@ -139,10 +178,6 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
       kinds: post.mediaKinds[target] || {},
     };
   }, [live, post]);
-
-  useEffect(() => {
-    Animated.timing(fade, { toValue: 1, duration: 200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }).start();
-  }, [fade]);
 
   // The follow graph answers for a seat only: the door refuses a guest, and the
   // card paints the button as though nobody were following yet.
@@ -209,6 +244,19 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
   };
 
   /**
+   * The record of a share that left. A link handed to another app has no name to carry
+   * and counts once; a send to people is judged one person at a time by the server, so
+   * the number waits for its answer rather than jumping and being clawed back.
+   */
+  const recordShare = async (people?: number[]) => {
+    if (!people) setShares(n => n + 1);
+    try {
+      const row = await api.post<{ share_count?: number }>(`/api/posts/${post.id}/share/`, people ? { with: people.map(String) } : {});
+      if (typeof row?.share_count === 'number') setShares(row.share_count);
+    } catch { /* the link left anyway; the next read settles the number */ }
+  };
+
+  /**
    * Opening the sheet is not a share, and neither is a sheet the reader closed
    * without sending: the number moves only once the link actually left. The desk's
    * ceiling is asked first, so a share past it stops at the button.
@@ -218,18 +266,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
       const gate = await api.get<{ allowed?: boolean; detail?: string }>(`/api/posts/${post.id}/share/`);
       if (gate?.allowed === false) { onToast(gate.detail || 'Wait a moment and share again.'); return; }
     } catch { /* a desk that will not answer is no reason to stop a person sharing */ }
-    const url = `${API_BASE}/post/${post.id}`;
-    try {
-      const done = await Share.share({ url, message: `${post.name} on Exposing\n${post.text.slice(0, 140)}` });
-      if (done.action !== 'sharedAction') return;
-      setShares(n => n + 1);
-      try {
-        const row = await api.post<{ share_count?: number }>(`/api/posts/${post.id}/share/`, {});
-        if (typeof row?.share_count === 'number') setShares(row.share_count);
-      } catch { /* the link left anyway; the next read settles the number */ }
-    } catch {
-      onToast(url);
-    }
+    setSharing(true);
   };
 
   /** The app carries no clipboard, so the share sheet's own Copy does the job. */
@@ -297,17 +334,31 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
     ].filter(Boolean).join(' \u00b7 ') + (promo.cities?.length ? `: ${promo.cities.join(', ')}` : '')
     : '';
 
+  /**
+   * A tap anywhere on the card leaves the feed for the post's own page, which is what
+   * the site's card does. The buttons inside it take the touch themselves, so a tap on
+   * one of them never reaches this.
+   */
   const onBody = () => {
     if (menuAt) { setMenuAt(null); return; }
     if (whyAt) { setWhyAt(null); return; }
+    if (featured) return;
+    router.push(`/post/${post.id}`);
+  };
+
+  /** On the post's page the thread is already on screen, so the button walks down to it. */
+  const toggleThread = () => {
+    if (featured) { onOpenThread?.(); return; }
     setThread(v => !v);
   };
 
   if (promoHidden) return null;
   const win = Dimensions.get('window');
+  const still = media.find(m => m.kind === 'image');
+  const clip = media.find(m => m.kind === 'video');
 
   return (
-    <Animated.View style={[s.card, { opacity: fade, borderBottomColor: theme.canvas }]}>
+    <View style={[s.card, { borderBottomColor: theme.canvas }]}>
       <Pressable onPress={onBody} style={s.body}>
         {paid && (
           <View style={s.promotedRow}>
@@ -360,7 +411,8 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => { if (!me) { onNeedSignIn(); return; } void tapFollow(post.username, onToast); }}
-                  style={s.follow}
+                  onPressIn={followPop.press}
+                  style={({ pressed }) => [s.follow, pressed ? s.soft : null, followPop.style]}
                   hitSlop={4}
                 >
                   <Text allowFontScaling={false} style={[s.followText, { color: theme.red }]}>{t('follow')}</Text>
@@ -398,7 +450,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
               </View>
             )}
 
-            {!!post.text && <Caption text={post.text} onOpenTag={openTag} />}
+            {!!post.text && <Caption id={post.id} text={post.text} onOpenTag={openTag} />}
           </View>
         </View>
 
@@ -449,10 +501,10 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Comments"
-            onPress={() => setThread(v => !v)}
+            onPress={toggleThread}
             style={({ pressed }) => [
               s.action,
-              pressed ? s.pressed : null,
+              pressed ? s.soft : null,
               thread ? { backgroundColor: theme.brandTint } : null,
             ]}
           >
@@ -479,11 +531,14 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
             onPress={() => {
               if (!me) { onNeedSignIn(); return; }
               const was = isSaved(post.id);
-              void flipSave(post.id, onToast).then(() => {
-                if (isSaved(post.id) !== was) onToast(was ? t('unsave') : t('saved'));
-              });
+              // The word lands with the touch rather than after the write: the bookmark
+              // on the card has already moved, and a door that refuses answers in its
+              // own toast a moment later.
+              onToast(was ? t('unsave') : t('saved'));
+              void flipSave(post.id, onToast);
             }}
-            style={({ pressed }) => [s.action, s.save, pressed ? s.pressed : null]}
+            onPressIn={savePop.press}
+            style={({ pressed }) => [s.action, s.save, pressed ? s.soft : null, savePop.style]}
           >
             <Icon name={saved ? 'bookmarkFill' : 'bookmark'} size={22} color={saved ? theme.brand : theme.actionInk} />
           </Pressable>
@@ -570,7 +625,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
           }}
           onReact={(i, kind) => applyReact(i, kind)}
           onComment={(_, delta) => setAdded(a => a + delta)}
-          onShare={() => void doShare()}
+          onShare={() => { setViewer(null); void doShare(); }}
           onOpenClip={(i) => { onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
           onClose={() => setViewer(null)}
           onToast={onToast}
@@ -595,7 +650,23 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
           onToast={onToast}
         />
       )}
-    </Animated.View>
+      {sharing && (
+        <ShareSheet
+          url={`${API_BASE}/post/${post.id}`}
+          title={`${post.name || post.username} on Exposing`}
+          text={post.text.slice(0, 140)}
+          preview={{
+            title: post.name || post.username,
+            subtitle: post.text.slice(0, 120),
+            image: still?.src,
+            video: still ? undefined : clip?.src,
+          }}
+          onShared={people => void recordShare(people)}
+          onClose={() => setSharing(false)}
+          onToast={onToast}
+        />
+      )}
+    </View>
   );
 }
 
@@ -707,6 +778,9 @@ const s = StyleSheet.create({
   actionText: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
   save: { marginLeft: 'auto' },
   pressed: { transform: [{ scale: 0.95 }], opacity: 0.9 },
+  // The buttons that squeeze under a thumb carry their own transform, so their pressed
+  // state is only ever the fade: two transforms in one style list, and the last wins.
+  soft: { opacity: 0.72 },
   firstLike: { paddingLeft: 6, marginTop: -5, marginBottom: 3, fontSize: 10, lineHeight: 14 },
 });
 

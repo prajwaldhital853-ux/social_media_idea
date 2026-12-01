@@ -20,6 +20,7 @@ export default function Popover({
   anchor,
   width = 170,
   align = 'right',
+  placement = 'below',
   gap = 6,
   screen,
   onClose,
@@ -29,6 +30,8 @@ export default function Popover({
   width?: number;
   /** The menu's right edge lines up with the button's; "left" hangs off its start. */
   align?: 'right' | 'left';
+  /** A menu under a header button opens downward; one on a row's foot opens upward. */
+  placement?: 'below' | 'above';
   gap?: number;
   screen: { width: number; height: number };
   onClose: () => void;
@@ -36,12 +39,16 @@ export default function Popover({
 }) {
   const rawLeft = align === 'right' ? anchor.x + anchor.w - width : anchor.x;
   const left = Math.max(8, Math.min(rawLeft, screen.width - width - 8));
-  const top = Math.min(anchor.y + anchor.h + gap, Math.max(8, screen.height - 12));
+  // A menu that opens upward is pinned by its own bottom edge: nothing here knows the
+  // menu's height before it is laid out. The clamp keeps its head inside the window.
+  const place = placement === 'above'
+    ? { bottom: Math.min(screen.height - anchor.y + gap, screen.height - 72) }
+    : { top: Math.min(anchor.y + anchor.h + gap, Math.max(8, screen.height - 12)) };
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={StyleSheet.absoluteFill}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View pointerEvents="box-none" style={[s.box, { left, top, width }]}>
+        <View pointerEvents="box-none" style={[s.box, { left, width }, place]}>
           {children}
         </View>
       </View>

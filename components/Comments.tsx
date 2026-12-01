@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, ReactNode } from 'react';
+import { useEffect, useRef, useState, useMemo, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useApp } from '@/lib/AppContext';
@@ -41,16 +41,29 @@ function focusQuietly(el: HTMLElement) {
   document.addEventListener('pointerdown', clear, true);
 }
 
-function CommentText({ text, replyToName }: { text: string; replyToName?: string }) {
+/**
+ * The name a reply opens with is one mention, not two words.
+ *
+ * `names` is every display name this page knows, because the sentence answers whoever
+ * the reader tapped — which is not always the person whose thread it sits in. The
+ * longest name the text opens with wins, so "@Prajwal Dhital" goes blue end to end
+ * while "@sushila" keeps the plain handle rule the composer has always had.
+ */
+function CommentText({ text, names = [] }: { text: string; names?: string[] }) {
   const nodes: ReactNode[] = [];
   let rest = text;
-  if (replyToName && rest.startsWith(`@${replyToName}`)) {
-    nodes.push(<span className="comment-mention" key="lead">@{replyToName}</span>);
-    rest = rest.slice(replyToName.length + 1);
+  const lead = names
+    .filter(Boolean)
+    .map(name => `@${name}`)
+    .filter(head => rest.slice(0, head.length).toLowerCase() === head.toLowerCase())
+    .sort((a, b) => b.length - a.length)[0];
+  if (lead) {
+    nodes.push(<span className="comment-mention" key="lead">{lead}</span>);
+    rest = rest.slice(lead.length);
   }
   rest.split(/(@[\w]+)/g).forEach((part, i) => {
-    if (part.startsWith('@')) nodes.push(<span className="comment-mention" key={i}>{part}</span>);
-    else if (part) nodes.push(<span key={i}>{part}</span>);
+    if (part.startsWith('@')) nodes.push(<span className="comment-mention" key={`m${i}`}>{part}</span>);
+    else if (part) nodes.push(<span key={`t${i}`}>{part}</span>);
   });
   return <>{nodes}</>;
 }
@@ -59,6 +72,15 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   const { db, setDb, merge, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast } = useApp();
   const dbRef = useRef(db);
   dbRef.current = db;
+  /**
+   * Every name this page can put a face to. A reply opens with the whole display name
+   * of whoever it answers, and that is not always the person whose thread it sits in,
+   * so the blue run is measured against all of them rather than one guess.
+   */
+  const mentionNames = useMemo(
+    () => Array.from(new Set(db.users.map(u => u.name).filter(Boolean))),
+    [db.users],
+  );
   const [text, setText] = useState('');
   const [blocked, setBlocked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -450,8 +472,6 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     const threadOpen = !!openThreads[comment.id];
     const limit = threadLimit[comment.id] || PAGE;
     const shownReplies = replies.slice(0, limit);
-    const parent = isReply ? allComments.find(c => c.id === comment.parentId) : undefined;
-    const replyToName = parent ? db.users.find(u => u.id === parent.uid)?.name : undefined;
     // A reply inherits the flag: an author answering under their own post is
     // still the author, and the server already worked that out per row.
     const isAuthor = comment.isPostAuthor ?? (postAuthorId !== undefined ? comment.uid === postAuthorId : false);
@@ -477,7 +497,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
                   </span>
                 )}
               </div>
-              <p><CommentText text={comment.text} replyToName={replyToName} /></p>
+              <p><CommentText text={comment.text} names={mentionNames} /></p>
             </div>
           </div>
           <div className="comment-meta">

@@ -80,6 +80,37 @@ function Notice({
   );
 }
 
+/**
+ * The page-two wait: a thin ring in a box that never changes height. The site's own
+ * marker is quiet for the same reason, and a card-shaped skeleton is what used to
+ * shatter the list when the row that landed was taller than the one it replaced.
+ */
+function Spinner() {
+  const { theme } = useApp();
+  const turn = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(turn, { toValue: 1, duration: 850, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [turn]);
+  return (
+    <View style={s.more} accessibilityRole="progressbar">
+      <Animated.View
+        style={[
+          s.ring,
+          {
+            borderColor: theme.line,
+            borderTopColor: theme.brand,
+            transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }],
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
 export default function FeedScreen() {
   const { me, mode, theme, t } = useApp();
   const router = useRouter();
@@ -307,13 +338,7 @@ export default function FeedScreen() {
 
   const footer = () => {
     if (fillingList) return undefined;
-    if ((windowPending || loadingMore) && hasMore) {
-      return (
-        <ShimmerClock>
-          <FeedSkeleton />
-        </ShimmerClock>
-      );
-    }
+    if (windowPending || (loadingMore && hasMore)) return <Spinner />;
     if (!me && list.done && rows.length && !error) {
       return <Notice message={t('keepReading')} action={t('signIn')} onAction={signIn} />;
     }
@@ -365,6 +390,15 @@ export default function FeedScreen() {
         scrollEventThrottle={16}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.5}
+        // Scrolling back up pulled every row leaving the band off the tree, and the
+        // card that came back replayed its own mount: image boxes re-measured, captions
+        // re-wrapped. A wider band plus a slower recycle batch keeps the rows that were
+        // just on screen where they are.
+        initialNumToRender={5}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={120}
+        windowSize={15}
+        removeClippedSubviews={false}
         ListEmptyComponent={empty()}
         ListFooterComponent={footer()}
         refreshControl={(
@@ -443,5 +477,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   ghostText: { fontSize: 13, fontWeight: '600' },
+  more: { height: 62, alignItems: 'center', justifyContent: 'center' },
+  ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5 },
   sentinel: { height: 2 },
 });

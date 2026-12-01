@@ -165,6 +165,25 @@ const ART: Record<string, Paint> = {
   forward: (c) => (
     <Path stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" d="M9 5l7 7-7 7" />
   ),
+  link: (c) => (
+    <Path stroke={c} strokeWidth={1.8} strokeLinecap="round" fill="none" d="M10 13.8a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10.2a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" />
+  ),
+  phone: (c) => (
+    <Path stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" d="M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.5 5.7 2 2 0 0 1 6.5 3.5z" />
+  ),
+  camera: (c) => (
+    <>
+      <Path stroke={c} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z" />
+      <Circle cx={12} cy={13} r={4} stroke={c} strokeWidth={2} fill="none" />
+    </>
+  ),
+  /** Facebook keeps its own blue on the share row, the way the site paints it. */
+  fb: () => (
+    <>
+      <Path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.3l-.5 3.5h-2.8v8.4A12 12 0 0 0 24 12z" />
+      <Path fill="#ffffff" d="M16.7 15.5l.5-3.5h-3.3V9.8c0-1 .5-1.9 2-1.9h1.5v-3s-1.4-.2-2.7-.2c-2.7 0-4.5 1.7-4.5 4.7V12h-3v3.5h3v8.4a12 12 0 0 0 3.8 0v-8.4h2.7z" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof ART;

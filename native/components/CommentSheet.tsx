@@ -13,6 +13,7 @@ import Icon from './Icon';
 import { ReactionArt } from './Icon';
 import VerifiedBadge from './VerifiedBadge';
 import NoticeBanner from './NoticeBanner';
+import Popover, { type Anchor } from './Popover';
 import ReportSheet from './ReportSheet';
 
 const SUGGESTIONS = ['Nice!', 'Beautiful!', 'Congrats!', 'Love this!', 'Amazing!', 'So good!', 'Well done!'];
@@ -25,18 +26,35 @@ const MENTION = /(@[\w]+)/g;
 const MENTION_LIGHT = '#1D6FD6';
 const MENTION_DARK = '#7DB8FF';
 
-function Mentioned({ text }: { text: string }) {
+/**
+ * The reply's target, then any handle inside the sentence.
+ *
+ * `names` is every display name this thread knows, longest match first. A reply opens
+ * with the whole name of whoever was tapped, and that is not always the person whose
+ * thread it sits in, so the blue run is measured against all of them: "@Prajwal Dhital"
+ * goes blue end to end because a name is not one word.
+ */
+function Mentioned({ text, names = [] }: { text: string; names?: string[] }) {
   const { mode } = useApp();
   const blue = mode === 'dark' ? MENTION_DARK : MENTION_LIGHT;
-  return (
-    <>
-      {text.split(MENTION).map((part, i) => (
-        part.startsWith('@')
-          ? <Text key={i} style={{ color: blue, fontWeight: '600' }}>{part}</Text>
-          : <Text key={i}>{part}</Text>
-      ))}
-    </>
-  );
+  const nodes: React.ReactNode[] = [];
+  let rest = text;
+  const lead = names
+    .filter(Boolean)
+    .map(name => `@${name}`)
+    .filter(head => rest.slice(0, head.length).toLowerCase() === head.toLowerCase())
+    .sort((a, b) => b.length - a.length)[0];
+  if (lead) {
+    nodes.push(<Text key="lead" style={{ color: blue, fontWeight: '600' }}>{lead}</Text>);
+    rest = rest.slice(lead.length);
+  }
+  rest.split(MENTION).forEach((part, i) => {
+    if (!part) return;
+    nodes.push(part.startsWith('@')
+      ? <Text key={`m${i}`} style={{ color: blue, fontWeight: '600' }}>{part}</Text>
+      : <Text key={`t${i}`}>{part}</Text>);
+  });
+  return <>{nodes}</>;
 }
 
 /** The piece of the thread the site fades and slides into place: `threadReplies`, `replyBannerIn`. */
@@ -62,7 +80,7 @@ function Appear({
 }
 
 /** The chevron on "View replies", which the site turns through 180 degrees over 220ms. */
-function ChevDown({ open, color, size = 14 }: { open: boolean; color: string; size?: number }) {
+function ChevDown({ open, color, size = 15 }: { open: boolean; color: string; size?: number }) {
   const turn = useRef(new Animated.Value(open ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(turn, { toValue: open ? 1 : 0, duration: 220, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start();
@@ -83,29 +101,32 @@ interface Props {
   mediaIndex?: number;
   /** The tally the card wears, so the sheet opens already saying the same number. */
   total: number;
-  mix: ReactionKind[];
-  reactionCount: number;
+  mix?: ReactionKind[];
+  reactionCount?: number;
   myReaction?: ReactionKind;
-  onReact: (kind: ReactionKind) => void;
+  onReact?: (kind: ReactionKind) => void;
   /** Moves the card's own bubble when a comment lands or goes away. */
-  onCount: (delta: number) => void;
-  onClose: () => void;
+  onCount?: (delta: number) => void;
+  onClose?: () => void;
   onToast: (message: string) => void;
+  /** `sheet` floats over the feed; `page` is the thread the post page carries inline. */
+  presentation?: 'sheet' | 'page';
 }
 
 /**
- * The thread, as the site opens it: a sheet that fades up over the card, holds
- * its own scroll, and keeps the compose bar above the keyboard.
+ * The thread, as the site writes it: the heading, the order, the rows with their
+ * replies one pull at a time, and the compose bar that keeps the draft above the keys.
  *
- * Replies are pulled one thread at a time rather than with the page, because a
- * long argument under one comment would otherwise push the rest of the stream
- * off the screen.
+ * Replies are pulled per thread rather than with the page, because a long argument
+ * under one comment would otherwise push the rest of the stream off the screen.
  */
 export default function CommentSheet({
-  postId, mediaIndex, total, mix, reactionCount, myReaction, onReact, onCount, onClose, onToast,
+  postId, mediaIndex, total, mix = [], reactionCount = 0, myReaction, onReact, onCount, onClose,
+  onToast, presentation = 'sheet',
 }: Props) {
   const { theme, me, lang, mode, t } = useApp();
   const insets = useSafeAreaInsets();
+  const sheet = presentation === 'sheet';
   const [rows, setRows] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -118,11 +139,13 @@ export default function CommentSheet({
   const [sending, setSending] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ id: number; name: string } | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [menu, setMenu] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ id: number; at: Anchor } | null>(null);
   const [reporting, setReporting] = useState<number | null>(null);
   const [likes, setLikes] = useState<Record<number, { kind?: ReactionKind; n: number }>>({});
   const [threads, setThreads] = useState<Record<number, Comment[]>>({});
   const [openThread, setOpenThread] = useState<Record<number, boolean>>({});
+  /** Replies this reader took down, so "View 3 replies" does not keep a deleted one. */
+  const [cuts, setCuts] = useState<Record<number, number>>({});
 
   const [keyboard, setKeyboard] = useState(0);
   const [closing, setClosing] = useState(false);
@@ -131,6 +154,7 @@ export default function CommentSheet({
   const kb = useRef(new Animated.Value(0)).current;
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
   const live = useRef(true);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -143,6 +167,7 @@ export default function CommentSheet({
    * own clock, so the compose bar meets the keys as they arrive.
    */
   useEffect(() => {
+    if (!sheet) return undefined;
     const shown = Keyboard.addListener('keyboardDidShow', (e) => {
       const h = e.endCoordinates?.height || 0;
       setKeyboard(h);
@@ -153,10 +178,11 @@ export default function CommentSheet({
       Animated.timing(kb, { toValue: 0, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
     });
     return () => { shown.remove(); hidden.remove(); };
-  }, [kb]);
+  }, [kb, sheet]);
 
   useEffect(() => {
     live.current = true;
+    if (!sheet) return () => { live.current = false; };
     Animated.parallel([
       // The overlay carries the keyboard's padding as well as its fade, and one node
       // cannot be driven natively for one property and by JS for the other. The sheet
@@ -168,16 +194,18 @@ export default function CommentSheet({
       live.current = false;
       if (closeTimer.current) clearTimeout(closeTimer.current);
     };
-  }, []);
+  }, [sheet]);
 
   /** The site's own close: the sheet slides back down, fades, and only then unmounts. */
   const requestClose = useCallback(() => {
+    if (!sheet) { onClose?.(); return; }
     if (closeTimer.current) return;
     setClosing(true);
+    Keyboard.dismiss();
     Animated.timing(rise.current, { toValue: 0, duration: 210, easing: Easing.in(Easing.ease), useNativeDriver: true }).start();
     Animated.timing(shade.current, { toValue: 0, duration: 200, easing: Easing.in(Easing.ease), useNativeDriver: false }).start();
-    closeTimer.current = setTimeout(() => onClose(), 215);
-  }, [onClose]);
+    closeTimer.current = setTimeout(() => onClose?.(), 215);
+  }, [onClose, sheet]);
 
   const isMedia = mediaIndex !== undefined;
   const query = useCallback(() => ({
@@ -273,7 +301,7 @@ export default function CommentSheet({
         setRows(prev => (sort === 'oldest' ? [...prev, saved] : [saved, ...prev]));
       }
       setCount(prev => prev + 1);
-      onCount(1);
+      onCount?.(1);
       setText('');
       setReplyingTo(null);
       setEmojiOpen(false);
@@ -294,16 +322,26 @@ export default function CommentSheet({
     box.current?.focus();
   };
 
+  /**
+   * A row goes out of the list it was read from. A reply lives inside its parent's
+   * thread rather than among the top rows, so taking one down has to edit that array
+   * too — otherwise the tap deletes the row on the server and leaves it on screen.
+   */
   const remove = async (c: Comment) => {
-    const thread = threads[c.id] || [];
+    setMenu(null);
+    const nested = threads[c.id] || [];
+    const gone = 1 + nested.length;
     setRows(prev => prev.filter(row => row.id !== c.id));
     setThreads(prev => {
       const next = { ...prev };
       delete next[c.id];
+      const under = c.parentId ? next[c.parentId] : undefined;
+      if (under) next[c.parentId as number] = under.filter(r => r.id !== c.id);
       return next;
     });
-    setCount(prev => Math.max(0, prev - (1 + thread.length)));
-    onCount(-(1 + thread.length));
+    if (c.parentId) setCuts(prev => ({ ...prev, [c.parentId as number]: (prev[c.parentId as number] || 0) + 1 }));
+    setCount(prev => Math.max(0, prev - gone));
+    onCount?.(-gone);
     try {
       await api.del(`/api/comments/${c.id}/`);
       onToast(t('deleted'));
@@ -318,13 +356,32 @@ export default function CommentSheet({
     box.current?.focus();
   };
 
-  const H = Dimensions.get('window').height;
+  const win = Dimensions.get('window');
+  /**
+   * The sheet is sized against the whole screen and not only against what the keys
+   * leave: a panel that filled 88% of the band carried its own close button up past
+   * the reach of a thumb the moment the keyboard arrived.
+   */
+  const band = win.height - keyboard;
+  const sheetH = Math.round(Math.min(win.height * 0.62, Math.max(win.height * 0.34, band * 0.78)));
   const quickKinds = [...mix, ...REACTIONS.map(r => r.kind).filter(k => mix.indexOf(k) < 0)];
   const shown = quickKinds.slice(0, 5);
 
-  const renderRow = (c: Comment, isReply = false) => {
+  /** Every face this thread has on screen: the name a reply opens with is one of these. */
+  const mentionNames = (() => {
+    const out = new Set<string>();
+    for (const row of rows) out.add(row.name || row.username);
+    for (const list of Object.values(threads)) {
+      for (const reply of list) out.add(reply.name || reply.username);
+    }
+    if (me?.name) out.add(me.name);
+    return [...out].filter(Boolean);
+  })();
+
+  const renderRow = (c: Comment, isReply = false, lead?: string) => {
     const liked = likeOf(c);
-    const replyTotal = isReply ? 0 : Math.max(c.replyCount, (threads[c.id] || []).length);
+    const cut = cuts[c.id] || 0;
+    const replyTotal = isReply ? 0 : Math.max(0, c.replyCount - cut, (threads[c.id] || []).length);
     const thread = threads[c.id] || [];
     const open = !!openThread[c.id];
     return (
@@ -343,12 +400,14 @@ export default function CommentSheet({
                     { borderColor: theme.brandRing, backgroundColor: mode === 'dark' ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.55)' },
                   ]}
                 >
-                  <Icon name="edit" size={9} color={theme.red} />
+                  <Icon name="edit" size={10} color={theme.red} />
                   <Text style={[s.authorChipText, { color: theme.red }]}>{t('author')}</Text>
                 </View>
               )}
             </View>
-            <Text style={[s.bubbleText, { color: theme.ink }]}><Mentioned text={c.text} /></Text>
+            <Text style={[s.bubbleText, { color: theme.ink }]}>
+              <Mentioned text={c.text} names={lead ? [lead, ...mentionNames] : mentionNames} />
+            </Text>
           </View>
           <View style={s.meta}>
             <Text style={[s.time, { color: theme.muted }]}>{ago(c.ts, lang)}</Text>
@@ -358,39 +417,60 @@ export default function CommentSheet({
               accessibilityRole="button"
               accessibilityLabel={t('like')}
             >
-              <Icon name="thumb" size={15} color={liked.kind ? theme.like : theme.muted} />
+              <Icon name="thumb" size={17} color={liked.kind ? theme.like : theme.muted} />
               <Text style={[s.metaText, { color: liked.kind ? theme.like : theme.muted }]}>
                 {liked.n > 0 ? compact(liked.n) : t('like')}
               </Text>
             </Pressable>
-            <Pressable onPress={() => startReply(c)} style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}>
+            <Pressable
+              onPress={() => startReply(c)}
+              style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
+              accessibilityRole="button"
+              accessibilityLabel={t('reply')}
+            >
               <Text style={[s.metaText, { color: theme.muted }]}>{t('reply')}</Text>
             </Pressable>
             {c.mine ? (
-              <Pressable onPress={() => void remove(c)} style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}>
+              <Pressable
+                onPress={() => void remove(c)}
+                style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
+                accessibilityRole="button"
+                accessibilityLabel={t('delete')}
+              >
                 <Text style={[s.metaText, { color: theme.brand }]}>{t('delete')}</Text>
               </Pressable>
             ) : me ? (
-              <Pressable
-                onPress={() => setMenu(menu === c.id ? null : c.id)}
-                style={s.dot}
-                accessibilityRole="button"
-                accessibilityLabel={t('report')}
-              >
-                <Icon name="dots" size={15} color={theme.muted} />
-              </Pressable>
+              <View ref={node => { dots.current[c.id] = node; }} style={s.dotWrap}>
+                <Pressable
+                  onPress={() => {
+                    if (menu?.id === c.id) { setMenu(null); return; }
+                    const node = dots.current[c.id];
+                    if (!node) { setMenu({ id: c.id, at: { x: win.width - 190, y: 120, w: 180, h: 20 } }); return; }
+                    node.measureInWindow((x, y, w, h) => setMenu({ id: c.id, at: { x, y, w, h } }));
+                  }}
+                  style={s.dot}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('report')}
+                >
+                  <Icon name="dots" size={18} color={theme.muted} />
+                </Pressable>
+              </View>
             ) : null}
-            {menu === c.id && (
+          </View>
+          {menu?.id === c.id && (
+            <Popover anchor={menu.at} width={158} placement="above" gap={4} screen={win} onClose={() => setMenu(null)}>
               <View style={[s.pop, { backgroundColor: theme.paper, borderColor: theme.line }]}>
                 <Pressable
                   style={s.popItem}
                   onPress={() => { setMenu(null); setReporting(c.id); }}
+                  accessibilityRole="button"
                 >
                   <Text style={[s.popText, { color: theme.brand }]}>{t('report')}</Text>
                 </Pressable>
               </View>
-            )}
-          </View>
+            </Popover>
+          )}
           {replyTotal > 0 && (
             <>
               <Pressable
@@ -406,7 +486,7 @@ export default function CommentSheet({
               </Pressable>
               {open && (
                 <Appear from={-4} duration={240} style={[s.thread, { borderLeftColor: theme.line }]}>
-                  {thread.map(reply => renderRow(reply, true))}
+                  {thread.map(reply => renderRow(reply, true, c.name || c.username))}
                   {!thread.length && loading ? <Text style={[s.time, { color: theme.muted }]}>…</Text> : null}
                   {replyTotal > thread.length ? (
                     <Pressable onPress={() => void openReplies(c.id, true)} style={s.moreReplies}>
@@ -424,6 +504,197 @@ export default function CommentSheet({
     );
   };
 
+  const heading = sheet ? (
+    <View style={[s.heading, { borderBottomColor: theme.line }]}>
+      <View style={s.headRow}>
+        <View style={s.icons}>
+          {shown.map(kind => {
+            const on = myReaction === kind;
+            return (
+              <Pressable
+                key={kind}
+                onPress={() => onReact?.(kind)}
+                style={[
+                  s.iconBtn,
+                  on ? { backgroundColor: kind === 'like' ? theme.likeTint : theme.brandTint } : null,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t(kind)}
+              >
+                <ReactionArt kind={kind} size={18} />
+              </Pressable>
+            );
+          })}
+        </View>
+        {reactionCount > 0 ? (
+          <Text style={[s.headCount, { color: theme.muted }]}>{num(reactionCount, lang)}</Text>
+        ) : null}
+      </View>
+      <Pressable onPress={requestClose} style={s.close} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
+        <Icon name="x" size={21} color={theme.ink} />
+      </Pressable>
+    </View>
+  ) : null;
+
+  // `.comments-sort`: the word "Comments" bold, the order plain beside it with no
+  // chrome of its own, and the tally pushed to the right.
+  const sortRow = (
+    <View style={s.sortRow}>
+      <View style={s.sortLabelWrap}>
+        <Text style={[s.sortLabel, { color: theme.ink }]}>{'Comments'}</Text>
+        <Pressable
+          onPress={() => setSort(sort === 'newest' ? 'oldest' : 'newest')}
+          style={s.sortBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Sort comments"
+        >
+          <Text style={[s.sortText, { color: theme.muted }]}>{sort === 'newest' ? 'Newest' : 'Oldest'}</Text>
+        </Pressable>
+      </View>
+      <Text style={[s.sortCount, { color: theme.muted }]}>{num(count, lang)}</Text>
+    </View>
+  );
+
+  const body = (
+    <>
+      {error && !rows.length ? (
+        <View style={s.empty}>
+          <Text style={[s.emptyTitle, { color: theme.ink }]}>{error}</Text>
+          <Pressable onPress={() => void pull()} style={[s.ghost, { borderColor: theme.line }]}>
+            <Text style={[s.ghostText, { color: theme.ink }]}>{t('retry')}</Text>
+          </Pressable>
+        </View>
+      ) : loading && !rows.length ? (
+        [0, 1, 2].map(i => (
+          <View style={s.row} key={`sk-${i}`}>
+            <View style={[s.skAvatar, { backgroundColor: theme.surface }]} />
+            <View style={s.skLines}>
+              <View style={[s.skBar, { backgroundColor: theme.surface }]} />
+              <View style={[s.skBar, s.skBarShort, { backgroundColor: theme.surface }]} />
+            </View>
+          </View>
+        ))
+      ) : !rows.length ? (
+        <View style={s.empty}>
+          <Icon name="comment" size={48} color={theme.brand} />
+          <Text style={[s.emptyTitle, { color: theme.ink }]}>{'No comments yet'}</Text>
+          <Text style={[s.emptyText, { color: theme.muted }]}>{'Be the first to comment.'}</Text>
+        </View>
+      ) : (
+        rows.map(row => renderRow(row))
+      )}
+      {hasMore ? (
+        <Pressable onPress={loadMore} style={s.more} accessibilityRole="button">
+          <Text style={[s.moreText, { color: theme.brand }]}>{loading ? '…' : t('loadMore')}</Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+
+  const composer = me ? (
+    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: sheet ? (keyboard ? 10 : 10 + insets.bottom) : 10 }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
+        {shown.map(kind => (
+          <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+            <Text style={s.suggestEmojiText} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
+          </Pressable>
+        ))}
+        {SUGGESTIONS.map(word => (
+          <Pressable key={word} onPress={() => append(word)} style={[s.suggestChip, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+            <Text style={[s.suggestChipText, { color: theme.ink }]}>{word}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      {replyingTo ? (
+        <Appear from={4} duration={200} style={[s.replyBanner, { backgroundColor: theme.brandTint, borderLeftColor: theme.brand }]}>
+          <Text style={[s.replyText, { color: theme.muted }]}>
+            {`${t('replyingTo')} `}
+            <Text style={{ color: theme.ink, fontWeight: '700' }}>{replyingTo.name}</Text>
+          </Text>
+          <Pressable
+            onPress={() => { setReplyingTo(null); setText(''); }}
+            accessibilityRole="button"
+            accessibilityLabel={t('cancel')}
+          >
+            <Icon name="x" size={16} color={theme.muted} />
+          </Pressable>
+        </Appear>
+      ) : null}
+      {emojiOpen ? (
+        <View style={[s.emojiPicker, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+          <ScrollView style={s.emojiScroll}>
+            <View style={s.emojiGrid}>
+              {EMOJIS.map(em => (
+                <Pressable key={em} onPress={() => append(em)} style={s.emojiCell}>
+                  <Text style={s.emojiText} allowFontScaling={false}>{em}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+      ) : null}
+      <View style={s.composeRow}>
+        <Avatar person={{ id: me.id, name: me.name, username: me.username, avatar: me.avatar }} size={30} />
+        <TextInput
+          ref={box}
+          value={text}
+          onChangeText={(v) => setText(capWords(v))}
+          placeholder={replyingTo ? 'Write a reply…' : `Comment as ${me.name || me.username}`}
+          placeholderTextColor={theme.muted}
+          multiline
+          maxLength={WORD_CHARS}
+          autoCapitalize="sentences"
+          autoCorrect
+          blurOnSubmit={false}
+          style={[
+            s.field,
+            { backgroundColor: theme.surface, color: theme.ink },
+            text.length > 60 ? s.fieldTall : null,
+          ]}
+        />
+        <Pressable
+          onPress={() => setEmojiOpen(v => !v)}
+          style={[s.iconAction, emojiOpen ? { backgroundColor: theme.brandTint } : null]}
+          accessibilityRole="button"
+          accessibilityLabel="Emoji"
+        >
+          <Icon name="smile" size={22} color={emojiOpen ? theme.brand : theme.muted} />
+        </Pressable>
+        <Pressable
+          onPress={() => void send()}
+          disabled={!text.trim() || sending}
+          style={[s.iconAction, (!text.trim() || sending) ? s.dim : null]}
+          accessibilityRole="button"
+          accessibilityLabel="Send comment"
+        >
+          <Icon name="send" size={20} color={theme.brand} />
+        </Pressable>
+      </View>
+    </View>
+  ) : (
+    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: sheet ? (keyboard ? 10 : 10 + insets.bottom) : 10 }]}>
+      <Text style={[s.signIn, { color: theme.brand }]}>{t('needLogin')}</Text>
+    </View>
+  );
+
+  if (!sheet) {
+    return (
+      <View style={s.page}>
+        {sortRow}
+        <View style={s.pageList}>{body}</View>
+        {composer}
+        {reporting !== null && (
+          <ReportSheet
+            targetType="comment"
+            targetId={String(reporting)}
+            onClose={() => setReporting(null)}
+            onToast={onToast}
+          />
+        )}
+      </View>
+    );
+  }
+
   return (
     <Modal visible transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <Animated.View
@@ -436,185 +707,27 @@ export default function CommentSheet({
             s.sheet,
             {
               backgroundColor: theme.paper,
+              height: sheetH,
               opacity: rise.current.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
-              transform: [{ translateY: rise.current.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }],
+              transform: [{ translateY: rise.current.interpolate({ inputRange: [0, 1], outputRange: [win.height, 0] }) }],
             },
           ]}
         >
-          <View style={[s.grip, { backgroundColor: theme.muted }]} />
-          <View style={[s.heading, { borderBottomColor: theme.line }]}>
-            <View style={s.headRow}>
-              <View style={s.icons}>
-                {shown.map(kind => {
-                  const on = myReaction === kind;
-                  return (
-                    <Pressable
-                      key={kind}
-                      onPress={() => onReact(kind)}
-                      style={[
-                        s.iconBtn,
-                        on ? { backgroundColor: kind === 'like' ? theme.likeTint : theme.brandTint } : null,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={t(kind)}
-                    >
-                      <ReactionArt kind={kind} size={18} />
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {reactionCount > 0 ? (
-                <Text style={[s.headCount, { color: theme.muted }]}>{num(reactionCount, lang)}</Text>
-              ) : null}
-            </View>
-            <Pressable onPress={requestClose} style={s.close} accessibilityRole="button" accessibilityLabel={t('close')}>
-              <Icon name="x" size={20} color={theme.ink} />
-            </Pressable>
-          </View>
-
-          {/* .comments-sort: the word "Comments" bold, the order plain beside it with no
-              chrome of its own, and the tally pushed to the right. */}
-          <View style={s.sortRow}>
-            <View style={s.sortLabelWrap}>
-              <Text style={[s.sortLabel, { color: theme.ink }]}>{'Comments'}</Text>
-              <Pressable
-                onPress={() => setSort(sort === 'newest' ? 'oldest' : 'newest')}
-                style={s.sortBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Sort comments"
-              >
-                <Text style={[s.sortText, { color: theme.muted }]}>{sort === 'newest' ? 'Newest' : 'Oldest'}</Text>
-              </Pressable>
-            </View>
-            <Text style={[s.sortCount, { color: theme.muted }]}>{num(count, lang)}</Text>
-          </View>
-
+          <Pressable onPress={requestClose} accessibilityRole="button" accessibilityLabel={t('close')}>
+            <View style={[s.grip, { backgroundColor: theme.muted }]} />
+          </Pressable>
+          {heading}
+          {sortRow}
           <ScrollView
             ref={scroll}
             style={s.list}
             contentContainerStyle={s.listBody}
             keyboardShouldPersistTaps="handled"
-            onScroll={() => menu && setMenu(null)}
+            onScrollBeginDrag={() => { if (menu) setMenu(null); }}
           >
-            {error && !rows.length ? (
-              <View style={s.empty}>
-                <Text style={[s.emptyTitle, { color: theme.ink }]}>{error}</Text>
-                <Pressable onPress={() => void pull()} style={[s.ghost, { borderColor: theme.line }]}>
-                  <Text style={[s.ghostText, { color: theme.ink }]}>{t('retry')}</Text>
-                </Pressable>
-              </View>
-            ) : loading && !rows.length ? (
-              [0, 1, 2].map(i => (
-                <View style={s.row} key={`sk-${i}`}>
-                  <View style={[s.skAvatar, { backgroundColor: theme.surface }]} />
-                  <View style={s.skLines}>
-                    <View style={[s.skBar, { backgroundColor: theme.surface }]} />
-                    <View style={[s.skBar, s.skBarShort, { backgroundColor: theme.surface }]} />
-                  </View>
-                </View>
-              ))
-            ) : !rows.length ? (
-              <View style={s.empty}>
-                <Icon name="comment" size={48} color={theme.brand} />
-                <Text style={[s.emptyTitle, { color: theme.ink }]}>{'No comments yet'}</Text>
-                <Text style={[s.emptyText, { color: theme.muted }]}>{'Be the first to comment.'}</Text>
-              </View>
-            ) : (
-              rows.map(row => renderRow(row))
-            )}
-            {hasMore ? (
-              <Pressable onPress={loadMore} style={s.more} accessibilityRole="button">
-                <Text style={[s.moreText, { color: theme.brand }]}>{loading ? '…' : t('loadMore')}</Text>
-              </Pressable>
-            ) : null}
+            {body}
           </ScrollView>
-
-          {me ? (
-            <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: keyboard ? 10 : 10 + insets.bottom }]}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
-                {shown.map(kind => (
-                  <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-                    <Text style={s.suggestEmojiText} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
-                  </Pressable>
-                ))}
-                {SUGGESTIONS.map(word => (
-                  <Pressable key={word} onPress={() => append(word)} style={[s.suggestChip, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-                    <Text style={[s.suggestChipText, { color: theme.ink }]}>{word}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-              {replyingTo ? (
-                <Appear from={4} duration={200} style={[s.replyBanner, { backgroundColor: theme.brandTint, borderLeftColor: theme.brand }]}>
-                  <Text style={[s.replyText, { color: theme.muted }]}>
-                    {`${t('replyingTo')} `}
-                    <Text style={{ color: theme.ink, fontWeight: '700' }}>{replyingTo.name}</Text>
-                  </Text>
-                  <Pressable
-                    onPress={() => { setReplyingTo(null); setText(''); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('cancel')}
-                  >
-                    <Icon name="x" size={15} color={theme.muted} />
-                  </Pressable>
-                </Appear>
-              ) : null}
-              {emojiOpen ? (
-                <View style={[s.emojiPicker, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-                  <ScrollView style={s.emojiScroll}>
-                    <View style={s.emojiGrid}>
-                      {EMOJIS.map(em => (
-                        <Pressable key={em} onPress={() => append(em)} style={s.emojiCell}>
-                          <Text style={s.emojiText} allowFontScaling={false}>{em}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </ScrollView>
-                </View>
-              ) : null}
-              <View style={s.composeRow}>
-                <Avatar person={{ id: me.id, name: me.name, username: me.username, avatar: me.avatar }} size={30} />
-                <TextInput
-                  ref={box}
-                  value={text}
-                  onChangeText={(v) => setText(capWords(v))}
-                  onFocus={() => { /* the band shrinks with the keyboard listener */ }}
-                  placeholder={replyingTo ? 'Write a reply…' : `Comment as ${me.name || me.username}`}
-                  placeholderTextColor={theme.muted}
-                  multiline
-                  maxLength={WORD_CHARS}
-                  autoCapitalize="sentences"
-                  autoCorrect
-                  blurOnSubmit={false}
-                  style={[
-                    s.field,
-                    { backgroundColor: theme.surface, color: theme.ink },
-                    text.length > 60 ? s.fieldTall : null,
-                  ]}
-                />
-                <Pressable
-                  onPress={() => setEmojiOpen(v => !v)}
-                  style={[s.iconAction, emojiOpen ? { backgroundColor: theme.brandTint } : null]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Emoji"
-                >
-                  <Icon name="smile" size={22} color={emojiOpen ? theme.brand : theme.muted} />
-                </Pressable>
-                <Pressable
-                  onPress={() => void send()}
-                  disabled={!text.trim() || sending}
-                  style={[s.iconAction, (!text.trim() || sending) ? s.dim : null]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Send comment"
-                >
-                  <Icon name="send" size={20} color={theme.brand} />
-                </Pressable>
-              </View>
-            </View>
-          ) : (
-            <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: keyboard ? 10 : 10 + insets.bottom }]}>
-              <Text style={[s.signIn, { color: theme.brand }]}>{t('needLogin')}</Text>
-            </View>
-          )}
+          {composer}
         </Animated.View>
       </Animated.View>
       {reporting !== null && (
@@ -634,13 +747,14 @@ const s = StyleSheet.create({
   shade: { ...StyleSheet.absoluteFill },
   sheet: {
     width: '100%', maxWidth: 560,
-    // Eighty-eight of the band that is left once the keyboard has taken its share, so
-    // the sheet gives room to the keys and keeps its compose bar above them.
-    height: '88%',
     borderTopLeftRadius: 20, borderTopRightRadius: 20,
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 24, shadowOffset: { width: 0, height: -12 },
     elevation: 24, overflow: 'hidden',
   },
+  // The thread the post page carries, with no panel of its own around it.
+  page: { marginTop: 2 },
+  pageList: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 8 },
+
   grip: { width: 36, height: 4, borderRadius: 4, opacity: 0.5, alignSelf: 'center', marginTop: 10, marginBottom: 4 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
@@ -651,10 +765,10 @@ const s = StyleSheet.create({
 
   sortRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   sortLabelWrap: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  sortLabel: { fontSize: 12, fontWeight: '700' },
+  sortLabel: { fontSize: 13, fontWeight: '700' },
   sortBtn: { paddingHorizontal: 4, paddingVertical: 2 },
-  sortText: { fontSize: 12 },
-  sortCount: { fontSize: 12 },
+  sortText: { fontSize: 13 },
+  sortCount: { fontSize: 13 },
 
   list: { flex: 1 },
   listBody: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 16, gap: 0 },
@@ -663,31 +777,32 @@ const s = StyleSheet.create({
   content: { flex: 1, minWidth: 0 },
   bubble: { borderRadius: 16, borderTopLeftRadius: 0, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 6, alignSelf: 'flex-start', maxWidth: '100%' },
   bubbleHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  author: { fontSize: 12, fontWeight: '700', maxWidth: 190 },
+  author: { fontSize: 13, fontWeight: '700', maxWidth: 190 },
   authorChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderRadius: 999, paddingLeft: 7, paddingRight: 7, paddingTop: 1, paddingBottom: 2 },
-  authorChipText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.2 },
-  bubbleText: { fontSize: 13, lineHeight: 19, marginTop: 3 },
+  authorChipText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
+  bubbleText: { fontSize: 14, lineHeight: 20, marginTop: 3 },
 
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, position: 'relative' },
-  time: { fontSize: 10 },
-  metaBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
-  metaText: { fontSize: 10, fontWeight: '600' },
-  pressed: { opacity: 0.6 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 6 },
+  time: { fontSize: 12 },
+  metaBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5 },
+  metaText: { fontSize: 13, fontWeight: '600' },
+  pressed: { opacity: 0.55 },
+  dotWrap: { flexShrink: 0 },
   dot: { padding: 4 },
   pop: {
-    position: 'absolute', right: 0, top: -34, minWidth: 150,
+    minWidth: 150,
     borderWidth: 1, borderRadius: 12, padding: 5,
     shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
-  popItem: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 7 },
-  popText: { fontSize: 13, fontWeight: '600' },
+  popItem: { paddingVertical: 11, paddingHorizontal: 12, borderRadius: 7 },
+  popText: { fontSize: 14, fontWeight: '600' },
 
   viewReplies: { flexDirection: 'row', alignItems: 'center', gap: 7, marginVertical: 2, paddingVertical: 4, alignSelf: 'flex-start' },
-  viewRepliesText: { fontSize: 12, fontWeight: '700' },
+  viewRepliesText: { fontSize: 13, fontWeight: '700' },
   threadLine: { width: 18, height: 2, borderRadius: 2 },
   thread: { marginLeft: 6, paddingLeft: 14, borderLeftWidth: 2, marginTop: 4, marginBottom: 10 },
   moreReplies: { alignSelf: 'flex-start', paddingVertical: 4 },
-  moreText: { fontSize: 12, fontWeight: '700' },
+  moreText: { fontSize: 13, fontWeight: '700' },
   more: { alignSelf: 'center', paddingVertical: 14 },
 
   empty: { minHeight: 200, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 24 },
@@ -710,7 +825,7 @@ const s = StyleSheet.create({
     marginHorizontal: 2, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 7,
     borderRadius: 10, borderLeftWidth: 3,
   },
-  replyText: { fontSize: 12, flex: 1 },
+  replyText: { fontSize: 13, flex: 1 },
 
   emojiPicker: { position: 'absolute', right: 10, bottom: 78, width: 300, borderRadius: 16, borderWidth: 1, padding: 8, zIndex: 5 },
   emojiScroll: { maxHeight: 200 },
@@ -719,7 +834,7 @@ const s = StyleSheet.create({
   emojiText: { fontSize: 22, lineHeight: 26, includeFontPadding: false },
 
   composeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  field: { flex: 1, minWidth: 0, borderRadius: 22, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, maxHeight: 120, minHeight: 40 },
+  field: { flex: 1, minWidth: 0, borderRadius: 22, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, maxHeight: 96, minHeight: 40 },
   fieldTall: { paddingVertical: 11 },
   iconAction: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   dim: { opacity: 0.35 },

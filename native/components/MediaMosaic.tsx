@@ -13,6 +13,16 @@ const GAP = 2;
 const SHELL = '#0B0F14';
 const HEIGHTS = { two: 320, three: 420, four: 420, stack: 400 };
 
+/**
+ * The shape a picture turns out to have, kept past the row that read it. A list
+ * recycles its cells, and a lone picture whose ratio is re-discovered on every mount
+ * grows the card by a hundred points the frame it loads — the jump a reverse scroll
+ * used to shake with.
+ */
+const ratios = new Map<number, number>();
+/** The last width the shelf was laid out at, so a recycled row is measured before it shows. */
+let shelf = 0;
+
 interface Props {
   media: MediaCell[];
   onOpen: (index: number) => void;
@@ -64,12 +74,14 @@ function Cell({
           source={{ uri: item.src }}
           style={{ width, height }}
           resizeMode={cover ? 'cover' : 'contain'}
-          onLoad={onNat
-            ? (e) => {
-              const box = e.nativeEvent.source;
-              if (box && box.width > 0 && box.height > 0) onNat(box.width / box.height);
-            }
-            : undefined}
+          resizeMethod="resize"
+          onLoad={(e) => {
+            const box = e.nativeEvent.source;
+            if (!box || !(box.width > 0 && box.height > 0)) return;
+            const ratio = box.width / box.height;
+            ratios.set(item.id, ratio);
+            onNat?.(ratio);
+          }}
         />
       ) : null}
       {badge ? (
@@ -98,7 +110,12 @@ function SingleCell({
   onOpen: (i: number) => void;
   onOpenClip: (i: number) => void;
 }) {
-  const [nat, setNat] = useState(0);
+  const [seen, setSeen] = useState(item.id);
+  const [nat, setNat] = useState(() => ratios.get(item.id) || 0);
+  if (seen !== item.id) {
+    setSeen(item.id);
+    setNat(ratios.get(item.id) || 0);
+  }
   const known = (item.width && item.height ? item.width / item.height : nat) || 0;
   const ratio = known || (item.kind === 'video' ? 4 / 3 : 16 / 10);
   return (
@@ -235,9 +252,17 @@ export default function MediaMosaic({ media, onOpen, onOpenClip }: Props) {
 
 /** The mosaic is full-bleed, so it only learns its own width once laid out. */
 function Measure({ children }: { children: (width: number) => React.ReactNode }) {
-  const [w, setW] = React.useState(0);
+  // Every shelf on the screen is the same width, so the answer the last one measured
+  // is good enough to build the next from: no blank 200 points on a recycled row.
+  const [w, setW] = React.useState(() => shelf);
   return (
-    <View onLayout={e => { const n = e.nativeEvent.layout.width; if (Math.abs(n - w) > 0.5) setW(n); }}>
+    <View
+      onLayout={e => {
+        const n = e.nativeEvent.layout.width;
+        if (Math.abs(n - w) > 0.5) setW(n);
+        shelf = n;
+      }}
+    >
       {w ? children(w) : <View style={{ height: 200 }} />}
     </View>
   );

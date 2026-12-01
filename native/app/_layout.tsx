@@ -22,13 +22,14 @@ function Screens() {
     seen.current = theme.paper;
     if (from === null || from === theme.paper) return undefined;
     setShade(from);
-    // Not quite opaque: the cards keep a whisper of their new ground so the page
-    // never goes flat-coloured for a frame on the way through.
-    veil.setValue(0.86);
+    // A light veil, crossed quickly. Reading the page through a near-opaque sheet for a
+    // quarter of a second is what made the switch feel heavy; the colours do the change,
+    // this only hides the frame where they snap.
+    veil.setValue(0.35);
     const run = Animated.timing(veil, {
       toValue: 0,
-      duration: 240,
-      easing: Easing.inOut(Easing.ease),
+      duration: 180,
+      easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     });
     run.start(({ finished }) => { if (finished) setShade(null); });
@@ -46,6 +47,7 @@ function Screens() {
           <Stack.Screen name="signup" />
           <Stack.Screen name="forgot" />
           <Stack.Screen name="feed" />
+          <Stack.Screen name="post/[id]" />
         </Stack>
       )}
       {!!shade && (
