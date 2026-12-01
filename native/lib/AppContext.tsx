@@ -1,11 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
+const MODE_KEY = 'exposing.native.theme';
 
 export interface Me {
   id: number;
@@ -125,6 +125,7 @@ interface AppCtx {
   mode: Mode;
   theme: Theme;
   setLang(lang: 'en' | 'ne'): void;
+  setMode(mode: Mode): void;
   t(key: TranslationKey, vars?: Record<string, unknown>): string;
   signIn(email: string, password: string): Promise<AuthResult>;
   confirmOtp(challenge: string, code: string): Promise<AuthResult>;
@@ -148,7 +149,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [booted, setBooted] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [lang, setLangState] = useState<'en' | 'ne'>('en');
-  const mode: Mode = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+  const [mode, setModeState] = useState<Mode>('light');
   const theme = mode === 'dark' ? dark : light;
 
   useEffect(() => {
@@ -157,7 +158,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const stored = await AsyncStorage.getItem(LANG_KEY);
         if (stored === 'ne' || stored === 'en') setLangState(stored);
-      } catch { /* no language kept yet */ }
+        // The site picks dark for a desk and light for a phone. This is always a
+        // phone, so light is the starting answer and only an explicit choice
+        // from the toggle in the bar moves it.
+        const saved = await AsyncStorage.getItem(MODE_KEY);
+        if (saved === 'dark' || saved === 'light') setModeState(saved);
+      } catch { /* nothing kept yet */ }
       try {
         const row = await api.get<Me>('/api/auth/me/');
         if (row && typeof row.id === 'number') setMe(row);
@@ -169,6 +175,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setLang = useCallback((next: 'en' | 'ne') => {
     setLangState(next);
     void AsyncStorage.setItem(LANG_KEY, next);
+  }, []);
+
+  const setMode = useCallback((next: Mode) => {
+    setModeState(next);
+    void AsyncStorage.setItem(MODE_KEY, next);
   }, []);
 
   const t = useCallback((key: TranslationKey, vars?: Record<string, unknown>) => {
@@ -314,9 +325,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({
-    booted, me, lang, mode, theme, setLang, t,
+    booted, me, lang, mode, theme, setLang, setMode, t,
     signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut,
-  }), [booted, me, lang, mode, theme, setLang, t, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

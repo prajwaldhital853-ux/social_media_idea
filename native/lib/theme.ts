@@ -18,6 +18,13 @@ export const light = {
   amber: '#FDA041',
   red: '#E40104',
   green: '#00A36C',
+  actionInk: '#3E4348',
+  titleLink: '#1877F2',
+  onBrand: '#FFFFFF',
+  amberInk: '#A85E00',
+  brandRing: 'rgba(182,55,64,0.28)',
+  likeTint: 'rgba(24,119,242,0.12)',
+  likeRing: 'rgba(24,119,242,0.42)',
 } as const;
 
 export const dark = {
@@ -37,6 +44,13 @@ export const dark = {
   amber: '#FDA041',
   red: '#FF3B3B',
   green: '#00BA7C',
+  actionInk: '#D8DDE3',
+  titleLink: '#5B9BFF',
+  onBrand: '#FFFFFF',
+  amberInk: '#FDA041',
+  brandRing: 'rgba(195,75,85,0.35)',
+  likeTint: 'rgba(91,155,255,0.16)',
+  likeRing: 'rgba(91,155,255,0.45)',
 } as const;
 
 export type Theme = Record<keyof typeof light, string>;

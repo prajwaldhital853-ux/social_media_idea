@@ -197,6 +197,8 @@ export const I18N = {
     promoTagline: 'Have a question about this? Ask in the chat.',
     promoAsk: 'I saw your post "{text}". Tell me more',
     promoAskBare: 'I saw your promoted post. Tell me more',
+    // The few doors the app has no page behind yet: a clip, a profile, the chat.
+    opensWeb: 'Opening that on the website, which the app does not carry yet.',
     reactorsTitle: 'Reactions',
     noReactions: 'No reactions yet.',
     like: 'Like',
@@ -576,6 +578,10 @@ export const I18N = {
     noPromos: 'No promotions yet. Promote a post or listing to reach more people.',
     noLedger: 'No Coin activity yet.',
     appearance: 'Appearance',
+    // The drawer's own two lines: the site's theme row names the mode it switches
+    // to, not the one you are already in.
+    lightMode: 'Light mode',
+    darkMode: 'Dark mode',
     language: 'Language',
     account: 'Account',
     security: 'Security',
@@ -915,6 +921,7 @@ export const I18N = {
     promoTagline: 'यसबारे प्रश्न छ? च्याटमा सोध्नुहोस्।',
     promoAsk: 'तपाईंको "{text}" पोस्ट मैले देखें। अझै भन्नुहोस्',
     promoAskBare: 'तपाईंको प्रोमोट गरिएको पोस्ट मैले देखें। अझै भन्नुहोस्',
+    opensWeb: 'यो वेबसाइटमा खुल्दैछ, जुन अहिले एपमा छैन।',
     reactorsTitle: 'प्रतिक्रियाहरू',
     noReactions: 'अहिलेसम्म प्रतिक्रिया छैन।',
     like: 'लाइक',
@@ -1292,6 +1299,8 @@ export const I18N = {
     noPromos: 'अहिलेसम्म प्रोमोसन छैन। थप मानिससम्म पुग्न पोस्ट वा लिस्टिङ प्रोमोट गर्नुहोस्।',
     noLedger: 'अहिलेसम्म Coin गतिविधि छैन।',
     appearance: 'रूप',
+    lightMode: 'लाइट मोड',
+    darkMode: 'डार्क मोड',
     language: 'भाषा',
     account: 'खाता',
     security: 'सुरक्षा',

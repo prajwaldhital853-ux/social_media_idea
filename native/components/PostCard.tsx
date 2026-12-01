@@ -1,0 +1,694 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useApp } from '../lib/AppContext';
+import { API_BASE, ApiError, api } from '../lib/api';
+import { Post, ReactionKind, ago, compact, mixOf } from '../lib/feed';
+import {
+  askGraph, cellFor, flipSave, isSaved, readSaves, setGraph, tapFollow, useGraph,
+} from '../lib/graph';
+import Avatar from './Avatar';
+import VerifiedBadge from './VerifiedBadge';
+import NoticeBanner from './NoticeBanner';
+import MediaMosaic from './MediaMosaic';
+import ReactionBar, { ReactionSummary } from './ReactionBar';
+import CommentSheet from './CommentSheet';
+import MediaViewer from './MediaViewer';
+import ReactorsSheet from './ReactorsSheet';
+import ReportSheet from './ReportSheet';
+
+/**
+ * The feed's card, ported from components/PostCard.tsx at the sizes the phone
+ * cascade in globals.css settles on: a paper row closed by an eight point band of
+ * page colour, the author's line, two lines of caption, the shelf of media, the
+ * crowd's names, then the four buttons.
+ */
+
+interface Cell {
+  kind?: ReactionKind;
+  n: number;
+  kinds: Partial<Record<ReactionKind, number>>;
+}
+
+type Target = 'p' | number;
+
+const keyOf = (target: Target): string => (target === 'p' ? 'p' : `m${target}`);
+
+const shift = (
+  kinds: Partial<Record<ReactionKind, number>>,
+  from?: ReactionKind,
+  to?: ReactionKind,
+): Partial<Record<ReactionKind, number>> => {
+  const out = { ...kinds };
+  if (from) out[from] = Math.max(0, (out[from] || 0) - 1);
+  if (to) out[to] = (out[to] || 0) + 1;
+  return out;
+};
+
+const TOKEN = /(#[^\s#]+|@[\w]+)/g;
+
+interface Props {
+  post: Post;
+  onToast: (message: string) => void;
+  onNeedSignIn: () => void;
+  /** A block takes the author's rows off the list the reader is looking at. */
+  onBlock: (authorId: number) => void;
+}
+
+/**
+ * The caption, clamped to two lines until the reader asks for the rest. The site
+ * offers the toggle only to a caption that truly overflows, so the row measures the
+ * whole text against its own box once, quietly, before deciding.
+ */
+function Caption({ text, onOpenTag }: { text: string; onOpenTag: (token: string) => void }) {
+  const { theme } = useApp();
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState<boolean | null>(null);
+  const body = text.split(TOKEN).map((part, i) => {
+    if (part.startsWith('#') || part.startsWith('@')) {
+      return (
+        <Text key={i} style={{ color: theme.brand }} onPress={() => onOpenTag(part)}>
+          {part}
+        </Text>
+      );
+    }
+    return <Text key={i}>{part}</Text>;
+  });
+  return (
+    <View style={s.caption}>
+      <Text numberOfLines={expanded ? undefined : 2} style={[s.text, { color: theme.ink }]}>
+        {body}
+      </Text>
+      {overflows === null && (
+        <Text
+          importantForAccessibility="no"
+          onTextLayout={e => setOverflows(e.nativeEvent.lines.length > 2)}
+          style={[s.text, s.twin, { color: theme.ink }]}
+        >
+          {body}
+        </Text>
+      )}
+      {overflows && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpanded(v => !v)}
+          hitSlop={6}
+          style={s.toggle}
+        >
+          <Text allowFontScaling={false} style={[s.toggleText, { color: theme.muted }]}>
+            {expanded ? 'See less' : 'See more'}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
+  const { theme, me, lang, t } = useApp();
+  useGraph();
+  const [live, setLive] = useState<Record<string, Cell>>({});
+  const [added, setAdded] = useState(0);
+  const [shares, setShares] = useState(post.shareCount);
+  const [menu, setMenu] = useState(false);
+  const [why, setWhy] = useState(false);
+  const [promoHidden, setPromoHidden] = useState(false);
+  const [thread, setThread] = useState(false);
+  const [viewer, setViewer] = useState<number | null>(null);
+  const [reactors, setReactors] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const fade = useRef(new Animated.Value(0)).current;
+
+  const cellOf = useCallback((target: Target): Cell => {
+    const known = live[keyOf(target)];
+    if (known) return known;
+    if (target === 'p') {
+      return { kind: post.myReaction, n: post.likeCount, kinds: post.reactionKinds };
+    }
+    return {
+      kind: post.myMediaReactions[target],
+      n: post.media[target]?.likeCount || 0,
+      kinds: post.mediaKinds[target] || {},
+    };
+  }, [live, post]);
+
+  useEffect(() => {
+    Animated.timing(fade, { toValue: 1, duration: 200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }).start();
+  }, [fade]);
+
+  // The follow graph answers for a seat only: the door refuses a guest, and the
+  // card paints the button as though nobody were following yet.
+  useEffect(() => {
+    if (!me) return;
+    askGraph(post.username);
+  }, [me, post.username]);
+
+  useEffect(() => {
+    if (me) readSaves();
+  }, [me]);
+
+  const own = !!me && me.id === post.authorId;
+  const promo = post.promo;
+  const promoId = post.promoId;
+  const paid = !!promo || post.promoted;
+  const media = post.media;
+  const total = cellOf('p').n + media.reduce((n, _, i) => n + cellOf(i).n, 0);
+  const mix = mixOf(cellOf('p').kinds, media.map((_, i) => cellOf(i).kinds));
+  const commentCount = Math.max(0, post.commentCount + added);
+  const saved = isSaved(post.id);
+  const graph = cellFor(post.username);
+  const asked = !!graph && graph.follow !== 'none';
+
+  /** The names the line prints. The reader's own take comes first, as on the site. */
+  const people = (() => {
+    const rows = post.people.map(p => ({ name: p.name, me: p.me }));
+    if (cellOf('p').kind && !rows.some(r => r.me)) return [{ name: '', me: true }, ...rows];
+    return rows;
+  })();
+
+  /** A tap leaves the feed for the thing somebody paid for. Nobody waits on the tally. */
+  const track = (kind: 'click' | 'profile') => {
+    if (!promoId || own) return;
+    void api.post(`/api/promotions/${promoId}/track/`, { event: kind }).catch(() => { /* the tap happened anyway */ });
+  };
+
+  /** The doors the app has no page behind yet: the site's own, opened as they stand. */
+  const openWeb = (path: string) => {
+    Linking.openURL(`${API_BASE}${path}`).catch(() => onToast(t('opensWeb')));
+  };
+
+  const applyReact = (target: Target, kind: ReactionKind) => {
+    if (!me) { onNeedSignIn(); return; }
+    const now = cellOf(target);
+    const off = now.kind === kind;
+    const nextKind = off ? undefined : kind;
+    const next: Cell = {
+      kind: nextKind,
+      n: Math.max(0, now.n + ((nextKind ? 1 : 0) - (now.kind ? 1 : 0))),
+      kinds: shift(now.kinds, now.kind, nextKind),
+    };
+    const id = keyOf(target);
+    setLive(prev => ({ ...prev, [id]: next }));
+    const targetType = target === 'p' ? 'post' : 'media';
+    const targetId = target === 'p' ? String(post.id) : `${post.id}#m${target}`;
+    const run = off
+      ? api.del('/api/reactions/toggle/', { target_type: targetType, target_id: targetId })
+      : api.post('/api/reactions/', { target_type: targetType, target_id: targetId, kind });
+    run.catch((err) => {
+      setLive(prev => ({ ...prev, [id]: now }));
+      onToast(err instanceof ApiError ? err.detail : 'Sign in to react.');
+    });
+  };
+
+  /**
+   * Opening the sheet is not a share, and neither is a sheet the reader closed
+   * without sending: the number moves only once the link actually left. The desk's
+   * ceiling is asked first, so a share past it stops at the button.
+   */
+  const doShare = async () => {
+    try {
+      const gate = await api.get<{ allowed?: boolean; detail?: string }>(`/api/posts/${post.id}/share/`);
+      if (gate?.allowed === false) { onToast(gate.detail || 'Wait a moment and share again.'); return; }
+    } catch { /* a desk that will not answer is no reason to stop a person sharing */ }
+    const url = `${API_BASE}/post/${post.id}`;
+    try {
+      const done = await Share.share({ url, message: `${post.name} on Exposing\n${post.text.slice(0, 140)}` });
+      if (done.action !== 'sharedAction') return;
+      setShares(n => n + 1);
+      try {
+        const row = await api.post<{ share_count?: number }>(`/api/posts/${post.id}/share/`, {});
+        if (typeof row?.share_count === 'number') setShares(row.share_count);
+      } catch { /* the link left anyway; the next read settles the number */ }
+    } catch {
+      onToast(url);
+    }
+  };
+
+  /** The app carries no clipboard, so the share sheet's own Copy does the job. */
+  const copyLink = async () => {
+    setMenu(false);
+    const url = `${API_BASE}/post/${post.id}`;
+    try {
+      const done = await Share.share({ url });
+      if (done.action === 'sharedAction') onToast(t('linkCopied'));
+    } catch {
+      onToast(url);
+    }
+  };
+
+  const block = async () => {
+    setMenu(false);
+    const before = cellFor(post.username);
+    setGraph(post.username, { follow: before?.follow || 'none', blocked: true });
+    try {
+      await api.post('/api/blocks/', { username: post.username });
+      onBlock(post.authorId);
+      onToast('Blocked. Their posts are out of your feed.');
+    } catch (err) {
+      setGraph(post.username, before || { follow: 'none', blocked: false });
+      onToast(err instanceof ApiError ? err.detail : 'Could not block.');
+    }
+  };
+
+  const unblock = async () => {
+    setMenu(false);
+    const before = cellFor(post.username);
+    setGraph(post.username, { follow: before?.follow || 'none', blocked: false });
+    try {
+      await api.del(`/api/blocks/${post.username}/`);
+      onToast('Unblocked.');
+    } catch (err) {
+      setGraph(post.username, before || { follow: 'none', blocked: true });
+      onToast(err instanceof ApiError ? err.detail : 'Could not unblock.');
+    }
+  };
+
+  const openTag = (token: string) => {
+    if (token.startsWith('#')) openWeb(`/explore?q=${encodeURIComponent(token)}`);
+    else openWeb(`/u/${token.slice(1)}`);
+  };
+
+  const openProfile = () => {
+    track('profile');
+    openWeb(`/u/${post.username}`);
+  };
+
+  const askText = post.text.trim() ? t('promoAsk', { text: post.text.trim().slice(0, 80) }) : t('promoAskBare');
+  const openAsk = () => {
+    track('click');
+    if (!me) { onNeedSignIn(); return; }
+    openWeb(`/messages/${post.username}?text=${encodeURIComponent(askText)}${promoId ? `&promo=${promoId}` : ''}`);
+  };
+
+  // The campaign row the site prints inside its own disclosure.
+  const target = promo
+    ? [
+      promo.category ? `#${promo.category}` : '',
+      `${promo.ageMin || 0}\u2013${promo.ageMax || 0}`,
+      promo.country || t('allLocations'),
+    ].filter(Boolean).join(' \u00b7 ') + (promo.cities?.length ? `: ${promo.cities.join(', ')}` : '')
+    : '';
+
+  const onBody = () => {
+    if (menu) { setMenu(false); return; }
+    if (why) { setWhy(false); return; }
+    setThread(v => !v);
+  };
+
+  if (promoHidden) return null;
+
+  return (
+    <Animated.View style={[s.card, { opacity: fade, borderBottomColor: theme.canvas }]}>
+      <Pressable onPress={onBody} style={s.body}>
+        {paid && (
+          <View style={s.promotedRow}>
+            <View style={s.promotedChip}>
+              <Ionicons name="bar-chart" size={14} color={theme.amberInk} />
+              <Text allowFontScaling={false} style={[s.promotedText, { color: theme.amberInk }]}>{t('promoted')}</Text>
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setWhy(v => !v)} style={s.promotedWhy} hitSlop={6}>
+              <Text allowFontScaling={false} style={[s.promotedText, { color: theme.muted }]}>{t('whySee')}</Text>
+            </Pressable>
+            {why && (
+              <View style={[s.promotedPop, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+                <Text style={[s.promotedCopy, { color: theme.ink }]}>{me ? t('promoWhy') : t('promoWhyGuest')}</Text>
+                {!!target && <Text style={[s.promotedCopy, { color: theme.muted }]}>{target}</Text>}
+                {!own && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={[s.menuItem, { borderTopColor: theme.line, borderTopWidth: 1 }]}
+                    onPress={() => { setPromoHidden(true); setWhy(false); onToast(t('promoHidden')); }}
+                  >
+                    <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('hidePromo')}</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+        <View style={s.top}>
+          <Pressable accessibilityRole="button" accessibilityLabel={post.username} onPress={openProfile} style={s.avatar}>
+            <Avatar person={{ id: post.authorId, name: post.name, username: post.username, avatar: post.avatar }} size={40} />
+          </Pressable>
+          <View style={s.content}>
+            <View style={s.header}>
+              <Pressable accessibilityRole="link" onPress={openProfile} style={s.name} hitSlop={4}>
+                <Ionicons name="create-outline" size={12} color={theme.titleLink} style={s.pencil} />
+                <Text allowFontScaling={false} numberOfLines={1} style={[s.nameText, { color: theme.titleLink }]}>
+                  {post.name || post.username}
+                </Text>
+              </Pressable>
+              {post.verified && <VerifiedBadge size={18} />}
+              {!!post.activity && (
+                <Text allowFontScaling={false} numberOfLines={1} style={[s.activity, { color: theme.muted }]}>
+                  {t(post.activity === 'cover' ? 'updatedCover' : 'updatedProfile')}
+                </Text>
+              )}
+              {(!!post.place || !!post.mood) && (
+                <Text allowFontScaling={false} numberOfLines={1} style={[s.context, { color: theme.muted }]}>
+                  {post.place ? (
+                    <Text onPress={() => openWeb(`/explore?q=${encodeURIComponent(post.place || '')}`)}>
+                      {`at ${post.place}`}
+                    </Text>
+                  ) : null}
+                  {post.place && post.mood ? ' ' : ''}
+                  {post.mood ? <Text style={{ fontWeight: '600' }}>{`feeling ${post.mood}`}</Text> : ''}
+                </Text>
+              )}
+              {!own && !asked && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => { if (!me) { onNeedSignIn(); return; } void tapFollow(post.username, onToast); }}
+                  style={s.follow}
+                  hitSlop={4}
+                >
+                  <Text allowFontScaling={false} style={[s.followText, { color: theme.red }]}>{t('follow')}</Text>
+                </Pressable>
+              )}
+              {!paid && (
+                <Text allowFontScaling={false} style={[s.time, { color: theme.muted }]}>{` \u00b7 ${ago(post.ts, lang)}`}</Text>
+              )}
+              {post.audience === 'followers' && (
+                <Ionicons name="people-outline" size={13} color={theme.muted} />
+              )}
+              {post.edited && (
+                <Text allowFontScaling={false} style={[s.edited, { color: theme.ink }]}>{` \u00b7 ${t('edited')}`}</Text>
+              )}
+              <View style={s.menuWrap}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="More"
+                  onPress={() => { setMenu(v => !v); setWhy(false); }}
+                  style={s.menuBtn}
+                  hitSlop={4}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={17} color={theme.ink} />
+                </Pressable>
+                {menu && (
+                  <View style={[s.menu, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+                    <Pressable accessibilityRole="button" onPress={() => void copyLink()} style={s.menuItem}>
+                      <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('copyLink')}</Text>
+                    </Pressable>
+                    {!own && (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => { setMenu(false); if (!me) { onNeedSignIn(); return; } setReporting(true); }}
+                        style={s.menuItem}
+                      >
+                        <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('report')}</Text>
+                      </Pressable>
+                    )}
+                    {!own && me && !graph?.blocked && (
+                      <Pressable accessibilityRole="button" onPress={() => void block()} style={s.menuItem}>
+                        <Text allowFontScaling={false} style={[s.menuText, { color: theme.brand }]}>{t('block')}</Text>
+                      </Pressable>
+                    )}
+                    {!own && me && graph?.blocked && (
+                      <Pressable accessibilityRole="button" onPress={() => void unblock()} style={s.menuItem}>
+                        <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('unblock')}</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {post.status !== 'live' && (
+              <View style={[s.stateNote, { backgroundColor: theme.brandTint, borderLeftColor: theme.brand }]}>
+                <Text style={[s.stateText, { color: theme.ink }]}>{t(post.status === 'removed' ? 'removed' : 'hidden')}</Text>
+              </View>
+            )}
+
+            {!!post.text && <Caption text={post.text} onOpenTag={openTag} />}
+          </View>
+        </View>
+
+        {!!post.notices.length && (
+          <View style={s.notices}>
+            <NoticeBanner notices={post.notices} />
+          </View>
+        )}
+      </Pressable>
+
+      {!!media.length && (
+        <MediaMosaic
+          media={media}
+          onOpen={(i) => { track('click'); setViewer(i); }}
+          onOpenClip={(i) => { track('click'); onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
+        />
+      )}
+
+      <Pressable onPress={onBody} style={s.body}>
+        {paid && !own && (
+          <View style={s.cta}>
+            <Text style={[s.ctaCopy, { color: theme.muted }]}>{t('promoTagline')}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={openAsk}
+              style={({ pressed }) => [s.ctaBtn, { backgroundColor: theme.surface }, pressed ? s.pressed : null]}
+            >
+              <Ionicons name="chatbubble-outline" size={17} color={theme.ink} />
+              <Text allowFontScaling={false} style={[s.ctaText, { color: theme.ink }]}>{t('messageNow')}</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {total > 0 && (
+          <View style={s.reactionRow}>
+            <ReactionSummary mix={mix} people={people} total={total} onOpen={() => setReactors(true)} />
+          </View>
+        )}
+
+        <View style={s.actions}>
+          <ReactionBar
+            kind={cellOf('p').kind}
+            count={total}
+            signedIn={!!me}
+            onReact={kind => applyReact('p', kind)}
+            onNeedSignIn={onNeedSignIn}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Comments"
+            onPress={() => setThread(v => !v)}
+            style={({ pressed }) => [
+              s.action,
+              pressed ? s.pressed : null,
+              thread ? { backgroundColor: theme.brandTint } : null,
+            ]}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={22} color={thread ? theme.brand : theme.actionInk} />
+            <Text allowFontScaling={false} style={[s.actionText, { color: thread ? theme.brand : theme.actionInk }]}>
+              {commentCount > 0 ? compact(commentCount) : ''}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share post"
+            onPress={() => void doShare()}
+            style={({ pressed }) => [s.action, pressed ? s.pressed : null]}
+          >
+            <Ionicons name="share-social-outline" size={22} color={theme.actionInk} />
+            <Text allowFontScaling={false} style={[s.actionText, { color: theme.actionInk }]}>
+              {shares > 0 ? compact(shares) : ''}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={saved ? t('unsave') : t('savePost')}
+            accessibilityState={{ selected: saved }}
+            onPress={() => {
+              if (!me) { onNeedSignIn(); return; }
+              const was = isSaved(post.id);
+              void flipSave(post.id, onToast).then(() => {
+                if (isSaved(post.id) !== was) onToast(was ? t('unsave') : t('saved'));
+              });
+            }}
+            style={({ pressed }) => [s.action, s.save, pressed ? s.pressed : null]}
+          >
+            <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={22} color={saved ? theme.brand : theme.actionInk} />
+          </Pressable>
+        </View>
+
+        {total === 0 && (
+          <Text allowFontScaling={false} style={[s.firstLike, { color: theme.muted }]}>
+            {'Be first one to like this.'}
+          </Text>
+        )}
+      </Pressable>
+
+      {thread && (
+        <CommentSheet
+          postId={post.id}
+          total={commentCount}
+          mix={mix}
+          reactionCount={total}
+          myReaction={cellOf('p').kind}
+          onReact={kind => applyReact('p', kind)}
+          onCount={delta => setAdded(a => a + delta)}
+          onClose={() => setThread(false)}
+          onToast={onToast}
+        />
+      )}
+
+      {viewer !== null && media[viewer] && (
+        <MediaViewer
+          post={post}
+          index={viewer}
+          media={media}
+          signedIn={!!me}
+          onNeedSignIn={onNeedSignIn}
+          tally={(i) => {
+            const cell = cellOf(i);
+            return { count: cell.n, mix: mixOf(cell.kinds), mine: cell.kind };
+          }}
+          onReact={(i, kind) => applyReact(i, kind)}
+          onComment={(_, delta) => setAdded(a => a + delta)}
+          onShare={() => void doShare()}
+          onOpenClip={(i) => { onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
+          onClose={() => setViewer(null)}
+          onToast={onToast}
+        />
+      )}
+
+      {reactors && (
+        <ReactorsSheet
+          postId={post.id}
+          total={total}
+          counts={cellOf('p').kinds}
+          onClose={() => setReactors(false)}
+          onToast={onToast}
+        />
+      )}
+
+      {reporting && (
+        <ReportSheet
+          targetType="post"
+          targetId={String(post.id)}
+          onClose={() => setReporting(false)}
+          onToast={onToast}
+        />
+      )}
+    </Animated.View>
+  );
+}
+
+const s = StyleSheet.create({
+  // .post: 14/12/10 padding and the band of page colour that separates one card
+  // from the next. The seven point air between the parts is carried by the two
+  // blocks the shelf of media sits between.
+  card: {
+    paddingTop: 14,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    gap: 7,
+    borderBottomWidth: 8,
+  },
+  body: { gap: 7 },
+
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  avatar: { width: 40, height: 40, flexShrink: 0 },
+  content: { flex: 1, minWidth: 0 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
+  name: { flexDirection: 'row', alignItems: 'center', maxWidth: 130, flexShrink: 0 },
+  nameText: { fontSize: 13.5, fontWeight: '600', flexShrink: 1 },
+  pencil: { marginRight: 4 },
+  activity: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  context: { fontSize: 13, flexShrink: 1 },
+  follow: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, flexShrink: 0 },
+  followText: { fontSize: 13.5, fontWeight: '800' },
+  time: { fontSize: 10, flexShrink: 0 },
+  edited: { fontSize: 15, flexShrink: 0 },
+  menuWrap: { marginLeft: 'auto', flexShrink: 0, position: 'relative' },
+  menuBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  menu: {
+    position: 'absolute',
+    right: 0,
+    top: 30,
+    minWidth: 170,
+    padding: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    zIndex: 20,
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  menuItem: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 7 },
+  menuText: { fontSize: 13 },
+
+  promotedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, position: 'relative' },
+  promotedChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  promotedText: { fontSize: 11 },
+  promotedWhy: { marginLeft: 'auto' },
+  promotedPop: {
+    position: 'absolute',
+    top: 24,
+    left: 0,
+    maxWidth: 300,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 6,
+    zIndex: 15,
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  promotedCopy: { fontSize: 12.5, lineHeight: 18 },
+
+  stateNote: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderLeftWidth: 3,
+    borderRadius: 4,
+    marginVertical: 8,
+  },
+  stateText: { fontSize: 13 },
+
+  caption: { marginTop: 1, marginBottom: 6, position: 'relative' },
+  text: { fontSize: 14, lineHeight: 21 },
+  twin: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  toggle: { paddingVertical: 2, alignSelf: 'flex-start' },
+  toggleText: { fontSize: 12, fontWeight: '600' },
+
+  // The site gives a notice no margin of its own inside a post; the shared banner
+  // carries ten, so the card takes it back.
+  notices: { marginBottom: -10 },
+
+  cta: { gap: 7, paddingTop: 8, paddingHorizontal: 10 },
+  ctaCopy: { fontSize: 12.5, lineHeight: 17.5 },
+  ctaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+  },
+  ctaText: { fontSize: 14, fontWeight: '800' },
+
+  reactionRow: { marginTop: -1, marginBottom: -11 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
+  action: {
+    minWidth: 52,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+  },
+  actionText: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  save: { marginLeft: 'auto' },
+  pressed: { transform: [{ scale: 0.95 }], opacity: 0.9 },
+  firstLike: { paddingLeft: 6, marginTop: -5, marginBottom: 3, fontSize: 10, lineHeight: 14 },
+});

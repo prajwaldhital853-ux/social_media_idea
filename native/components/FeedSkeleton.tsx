@@ -1,0 +1,79 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useApp } from '../lib/AppContext';
+
+/**
+ * The two grey rows the site shows while page one is still on the wire, and the
+ * band that travels across them. The page keeps one clock so every skeleton on it
+ * shimmers in step, the way one shared background-position does in CSS.
+ */
+const Clock = createContext<Animated.Value | null>(null);
+
+function Bar({ width, height, round = 8 }: { width: number | `${number}%`; height: number; round?: number }) {
+  const { theme } = useApp();
+  const t = useContext(Clock);
+  const [w, setW] = useState(0);
+  const band = 150;
+  const travel = t && w
+    ? { transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-band, w] }) }] }
+    : undefined;
+  return (
+    <View
+      onLayout={e => setW(e.nativeEvent.layout.width)}
+      style={{ width, height, borderRadius: round, backgroundColor: theme.surface, overflow: 'hidden' }}
+    >
+      {t ? (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, { width: band, backgroundColor: theme.tint }, travel]}
+          pointerEvents="none"
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export default function FeedSkeleton() {
+  const { theme } = useApp();
+  const t = useContext(Clock);
+  return (
+    <View style={[s.card, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+      <View style={s.head}>
+        <Bar width={44} height={44} round={22} />
+        <View style={s.lines}>
+          <Bar width="62%" height={11} />
+          <Bar width="40%" height={9} />
+        </View>
+      </View>
+      <Bar width="100%" height={180} round={12} />
+      <View style={s.lines}>
+        <Bar width="88%" height={11} />
+        <Bar width="64%" height={9} />
+      </View>
+    </View>
+  );
+}
+
+/** One 1.3s linear loop, shared by every skeleton the screen paints. */
+export function ShimmerClock({ children }: { children: React.ReactNode }) {
+  const value = React.useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(value, { toValue: 1, duration: 1300, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [value]);
+  return <Clock.Provider value={value}>{children}</Clock.Provider>;
+}
+
+const s = StyleSheet.create({
+  card: {
+    gap: 12,
+    marginBottom: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    padding: 16,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  lines: { flex: 1, gap: 7 },
+});
