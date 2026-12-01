@@ -17,6 +17,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.comments import tallies
+from apps.comments.models import Comment
 from apps.common.emails import queue_welcome_email
 from apps.common.ratelimit import client_ip, enforce
 from apps.common.rules import rate
@@ -601,9 +603,18 @@ def _verify_otp(request, force_purpose=None):
         # The row goes first, then the pictures it pointed at: a cascade cannot
         # reach MediaBlob, and a blob left behind is somebody's face in a table
         # nobody can see it from.
+        #
+        # The threads this person spoke in belong to other accounts and stay up, so
+        # each post they wrote under is told how many of its rows just went.
+        under_others = list(
+            Comment.objects.filter(author=user)
+            .exclude(post__author=user)
+            .values_list('post_id', flat=True).distinct()
+        )
         _purge_media(user)
         with purging_ledger():
             user.delete()
+        tallies.reconcile(under_others)
         response = Response({'detail': 'Your account and all of its data have been deleted.'})
         return clear_auth_cookies(response)
     if otp.purpose == 'unlock':

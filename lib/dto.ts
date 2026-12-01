@@ -187,11 +187,10 @@ export function mapPost(row: any): Post {
     activity: row.activity === 'profile' || row.activity === 'cover' ? row.activity : undefined,
     audience: row.audience === 'followers' ? 'followers' : 'public',
     likes: amount(row.like_count),
-    // Every comment the post still has counts: a reply the reader wrote and a
-    // word left on one picture of a multi-picture post are both comments, even
-    // though the first hangs under its parent and the second also sits in that
-    // picture's own thread. Counted once, wherever it is read.
-    comments: amount(row.comment_total ?? row.comment_count),
+    // The number the post keeps for itself. A reply the reader wrote and a word
+    // left on one picture of a multi-picture post are both comments, so the
+    // server has already folded both in: one comment, one count, wherever read.
+    comments: amount(row.comment_count),
     shares: amount(row.share_count),
     views: amount(row.views),
     reactionKinds: row.reaction_kinds || undefined,

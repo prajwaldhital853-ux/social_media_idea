@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 from django.db.models import Count, F, Q
-from django.db.models.functions import Greatest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -11,6 +10,7 @@ from rest_framework.response import Response
 
 from apps.adminpanel import rbac
 from apps.accounts.models import User
+from apps.comments import tallies
 from apps.comments.models import Comment
 from apps.common.emails import queue_report_email
 from apps.common.pagination import KeysetPagination
@@ -108,7 +108,10 @@ def _auto_hide_if_piled_on(report):
     row.status = hidden
     row.save(update_fields=['status'])
     if report.target_type == Report.Target.COMMENT:
-        Post.objects.filter(pk=row.post_id).update(comment_count=Greatest(F('comment_count') - 1, 0))
+        # A row going under buries the thread hanging from it as well, which is
+        # more than one off the tally the card wears, so the number is read again
+        # from the rows instead of moved by hand.
+        tallies.reconcile([row.post_id])
     kind = report.target_type
     posted = '' if kind == Report.Target.LISTING else \
         f', posted {timezone.localtime(row.created_at):%d %b %Y at %H:%M},'
@@ -140,12 +143,11 @@ def _remove_target(report, actor):
     elif kind == 'comment' and tid.isdigit():
         content = Comment.objects.filter(pk=int(tid)).first()
         if content and content.status != Comment.Status.REMOVED:
-            was_live = content.status == Comment.Status.LIVE
             content.status = Comment.Status.REMOVED
             content.save(update_fields=['status'])
-            # A held comment already paid the counter when it was hidden.
-            if was_live:
-                Post.objects.filter(pk=content.post_id).update(comment_count=Greatest(F('comment_count') - 1, 0))
+            # Whether it was live or already held, the rows under it move with it,
+            # so this reads the tally instead of guessing how much came off.
+            tallies.reconcile([content.post_id])
             owner = content.author
     elif kind == 'listing' and tid.isdigit():
         content = Listing.objects.filter(pk=int(tid)).first()

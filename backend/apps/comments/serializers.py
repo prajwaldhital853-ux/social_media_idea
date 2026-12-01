@@ -22,7 +22,6 @@ class CommentSerializer(serializers.ModelSerializer):
     author_name = serializers.CharField(source='author.profile.display_name', read_only=True)
     author_avatar_url = serializers.CharField(source='author.profile.avatar_url', read_only=True)
     author_verified = serializers.BooleanField(source='author.profile.verified', read_only=True)
-    reply_count = serializers.SerializerMethodField()
     my_reaction = serializers.SerializerMethodField()
     is_post_author = serializers.SerializerMethodField()
     notices = serializers.SerializerMethodField()

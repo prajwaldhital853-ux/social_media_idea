@@ -285,9 +285,9 @@ def comment_totals(post_ids):
 
     A comment a rule took down keeps its own replies live, and nobody reaches
     them because a thread opens from its parent, so those rows are not counted
-    either. Counting the live rows instead of trusting a stored tally also means
-    the number falls the moment a comment leaves — by its author, by a spam
-    rule, or by the desk.
+    either. This is the rule the stored tallies are healed against rather than the
+    question a page asks: a card reads its column, and every door that moves a row
+    moves the number with it, so the count still falls the moment a comment leaves.
     """
     from django.db.models import Count, Q
 
@@ -328,3 +328,24 @@ def media_totals(post_ids):
     for row in rows:
         per_post.setdefault(str(row['post_id']), {})[str(row['media_index'])] = row['n']
     return per_post
+
+
+def reply_totals(post_ids):
+    """How many live replies each comment of these posts has, keyed by its parent.
+
+    The thread's toggle wore a grouped join of its own beside the rows it was
+    already fetching; the number is a column now. This is what the heal reads, and
+    it follows the same relation the page annotated, so a reply weighs on its parent
+    whether or not that parent is still up.
+    """
+    from django.db.models import Count
+
+    from apps.comments.models import Comment
+
+    keys = [pk for pk in post_ids if pk not in (None, '')]
+    if not keys:
+        return {}
+    rows = (Comment.objects
+            .filter(parent__post_id__in=keys, status=Comment.Status.LIVE)
+            .order_by().values('parent_id').annotate(n=Count('pk')))
+    return {str(row['parent_id']): row['n'] for row in rows}
