@@ -2807,7 +2807,10 @@ a.trend-item:hover { text-decoration: none; }
 .city-pick input { width: 100%; }
 .city-pick-list {
   position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0;
-  margin: 0; padding: 4px; list-style: none; max-height: 214px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none;
+  /* Four names and the shoulder of a fifth: a list that fills the phone reads as a
+     wall, and the cut row is what tells a reader there is more under it. */
+  max-height: 148px; overflow-y: auto; overscroll-behavior: contain;
   border: 1px solid var(--line); border-radius: 9px;
   background: var(--paper); box-shadow: 0 12px 28px rgba(0, 0, 0, .16);
 }

@@ -41,7 +41,10 @@ const CityPicker = forwardRef<HTMLInputElement, CityPickerProps>(function CityPi
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(-1);
   const box = useRef<HTMLDivElement>(null);
+  const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const matches = suggestCities(text, exclude);
+
+  useEffect(() => () => { if (closing.current) clearTimeout(closing.current); }, []);
 
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -54,8 +57,15 @@ const CityPicker = forwardRef<HTMLInputElement, CityPickerProps>(function CityPi
   // The caller owns what the box is left holding: a profile keeps the name it picked,
   // a campaign list empties the box and puts the name in its chips instead.
   const pick = (name: string) => {
+    if (closing.current) clearTimeout(closing.current);
     onPick(name);
     setOpen(false);
+    setAt(-1);
+  };
+
+  const show = () => {
+    if (closing.current) clearTimeout(closing.current);
+    setOpen(true);
     setAt(-1);
   };
 
@@ -76,10 +86,13 @@ const CityPicker = forwardRef<HTMLInputElement, CityPickerProps>(function CityPi
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         placeholder={placeholder}
-        onChange={e => { onText(e.target.value); setOpen(true); setAt(-1); }}
-        onFocus={() => { setOpen(true); setAt(-1); }}
+        onChange={e => { onText(e.target.value); show(); }}
+        onFocus={show}
         onBlur={() => {
-          setOpen(false);
+          // Held open a moment past the blur so a tap on a row still arrives; a
+          // finger leaves the box before its click is through.
+          if (closing.current) clearTimeout(closing.current);
+          closing.current = setTimeout(() => setOpen(false), 180);
           const exact = findCity(text);
           // A name that happens to be spelled right is an answer, whatever the reader
           // meant by typing it and walking away.
@@ -90,6 +103,7 @@ const CityPicker = forwardRef<HTMLInputElement, CityPickerProps>(function CityPi
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             if (!matches.length) return;
             e.preventDefault();
+            if (closing.current) clearTimeout(closing.current);
             setOpen(true);
             const step = e.key === 'ArrowDown' ? 1 : -1;
             setAt(prev => (prev < 0
@@ -114,9 +128,14 @@ const CityPicker = forwardRef<HTMLInputElement, CityPickerProps>(function CityPi
               role="option"
               aria-selected={i === at}
               className={i === at ? 'on' : ''}
-              // Taken on the way down: a touch lifts the focus out of the box first, and
-              // the list would be gone before the finger ever finished its tap.
-              onPointerDown={e => { e.preventDefault(); pick(name); }}
+              // A mouse is taken on the way down: it lifts the focus out of the box
+              // first, and the list would be gone before the click ever landed. A finger
+              // is taken on the click instead, so dragging the list scrolls it rather than
+              // choosing whichever name happened to sit under the thumb.
+              onPointerDown={e => {
+                if (e.pointerType === 'mouse') { e.preventDefault(); pick(name); }
+              }}
+              onClick={() => pick(name)}
               onPointerEnter={() => setAt(i)}
             >
               {name}
