@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, Dimensions, Easing, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { Post, ReactionKind, ago, compact, mixOf } from '../lib/feed';
@@ -8,6 +7,8 @@ import {
   askGraph, cellFor, flipSave, isSaved, readSaves, setGraph, tapFollow, useGraph,
 } from '../lib/graph';
 import Avatar from './Avatar';
+import Icon from './Icon';
+import Popover, { type Anchor } from './Popover';
 import VerifiedBadge from './VerifiedBadge';
 import NoticeBanner from './NoticeBanner';
 import MediaMosaic from './MediaMosaic';
@@ -104,20 +105,27 @@ function Caption({ text, onOpenTag }: { text: string; onOpenTag: (token: string)
   );
 }
 
-export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
+function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
   const { theme, me, lang, t } = useApp();
   useGraph();
   const [live, setLive] = useState<Record<string, Cell>>({});
   const [added, setAdded] = useState(0);
   const [shares, setShares] = useState(post.shareCount);
-  const [menu, setMenu] = useState(false);
-  const [why, setWhy] = useState(false);
+  const [menuAt, setMenuAt] = useState<Anchor | null>(null);
+  const [whyAt, setWhyAt] = useState<Anchor | null>(null);
   const [promoHidden, setPromoHidden] = useState(false);
   const [thread, setThread] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
   const [reactors, setReactors] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const menuBtn = useRef<View>(null);
+  const whyBtn = useRef<View>(null);
   const fade = useRef(new Animated.Value(0)).current;
+
+  /** A popover is placed by the button that opened it, measured before it shows. */
+  const showAt = (node: React.ComponentRef<typeof View>, set: (a: Anchor) => void) => {
+    node.measureInWindow((x, y, w, h) => set({ x, y, w, h }));
+  };
 
   const cellOf = useCallback((target: Target): Cell => {
     const known = live[keyOf(target)];
@@ -226,7 +234,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
 
   /** The app carries no clipboard, so the share sheet's own Copy does the job. */
   const copyLink = async () => {
-    setMenu(false);
+    setMenuAt(null);
     const url = `${API_BASE}/post/${post.id}`;
     try {
       const done = await Share.share({ url });
@@ -237,7 +245,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
   };
 
   const block = async () => {
-    setMenu(false);
+    setMenuAt(null);
     const before = cellFor(post.username);
     setGraph(post.username, { follow: before?.follow || 'none', blocked: true });
     try {
@@ -251,7 +259,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
   };
 
   const unblock = async () => {
-    setMenu(false);
+    setMenuAt(null);
     const before = cellFor(post.username);
     setGraph(post.username, { follow: before?.follow || 'none', blocked: false });
     try {
@@ -290,12 +298,13 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
     : '';
 
   const onBody = () => {
-    if (menu) { setMenu(false); return; }
-    if (why) { setWhy(false); return; }
+    if (menuAt) { setMenuAt(null); return; }
+    if (whyAt) { setWhyAt(null); return; }
     setThread(v => !v);
   };
 
   if (promoHidden) return null;
+  const win = Dimensions.get('window');
 
   return (
     <Animated.View style={[s.card, { opacity: fade, borderBottomColor: theme.canvas }]}>
@@ -303,27 +312,18 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
         {paid && (
           <View style={s.promotedRow}>
             <View style={s.promotedChip}>
-              <Ionicons name="bar-chart" size={14} color={theme.amberInk} />
+              <Icon name="chart" size={14} color={theme.amberInk} />
               <Text allowFontScaling={false} style={[s.promotedText, { color: theme.amberInk }]}>{t('promoted')}</Text>
             </View>
-            <Pressable accessibilityRole="button" onPress={() => setWhy(v => !v)} style={s.promotedWhy} hitSlop={6}>
-              <Text allowFontScaling={false} style={[s.promotedText, { color: theme.muted }]}>{t('whySee')}</Text>
-            </Pressable>
-            {why && (
-              <View style={[s.promotedPop, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-                <Text style={[s.promotedCopy, { color: theme.ink }]}>{me ? t('promoWhy') : t('promoWhyGuest')}</Text>
-                {!!target && <Text style={[s.promotedCopy, { color: theme.muted }]}>{target}</Text>}
-                {!own && (
-                  <Pressable
-                    accessibilityRole="button"
-                    style={[s.menuItem, { borderTopColor: theme.line, borderTopWidth: 1 }]}
-                    onPress={() => { setPromoHidden(true); setWhy(false); onToast(t('promoHidden')); }}
-                  >
-                    <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('hidePromo')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
+            <View ref={whyBtn} style={s.promotedWhy}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => (whyAt ? setWhyAt(null) : showAt(whyBtn.current!, setWhyAt))}
+                hitSlop={6}
+              >
+                <Text allowFontScaling={false} style={[s.promotedText, { color: theme.muted }]}>{t('whySee')}</Text>
+              </Pressable>
+            </View>
           </View>
         )}
 
@@ -334,7 +334,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
           <View style={s.content}>
             <View style={s.header}>
               <Pressable accessibilityRole="link" onPress={openProfile} style={s.name} hitSlop={4}>
-                <Ionicons name="create-outline" size={12} color={theme.titleLink} style={s.pencil} />
+                <Icon name="edit" size={13} color={theme.titleLink} style={s.pencil} />
                 <Text allowFontScaling={false} numberOfLines={1} style={[s.nameText, { color: theme.titleLink }]}>
                   {post.name || post.username}
                 </Text>
@@ -370,47 +370,25 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
                 <Text allowFontScaling={false} style={[s.time, { color: theme.muted }]}>{` \u00b7 ${ago(post.ts, lang)}`}</Text>
               )}
               {post.audience === 'followers' && (
-                <Ionicons name="people-outline" size={13} color={theme.muted} />
+                <Icon name="users" size={13} color={theme.muted} />
               )}
               {post.edited && (
                 <Text allowFontScaling={false} style={[s.edited, { color: theme.ink }]}>{` \u00b7 ${t('edited')}`}</Text>
               )}
-              <View style={s.menuWrap}>
+              <View ref={menuBtn} style={s.menuWrap}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="More"
-                  onPress={() => { setMenu(v => !v); setWhy(false); }}
+                  onPress={() => {
+                    if (menuAt) { setMenuAt(null); return; }
+                    setWhyAt(null);
+                    if (menuBtn.current) showAt(menuBtn.current, setMenuAt);
+                  }}
                   style={s.menuBtn}
                   hitSlop={4}
                 >
-                  <Ionicons name="ellipsis-horizontal" size={17} color={theme.ink} />
+                  <Icon name="dots" size={24} color={theme.ink} />
                 </Pressable>
-                {menu && (
-                  <View style={[s.menu, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-                    <Pressable accessibilityRole="button" onPress={() => void copyLink()} style={s.menuItem}>
-                      <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('copyLink')}</Text>
-                    </Pressable>
-                    {!own && (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => { setMenu(false); if (!me) { onNeedSignIn(); return; } setReporting(true); }}
-                        style={s.menuItem}
-                      >
-                        <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('report')}</Text>
-                      </Pressable>
-                    )}
-                    {!own && me && !graph?.blocked && (
-                      <Pressable accessibilityRole="button" onPress={() => void block()} style={s.menuItem}>
-                        <Text allowFontScaling={false} style={[s.menuText, { color: theme.brand }]}>{t('block')}</Text>
-                      </Pressable>
-                    )}
-                    {!own && me && graph?.blocked && (
-                      <Pressable accessibilityRole="button" onPress={() => void unblock()} style={s.menuItem}>
-                        <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('unblock')}</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
               </View>
             </View>
 
@@ -448,7 +426,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
               onPress={openAsk}
               style={({ pressed }) => [s.ctaBtn, { backgroundColor: theme.surface }, pressed ? s.pressed : null]}
             >
-              <Ionicons name="chatbubble-outline" size={17} color={theme.ink} />
+              <Icon name="msg" size={17} color={theme.ink} />
               <Text allowFontScaling={false} style={[s.ctaText, { color: theme.ink }]}>{t('messageNow')}</Text>
             </Pressable>
           </View>
@@ -478,7 +456,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
               thread ? { backgroundColor: theme.brandTint } : null,
             ]}
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={22} color={thread ? theme.brand : theme.actionInk} />
+            <Icon name="comment" size={22} color={thread ? theme.brand : theme.actionInk} />
             <Text allowFontScaling={false} style={[s.actionText, { color: thread ? theme.brand : theme.actionInk }]}>
               {commentCount > 0 ? compact(commentCount) : ''}
             </Text>
@@ -489,7 +467,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
             onPress={() => void doShare()}
             style={({ pressed }) => [s.action, pressed ? s.pressed : null]}
           >
-            <Ionicons name="share-social-outline" size={22} color={theme.actionInk} />
+            <Icon name="share" size={22} color={theme.actionInk} />
             <Text allowFontScaling={false} style={[s.actionText, { color: theme.actionInk }]}>
               {shares > 0 ? compact(shares) : ''}
             </Text>
@@ -507,7 +485,7 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
             }}
             style={({ pressed }) => [s.action, s.save, pressed ? s.pressed : null]}
           >
-            <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={22} color={saved ? theme.brand : theme.actionInk} />
+            <Icon name={saved ? 'bookmarkFill' : 'bookmark'} size={22} color={saved ? theme.brand : theme.actionInk} />
           </Pressable>
         </View>
 
@@ -517,6 +495,53 @@ export default function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props
           </Text>
         )}
       </Pressable>
+
+      {menuAt && (
+        <Popover anchor={menuAt} width={170} screen={win} onClose={() => setMenuAt(null)}>
+          <View style={[s.menu, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+            <Pressable accessibilityRole="button" onPress={() => void copyLink()} style={s.menuItem}>
+              <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('copyLink')}</Text>
+            </Pressable>
+            {!own && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => { setMenuAt(null); if (!me) { onNeedSignIn(); return; } setReporting(true); }}
+                style={s.menuItem}
+              >
+                <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('report')}</Text>
+              </Pressable>
+            )}
+            {!own && me && !graph?.blocked && (
+              <Pressable accessibilityRole="button" onPress={() => void block()} style={s.menuItem}>
+                <Text allowFontScaling={false} style={[s.menuText, { color: theme.brand }]}>{t('block')}</Text>
+              </Pressable>
+            )}
+            {!own && me && graph?.blocked && (
+              <Pressable accessibilityRole="button" onPress={() => void unblock()} style={s.menuItem}>
+                <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('unblock')}</Text>
+              </Pressable>
+            )}
+          </View>
+        </Popover>
+      )}
+
+      {whyAt && (
+        <Popover anchor={whyAt} width={300} align="left" gap={8} screen={win} onClose={() => setWhyAt(null)}>
+          <View style={[s.promotedPop, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+            <Text style={[s.promotedCopy, { color: theme.ink }]}>{me ? t('promoWhy') : t('promoWhyGuest')}</Text>
+            {!!target && <Text style={[s.promotedCopy, { color: theme.muted }]}>{target}</Text>}
+            {!own && (
+              <Pressable
+                accessibilityRole="button"
+                style={[s.menuItem, { borderTopColor: theme.line, borderTopWidth: 1 }]}
+                onPress={() => { setPromoHidden(true); setWhyAt(null); onToast(t('promoHidden')); }}
+              >
+                <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('hidePromo')}</Text>
+              </Pressable>
+            )}
+          </View>
+        </Popover>
+      )}
 
       {thread && (
         <CommentSheet
@@ -591,8 +616,8 @@ const s = StyleSheet.create({
   avatar: { width: 40, height: 40, flexShrink: 0 },
   content: { flex: 1, minWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
-  name: { flexDirection: 'row', alignItems: 'center', maxWidth: 130, flexShrink: 0 },
-  nameText: { fontSize: 13.5, fontWeight: '600', flexShrink: 1 },
+  name: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 },
+  nameText: { fontSize: 15, fontWeight: '600', flexShrink: 1 },
   pencil: { marginRight: 4 },
   activity: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
   context: { fontSize: 13, flexShrink: 1 },
@@ -600,17 +625,13 @@ const s = StyleSheet.create({
   followText: { fontSize: 13.5, fontWeight: '800' },
   time: { fontSize: 10, flexShrink: 0 },
   edited: { fontSize: 15, flexShrink: 0 },
-  menuWrap: { marginLeft: 'auto', flexShrink: 0, position: 'relative' },
+  menuWrap: { marginLeft: 'auto', flexShrink: 0 },
   menuBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   menu: {
-    position: 'absolute',
-    right: 0,
-    top: 30,
     minWidth: 170,
     padding: 5,
     borderRadius: 12,
     borderWidth: 1,
-    zIndex: 20,
     shadowColor: '#000000',
     shadowOpacity: 0.18,
     shadowRadius: 18,
@@ -625,15 +646,11 @@ const s = StyleSheet.create({
   promotedText: { fontSize: 11 },
   promotedWhy: { marginLeft: 'auto' },
   promotedPop: {
-    position: 'absolute',
-    top: 24,
-    left: 0,
     maxWidth: 300,
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
     gap: 6,
-    zIndex: 15,
     shadowColor: '#000000',
     shadowOpacity: 0.18,
     shadowRadius: 18,
@@ -692,3 +709,5 @@ const s = StyleSheet.create({
   pressed: { transform: [{ scale: 0.95 }], opacity: 0.9 },
   firstLike: { paddingLeft: 6, marginTop: -5, marginBottom: 3, fontSize: 10, lineHeight: 14 },
 });
+
+export default React.memo(PostCard);

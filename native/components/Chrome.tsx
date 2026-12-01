@@ -1,8 +1,16 @@
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useRef } from 'react';
+import {
+  Animated,
+  Easing,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
+import Icon, { type IconName } from './Icon';
 
 /**
  * The three bars the phone site wears: the top bar with the brand, the search pill
@@ -52,7 +60,7 @@ export function TopBar({
         onPress={onDrawer}
         style={[s.circle, { backgroundColor: theme.tint }]}
       >
-        <Ionicons name="menu" size={20} color={theme.ink} />
+        <Icon name="menu" size={20} color={theme.ink} />
       </Pressable>
       <View style={s.brand}>
         <Image
@@ -68,7 +76,7 @@ export function TopBar({
         onPress={onSearch}
         style={[s.search, { backgroundColor: theme.surface }]}
       >
-        <Ionicons name="search" size={16} color={theme.muted} />
+        <Icon name="search" size={16} color={theme.muted} />
         <Text allowFontScaling={false} numberOfLines={1} style={[s.searchText, { color: theme.muted }]}>
           {t('search')} Exposing
         </Text>
@@ -79,7 +87,7 @@ export function TopBar({
         onPress={onBell}
         style={[s.circle, { backgroundColor: theme.tint }]}
       >
-        <Ionicons name="notifications-outline" size={20} color={theme.ink} />
+        <Icon name="bell" size={20} color={theme.ink} />
         {unread > 0 && (
           <View style={[s.badge, { backgroundColor: theme.brand }]}>
             <Text allowFontScaling={false} style={s.badgeText}>
@@ -94,31 +102,21 @@ export function TopBar({
         onPress={() => setMode(mode === 'dark' ? 'light' : 'dark')}
         style={[s.circle, { backgroundColor: theme.tint }]}
       >
-        <Ionicons
-          name={mode === 'dark' ? 'moon' : 'sunny-outline'}
-          size={20}
-          color={theme.ink}
-        />
+        <Icon name={mode === 'dark' ? 'moon' : 'sun'} size={20} color={theme.ink} />
       </Pressable>
     </View>
   );
 }
 
-const TABS: { key: string; label: 'home' | 'video' | 'messages' | 'marketplace' | 'profile'; icon: keyof typeof IONS }[] = [
+// The site keeps one glyph per tab and only changes its colour: `IC.home`, `IC.video`,
+// `IC.msg`, `IC.store`, `IC.user`, active or not.
+const TABS: { key: string; label: 'home' | 'video' | 'messages' | 'marketplace' | 'profile'; icon: IconName }[] = [
   { key: '/', label: 'home', icon: 'home' },
   { key: '/video', label: 'video', icon: 'video' },
-  { key: '/messages', label: 'messages', icon: 'chat' },
+  { key: '/messages', label: 'messages', icon: 'msg' },
   { key: '/marketplace', label: 'marketplace', icon: 'store' },
-  { key: '/me', label: 'profile', icon: 'person' },
+  { key: '/me', label: 'profile', icon: 'user' },
 ];
-
-const IONS = {
-  home: ['home-outline', 'home'],
-  video: ['videocam-outline', 'videocam'],
-  chat: ['chatbubble-ellipses-outline', 'chatbubble-ellipses'],
-  store: ['storefront-outline', 'storefront'],
-  person: ['person-outline', 'person'],
-} as const;
 
 export function BottomNav({
   active,
@@ -148,7 +146,6 @@ export function BottomNav({
         const on = tab.key === active;
         const fresh = tab.key === '/' && feedNew > 0 ? feedNew : 0;
         const chat = tab.key === '/messages' ? unreadMsg : 0;
-        const [off, solid] = IONS[tab.icon];
         return (
           <Pressable
             key={tab.key}
@@ -158,7 +155,7 @@ export function BottomNav({
             onPress={() => onTab(tab.key)}
             style={s.tab}
           >
-            <Ionicons name={on ? solid : off} size={24} color={on ? theme.brand : theme.muted} />
+            <Icon name={tab.icon} size={24} color={on ? theme.brand : theme.muted} />
             {fresh > 0 && (
               <View style={s.new}>
                 <Text allowFontScaling={false} style={s.newText}>
@@ -181,7 +178,12 @@ export function BottomNav({
   );
 }
 
-/** The round Post button: 54 at the top of the feed, 48 once the reader starts going down. */
+/**
+ * The round Post button: 54 at the top of the feed, 48 once the reader starts going
+ * down, with the word "Post" giving way to a plus. The site crosses these with one
+ * 240ms transition, so the whole swap rides a single animated value rather than
+ * jumping between two static trees the way the first port did.
+ */
 export function PostFab({
   compact,
   onPress,
@@ -191,60 +193,98 @@ export function PostFab({
 }) {
   const { theme } = useApp();
   const insets = useSafeAreaInsets();
-  const size = compact ? 48 : 54;
+  const anim = useRef(new Animated.Value(compact ? 1 : 0)).current;
+  const pressed = useRef(new Animated.Value(0)).current;
+  const [labelOn, plusOn] = useRef([
+    new Animated.Value(compact ? 0 : 1),
+    new Animated.Value(compact ? 1 : 0),
+  ]).current;
+
+  useEffect(() => {
+    const to = compact ? 1 : 0;
+    Animated.parallel([
+      Animated.timing(anim, { toValue: to, duration: 240, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(labelOn, { toValue: to ? 0 : 1, duration: 180, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(plusOn, { toValue: to ? 1 : 0, duration: 180, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]).start();
+  }, [compact, anim, labelOn, plusOn]);
+
+  // The box shrinks 54 to 48, which a native-driven transform says as a scale.
+  const boxScale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 48 / 54] });
+  const labelScale = labelOn.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] });
+  const plusScale = plusOn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] });
+  const plusTurn = plusOn.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] });
+  const pressScale = pressed.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] });
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Create post or reel"
-      onPress={onPress}
-      style={({ pressed }) => [
+    <Animated.View
+      style={[
         s.fab,
         {
-          width: size,
-          height: size,
-          right: 16,
           bottom: 76 + insets.bottom,
-          backgroundColor: pressed ? theme.brandD : theme.brand,
+          backgroundColor: theme.brand,
           shadowColor: theme.brandRing,
+          transform: [{ scale: boxScale }, { scale: pressScale }],
         },
       ]}
+      pointerEvents="box-none"
     >
-      <Text
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Create post or reel"
+        onPress={onPress}
+        onPressIn={() => Animated.timing(pressed, { toValue: 1, duration: 120, useNativeDriver: true }).start()}
+        onPressOut={() => Animated.timing(pressed, { toValue: 0, duration: 180, useNativeDriver: true }).start()}
+        style={StyleSheet.absoluteFill}
+      />
+      <Animated.Text
         allowFontScaling={false}
         numberOfLines={1}
-        style={{
-          position: 'absolute',
-          fontSize: 13,
-          fontWeight: '700',
-          color: theme.onBrand,
-          opacity: compact ? 0 : 1,
-          transform: [{ scale: compact ? 0.65 : 1 }],
-        }}
+        style={[
+          s.fabLabel,
+          { color: theme.onBrand, opacity: labelOn, transform: [{ scale: labelScale }] },
+        ]}
       >
         Post
-      </Text>
-      <Ionicons
-        name="add"
-        size={25}
-        color={theme.onBrand}
-        style={{ opacity: compact ? 1 : 0, transform: [{ rotate: compact ? '0deg' : '-90deg' }, { scale: compact ? 1 : 0.6 }] }}
-      />
-    </Pressable>
+      </Animated.Text>
+      <Animated.View style={{ opacity: plusOn, transform: [{ rotate: plusTurn }, { scale: plusScale }] }}>
+        <Icon name="plus" size={25} color={theme.onBrand} />
+      </Animated.View>
+    </Animated.View>
   );
 }
 
-/** The one dark pill the app speaks in. Never a system dialog. */
-export function Toast({ message, floor }: { message: string; floor: number }) {
+/**
+ * The one dark pill the app speaks in. The site paints it with the page's own ink
+ * and writes the words in paper, so it survives a switch of theme: a fixed black
+ * bar with ink-coloured text was invisible on the dark page and unreadable on the light one.
+ */
+export function Toast({ message, floor, onClose }: { message: string; floor: number; onClose: () => void }) {
   const { theme } = useApp();
+  const rise = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!message) { rise.setValue(0); return; }
+    Animated.timing(rise, { toValue: 1, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [message, rise]);
+
   if (!message) return null;
   return (
-    <View
-      pointerEvents="none"
-      style={[s.toast, { bottom: floor + 16, borderColor: theme.line }]}
+    <Animated.View
+      pointerEvents="box-none"
       accessibilityRole="alert"
+      style={[
+        s.toastWrap,
+        { bottom: floor + 16, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] },
+      ]}
     >
-      <Text style={[s.toastText, { color: theme.ink }]}>{message}</Text>
-    </View>
+      <View style={[s.toast, { backgroundColor: theme.ink }]}>
+        <Text style={[s.toastText, { color: theme.paper }]}>{message}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={s.toastX}>
+          <Icon name="x" size={17} color={theme.paper} style={{ opacity: 0.65 }} />
+        </Pressable>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -287,7 +327,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeTab: { top: 0, right: 10 },
+  badgeTab: { top: 0, right: 16 },
   badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   nav: {
     flexDirection: 'row',
@@ -317,7 +357,7 @@ const s = StyleSheet.create({
   new: {
     position: 'absolute',
     top: 4,
-    right: 12,
+    right: 16,
     minWidth: 18,
     height: 16,
     paddingHorizontal: 4,
@@ -329,7 +369,10 @@ const s = StyleSheet.create({
   newText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   fab: {
     position: 'absolute',
-    borderRadius: 999,
+    right: 16,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 8,
@@ -338,15 +381,27 @@ const s = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 5 },
   },
-  toast: {
+  fabLabel: {
     position: 'absolute',
-    alignSelf: 'center',
-    maxWidth: '86%',
-    backgroundColor: 'rgba(24,26,30,0.98)',
-    borderWidth: 1,
-    borderRadius: 9999,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    fontSize: 13,
+    fontWeight: '700',
   },
-  toastText: { fontSize: 13 },
+  toastWrap: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    alignItems: 'center',
+  },
+  toast: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  toastText: { flex: 1, fontSize: 13, fontWeight: '500', lineHeight: 18 },
+  toastX: { padding: 2 },
 });

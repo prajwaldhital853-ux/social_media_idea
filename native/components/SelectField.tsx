@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Icon from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { useLift } from './AuthScreen';
@@ -47,7 +47,7 @@ export default function SelectField({ label, options, value, onPick, invalid }: 
         accessibilityLabel={label}
       >
         <Text style={[s.text, value ? null : s.textOff]} numberOfLines={1}>{value || label}</Text>
-        <Ionicons name="chevron-down" size={17} color={theme.muted} />
+        <Icon name="down" size={17} color={theme.muted} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -65,7 +65,7 @@ export default function SelectField({ label, options, value, onPick, invalid }: 
                   onPress={() => { onPick(option); setOpen(false); }}
                 >
                   <Text style={[s.rowText, option === value ? s.rowTextOn : null]}>{option}</Text>
-                  {option === value ? <Ionicons name="checkmark" size={17} color={theme.brand} /> : null}
+                  {option === value ? <Icon name="check" size={17} color={theme.brand} /> : null}
                 </Pressable>
               ))}
             </ScrollView>

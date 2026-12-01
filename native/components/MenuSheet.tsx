@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { API_BASE } from '../lib/api';
 import { clearGraph, clearSaves } from '../lib/graph';
 import Avatar from './Avatar';
+import Icon, { type IconName } from './Icon';
 
 /**
  * The menu the phone site slides in from the left. Its width, every padding and the
@@ -21,15 +21,15 @@ const LOGO_DARK = require('../assets/logo-dark.png');
 const BRAND_H = 38;
 const BRAND_W = Math.round(BRAND_H * (1200 / 544));
 
-const GLYPHS = {
-  person: 'person-outline',
-  chat: 'chatbubble-ellipses-outline',
-  bookmark: 'bookmark-outline',
-  wallet: 'wallet-outline',
-  video: 'videocam-outline',
-  store: 'storefront-outline',
-  gear: 'settings-outline',
-} as const;
+const GLYPHS: Record<string, IconName> = {
+  person: 'user',
+  chat: 'msg',
+  bookmark: 'bookmark',
+  wallet: 'wallet',
+  video: 'video',
+  store: 'store',
+  gear: 'gear',
+};
 
 type Glyph = keyof typeof GLYPHS;
 
@@ -41,7 +41,7 @@ interface Props {
   onSignedOut: () => void;
 }
 
-export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
+function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
   const { me, theme, t, lang, setLang, mode, setMode, signOut } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -50,19 +50,29 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
   const [busy, setBusy] = useState(false);
   const width = Math.min(320, Dimensions.get('window').width * 0.86);
 
-  // The panel stays mounted while it travels so the slide has somewhere to happen,
-  // and the overlay fades over the same 240ms the CSS transition takes.
-  useEffect(() => {
-    if (open) setShown(true);
+  /**
+   * The site's own `cubic-bezier(.2,.9,.3,1)` over 240ms, on the native driver. It used
+   * to start in the same commit as the window it appears in, so the first frames of the
+   * slide were spent laying out the modal instead of moving the panel, which is the stutter
+   * a hand reads as lag. One frame of air is what the opening needed.
+   */
+  const run = useCallback((to: number, done?: () => void) => {
     Animated.timing(slide, {
-      toValue: open ? 1 : 0,
+      toValue: to,
       duration: 240,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      easing: Easing.bezier(0.2, 0.9, 0.3, 1),
       useNativeDriver: true,
     }).start(({ finished }) => {
-      if (finished && !open) setShown(false);
+      if (finished && done) done();
     });
-  }, [open, slide]);
+  }, [slide]);
+
+  useEffect(() => {
+    if (!open) { run(0, () => setShown(false)); return undefined; }
+    setShown(true);
+    const frame = requestAnimationFrame(() => run(1));
+    return () => cancelAnimationFrame(frame);
+  }, [open, run]);
 
   const openWeb = (path: string) => {
     onClose();
@@ -129,7 +139,7 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
               onPress={onClose}
               style={({ pressed }) => [s.close, pressed ? { backgroundColor: theme.tint } : null]}
             >
-              <Ionicons name="close" size={20} color={theme.ink} />
+              <Icon name="x" size={20} color={theme.ink} />
             </Pressable>
           </View>
 
@@ -163,7 +173,7 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
                 onPress={() => openWeb(item.path)}
                 style={({ pressed }) => row(pressed)}
               >
-                <Ionicons name={GLYPHS[item.icon]} size={22} color={theme.ink} />
+                <Icon name={GLYPHS[item.icon]} size={22} color={theme.ink} />
                 <Text allowFontScaling={false} style={[s.linkText, { color: theme.ink }]}>{item.label}</Text>
               </Pressable>
             ))}
@@ -176,7 +186,7 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
                 onPress={() => setMode(mode === 'dark' ? 'light' : 'dark')}
                 style={({ pressed }) => row(pressed)}
               >
-                <Ionicons name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'} size={22} color={theme.ink} />
+                <Icon name={mode === 'dark' ? 'sun' : 'moon'} size={22} color={theme.ink} />
                 <Text allowFontScaling={false} style={[s.linkText, { color: theme.ink }]}>
                   {mode === 'dark' ? t('lightMode') : t('darkMode')}
                 </Text>
@@ -198,7 +208,7 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
                   onPress={() => void leave()}
                   style={({ pressed }) => row(pressed)}
                 >
-                  <Ionicons name="log-out-outline" size={22} color={theme.red} />
+                  <Icon name="logout" size={22} color={theme.red} />
                   <Text allowFontScaling={false} style={[s.linkText, { color: theme.red }]}>
                     {busy ? '...' : t('logout')}
                   </Text>
@@ -210,7 +220,7 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
                     onPress={() => { onClose(); router.push('/'); }}
                     style={({ pressed }) => row(pressed)}
                   >
-                    <Ionicons name="person-outline" size={22} color={theme.ink} />
+                    <Icon name="user" size={22} color={theme.ink} />
                     <Text allowFontScaling={false} style={[s.linkText, { color: theme.ink }]}>{t('signIn')}</Text>
                   </Pressable>
                   <Pressable
@@ -218,7 +228,7 @@ export default function MenuSheet({ open, onClose, onToast, onSignedOut }: Props
                     onPress={() => { onClose(); router.push('/signup'); }}
                     style={({ pressed }) => row(pressed)}
                   >
-                    <Ionicons name="add" size={22} color={theme.ink} />
+                    <Icon name="plus" size={22} color={theme.ink} />
                     <Text allowFontScaling={false} style={[s.linkText, { color: theme.ink }]}>{t('signUp')}</Text>
                   </Pressable>
                 </>
@@ -280,3 +290,5 @@ const s = StyleSheet.create({
   foot: { marginTop: 12, gap: 4, paddingTop: 12, borderTopWidth: 1 },
   lang: { width: 22, textAlign: 'center', fontSize: 12, fontWeight: '800' },
 });
+
+export default React.memo(MenuSheet);

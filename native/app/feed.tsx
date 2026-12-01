@@ -268,7 +268,15 @@ export default function FeedScreen() {
     void pull(true);
   };
 
-  const signIn = () => router.push('/');
+  const signIn = useCallback(() => router.push('/'), [router]);
+  const dropAuthor = useCallback((authorId: number) => {
+    setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.authorId !== authorId) }));
+  }, []);
+  // The card is memoised, so the row builder itself has to hold still while the
+  // list scrolls; otherwise every frame re-renders every card on screen.
+  const rowFor = useCallback(({ item }: { item: Post }) => (
+    <PostCard post={item} onToast={showToast} onNeedSignIn={signIn} onBlock={dropAuthor} />
+  ), [showToast, signIn, dropAuthor]);
   const rows = list.rows.slice(0, limit);
   const fillingList = filling && rows.length === 0;
   const hasMore = limit < list.rows.length || !list.done;
@@ -351,17 +359,7 @@ export default function FeedScreen() {
         ref={flat}
         data={rows}
         keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            onToast={showToast}
-            onNeedSignIn={signIn}
-            onBlock={(authorId) => setList(prev => ({
-              ...prev,
-              rows: prev.rows.filter(p => p.authorId !== authorId),
-            }))}
-          />
-        )}
+        renderItem={rowFor}
         contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }]}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -392,7 +390,7 @@ export default function FeedScreen() {
         onToast={showToast}
         onSignedOut={() => void pull(true)}
       />
-      <Toast message={toast} floor={BOTTOM_BAR} />
+      <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
     </View>
   );
 }
@@ -410,11 +408,13 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
+  // No flex here: the tab column sizes itself to its content, and a child told to
+  // fill an auto-height parent resolves to nothing, which is why the strip was blank.
   tabHit: {
-    flex: 1,
     alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 10,
   },
   tabText: { fontSize: 14, fontWeight: '500' },
   tabOn: { fontWeight: '700' },

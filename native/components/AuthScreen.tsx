@@ -114,11 +114,11 @@ const s = StyleSheet.create({
   },
   inputOn: { borderColor: theme.brand, borderWidth: 2 },
   toast: {
-    position: 'absolute', alignSelf: 'center', maxWidth: '86%',
-    backgroundColor: 'rgba(24,26,30,0.98)', borderWidth: 1, borderColor: theme.line,
-    borderRadius: 9999, paddingHorizontal: 16, paddingVertical: 10,
+    position: 'absolute', left: 10, right: 10,
+    backgroundColor: theme.ink,
+    borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9,
   },
-  toastText: { fontSize: 13, color: theme.ink },
+  toastText: { fontSize: 13, fontWeight: '500', lineHeight: 18, color: theme.paper },
 });
 
 interface InputProps extends ComponentProps<typeof TextInput> {

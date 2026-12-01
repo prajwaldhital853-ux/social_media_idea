@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
@@ -10,6 +9,8 @@ import {
   Comment, REACTIONS, ReactionKind, ago, capWords, compact, mapComment, num, reactionEmoji, WORD_CHARS,
 } from '../lib/feed';
 import Avatar from './Avatar';
+import Icon from './Icon';
+import { ReactionArt } from './Icon';
 import VerifiedBadge from './VerifiedBadge';
 import NoticeBanner from './NoticeBanner';
 import ReportSheet from './ReportSheet';
@@ -18,6 +19,63 @@ const SUGGESTIONS = ['Nice!', 'Beautiful!', 'Congrats!', 'Love this!', 'Amazing!
 const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', '👍', '👏', '🙏', '🔥', '❤️', '💯', '🎉', '✨',
   '🌸', '🍜', '🏔️', '📸', '🥳', '😴', '🤔', '😅', '😊', '🙌', '👌', '✌️', '💖', '😭', '🤣', '💪', '😇', '🥺',
   '😤', '🤯', '😋', '😘', '😜', '🤗'];
+
+// `.comment-mention` — the name a reply is aimed at, worn blue rather than bold.
+const MENTION = /(@[\w]+)/g;
+const MENTION_LIGHT = '#1D6FD6';
+const MENTION_DARK = '#7DB8FF';
+
+function Mentioned({ text }: { text: string }) {
+  const { mode } = useApp();
+  const blue = mode === 'dark' ? MENTION_DARK : MENTION_LIGHT;
+  return (
+    <>
+      {text.split(MENTION).map((part, i) => (
+        part.startsWith('@')
+          ? <Text key={i} style={{ color: blue, fontWeight: '600' }}>{part}</Text>
+          : <Text key={i}>{part}</Text>
+      ))}
+    </>
+  );
+}
+
+/** The piece of the thread the site fades and slides into place: `threadReplies`, `replyBannerIn`. */
+function Appear({
+  from = 4, duration = 200, style, children,
+}: {
+  from?: number;
+  duration?: number;
+  style?: React.ComponentProps<typeof View>['style'];
+  children: React.ReactNode;
+}) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [v, duration]);
+  return (
+    <Animated.View
+      style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** The chevron on "View replies", which the site turns through 180 degrees over 220ms. */
+function ChevDown({ open, color, size = 14 }: { open: boolean; color: string; size?: number }) {
+  const turn = useRef(new Animated.Value(open ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(turn, { toValue: open ? 1 : 0, duration: 220, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start();
+  }, [open, turn]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}
+    >
+      <Icon name="down" size={size} color={color} />
+    </Animated.View>
+  );
+}
 
 interface Props {
   postId: number;
@@ -46,7 +104,7 @@ interface Props {
 export default function CommentSheet({
   postId, mediaIndex, total, mix, reactionCount, myReaction, onReact, onCount, onClose, onToast,
 }: Props) {
-  const { theme, me, lang, t } = useApp();
+  const { theme, me, lang, mode, t } = useApp();
   const insets = useSafeAreaInsets();
   const [rows, setRows] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -70,6 +128,7 @@ export default function CommentSheet({
   const [closing, setClosing] = useState(false);
   const rise = useRef(new Animated.Value(0));
   const shade = useRef(new Animated.Value(0));
+  const kb = useRef(new Animated.Value(0)).current;
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const live = useRef(true);
@@ -77,11 +136,24 @@ export default function CommentSheet({
 
   const targetId = String(postId);
 
+  /**
+   * The sheet rides the keyboard instead of waiting for it. A plain state change moved
+   * the whole thread in one jump the frame the keys finished rising, which is what read
+   * as the panel being "covered": here the same distance is crossed on the keyboard's
+   * own clock, so the compose bar meets the keys as they arrive.
+   */
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates?.height || 0));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
+      const h = e.endCoordinates?.height || 0;
+      setKeyboard(h);
+      Animated.timing(kb, { toValue: h, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    });
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboard(0);
+      Animated.timing(kb, { toValue: 0, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    });
     return () => { shown.remove(); hidden.remove(); };
-  }, []);
+  }, [kb]);
 
   useEffect(() => {
     live.current = true;
@@ -243,7 +315,7 @@ export default function CommentSheet({
     box.current?.focus();
   };
 
-  const band = Dimensions.get('window').height - keyboard;
+  const H = Dimensions.get('window').height;
   const quickKinds = [...mix, ...REACTIONS.map(r => r.kind).filter(k => mix.indexOf(k) < 0)];
   const shown = quickKinds.slice(0, 5);
 
@@ -262,13 +334,18 @@ export default function CommentSheet({
               <Text style={[s.author, { color: theme.ink }]} numberOfLines={1}>{c.name || c.username}</Text>
               {c.verified && <VerifiedBadge size={13} />}
               {c.isAuthor && (
-                <View style={[s.authorChip, { borderColor: theme.brandRing, backgroundColor: theme.paper }]}>
-                  <Ionicons name="create-outline" size={10} color={theme.muted} />
-                  <Text style={[s.authorChipText, { color: theme.muted }]}>{t('author')}</Text>
+                <View
+                  style={[
+                    s.authorChip,
+                    { borderColor: theme.brandRing, backgroundColor: mode === 'dark' ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.55)' },
+                  ]}
+                >
+                  <Icon name="edit" size={9} color={theme.red} />
+                  <Text style={[s.authorChipText, { color: theme.red }]}>{t('author')}</Text>
                 </View>
               )}
             </View>
-            <Text style={[s.bubbleText, { color: theme.ink }]}>{c.text}</Text>
+            <Text style={[s.bubbleText, { color: theme.ink }]}><Mentioned text={c.text} /></Text>
           </View>
           <View style={s.meta}>
             <Text style={[s.time, { color: theme.muted }]}>{ago(c.ts, lang)}</Text>
@@ -278,7 +355,7 @@ export default function CommentSheet({
               accessibilityRole="button"
               accessibilityLabel={t('like')}
             >
-              <Ionicons name={liked.kind ? 'thumbs-up' : 'thumbs-up-outline'} size={15} color={liked.kind ? theme.like : theme.muted} />
+              <Icon name="thumb" size={15} color={liked.kind ? theme.like : theme.muted} />
               <Text style={[s.metaText, { color: liked.kind ? theme.like : theme.muted }]}>
                 {liked.n > 0 ? compact(liked.n) : t('like')}
               </Text>
@@ -297,7 +374,7 @@ export default function CommentSheet({
                 accessibilityRole="button"
                 accessibilityLabel={t('report')}
               >
-                <Ionicons name="ellipsis-horizontal" size={15} color={theme.muted} />
+                <Icon name="dots" size={15} color={theme.muted} />
               </Pressable>
             ) : null}
             {menu === c.id && (
@@ -322,10 +399,10 @@ export default function CommentSheet({
                 <Text style={[s.viewRepliesText, { color: theme.muted }]}>
                   {open ? 'Hide replies' : `View ${num(replyTotal, lang)} ${replyTotal === 1 ? 'reply' : 'replies'}`}
                 </Text>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={theme.muted} />
+                <ChevDown open={open} color={theme.muted} />
               </Pressable>
               {open && (
-                <View style={[s.thread, { borderLeftColor: theme.line }]}>
+                <Appear from={-4} duration={240} style={[s.thread, { borderLeftColor: theme.line }]}>
                   {thread.map(reply => renderRow(reply, true))}
                   {!thread.length && loading ? <Text style={[s.time, { color: theme.muted }]}>…</Text> : null}
                   {replyTotal > thread.length ? (
@@ -335,7 +412,7 @@ export default function CommentSheet({
                       </Text>
                     </Pressable>
                   ) : null}
-                </View>
+                </Appear>
               )}
             </>
           )}
@@ -348,7 +425,7 @@ export default function CommentSheet({
     <Modal visible transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <Animated.View
         pointerEvents={closing ? 'none' : 'auto'}
-        style={[s.overlay, { opacity: shade.current, paddingBottom: keyboard }]}
+        style={[s.overlay, { opacity: shade.current, paddingBottom: kb }]}
       >
         <Pressable style={s.shade} onPress={requestClose} accessibilityLabel={t('close')} />
         <Animated.View
@@ -356,9 +433,8 @@ export default function CommentSheet({
             s.sheet,
             {
               backgroundColor: theme.paper,
-              height: band * 0.88,
               opacity: rise.current.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
-              transform: [{ translateY: rise.current.interpolate({ inputRange: [0, 1], outputRange: [band, 0] }) }],
+              transform: [{ translateY: rise.current.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }],
             },
           ]}
         >
@@ -379,7 +455,7 @@ export default function CommentSheet({
                       accessibilityRole="button"
                       accessibilityLabel={t(kind)}
                     >
-                      <Text style={s.icon} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
+                      <ReactionArt kind={kind} size={18} />
                     </Pressable>
                   );
                 })}
@@ -389,20 +465,24 @@ export default function CommentSheet({
               ) : null}
             </View>
             <Pressable onPress={requestClose} style={s.close} accessibilityRole="button" accessibilityLabel={t('close')}>
-              <Ionicons name="close" size={20} color={theme.ink} />
+              <Icon name="x" size={20} color={theme.ink} />
             </Pressable>
           </View>
 
+          {/* .comments-sort: the word "Comments" bold, the order plain beside it with no
+              chrome of its own, and the tally pushed to the right. */}
           <View style={s.sortRow}>
-            <Text style={[s.sortLabel, { color: theme.ink }]}>{'Comments'}</Text>
-            <Pressable
-              onPress={() => setSort(sort === 'newest' ? 'oldest' : 'newest')}
-              style={s.sortBtn}
-              accessibilityRole="button"
-            >
-              <Text style={[s.sortText, { color: theme.muted }]}>{sort === 'newest' ? 'Newest' : 'Oldest'}</Text>
-              <Ionicons name="chevron-down" size={12} color={theme.muted} />
-            </Pressable>
+            <View style={s.sortLabelWrap}>
+              <Text style={[s.sortLabel, { color: theme.ink }]}>{'Comments'}</Text>
+              <Pressable
+                onPress={() => setSort(sort === 'newest' ? 'oldest' : 'newest')}
+                style={s.sortBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Sort comments"
+              >
+                <Text style={[s.sortText, { color: theme.muted }]}>{sort === 'newest' ? 'Newest' : 'Oldest'}</Text>
+              </Pressable>
+            </View>
             <Text style={[s.sortCount, { color: theme.muted }]}>{num(count, lang)}</Text>
           </View>
 
@@ -432,7 +512,7 @@ export default function CommentSheet({
               ))
             ) : !rows.length ? (
               <View style={s.empty}>
-                <Ionicons name="chatbubbles-outline" size={48} color={theme.brand} />
+                <Icon name="comment" size={48} color={theme.brand} />
                 <Text style={[s.emptyTitle, { color: theme.ink }]}>{'No comments yet'}</Text>
                 <Text style={[s.emptyText, { color: theme.muted }]}>{'Be the first to comment.'}</Text>
               </View>
@@ -461,7 +541,7 @@ export default function CommentSheet({
                 ))}
               </ScrollView>
               {replyingTo ? (
-                <View style={[s.replyBanner, { backgroundColor: theme.brandTint, borderLeftColor: theme.brand }]}>
+                <Appear from={4} duration={200} style={[s.replyBanner, { backgroundColor: theme.brandTint, borderLeftColor: theme.brand }]}>
                   <Text style={[s.replyText, { color: theme.muted }]}>
                     {`${t('replyingTo')} `}
                     <Text style={{ color: theme.ink, fontWeight: '700' }}>{replyingTo.name}</Text>
@@ -471,9 +551,9 @@ export default function CommentSheet({
                     accessibilityRole="button"
                     accessibilityLabel={t('cancel')}
                   >
-                    <Ionicons name="close" size={15} color={theme.muted} />
+                    <Icon name="x" size={15} color={theme.muted} />
                   </Pressable>
-                </View>
+                </Appear>
               ) : null}
               {emojiOpen ? (
                 <View style={[s.emojiPicker, { backgroundColor: theme.paper, borderColor: theme.line }]}>
@@ -514,7 +594,7 @@ export default function CommentSheet({
                   accessibilityRole="button"
                   accessibilityLabel="Emoji"
                 >
-                  <Ionicons name="happy-outline" size={22} color={emojiOpen ? theme.brand : theme.muted} />
+                  <Icon name="smile" size={22} color={emojiOpen ? theme.brand : theme.muted} />
                 </Pressable>
                 <Pressable
                   onPress={() => void send()}
@@ -523,7 +603,7 @@ export default function CommentSheet({
                   accessibilityRole="button"
                   accessibilityLabel="Send comment"
                 >
-                  <Ionicons name="send" size={20} color={theme.brand} />
+                  <Icon name="send" size={20} color={theme.brand} />
                 </Pressable>
               </View>
             </View>
@@ -551,6 +631,9 @@ const s = StyleSheet.create({
   shade: { ...StyleSheet.absoluteFill },
   sheet: {
     width: '100%', maxWidth: 560,
+    // Eighty-eight of the band that is left once the keyboard has taken its share, so
+    // the sheet gives room to the keys and keeps its compose bar above them.
+    height: '88%',
     borderTopLeftRadius: 20, borderTopRightRadius: 20,
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 24, shadowOffset: { width: 0, height: -12 },
     elevation: 24, overflow: 'hidden',
@@ -560,13 +643,13 @@ const s = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   iconBtn: { padding: 3, borderRadius: 999 },
-  icon: { fontSize: 18, lineHeight: 22, includeFontPadding: false },
   headCount: { fontSize: 13, fontWeight: '600' },
   close: { padding: 6 },
 
   sortRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  sortLabelWrap: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sortLabel: { fontSize: 12, fontWeight: '700' },
-  sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  sortBtn: { paddingHorizontal: 4, paddingVertical: 2 },
   sortText: { fontSize: 12 },
   sortCount: { fontSize: 12 },
 
@@ -575,11 +658,11 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 12 },
   replyRow: { marginBottom: 10 },
   content: { flex: 1, minWidth: 0 },
-  bubble: { borderRadius: 18, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 6, alignSelf: 'flex-start', maxWidth: '100%' },
+  bubble: { borderRadius: 16, borderTopLeftRadius: 0, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 6, alignSelf: 'flex-start', maxWidth: '100%' },
   bubbleHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   author: { fontSize: 12, fontWeight: '700', maxWidth: 190 },
-  authorChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderRadius: 999, paddingLeft: 7, paddingRight: 7, paddingVertical: 1 },
-  authorChipText: { fontSize: 10, fontWeight: '700' },
+  authorChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderRadius: 999, paddingLeft: 7, paddingRight: 7, paddingTop: 1, paddingBottom: 2 },
+  authorChipText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.2 },
   bubbleText: { fontSize: 13, lineHeight: 19, marginTop: 3 },
 
   meta: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, position: 'relative' },

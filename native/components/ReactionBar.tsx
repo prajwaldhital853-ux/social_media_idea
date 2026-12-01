@@ -9,40 +9,22 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../lib/AppContext';
 import {
   REACTIONS,
   compact,
-  reactionEmoji,
   type ReactionKind,
 } from '../lib/feed';
+import Icon, { ReactionArt } from './Icon';
 
 /**
  * The reaction control, ported from the site's ReactionButton: a tap is a like,
  * a held press raises the tray of five, and the thumb takes the punch that
- * proves the tap landed. The art is drawn with the platform's own emoji because
- * the app carries no svg module.
+ * proves the tap landed. The faces are the site's own drawn art, gradient and all,
+ * because an emoji from the phone's own font reads as a different product.
  */
 
-export function ReactionArt({ kind, size }: { kind: ReactionKind; size: number }) {
-  return (
-    <Text
-      allowFontScaling={false}
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.round(size * 0.92),
-        lineHeight: Math.round(size * 1.02),
-        textAlign: 'center',
-        includeFontPadding: false,
-        textAlignVertical: 'center',
-      }}
-    >
-      {reactionEmoji(kind)}
-    </Text>
-  );
-}
+export { ReactionArt };
 
 /** The three discs the trigger wears when a crowd felt more than one thing. */
 export function ReactionMix({ kinds, size = 19 }: { kinds: ReactionKind[]; size?: number }) {
@@ -104,6 +86,7 @@ export default function ReactionBar({
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const held = useRef(false);
   const punch = useRef(new Animated.Value(1)).current;
+  const trayRise = useRef(new Animated.Value(0)).current;
   const was = useRef<ReactionKind | undefined>(kind);
   const list = likeOnly ? REACTIONS.filter(r => r.kind === 'like') : REACTIONS;
   const trayWidth = list.length * (TRAY_ITEM + TRAY_GAP) - TRAY_GAP + 14;
@@ -144,6 +127,18 @@ export default function ReactionBar({
 
   const close = () => setTray(null);
 
+  // The tray itself arrives the way the site's does: faded up out of the button,
+  // a hair smaller than it settles at.
+  useEffect(() => {
+    if (!tray) { trayRise.setValue(0); return; }
+    Animated.timing(trayRise, {
+      toValue: 1,
+      duration: 180,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  }, [tray, trayRise]);
+
   // A plain like on the dark plate reads lifted toward the sky, and the other
   // four wear the pale rose the media page gives them.
   const ink = kind
@@ -183,11 +178,7 @@ export default function ReactionBar({
           ) : kind && kind !== 'like' && !likeOnly ? (
             <ReactionArt kind={kind} size={small ? 18 : 24} />
           ) : (
-            <Ionicons
-              name={kind ? 'thumbs-up' : 'thumbs-up-outline'}
-              size={small ? 17 : 22}
-              color={ink}
-            />
+            <Icon name="thumb" size={small ? 17 : 22} color={ink} />
           )}
         </Animated.View>
         <Text allowFontScaling={false} style={[s.label, small ? s.labelSmall : null, { color: ink }]}>
@@ -196,10 +187,10 @@ export default function ReactionBar({
       </Pressable>
 
       {tray && (
-        <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
+        <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
           <View style={StyleSheet.absoluteFill}>
             <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
-            <View
+            <Animated.View
               style={[
                 s.tray,
                 {
@@ -208,6 +199,11 @@ export default function ReactionBar({
                   width: trayWidth,
                   backgroundColor: theme.paper,
                   borderColor: theme.line,
+                  opacity: trayRise,
+                  transform: [
+                    { translateY: trayRise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+                    { scale: trayRise.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+                  ],
                 },
               ]}
             >
@@ -220,7 +216,7 @@ export default function ReactionBar({
                   onPick={() => { onReact(r.kind); close(); }}
                 />
               ))}
-            </View>
+            </Animated.View>
           </View>
         </Modal>
       )}

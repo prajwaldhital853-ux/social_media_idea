@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Icon from './Icon';
 import { useLift } from './AuthScreen';
 import { dark as theme } from '../lib/theme';
 
@@ -190,7 +190,7 @@ export default function DatePicker({ value, onChange, max, invalid }: Props) {
           onChangeText={type('y', 4, 9)}
         />
         <Pressable style={s.open} onPress={() => setPane('day')} hitSlop={6}>
-          <Ionicons name="calendar-outline" size={19} color={theme.muted} />
+          <Icon name="calendar" size={19} color={theme.muted} />
         </Pressable>
       </View>
 
@@ -201,7 +201,7 @@ export default function DatePicker({ value, onChange, max, invalid }: Props) {
               <View>
                 <View style={s.head}>
                   <Pressable style={s.nav} onPress={() => shift(-1)}>
-                    <Ionicons name="chevron-back" size={17} color={theme.muted} />
+                    <Icon name="back" size={17} color={theme.muted} />
                   </Pressable>
                   <Pressable style={s.pick} onPress={() => setPane('month')}>
                     <Text style={s.pickText}>{MONTHS[view.m - 1]}</Text>
@@ -210,7 +210,7 @@ export default function DatePicker({ value, onChange, max, invalid }: Props) {
                     <Text style={s.pickText}>{view.y}</Text>
                   </Pressable>
                   <Pressable style={s.nav} onPress={() => shift(1)}>
-                    <Ionicons name="chevron-forward" size={17} color={theme.muted} />
+                    <Icon name="forward" size={17} color={theme.muted} />
                   </Pressable>
                 </View>
                 <View style={s.week}>

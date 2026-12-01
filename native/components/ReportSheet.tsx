@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Icon from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
@@ -64,7 +64,7 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
           <View style={[s.head, { borderBottomColor: theme.line }]}>
             <Text style={[s.headText, { color: theme.ink }]}>{t('reportTitle')}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel={t('close')}>
-              <Ionicons name="close" size={19} color={theme.ink} />
+              <Icon name="x" size={19} color={theme.ink} />
             </Pressable>
           </View>
           <ScrollView style={s.body} contentContainerStyle={[s.form, { paddingBottom: keyboard ? 16 : 16 + insets.bottom }]} keyboardShouldPersistTaps="handled">

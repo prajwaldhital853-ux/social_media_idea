@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, FlatList, Image, Modal, Pressable, StyleSheet, Text, View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Icon from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { fmtDur, type MediaCell, type Post, type ReactionKind } from '../lib/feed';
@@ -69,7 +69,7 @@ export default function MediaViewer({
         <View style={s.plate}>
           <Text style={s.unavailable}>This media is not available.</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={t('close')} onPress={onClose} style={s.close}>
-            <Ionicons name="close" size={22} color="#FFFFFF" />
+            <Icon name="x" size={22} color="#FFFFFF" />
           </Pressable>
         </View>
       </Modal>
@@ -102,7 +102,7 @@ export default function MediaViewer({
                   style={[s.clip, { backgroundColor: '#000000' }]}
                 >
                   <View style={s.play}>
-                    <Ionicons name="play" size={30} color="#FFFFFF" />
+                    <Icon name="play" size={30} color="#FFFFFF" />
                   </View>
                   {!!item.duration && (
                     <View style={s.hud}>
@@ -116,7 +116,7 @@ export default function MediaViewer({
                 </Animated.View>
               ) : (
                 <View style={s.frame}>
-                  <Ionicons name="image-outline" size={34} color="rgba(255,255,255,0.5)" />
+                  <Icon name="photo" size={34} color="rgba(255,255,255,0.5)" />
                 </View>
               )}
             </View>
@@ -131,7 +131,7 @@ export default function MediaViewer({
             onPress={onClose}
             style={({ pressed }) => [s.back, { backgroundColor: pressed ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.14)' }]}
           >
-            <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+            <Icon name="back" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={s.count}>
             <Text allowFontScaling={false} style={s.countText}>{index + 1} / {media.length}</Text>
@@ -164,7 +164,7 @@ export default function MediaViewer({
             onPress={() => setThread(index)}
             style={({ pressed }) => [s.tab, { opacity: pressed ? 0.7 : 1 }]}
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={24} color="#FFFFFF" />
+            <Icon name="comment" size={24} color="#FFFFFF" />
             {commentTotal(index) > 0 && (
               <Text allowFontScaling={false} style={s.tabCount}>{commentTotal(index)}</Text>
             )}
@@ -175,7 +175,7 @@ export default function MediaViewer({
             onPress={() => onShare(index)}
             style={({ pressed }) => [s.tab, { opacity: pressed ? 0.7 : 1 }]}
           >
-            <Ionicons name="share-outline" size={24} color="#FFFFFF" />
+            <Icon name="share" size={24} color="#FFFFFF" />
           </Pressable>
         </View>
 

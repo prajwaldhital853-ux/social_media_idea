@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Icon, { ReactionArt } from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
-import { Person, ReactionKind, compact, mapPerson, reactionEmoji } from '../lib/feed';
+import { Person, ReactionKind, compact, mapPerson } from '../lib/feed';
 import Avatar from './Avatar';
 import VerifiedBadge from './VerifiedBadge';
 
@@ -119,7 +119,7 @@ export default function ReactorsSheet({ postId, total, counts, onClose, onToast 
           <View style={s.head}>
             <Text style={[s.headText, { color: theme.ink }]}>{t('reactorsTitle')}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel={t('close')}>
-              <Ionicons name="close" size={19} color={theme.ink} />
+              <Icon name="x" size={19} color={theme.ink} />
             </Pressable>
           </View>
           <ScrollView
@@ -145,7 +145,7 @@ export default function ReactorsSheet({ postId, total, counts, onClose, onToast 
                 style={[s.tab, tab === kind ? { backgroundColor: theme.brandTint, borderColor: theme.brandRing } : { backgroundColor: theme.surface }, tab === kind ? s.tabOn : null]}
                 accessibilityRole="tab"
               >
-                <Text style={s.tabEmoji} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
+                <ReactionArt kind={kind} size={18} />
                 <Text style={[s.tabText, { color: tab === kind ? theme.brandD : theme.muted }]}>
                   {compact(Number(tally[kind] || 0))}
                 </Text>
@@ -172,7 +172,7 @@ export default function ReactorsSheet({ postId, total, counts, onClose, onToast 
                       <Text style={[s.handle, { color: theme.muted }]} numberOfLines={1}>@{person.username}</Text>
                     </View>
                   </View>
-                  <Text style={s.kind} allowFontScaling={false}>{reactionEmoji(person.kind)}</Text>
+                  <ReactionArt kind={person.kind} size={16} />
                   {!person.me && (
                     <Pressable
                       onPress={() => void toggleFollow(person)}

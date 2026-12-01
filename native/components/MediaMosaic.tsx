@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Icon from './Icon';
 import { fmtDur, mosaicShape, type MediaCell } from '../lib/feed';
 
 /**
@@ -53,7 +53,7 @@ function Cell({
       {item.kind === 'video' ? (
         <>
           <View style={styles.play}>
-            <Ionicons name="play" size={26} color="#FFFFFF" />
+            <Icon name="play" size={26} color="#FFFFFF" />
           </View>
           <View style={styles.hud}>
             <Text style={styles.duration}>{fmtDur(item.duration)}</Text>
