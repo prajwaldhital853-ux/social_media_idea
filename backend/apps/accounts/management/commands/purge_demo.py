@@ -26,6 +26,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 
 from apps.adminpanel.models import PublicNotice, StaffAccount
+from apps.comments import tallies
 from apps.comments.models import Comment
 from apps.marketplace.models import Listing
 from apps.messages.models import Conversation
@@ -72,6 +73,11 @@ class Command(BaseCommand):
         listings = list(Listing.objects.filter(seller_id__in=ids).values_list('pk', flat=True))
         comments = list(Comment.objects.filter(Q(post_id__in=posts) | Q(author_id__in=ids))
                         .values_list('pk', flat=True))
+        # A demo member's words under a real member's post go with the author while
+        # the thread stays up, so those posts are told how many rows they lost.
+        hosted = list(Comment.objects.filter(author_id__in=ids)
+                      .exclude(post_id__in=posts)
+                      .values_list('post_id', flat=True).distinct())
         text = {'post': [str(pk) for pk in posts], 'media': [str(pk) for pk in media],
                 'comment': [str(pk) for pk in comments], 'listing': [str(pk) for pk in listings],
                 'user': [str(pk) for pk in ids]}
@@ -123,6 +129,7 @@ class Command(BaseCommand):
             if seats:
                 StaffAccount.objects.filter(pk__in=[seat.pk for seat in seats]).delete()
             User.objects.filter(pk__in=ids).delete()
+            tallies.reconcile(hosted)
             _mute_ledger(False)
 
         left = User.objects.exclude(pk__in=ids).count()

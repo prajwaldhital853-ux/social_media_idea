@@ -18,6 +18,10 @@ cryptography==50.0.2
 # Realtime: daphne replaces runserver (WS + HTTP), channels routes the sockets.
 channels==4.3.2
 daphne==4.2.3
+# More than one API worker needs the group layer in Redis, or a pulse reaches only
+# the process that holds the socket. Needs redis>=4.6, which the pin above already
+# satisfies.
+channels_redis==4.3.0
 # Browser push. pywebpush seals a card for one device's key and posts it to that
 # browser's own push service; py-vapid is the signature that says we may. Neither
 # is on the request path — apps/notifications/push.py runs them in a thread.

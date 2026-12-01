@@ -1,0 +1,300 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Appearance } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ApiError, api, loadIdentity } from './api';
+import { I18N, TranslationKey } from './i18n';
+import { dark, light, type Mode, type Theme } from './theme';
+
+const LANG_KEY = 'exposing.native.lang';
+
+export interface Me {
+  id: number;
+  username: string;
+  email?: string;
+  name?: string;
+  avatar?: string;
+  [key: string]: unknown;
+}
+
+export interface AuthUser {
+  name?: string;
+  username?: string;
+  [key: string]: unknown;
+}
+
+/** One answer from an auth door, shaped the way the site's own login reads them. */
+export interface AuthResult {
+  ok: boolean;
+  user?: AuthUser;
+  challenge?: string;
+  expiresIn?: number;
+  emailHint?: string;
+  emailNotVerified?: boolean;
+  needsSignup?: boolean;
+  prefill?: { email: string; name: string; google_sub: string; ticket: string };
+  googleOnly?: boolean;
+  suspended?: boolean;
+  locked?: boolean;
+  banScope?: string;
+  retryIn?: number | null;
+  attemptsLeft?: number;
+  detail?: string;
+}
+
+export interface SignupPayload {
+  username: string;
+  email: string;
+  password: string;
+  name: string;
+  dob: string;
+  country: string;
+  province?: string;
+  city?: string;
+  ticket?: string;
+}
+
+export interface OtpResend {
+  challenge?: string;
+  expiresIn?: number;
+  resendIn?: number;
+  retryIn?: number;
+  error?: string;
+}
+
+export interface ResetAsk {
+  challenge?: string;
+  expiresIn?: number;
+  resendIn?: number;
+  detail?: string;
+  error?: string;
+}
+
+export interface ResetVerify {
+  ok: boolean;
+  ticket?: string;
+  detail?: string;
+  error?: string;
+  attemptsLeft?: number;
+}
+
+export interface ResetConfirm {
+  ok: boolean;
+  detail?: string;
+  error?: string;
+}
+
+const rowOf = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
+
+function authFromData(row: Record<string, unknown>, status: number): AuthResult {
+  const out: AuthResult = { ok: status < 400, detail: typeof row.detail === 'string' ? row.detail : undefined };
+  if (typeof row.challenge === 'string') out.challenge = row.challenge;
+  const expiresIn = num(row.expires_in);
+  if (expiresIn !== undefined) out.expiresIn = expiresIn;
+  if (typeof row.email_hint === 'string') out.emailHint = row.email_hint;
+  if (row.email_not_verified === true) out.emailNotVerified = true;
+  if (row.needs_signup === true) out.needsSignup = true;
+  if (row.prefill && typeof row.prefill === 'object') out.prefill = row.prefill as AuthResult['prefill'];
+  if (row.google_only === true) out.googleOnly = true;
+  if (row.suspended === true) out.suspended = true;
+  if (row.locked === true) out.locked = true;
+  if (typeof row.scope === 'string') out.banScope = row.scope;
+  if (typeof row.retry_in === 'number') out.retryIn = row.retry_in;
+  const attempts = num(row.attempts_left);
+  if (attempts !== undefined) out.attemptsLeft = attempts;
+  if (row.user && typeof row.user === 'object') out.user = row.user as AuthUser;
+  return out;
+}
+
+interface AppCtx {
+  booted: boolean;
+  me: Me | null;
+  lang: 'en' | 'ne';
+  mode: Mode;
+  theme: Theme;
+  setLang(lang: 'en' | 'ne'): void;
+  t(key: TranslationKey, vars?: Record<string, unknown>): string;
+  signIn(email: string, password: string): Promise<AuthResult>;
+  confirmOtp(challenge: string, code: string): Promise<AuthResult>;
+  resendOtp(challenge: string): Promise<OtpResend>;
+  signUp(payload: SignupPayload): Promise<AuthResult>;
+  requestReset(email: string): Promise<ResetAsk>;
+  verifyReset(challenge: string, code: string): Promise<ResetVerify>;
+  confirmReset(challenge: string, password: string, ticket: string, email: string): Promise<ResetConfirm>;
+  signOut(): Promise<void>;
+}
+
+const Ctx = createContext<AppCtx | null>(null);
+
+export function useApp(): AppCtx {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error('useApp outside the provider');
+  return ctx;
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [booted, setBooted] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [lang, setLangState] = useState<'en' | 'ne'>('en');
+  const mode: Mode = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+  const theme = mode === 'dark' ? dark : light;
+
+  useEffect(() => {
+    (async () => {
+      await loadIdentity();
+      try {
+        const stored = await AsyncStorage.getItem(LANG_KEY);
+        if (stored === 'ne' || stored === 'en') setLangState(stored);
+      } catch { /* no language kept yet */ }
+      try {
+        const row = await api.get<Me>('/api/auth/me/');
+        if (row && typeof row.id === 'number') setMe(row);
+      } catch { /* signed out, or the network is away */ }
+      setBooted(true);
+    })();
+  }, []);
+
+  const setLang = useCallback((next: 'en' | 'ne') => {
+    setLangState(next);
+    void AsyncStorage.setItem(LANG_KEY, next);
+  }, []);
+
+  const t = useCallback((key: TranslationKey, vars?: Record<string, unknown>) => {
+    let s = ((I18N[lang] as Record<string, string>)[key] || (I18N.en as Record<string, string>)[key] || key);
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    }
+    return s;
+  }, [lang]);
+
+  const readSession = useCallback(async (): Promise<AuthUser | null> => {
+    const row = await api.get<Me>('/api/auth/me/');
+    if (row && typeof row.id === 'number') {
+      setMe(row);
+      return { name: row.name, username: row.username };
+    }
+    return null;
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+    try {
+      const data = await api.post<unknown>('/api/auth/login/', {
+        email, password, device_id: api.deviceId(),
+      });
+      const row = rowOf(data);
+      if (typeof row.challenge === 'string') return authFromData(row, 200);
+      const user = await readSession();
+      return user ? { ok: true, user } : { ok: true };
+    } catch (err) {
+      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
+      throw err;
+    }
+  }, [readSession]);
+
+  const confirmOtp = useCallback(async (challenge: string, code: string): Promise<AuthResult> => {
+    try {
+      const data = await api.post<unknown>('/api/auth/otp/', {
+        challenge, code, device_id: api.deviceId(),
+      });
+      const row = rowOf(data);
+      if (typeof row.challenge === 'string') return authFromData(row, 200);
+      const user = await readSession();
+      return user ? { ok: true, user } : { ok: true };
+    } catch (err) {
+      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
+      throw err;
+    }
+  }, [readSession]);
+
+  const resendOtp = useCallback(async (challenge: string): Promise<OtpResend> => {
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/otp/resend/', {
+        challenge, device_id: api.deviceId(),
+      }));
+      return { challenge: typeof row.challenge === 'string' ? row.challenge : undefined, expiresIn: num(row.expires_in) };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const row = rowOf(err.data);
+        return { error: err.detail, resendIn: num(row.resend_in), retryIn: num(row.retry_in) };
+      }
+      throw err;
+    }
+  }, []);
+
+  const signUp = useCallback(async (payload: SignupPayload): Promise<AuthResult> => {
+    try {
+      const data = await api.post<unknown>('/api/auth/signup/', {
+        ...payload, device_id: api.deviceId(),
+      });
+      const row = rowOf(data);
+      if (typeof row.challenge === 'string') return authFromData(row, 201);
+      const user = await readSession();
+      return user ? { ok: true, user } : { ok: true };
+    } catch (err) {
+      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
+      throw err;
+    }
+  }, [readSession]);
+
+  const requestReset = useCallback(async (email: string): Promise<ResetAsk> => {
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/reset/', { email, device_id: api.deviceId() }));
+      return {
+        challenge: typeof row.challenge === 'string' ? row.challenge : undefined,
+        expiresIn: num(row.expires_in),
+        resendIn: num(row.resend_in),
+        detail: typeof row.detail === 'string' ? row.detail : undefined,
+      };
+    } catch (err) {
+      if (err instanceof ApiError) return { error: err.detail };
+      throw err;
+    }
+  }, []);
+
+  const verifyReset = useCallback(async (challenge: string, code: string): Promise<ResetVerify> => {
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/reset/verify/', {
+        challenge, code, device_id: api.deviceId(),
+      }));
+      return {
+        ok: row.verified === true && typeof row.ticket === 'string',
+        ticket: typeof row.ticket === 'string' ? row.ticket : undefined,
+        detail: typeof row.detail === 'string' ? row.detail : undefined,
+      };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const row = rowOf(err.data);
+        return { ok: false, error: err.detail, attemptsLeft: num(row.attempts_left) };
+      }
+      throw err;
+    }
+  }, []);
+
+  const confirmReset = useCallback(async (
+    challenge: string, password: string, ticket: string, email: string,
+  ): Promise<ResetConfirm> => {
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/reset/confirm/', {
+        challenge, password, ticket, email, device_id: api.deviceId(),
+      }));
+      return { ok: true, detail: typeof row.detail === 'string' ? row.detail : undefined };
+    } catch (err) {
+      if (err instanceof ApiError) return { ok: false, error: err.detail };
+      throw err;
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try { await api.post('/api/auth/logout/'); } catch { /* the seat ends locally regardless */ }
+    setMe(null);
+  }, []);
+
+  const value = useMemo(() => ({
+    booted, me, lang, mode, theme, setLang, t,
+    signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut,
+  }), [booted, me, lang, mode, theme, setLang, t, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

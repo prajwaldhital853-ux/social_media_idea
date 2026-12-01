@@ -336,7 +336,7 @@ await sleep(1200);
 const thread = await page.evaluate(() => ({
   path: location.pathname,
   bubbles: document.querySelectorAll('.bubble, .msg, .chat-view .message').length,
-  compose: !!document.querySelector('.chat-compose input, .compose-input, .chat-view input')
+  compose: !!document.querySelector('.chat-compose textarea, .chat-compose input, .compose-input, .chat-view input')
 }));
 ok('83: Message lands on the thread with a way to reply',
   thread.path === '/messages/arjun' && thread.compose, JSON.stringify(thread));

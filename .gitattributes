@@ -1,0 +1,16 @@
+# Line endings, stated rather than inherited.
+#
+# This repository is edited on a machine where core.autocrlf is true, so a shell script
+# committed with LF comes back out of a fresh checkout with CRLF. On the server that is
+# not cosmetic: Docker execs /usr/local/bin/entrypoint.sh through its shebang, and a
+# carriage return at the end of that line makes the kernel look for an interpreter named
+# "sh\r" and refuses to start the container.
+*.sh text eol=lf
+*.conf text eol=lf
+*.template text eol=lf
+Dockerfile text eol=lf
+*Dockerfile text eol=lf
+.env.example text eol=lf
+env.example text eol=lf
+.dockerignore text eol=lf
+docker-compose.yml text eol=lf

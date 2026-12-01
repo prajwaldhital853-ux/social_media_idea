@@ -25,6 +25,10 @@ class Profile(models.Model):
     # password. The one notice a member cannot get from the in-app bell, because the
     # person who broke in is reading the bell.
     notify_login_email = models.BooleanField(default=True)
+    # Whether a message card quotes what was written or only says somebody wrote.
+    # The card is drawn on a lock screen a partner, a parent or a stranger may be
+    # reading, so the receiver decides what their own inbox reveals about it.
+    notify_message_preview = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

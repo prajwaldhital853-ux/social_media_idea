@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useApp } from './AppContext';
 import { inboxListDef, useList } from './lists';
 import { Message, User } from './types';
@@ -23,23 +23,39 @@ export interface Conversation {
  * of you when you send a message or they follow you back — and its newest follow
  * leads it.
  */
-export function useInbox(enabled = true): { conversations: Conversation[]; inbox: ReturnType<typeof useList> } {
+export function useInbox(enabled = true): {
+  conversations: Conversation[];
+  inbox: ReturnType<typeof useList>;
+  /** Whose inbox this is, held across a render where the cache lost the self row. */
+  selfId: string;
+} {
   const { db, me, followedIds, serverMode } = useApp();
+
+  // The self row is read out of a cache that every background re-build replaces,
+  // and one render without it is enough to empty this column: the rows trade
+  // places with a three-row skeleton, the page shortens, and the window clamps
+  // itself back to the top under the reader. So the id this screen has already
+  // answered for is held across a blink, and only a sign-out that really ends the
+  // seat takes the column down. The inbox is the caller's own on the server, so a
+  // held id can never read another member's threads.
+  const held = useRef('');
+  if (me?.id) held.current = me.id;
+  const selfId = me?.id || (db.meId ? held.current : '');
 
   const inbox = useList(
     'inbox',
-    inboxListDef(me?.id || ''),
+    inboxListDef(selfId),
     undefined,
-    serverMode && !!me && enabled,
+    serverMode && !!selfId && enabled,
   );
 
   const conversations = useMemo<Conversation[]>(() => {
-    if (!me) return [];
+    if (!selfId) return [];
     // When the follow happened is the only moment a suggested row has, so the
     // band is ordered by it: the person followed a second ago leads the section.
     const followedAt = new Map<string, number>();
     for (const edge of db.follows) {
-      if (edge.follower !== me.id || edge.status === 'pending') continue;
+      if (edge.follower !== selfId || edge.status === 'pending') continue;
       if ((followedAt.get(edge.following) ?? 0) < edge.ts) followedAt.set(edge.following, edge.ts);
     }
     const byFollow = (a: Conversation, b: Conversation) =>
@@ -51,8 +67,8 @@ export function useInbox(enabled = true): { conversations: Conversation[]; inbox
       // last message of each row and the unread count that rode in with it.
       const last = new Map<string, Message>();
       for (const m of db.messages) {
-        if (m.from !== me.id && m.to !== me.id) continue;
-        const otherId = m.from === me.id ? m.to : m.from;
+        if (m.from !== selfId && m.to !== selfId) continue;
+        const otherId = m.from === selfId ? m.to : m.from;
         const current = last.get(otherId);
         if (!current || m.ts >= current.ts) last.set(otherId, m);
       }
@@ -96,8 +112,8 @@ export function useInbox(enabled = true): { conversations: Conversation[]; inbox
     }
     const byOther = new Map<string, Message[]>();
     for (const m of db.messages) {
-      if (m.from !== me.id && m.to !== me.id) continue;
-      const otherId = m.from === me.id ? m.to : m.from;
+      if (m.from !== selfId && m.to !== selfId) continue;
+      const otherId = m.from === selfId ? m.to : m.from;
       const list = byOther.get(otherId) || [];
       list.push(m);
       byOther.set(otherId, list);
@@ -109,7 +125,7 @@ export function useInbox(enabled = true): { conversations: Conversation[]; inbox
       if (!other) return;
       if ((db.blocks || []).includes(otherId)) return;
       msgs.sort((a, b) => a.ts - b.ts);
-      out.push({ other, last: msgs[msgs.length - 1], unread: msgs.filter(m => m.to === me.id && !m.read).length });
+      out.push({ other, last: msgs[msgs.length - 1], unread: msgs.filter(m => m.to === selfId && !m.read).length });
     });
     for (const id of followedIds()) {
       // A thread deleted on this device is not a suggestion waiting to be read
@@ -123,7 +139,7 @@ export function useInbox(enabled = true): { conversations: Conversation[]; inbox
     const threads = out.filter(c => !c.suggested)
       .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || a.other.name.localeCompare(b.other.name));
     return [...threads, ...out.filter(c => c.suggested).sort(byFollow)];
-  }, [db.messages, db.users, db.follows, db.blocks, db.hiddenConversations, me, inbox.ids, serverMode]);
+  }, [db.messages, db.users, db.follows, db.blocks, db.hiddenConversations, selfId, inbox.ids, serverMode]);
 
-  return { conversations, inbox };
+  return { conversations, inbox, selfId };
 }

@@ -1,0 +1,12 @@
+node_modules/
+assets/*.tmp.*
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+ios/App/App/public/
+ios/App/output/
+ios/DerivedData/
+*.log

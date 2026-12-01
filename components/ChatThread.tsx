@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Avatar from './Avatar';
@@ -8,11 +9,23 @@ import VerifiedBadge from './VerifiedBadge';
 import { useApp } from '@/lib/AppContext';
 import { api } from '@/lib/api';
 import { IC } from '@/lib/icons';
-import { ago } from '@/lib/utils';
+import { ago, capWords, WORD_CHARS } from '@/lib/utils';
+import { useBackClose } from '@/lib/useBackClose';
 import { pushListRow, threadFragment, useList } from '@/lib/lists';
 import { merge as applyFragment } from '@/lib/store';
 import { mapMessage } from '@/lib/dto';
 import { Message, User } from '@/lib/types';
+
+// The same faces the comment box offers, so a reply is picked from one list and
+// not two that can drift apart.
+const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', '👍', '👏', '🙏', '🔥', '❤️', '💯', '🎉', '✨', '🌸', '🍜', '🏔️', '📸', '🥳', '😴', '🤔', '😅', '😊', '🙌', '👌', '✌️', '💖', '😭', '🤣', '💪', '😇', '🥺', '😤', '🤯', '😋', '😘', '😜', '🤗'];
+// The server owns this window; the menu only hides a door that would be refused.
+const EDIT_MS = 20 * 60 * 1000;
+const MENU_W = 176;
+// How far above the newest row a reader may be and still count as "watching the foot".
+// Inside this band the thread follows new messages and the keyboard; outside it the
+// thread keeps the history they climbed to, which is the whole point of scrolling up.
+const FOOT_PIN = 44;
 
 function dayStart(ts: number) {
   const d = new Date(ts);
@@ -127,22 +140,49 @@ function ShareCard({ target, preview }: { target: LinkTarget; preview?: boolean 
  * actually leaves the composer, which is the only thing worth billing an advert
  * for.
  */
-export default function ChatThread({ other, seed, promo }: { other: User; seed?: string; promo?: string }) {
+export default function ChatThread({ other, seed, promo, reply }: { other: User; seed?: string; promo?: string; reply?: boolean }) {
   const router = useRouter();
-  const { db, me, t, setDb, markThreadRead, sendMessage, serverMode, featureLock, showToast } = useApp();
+  const { db, me, t, setDb, markThreadRead, sendMessage, editMessage, deleteMessage, serverMode, featureLock, showToast } = useApp();
   const chatOff = featureLock('messages');
   const lang = db.lang;
   const [text, setText] = useState(seed || '');
   const [typing, setTyping] = useState(false);
+  const [menu, setMenu] = useState<{ id: string; left: number; top: number; bottom: number } | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [editText, setEditText] = useState('');
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const editRef = useRef<HTMLTextAreaElement>(null);
   const anchor = useRef<number | null>(null);
+  const swipe = useRef<{ id: string; x: number; y: number; row: HTMLElement } | null>(null);
 
   useEffect(() => {
     if (!seed) return;
     setText(seed);
-    inputRef.current?.focus();
+    // Arriving here is a request to write, so the keyboard is wanted — the page under
+    // it is not. preventScroll keeps the thread where the reader left it.
+    inputRef.current?.focus({ preventScroll: true });
   }, [seed]);
+
+  useEffect(() => {
+    // A card's Reply button has nowhere to type, so it brings the reader here and
+    // takes the field instead. The thread is not scrolled: the keyboard's own band
+    // already sizes it, and moving the page under it is the jump that was fixed.
+    if (!reply) return;
+    inputRef.current?.focus({ preventScroll: true });
+  }, [reply]);
+
+  // The field grows with the draft the way the comment box does, so a second line is
+  // written instead of pushed sideways. It stops short of a quarter of the screen: past
+  // that the thread underneath is too thin to read while typing, and the words scroll.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [text]);
 
   const meId = me?.id;
   const otherId = other.id;
@@ -368,15 +408,68 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
   const draft = draftLink ? shareTarget(draftLink[0]) : null;
   const hasDraft = !!draft;
 
-  // Only a new message — or a different conversation — pulls the reader to the
-  // foot of the thread; rows added above stay exactly where they were. The preview
-  // takes its height out of the same column, so a draft that gains or loses a card
-  // re-pins the foot instead of clipping the last row off the bottom.
+  // The thread is held by the distance between the reader and its foot, not by the row
+  // that happens to be newest. Three things move that foot and none of them is a new
+  // message: the column getting shorter when the keyboard rises, the reply bar appears
+  // or the composer grows a line; a row that lengthens after it landed, which is a
+  // shared card's picture finally arriving; and a page re-read that fills the thread
+  // underneath a foot it had no rows for. Each one leaves the newest message sitting
+  // above the visible band with the reader asked to scroll down to find it. So the box,
+  // the newest row and the list are all watched, and every change is answered by putting
+  // the foot back where it was. A reader who climbed up into the history is outside
+  // FOOT_PIN and is left exactly where they are.
   const newest = thread.length ? thread[thread.length - 1].id : '';
+  const foot = useRef(0);
+  const otherSeen = useRef('');
+  const watch = useRef<ResizeObserver | null>(null);
+
   useEffect(() => {
     const el = threadRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [newest, otherId, hasDraft]);
+    if (!el) return;
+    const note = () => {
+      foot.current = Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+    };
+    const hold = () => {
+      if (foot.current <= FOOT_PIN) el.scrollTop = el.scrollHeight;
+      else el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - foot.current);
+      note();
+    };
+    const seen = new ResizeObserver(hold);
+    seen.observe(el);
+    watch.current = seen;
+    el.addEventListener('scroll', note, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', note);
+      seen.disconnect();
+      watch.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    // Opening a different inbox is a fresh foot, whatever the last one was left at.
+    if (otherSeen.current !== otherId) {
+      otherSeen.current = otherId;
+      foot.current = 0;
+    }
+    if (foot.current <= FOOT_PIN) {
+      el.scrollTop = el.scrollHeight;
+      foot.current = 0;
+    } else {
+      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - foot.current);
+    }
+  }, [newest, thread.length, otherId, hasDraft]);
+
+  // The same watcher, pointed at the bottom row instead of the column: whatever the
+  // newest message grows into after it is on screen moves the foot with it.
+  useEffect(() => {
+    const seen = watch.current;
+    const tail = threadRef.current?.lastElementChild;
+    if (!seen || !tail) return;
+    seen.observe(tail);
+    return () => { seen.unobserve(tail); };
+  }, [newest, thread.length]);
 
   const loadOlder = async () => {
     const el = threadRef.current;
@@ -393,9 +486,194 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
     e.preventDefault();
     if (!me || !text.trim()) return;
     if (chatOff) { showToast(chatOff.msg); return; }
-    void sendMessage(other.id, text, promo);
+    void sendMessage(other.id, text, promo, replyTo?.id);
     setText('');
-    inputRef.current?.focus();
+    setReplyTo(null);
+    // Sending is the one moment the reader's own place in the history stops mattering:
+    // whatever they had scrolled up to, the message they just wrote is the thing they
+    // want to see, so the foot is taken back and held there. The row itself lands a
+    // frame later and the watcher above carries it, which is why this runs on the
+    // thread's own scroller rather than asking the page to move.
+    foot.current = 0;
+    const box = threadRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+    // Usually the field never lost focus and this asks for nothing. When it did, the
+    // thread is already sized to the space above the keyboard, so the browser's own
+    // "bring it into view" has no distance to travel and is refused outright.
+    if (document.activeElement !== inputRef.current) inputRef.current?.focus({ preventScroll: true });
+  };
+
+  /**
+   * The bubble's own menu, portaled onto the body. Inside the thread's scroller a
+   * menu hung below its row and lengthened the list it sat in, so it is measured
+   * against the viewport instead. The mark's own numbers are kept and the menu is
+   * placed once it exists: reserving the tallest it could ever be made a two-row
+   * menu think it had no room, flip upward, and land it on the header of a thread
+   * that had plenty of space underneath its bubble.
+   */
+  const openMenu = (row: Message, button: HTMLElement) => {
+    if (menu?.id === row.id) { setMenu(null); return; }
+    const rect = button.getBoundingClientRect();
+    setMenu({ id: row.id, left: rect.left, top: rect.top, bottom: rect.bottom });
+  };
+
+  // Called while the portal is being committed, so the first painted frame already
+  // carries the position the menu's real height was worked out from.
+  const placeMenu = (node: HTMLDivElement | null) => {
+    if (!node || !menu) return;
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+    node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth - width - 8))}px`;
+    const below = menu.bottom + 6;
+    node.style.top = `${
+      below + height <= window.innerHeight - 8
+        ? below
+        : Math.max(8, Math.min(menu.top - height - 6, window.innerHeight - height - 8))
+    }px`;
+  };
+
+  const startReply = (row: Message) => {
+    // A retracted row has nothing left to answer, and a chip that reads
+    // "deleted" above a half-written sentence is a dead end, not a draft.
+    if (row.deleted) return;
+    setReplyTo(row);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+
+  const copyMessage = async (row: Message) => {
+    try {
+      await navigator.clipboard.writeText(row.text);
+      showToast(t('messageCopied'));
+    } catch {
+      // A browser that refuses the clipboard still hands over the words.
+      showToast(row.text);
+    }
+  };
+
+  const saveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const row = editing;
+    if (!row) return;
+    const body = editText.trim();
+    // Nothing written unless the tick carried a real change: closing a dialog
+    // that was opened by mistake must not mark a message edited.
+    if (!body || body === row.text) { setEditing(null); return; }
+    if (await editMessage(row.id, body)) setEditing(null);
+  };
+
+  const retractMessage = async (row: Message) => {
+    if (await deleteMessage(row.id)) showToast(t('messageDeletedToast'));
+  };
+
+  const insertEmoji = (em: string) => {
+    const el = inputRef.current;
+    const from = el?.selectionStart ?? text.length;
+    const to = el?.selectionEnd ?? from;
+    setText(text.slice(0, from) + em + text.slice(to));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(from + em.length, from + em.length);
+    });
+  };
+
+  const closeEdit = () => setEditing(null);
+  useBackClose(!!editing, closeEdit);
+
+  useEffect(() => {
+    if (!editing) return;
+    const el = editRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [editing]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const away = (event: PointerEvent) => {
+      if ((event.target as HTMLElement).closest('.chat-menu')) return;
+      setMenu(null);
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(null); };
+    const moved = () => setMenu(null);
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key);
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', moved);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('scroll', moved, true);
+      window.removeEventListener('resize', moved);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const away = (event: PointerEvent) => {
+      const node = event.target as HTMLElement;
+      if (node.closest('.emoji-picker') || node.closest('.emoji-btn')) return;
+      setEmojiOpen(false);
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setEmojiOpen(false); };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key);
+    };
+  }, [emojiOpen]);
+
+  // A swipe is the thumb's shortcut for the menu's Reply, so it fires on touch only:
+  // a mouse drag across a bubble is somebody selecting text. Both ends are caught on
+  // the thread rather than on the bubble, because a swipe slight enough to be worth
+  // doing still walks off a short message, and an end that lands on the padding
+  // underneath would otherwise be an end nobody heard.
+  //
+  // While the drag is alive the row rides under the thumb and a reply mark fades into
+  // the space it opens, so the reader knows which message they are about to answer
+  // before they let go. A drag that turns vertical gives the gesture up at once: a
+  // scroll must not shove a message sideways on its way past.
+  const clearSwipe = () => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    start.row.classList.remove('swiping');
+    start.row.style.removeProperty('--swipe-x');
+    start.row.style.removeProperty('--swipe-o');
+  };
+
+  const swipeStart = (event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse') { clearSwipe(); return; }
+    const bubble = (event.target as HTMLElement).closest<HTMLElement>('.chat-bubble');
+    const row = bubble?.closest<HTMLElement>('.chat-bubble-row');
+    swipe.current = bubble && row ? { id: bubble.dataset.msg || '', x: event.clientX, y: event.clientY, row } : null;
+  };
+
+  const swipeMove = (event: React.PointerEvent) => {
+    const start = swipe.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dy) > Math.abs(dx) + 8) { clearSwipe(); return; }
+    const shift = Math.max(-40, Math.min(40, dx));
+    start.row.classList.add('swiping');
+    start.row.style.setProperty('--swipe-x', `${shift}px`);
+    start.row.style.setProperty('--swipe-o', String(Math.min(1, Math.abs(shift) / 24)));
+  };
+
+  const swipeEnd = (event: React.PointerEvent) => {
+    const start = swipe.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    clearSwipe();
+    // A thumb's width replies, which is the whole point of the gesture. What has to
+    // stay out of the way is a scroll, so the drag is judged sideways against itself
+    // rather than against a fixed budget on each axis.
+    if (Math.abs(dx) < 28 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    const row = thread.find(m => m.id === start.id);
+    if (row) startReply(row);
   };
 
   // Typing is a tell, not a telegraph: at most one frame every two seconds, and
@@ -434,7 +712,14 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
         <span className="detail-header-spacer" />
       </header>
 
-      <div className="chat-thread" ref={threadRef}>
+      <div
+        className="chat-thread"
+        ref={threadRef}
+        onPointerDown={swipeStart}
+        onPointerMove={swipeMove}
+        onPointerUp={swipeEnd}
+        onPointerCancel={clearSwipe}
+      >
         {serverMode && (
           <div className="chat-older">
             {stream.error
@@ -466,7 +751,7 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
           const mine = m.from === me?.id;
           // Rows without a server status (seeded or pre-upgrade) read off `read`.
           const receipt = mine ? m.status || (m.read ? 'read' : 'delivered') : null;
-          const linked = m.text.match(/https?:\/\/[^\s]+/);
+          const linked = m.deleted ? null : m.text.match(/https?:\/\/[^\s]+/);
           const shared = linked ? shareTarget(linked[0]) : null;
           return (
             <div key={m.id} className="chat-turn">
@@ -479,13 +764,39 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
               )}
               <div className={`chat-bubble-row ${mine ? 'mine' : 'theirs'}`}>
                 {!mine && <Avatar user={other} size={28} />}
-                <div className={`chat-bubble ${mine ? 'mine' : 'theirs'}`}>
-                  <MessageText text={m.text} />
-                  {shared && <ShareCard target={shared} />}
-                  <span className="chat-meta">
-                    {ago(m.ts, lang)}
-                    {receipt && <span className={`chat-receipt ${receipt}`}>{receipt === 'sent' ? '✓' : '✓✓'}</span>}
-                  </span>
+                <div className={`chat-turn-side ${mine ? 'mine' : 'theirs'}`}>
+                  {!m.deleted && (
+                    <button
+                      type="button"
+                      className="chat-bubble-menu"
+                      aria-label={t('messageOptions')}
+                      // The field keeps the seat it already holds: a tap that moved focus
+                      // away would put the keyboard away, and the reader would have to
+                      // raise it again after picking what to do with the message.
+                      onPointerDown={e => e.preventDefault()}
+                      onClick={e => openMenu(m, e.currentTarget)}
+                    >{IC.chev}</button>
+                  )}
+                  <div
+                    className={`chat-bubble ${mine ? 'mine' : 'theirs'}`}
+                    data-msg={m.id}
+                  >
+                    {m.reply && (
+                      <span className="chat-quote">
+                        <b>{m.reply.from === me?.id ? t('you') : m.reply.name}</b>
+                        <small>{m.reply.deleted ? t('messageDeleted') : m.reply.text}</small>
+                      </span>
+                    )}
+                    {m.deleted
+                      ? <p className="chat-retracted">{t('messageDeleted')}</p>
+                      : <MessageText text={m.text} />}
+                    {shared && <ShareCard target={shared} />}
+                    <span className="chat-meta">
+                      {!!m.edited && <em className="chat-edited">{t('edited')}</em>}
+                      {ago(m.ts, lang)}
+                      {receipt && <span className={`chat-receipt ${receipt}`}>{receipt === 'sent' ? '✓' : '✓✓'}</span>}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -495,31 +806,168 @@ export default function ChatThread({ other, seed, promo }: { other: User; seed?:
 
       {draft && <div className="chat-draft-card"><ShareCard target={draft} preview/></div>}
 
-      <form className={`chat-compose${chatOff ? ' f-off' : ''}`} onSubmit={submit}>
-        <input
-          ref={inputRef}
-          value={text}
-          onChange={e => { setText(e.target.value); noteTyping(); }}
-          placeholder={chatOff ? chatOff.msg : t('typeMessage')}
-          aria-label={t('typeMessage')}
-          title={chatOff ? chatOff.msg : undefined}
-          readOnly={!!chatOff}
-          maxLength={2000}
-          autoComplete="off"
-        />
-        <button
-          type="submit"
-          className={`chat-send${chatOff ? ' f-off' : ''}`}
-          disabled={chatOff ? false : !text.trim()}
-          aria-label={t('send')}
-          {...(chatOff ? chatOff.props : {})}
-        >{IC.send}</button>
-      </form>
+      <div className="chat-compose-wrap">
+        {replyTo && (
+          <div className="chat-reply-bar">
+            <span className="chat-reply-copy">
+              <b>{t('replyingTo')} {replyTo.from === me?.id ? t('you') : other.name}</b>
+              <small>{replyTo.deleted ? t('messageDeleted') : replyTo.text}</small>
+            </span>
+            <button
+              type="button"
+              className="chat-reply-cancel"
+              aria-label={t('cancelReply')}
+              onClick={() => { setReplyTo(null); inputRef.current?.focus({ preventScroll: true }); }}
+            >{IC.x}</button>
+          </div>
+        )}
+        {emojiOpen && (
+          <div className="emoji-picker" role="dialog" aria-label={t('emojiPicker')}>
+            {EMOJIS.map(em => (
+              <button
+                key={em}
+                type="button"
+                aria-label={em}
+                onPointerDown={e => e.preventDefault()}
+                onClick={() => insertEmoji(em)}
+              >{em}</button>
+            ))}
+          </div>
+        )}
+        <form className={`chat-compose${chatOff ? ' f-off' : ''}`} onSubmit={submit}>
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={text}
+            onChange={e => { setText(capWords(e.target.value)); noteTyping(); }}
+            placeholder={chatOff ? chatOff.msg : t('typeMessage')}
+            aria-label={t('typeMessage')}
+            title={chatOff ? chatOff.msg : undefined}
+            readOnly={!!chatOff}
+            maxLength={WORD_CHARS}
+            autoComplete="off"
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            enterKeyHint="enter"
+            onKeyDown={e => {
+              if (e.key === 'Escape') {
+                if (replyTo) { e.preventDefault(); setReplyTo(null); }
+                return;
+              }
+              if (e.key !== 'Enter' || e.altKey || e.nativeEvent.isComposing) return;
+              if (e.shiftKey) return;
+              // Shift is the desktop habit and Ctrl/Cmd is the one the comment box
+              // already teaches. A phone's keyboard has neither within reach while it
+              // writes, so there the plain return key keeps the line break this field
+              // was widened for and the arrow button does the sending.
+              if (!e.ctrlKey && !e.metaKey && window.matchMedia('(pointer: coarse)').matches) return;
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }}
+          />
+          {!chatOff && (
+            <button
+              type="button"
+              className="emoji-btn"
+              aria-label={t('emojiPicker')}
+              aria-expanded={emojiOpen}
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => { setEmojiOpen(v => !v); inputRef.current?.focus({ preventScroll: true }); }}
+            >{IC.smile}</button>
+          )}
+          <button
+            type="submit"
+            className={`chat-send${chatOff ? ' f-off' : ''}`}
+            disabled={chatOff ? false : !text.trim()}
+            aria-label={t('send')}
+            // A tap on a button takes the focus with it, so sending starts putting the
+            // keyboard away one frame before the next message asks for it back. That
+            // dismissal-and-re-raise is what makes iOS move the page: at the moment it
+            // re-raises, the field is still drawn where the keyboard is landing, so the
+            // viewport pans up to reveal it, and pans back once the thread shrinks to the
+            // height that is really there. The field is the only thing this screen types
+            // into, so the tap is told not to steal it. Submit rides on the click, which
+            // this leaves alone.
+            onMouseDown={e => e.preventDefault()}
+            {...(chatOff ? chatOff.props : {})}
+          >{IC.send}</button>
+        </form>
+      </div>
       {typing && (
         <div className="chat-typing" aria-hidden="true">
           <span /><span /><span />
           <em>{t('typing')}</em>
         </div>
+      )}
+
+      {menu && (() => {
+        const row = thread.find(m => m.id === menu.id);
+        if (!row) return null;
+        const own = row.from === me?.id;
+        return createPortal(
+          <div
+            ref={placeMenu}
+            className="post-menu chat-menu" role="menu"
+            style={{ width: MENU_W }}
+            onClick={e => e.stopPropagation()}
+          >
+            <button type="button" role="menuitem" onClick={() => { const r = row; setMenu(null); startReply(r); }}>
+              {t('reply')}
+            </button>
+            {!row.deleted && (
+              <button type="button" role="menuitem" onClick={() => { const r = row; setMenu(null); void copyMessage(r); }}>
+                {t('copyMessage')}
+              </button>
+            )}
+            {own && !row.deleted && Date.now() - row.ts < EDIT_MS && (
+              <button
+                type="button" role="menuitem"
+                onClick={() => { const r = row; setMenu(null); setEditText(r.text); setEditing(r); }}
+              >
+                {t('edit')}
+              </button>
+            )}
+            {own && !row.deleted && (
+              <button
+                type="button" role="menuitem" className="post-menu-item danger"
+                onClick={() => { const r = row; setMenu(null); void retractMessage(r); }}
+              >
+                {t('deleteMessage')}
+              </button>
+            )}
+          </div>,
+          document.body
+        );
+      })()}
+
+      {editing && createPortal(
+        <div className="modal-overlay" onClick={e => { e.stopPropagation(); closeEdit(); }}>
+          <form
+            className="modal-content chat-edit-modal"
+            onClick={e => e.stopPropagation()}
+            onSubmit={saveEdit}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('editMessage')}
+          >
+            <div className="modal-header chat-edit-head">
+              <button type="button" className="modal-close" aria-label={t('cancel')} onClick={closeEdit}>{IC.x}</button>
+              <b className="chat-edit-title">{t('editMessage')}</b>
+              <button type="submit" className="modal-close chat-edit-ok" aria-label={t('saveEdit')} disabled={!editText.trim()}>{IC.check}</button>
+            </div>
+            <textarea
+              ref={editRef}
+              className="chat-edit-field"
+              value={editText}
+              onChange={e => setEditText(capWords(e.target.value))}
+              rows={3}
+              maxLength={WORD_CHARS}
+              aria-label={t('editMessage')}
+            />
+            <p className="chat-edit-note">{t('editMarkNote')}</p>
+          </form>
+        </div>,
+        document.body
       )}
     </div>
   );

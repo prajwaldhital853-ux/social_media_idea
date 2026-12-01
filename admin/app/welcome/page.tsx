@@ -20,6 +20,18 @@ const MAIL_PLACEHOLDERS: Record<string, string> = {
   request_inbox: 'payments@example.com',
   console_url: 'https://admin.exposing.app',
 };
+// One inbox may name three people, so a complaint and a coin request land in the
+// admin's and the moderator's boxes at the same time instead of being forwarded.
+const INBOX_FIELDS = ['report_inbox', 'request_inbox'];
+const INBOX_SLOTS = 3;
+const INBOX_LIMIT = 120;
+
+/** The three seats an inbox holds, empty ones last, so a hole cannot be typed. */
+const inboxSlots = (value: string): string[] => {
+  const parts = value.split(',').map(one => one.trim()).filter(Boolean);
+  return Array.from({ length: INBOX_SLOTS }, (_, slot) => parts[slot] ?? '');
+};
+const joinSlots = (slots: string[]): string => slots.map(one => one.trim()).filter(Boolean).join(', ');
 
 export default function WelcomePage() {
   const { noteGate } = useSession();
@@ -48,20 +60,30 @@ export default function WelcomePage() {
   // wording save and is written on its own from the mail panel.
   const mailLines = desk?.lines.filter(item => MAIL_FIELDS.includes(item.field)) ?? [];
   const editable = desk?.lines.filter(item => !MAIL_FIELDS.includes(item.field)) ?? [];
-  const dirty = !!desk && editable.some(item => (draft[item.field] ?? item.value) !== item.value);
   const mailDirty = mailLines.some(item => mailOf(item.field).trim() !== (item.value ?? ''));
+  // The switch is not one of the boxes: it decides whether the card those boxes
+  // spell out is handed to a newcomer at all. Drafted as '1'/'0' so it rides on the
+  // same save as the wording, and the preview below reads the draft rather than the
+  // stored answer, so what the seat sees is what the site is about to do.
+  const shown = desk?.card?.shown !== false;
+  const showDraft = draft.show_card ?? (shown ? '1' : '0');
+  const showDirty = showDraft !== (shown ? '1' : '0');
+  const hidden = showDraft === '0';
+  const dirty = !!desk && (showDirty || editable.some(item => (draft[item.field] ?? item.value) !== item.value));
 
   const save = async () => {
     if (!desk) return;
     const moved = editable.filter(item => (draft[item.field] ?? item.value) !== item.value);
     const sure = await confirm({
       title: `Save the first-load wording${moved.length ? ` (${moved.length} line(s) changed)` : ''}?`,
-      body: 'This is what every visitor reads before they have an account, and the numbers in it are the only way a stranger can reach the person running the site. It goes live on the next page load.',
+      body: hidden && shown
+        ? 'This turns the first-load card off: a person who signs in for the first time will be shown nothing. The sentences above stay written and the card returns when the switch moves back.'
+        : 'This is what every visitor reads before they have an account, and the numbers in it are the only way a stranger can reach the person running the site. It goes live on the next page load.',
       confirmLabel: 'Save the wording',
       tone: 'amber',
     });
     if (!sure) return;
-    const body: Record<string, string> = {};
+    const body: Record<string, string> = { show_card: showDraft };
     editable.forEach(item => { body[item.field] = valueOf(item.field).trim(); });
     setBusy(true);
     setBanner(null);
@@ -78,15 +100,18 @@ export default function WelcomePage() {
   };
 
   const saveMail = async () => {
-    const address = mailOf('report_inbox').trim();
-    if (address && !ADDRESS.test(address)) {
-      setBanner({ kind: 'bad', text: 'Write a whole email address, or leave the complaints box empty to keep reports inside the console.' });
-      return;
-    }
-    const requests = mailOf('request_inbox').trim();
-    if (requests && !ADDRESS.test(requests)) {
-      setBanner({ kind: 'bad', text: 'The requests inbox needs a whole email address, or leave it empty and a coin or promotion order goes to the complaints inbox.' });
-      return;
+    for (const field of INBOX_FIELDS) {
+      const slots = inboxSlots(mailOf(field));
+      const bad = slots.filter(one => one && !ADDRESS.test(one));
+      if (bad.length) {
+        setBanner({
+          kind: 'bad',
+          text: field === 'report_inbox'
+            ? `Write a whole email address in every complaints box, or leave them empty to keep reports inside the console. ${bad.join(', ')} is not one.`
+            : `The requests inbox needs whole email addresses, or leave it empty and a coin or promotion order goes to the complaints inbox. ${bad.join(', ')} is not one.`,
+        });
+        return;
+      }
     }
     const door = mailOf('console_url').trim();
     if (door && !LINK.test(door)) {
@@ -108,7 +133,11 @@ export default function WelcomePage() {
     setBanner(null);
     try {
       const body: Record<string, string> = {};
-      mailLines.forEach(item => { body[item.field] = mailOf(item.field).trim(); });
+      mailLines.forEach(item => {
+        body[item.field] = INBOX_FIELDS.includes(item.field)
+          ? joinSlots(inboxSlots(mailOf(item.field)))
+          : mailOf(item.field).trim();
+      });
       const out = await api<WelcomeDesk>('admin/welcome/', { method: 'POST', body });
       setDesk(out);
       setDraft({});
@@ -149,6 +178,27 @@ export default function WelcomePage() {
                   wording rather than showing a card with nothing on it.
                 </p>
               </div>
+            </div>
+
+            <div className="field algo-switch" data-knob="welcome_card">
+              <span>Show the card at all</span>
+              <div className="moves" role="group" aria-label="Show the welcome card">
+                {[['1', 'On'], ['0', 'Off']].map(([value, label]) => (
+                  <button
+                    key={value} type="button" data-switch={value === '1' ? 'on' : 'off'}
+                    className={`fchip${showDraft === value ? ' on' : ''}`}
+                    aria-pressed={showDraft === value} disabled={busy}
+                    onClick={() => setDraft({ ...draft, show_card: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="desk-plain">
+                Off means the platform shows a person who signs in for the first time nothing at all.
+                The boxes below stay written, so moving it back hands out the same card rather than an
+                emptied one.
+              </p>
             </div>
 
             {editable.map(item => (
@@ -206,7 +256,17 @@ export default function WelcomePage() {
               </div>
             </div>
 
-            <div className="verdict">
+            {hidden && (
+              <p className="note row" data-welcome="off">
+                {IC.alert}
+                <span>
+                  The switch is off, so a person opening the site for the first time is shown none of
+                  this. It takes hold on the next save.
+                </span>
+              </p>
+            )}
+
+            <div className={`verdict${hidden ? ' is-off' : ''}`}>
               <p className="notice-text">{card?.message}</p>
               <p className="note">{card?.tagline}</p>
               {card && card.contact.length > 0 ? (
@@ -253,6 +313,7 @@ export default function WelcomePage() {
                 ['Provider', desk.mail?.provider || 'reading…'],
                 ['Sent from', desk.mail?.sender || 'reading…'],
                 ['Replies go to', desk.mail?.reply_to || 'not filled in'],
+                ['Money letters reply to', desk.mail?.reply_to_money || 'reading…'],
                 ['Links point at', desk.mail?.site || 'reading…'],
                 ['Posting', desk.mail
                   ? (desk.mail.dispatch === 'queue'
@@ -278,25 +339,55 @@ export default function WelcomePage() {
             {mailLines.length > 0 && (
               <>
                 {mailLines.map(item => (
-                  <label className="field" data-mail={item.field} key={item.field}>
-                    <span>
-                      {item.label}{' '}
-                      <em>{mailOf(item.field).length}/{item.limit}</em>
-                    </span>
-                    <input
-                      name={item.field}
-                      type={item.field.endsWith('inbox') ? 'email' : 'text'}
-                      maxLength={item.limit} autoComplete="off" spellCheck={false}
-                      value={mailOf(item.field)}
-                      placeholder={MAIL_PLACEHOLDERS[item.field] || item.default}
-                      onChange={event => setDraft({ ...draft, [item.field]: event.target.value })}
-                    />
-                    <em className="welcome-who">
-                      {item.set
-                        ? <>written by <b>{item.by}</b> {ago(item.at || '')}, {item.help}</>
-                        : <>still the platform’s own value and never written here, {item.help.toLowerCase()}</>}
-                    </em>
-                  </label>
+                  INBOX_FIELDS.includes(item.field) ? (
+                    <div className="field" data-mail={item.field} key={item.field}>
+                      <span>
+                        {item.label}{' '}
+                        <em>{mailOf(item.field) ? `${inboxSlots(mailOf(item.field)).filter(Boolean).length}/${INBOX_SLOTS} addresses` : 'nobody yet'}</em>
+                      </span>
+                      {inboxSlots(mailOf(item.field)).map((slot, index) => (
+                        <input
+                          key={index}
+                          name={`${item.field}-${index + 1}`}
+                          type="email"
+                          maxLength={INBOX_LIMIT} autoComplete="off" spellCheck={false}
+                          value={slot}
+                          placeholder={index ? '' : (MAIL_PLACEHOLDERS[item.field] || item.default)}
+                          aria-label={`${item.label} address ${index + 1}`}
+                          onChange={event => {
+                            const slots = inboxSlots(mailOf(item.field));
+                            slots[index] = event.target.value;
+                            setDraft({ ...draft, [item.field]: joinSlots(slots) });
+                          }}
+                        />
+                      ))}
+                      <em className="welcome-who">
+                        {item.set
+                          ? <>written by <b>{item.by}</b> {ago(item.at || '')}, {item.help}</>
+                          : <>still the platform’s own value and never written here, {item.help.toLowerCase()}</>}
+                      </em>
+                    </div>
+                  ) : (
+                    <label className="field" data-mail={item.field} key={item.field}>
+                      <span>
+                        {item.label}{' '}
+                        <em>{mailOf(item.field).length}/{item.limit}</em>
+                      </span>
+                      <input
+                        name={item.field}
+                        type="text"
+                        maxLength={item.limit} autoComplete="off" spellCheck={false}
+                        value={mailOf(item.field)}
+                        placeholder={MAIL_PLACEHOLDERS[item.field] || item.default}
+                        onChange={event => setDraft({ ...draft, [item.field]: event.target.value })}
+                      />
+                      <em className="welcome-who">
+                        {item.set
+                          ? <>written by <b>{item.by}</b> {ago(item.at || '')}, {item.help}</>
+                          : <>still the platform’s own value and never written here, {item.help.toLowerCase()}</>}
+                      </em>
+                    </label>
+                  )
                 ))}
 
                 <div className="ask-actions">

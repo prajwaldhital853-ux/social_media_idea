@@ -3,6 +3,7 @@ import './globals.css'
 import { AppProvider } from '@/lib/AppContext'
 import ViewportSync from '@/components/ViewportSync'
 import WelcomeCard from '@/components/WelcomeCard'
+import BootSplash from '@/components/BootSplash'
 import { SITE_URL } from '@/lib/og'
 
 export const metadata: Metadata = {
@@ -54,6 +55,7 @@ export default function RootLayout({
           <ViewportSync />
           {children}
           <WelcomeCard />
+          <BootSplash />
         </AppProvider>
       </body>
     </html>

@@ -13,6 +13,16 @@ export default function ViewportSync() {
       const top = viewport?.offsetTop || 0;
       const kb = Math.max(0, window.innerHeight - height - top);
       const typing = !!document.activeElement?.matches('textarea, input:not([type="checkbox"]):not([type="file"]):not([type="radio"]):not([type="range"])');
+      // The Home Screen install answers the keyboard by moving the page itself. While
+      // the composer holds the field, any distance the page has travelled is put back
+      // on the same frame it is measured: the thread sizes itself to the band that is
+      // really there and scrolls inside its own box, so the page has no business moving.
+      if (typing && root.hasAttribute('data-chat-app')) {
+        const scroller = document.scrollingElement || document.documentElement;
+        if (scroller.scrollTop > 0) scroller.scrollTop = 0;
+        if (document.body.scrollTop > 0) document.body.scrollTop = 0;
+        if (window.scrollY > 0) window.scrollTo(0, 0);
+      }
       const sig = `${height}|${top}|${kb}|${typing}`;
       if (sig !== last) {
         last = sig;

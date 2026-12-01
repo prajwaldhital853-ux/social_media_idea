@@ -1942,6 +1942,10 @@ button.key:hover { border-color: #c3c9d1; color: var(--ink); background: #F7F8FA
 
 .verdict-note b { display: block; color: #04432d; }
 
+/* The desk has the card put away, so the preview reads as wording on file rather than
+   as what a visitor is handed on the first load. */
+.verdict.is-off { border-left-color: var(--amber); background: var(--amber-tint); }
+
 /* ── shelf tabs and the last decision ────────────────────── */
 
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }

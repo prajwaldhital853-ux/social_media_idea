@@ -28,6 +28,8 @@ export interface User {
   notifyFollowEmail?: boolean;
   /** Email about a sign-in, or a wrong password, from a browser never used before. */
   notifyLoginEmail?: boolean;
+  /** Quote what a message says on the push card, or name the sender and nothing more. */
+  notifyMessagePreview?: boolean;
   website?: string;
   phone?: string;
   links?: ProfileLink[];
@@ -191,6 +193,14 @@ export interface Notification {
   read: boolean;
 }
 
+export interface ChatQuote {
+  id: string;
+  from: string;
+  name: string;
+  text: string;
+  deleted?: boolean;
+}
+
 export interface Message {
   id: string;
   from: string;
@@ -202,6 +212,12 @@ export interface Message {
   status?: 'sent' | 'delivered' | 'read';
   /** Only the inbox answers this: how many messages are still unread in the thread. */
   unread?: number;
+  /** When I reworded this one. The bubble says "edited" from here, both ends see it. */
+  edited?: number;
+  /** Retracted by its sender: the row stays, its words are gone, the bubble says so. */
+  deleted?: boolean;
+  /** The row this message quotes, drawn as a chip above its own text. */
+  reply?: ChatQuote | null;
 }
 
 export interface Listing {
@@ -380,8 +396,15 @@ export interface Settings {
    * The wording the console's desk writes for the first load: the sentence on
    * the card, the line under it, and the contacts below that. Empty until a seat
    * says something, because the platform's own wording is what the server sends.
+   * `shown` is the switch beside those boxes: off means the desk told the platform
+   * to show a newcomer nothing, with the lines still written behind it.
    */
-  wording?: { message?: string; tagline?: string; contact?: { label: string; value: string }[] };
+  wording?: {
+    shown?: boolean;
+    message?: string;
+    tagline?: string;
+    contact?: { label: string; value: string }[];
+  };
 }
 
 export interface Database {

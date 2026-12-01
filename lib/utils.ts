@@ -25,6 +25,30 @@ export const uid = (): string => {
   return Math.random().toString(36).slice(2, 10);
 };
 
+/** What one comment or one chat message is allowed to hold, counted in words. */
+export const WORD_LIMIT = 1000;
+/** The same draft measured the other way, for one with no spaces in it at all. */
+export const WORD_CHARS = 12000;
+
+/**
+ * The first `limit` words of a draft and nothing past them. A key that would start
+ * the oversize word changes nothing, and a long paste keeps the part that fits, so
+ * the field simply stops taking more and never shows a counter.
+ *
+ * Words, not characters, because the same sentence costs very different counts in
+ * Devanagari, in romanised Nepali and in English. The server counts the same way.
+ */
+export const capWords = (value: string, limit = WORD_LIMIT): string => {
+  const scan = /\S+/g;
+  let end = value.length;
+  for (let n = 0; n < limit; n++) {
+    const word = scan.exec(value);
+    if (word === null) return value;
+    end = word.index + word[0].length;
+  }
+  return scan.exec(value) === null ? value : value.slice(0, end);
+};
+
 export const KEY = 'exposing-demo-v1';
 export const THEME_KEY = 'exposing-theme';
 export const LANG_KEY = 'exposing-lang';
@@ -112,7 +136,17 @@ export const initials = (name: string): string => {
   return (first + last).toUpperCase();
 };
 
-export const COUNTRIES = ['Nepal', 'India', 'United States', 'United Kingdom', 'Australia', 'Japan', 'Germany', 'Other'];
+// The platform is Nepali: a member picks a Nepali city, and a campaign is aimed inside
+// Nepal. A box that offers eight countries asks a question nobody is answering.
+export const COUNTRIES = ['Nepal'];
+
+/**
+ * The country box for a profile that was written while the list was longer. The saved
+ * word rides along so an old member is not shown an empty field, and one tap takes them
+ * back to the country everything here is measured in.
+ */
+export const countryOptions = (current?: string): string[] =>
+  current && !COUNTRIES.includes(current) ? [...COUNTRIES, current] : COUNTRIES;
 
 export const POST_TOPICS = ['General', 'Travel', 'Photography', 'Food', 'Tech', 'Sports', 'Music', 'News'];
 

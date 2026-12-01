@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useApp, PromoConfig } from '@/lib/AppContext';
-import { COUNTRIES, POST_TOPICS } from '@/lib/utils';
+import { POST_TOPICS, countryOptions } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import CityTargets from './CityTargets';
 
@@ -122,7 +122,7 @@ export default function PromoteForm({ targetType, defaultCategory, confirmLabel,
               <label>
                 {t('country')}
                 <select value={country} onChange={e => setCountry(e.target.value)}>
-                  {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {countryOptions(country).map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
             </div>

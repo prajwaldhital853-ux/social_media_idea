@@ -9,7 +9,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import EditProfileModal from '@/components/EditProfileModal';
 import { useApp } from '@/lib/AppContext';
 import { api } from '@/lib/api';
-import { autoPush, bravePushHint, disablePush, enablePush, mutePush, pushState, PushState } from '@/lib/push';
+import { autoPush, bravePushHint, disablePush, enablePush, iosTab, iosWebApp, mutePush, pushState, PushState } from '@/lib/push';
 import { mapPerson } from '@/lib/dto';
 import { User } from '@/lib/types';
 import { KEY } from '@/lib/utils';
@@ -31,9 +31,15 @@ export default function SettingsPage() {
   /** Brave on a computer drops every card at the door until its own switch is
       flipped, and nothing in the subscription says so, so it is asked for here. */
   const [braveHint, setBraveHint] = useState(false);
+  /** Apple withholds push from a Safari tab and spends a tap on its own dialog in
+      an installed one, and both cases need a sentence the desktop one does not. */
+  const [onIosTab, setOnIosTab] = useState(false);
+  const [onIosApp, setOnIosApp] = useState(false);
 
   useEffect(() => {
     void bravePushHint().then(setBraveHint);
+    setOnIosTab(iosTab());
+    setOnIosApp(iosWebApp());
   }, []);
 
   useEffect(() => {
@@ -86,7 +92,7 @@ export default function SettingsPage() {
     );
   }
 
-  const setFlag = async (key: 'twoStep' | 'private' | 'notifyEmail' | 'notifyFollowEmail' | 'notifyLoginEmail', on: boolean) => {
+  const setFlag = async (key: 'twoStep' | 'private' | 'notifyEmail' | 'notifyFollowEmail' | 'notifyLoginEmail' | 'notifyMessagePreview', on: boolean) => {
     const flip = (value: boolean) => setDb(prev => ({ ...prev, users: prev.users.map(u => (u.id === me.id ? { ...u, [key]: value } : u)) }));
     flip(on);
     if (!serverMode) return showToast(t('savedOk'));
@@ -239,11 +245,23 @@ export default function SettingsPage() {
             <span className="settings-row-copy">
               <b>{t('pushAlerts')}</b>
               <small>
-                {pushOn === 'blocked' ? t('pushBlockedSub') : t('pushAlertsSub')}
+                {pushOn === 'blocked' ? t('pushBlockedSub')
+                  : onIosTab ? t('pushIosTabSub')
+                  : t('pushAlertsSub')}
                 {braveHint && ` ${t('pushBraveHint')}`}
+                {onIosApp && ` ${t('pushIosHint')}`}
               </small>
             </span>
             <button type="button" role="switch" aria-checked={pushOn === 'on'} disabled={pushBusy || pushOn === 'unsupported'} aria-label={t('pushAlerts')} className={`switch ${pushOn === 'on' ? 'on' : ''}`} onClick={() => setPush(pushOn !== 'on')}>
+              <span className="switch-knob" />
+            </button>
+          </div>
+          <div className="settings-row">
+            <span className="settings-row-copy">
+              <b>{t('messagePreview')}</b>
+              <small>{t('messagePreviewSub')}</small>
+            </span>
+            <button type="button" role="switch" aria-checked={me.notifyMessagePreview !== false} aria-label={t('messagePreview')} className={`switch ${me.notifyMessagePreview !== false ? 'on' : ''}`} onClick={() => setFlag('notifyMessagePreview', me.notifyMessagePreview === false)}>
               <span className="switch-knob" />
             </button>
           </div>
@@ -261,6 +279,7 @@ export default function SettingsPage() {
             <Link href="/legal/terms">{t('terms')}</Link>
             <Link href="/legal/user-policy">{t('userPolicy')}</Link>
             <Link href="/legal/cookies">{t('cookies')}</Link>
+            <Link href="/contact">{t('contact')}</Link>
           </nav>
         </section>
 

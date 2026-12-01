@@ -6,14 +6,18 @@ import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import { useApp } from '@/lib/AppContext';
 import { api, API_ENABLED } from '@/lib/api';
+import { mapNotification } from '@/lib/dto';
 import { IC } from '@/lib/icons';
 import { goBack } from '@/lib/navStack';
 
 interface WarningDetail {
   id: string | number;
   text: string;
-  actor?: string;
+  kind?: string;
+  actor?: string | number | null;
   actor_username?: string;
+  target_type?: string;
+  target_id?: string | number;
   created_at: string;
   notice_detail?: {
     id: number;
@@ -49,13 +53,24 @@ export default function WarningDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      setDetail(await api.get<WarningDetail>(`/api/notifications/${id}/`));
+      const row = await api.get<WarningDetail>(`/api/notifications/${id}/`);
+      setDetail(row);
+      // A bell row is a signpost, not a destination: only a staff warning has a
+      // page of its own. Everything else belongs to the thing it announced, so a
+      // push card tapped from the desktop lands in the thread the message was
+      // written in, and a comment lands on its post — the same doors the tray opens.
+      const here = `/notifications/${id}`;
+      const href = mapNotification(row).href;
+      if (href && href !== here) {
+        router.replace(href);
+        return;
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setBusy(false);
     }
-  }, [id, ready]);
+  }, [id, ready, router]);
 
   useEffect(() => {
     if (me) void load();

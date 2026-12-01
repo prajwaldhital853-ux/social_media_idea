@@ -15,7 +15,13 @@ wire are one promise: a stamp that the desk could not tell apart from silence wo
 be a worse lie than no stamp at all.
 """
 
+import os
+import shutil
+import tempfile
+import time
+import urllib.error
 from datetime import timedelta
+from unittest import mock
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -31,6 +37,7 @@ from apps.posts.models import Post
 from apps.wallet.models import CoinRequest
 
 from . import alerts, settings_store
+from .management.commands import boxwatch
 from .models import AdminAlert, AdminPulse, AdminSetting, StaffAccount
 from .tests_staff import RbacTestCase
 from .views_alerts import KIND_LABELS
@@ -460,3 +467,125 @@ class AdminPulseCommandTests(AlertTestCase):
         call_command('adminpulse', '--list', stdout=out)
         self.assertIn('jobs', out.getvalue())
         self.assertIn('3 workers up', out.getvalue())
+
+
+class BoxwatchTests(AlertTestCase):
+    """The watcher that stamps the three reporters this box can see for itself.
+
+    Every case here is about which sentence the desk ends up able to show, because a
+    pulse that reports "bad" without saying what is bad is a phone call at 3am that
+    starts from the beginning again.
+    """
+
+    PUBLIC = 'https://exposing.test/api/ping/'
+    DIRECT = 'http://api:8000/api/health/'
+
+    class Answer:
+        def __init__(self, body, code=200):
+            self.body = body.encode()
+            self.code = code
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def getcode(self):
+            return self.code
+
+        def read(self, _limit=0):
+            return self.body
+
+    def doors(self, **answers):
+        """Answer each URL with a body, or raise what a dead wire raises."""
+        def opener(url, timeout=None):
+            value = answers[url]
+            if isinstance(value, Exception):
+                raise value
+            return self.Answer(*value)
+        return mock.patch.object(boxwatch.urllib.request, 'urlopen', side_effect=opener)
+
+    def run_watch(self, public=PUBLIC, **answers):
+        with self.doors(**answers):
+            call_command('boxwatch', f'--public-url={public}', f'--direct-url={self.DIRECT}',
+                         '--backup-dir=/nowhere', stdout=StringIO())
+        return {row.key: row for row in AdminPulse.objects.all()}
+
+    def test_a_healthy_box_stamps_both_doors_as_one_answer(self):
+        rows = self.run_watch(**{
+            self.PUBLIC: ('{"status": "ok"}',),
+            self.DIRECT: ('{"status": "ok"}',),
+        })
+        web = rows['web']
+        self.assertEqual(web.state, 'ok')
+        self.assertIn('200 in', web.detail)
+        self.assertIsInstance(web.counts['ms'], int)
+        # No /backups on a test box: the reporter has to say it never saw a dump rather
+        # than leave the row saying what the last deploy stamped.
+        self.assertEqual(rows['backup'].state, 'fail')
+        self.assertIn('never completed a dump', rows['backup'].detail)
+
+    def test_an_api_that_answers_inside_and_not_outside_blames_the_edge(self):
+        rows = self.run_watch(**{
+            self.PUBLIC: urllib.error.URLError('no route'),
+            self.DIRECT: ('{"status": "ok"}',),
+        })
+        self.assertEqual(rows['web'].state, 'fail')
+        self.assertIn('certificate or the firewall', rows['web'].detail)
+
+    def test_a_degraded_health_body_names_the_check_that_said_no(self):
+        body = ('{"status": "degraded", "database": {"ok": false}, "cache": {"ok": true},'
+                ' "checks": {"worker": {"ok": false}}}')
+        rows = self.run_watch(**{self.PUBLIC: ('{"status": "ok"}',), self.DIRECT: (body,)})
+        self.assertEqual(rows['web'].state, 'warn')
+        self.assertIn('worker', rows['web'].detail)
+        self.assertIn('database', rows['web'].detail)
+
+    def test_a_box_that_names_no_public_door_says_what_it_cannot_see(self):
+        rows = self.run_watch(public='', **{self.DIRECT: ('{"status": "ok"}',)})
+        self.assertEqual(rows['web'].state, 'ok')
+        self.assertIn('Nothing outside the box was probed', rows['web'].detail)
+
+    def test_the_dump_markers_are_read_the_way_the_job_left_them(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        ok = os.path.join(root, 'LAST_OK')
+        with open(ok, 'w') as handle:
+            handle.write('20261201-030405')
+        os.utime(ok, (time.time() - 7200, time.time() - 7200))
+        state, detail = boxwatch.dumps(root)
+        self.assertEqual(state, 'ok')
+        self.assertIn('2 h ago', detail)
+
+        # Two days late is the desk's number to call, not the reporter's: it compares the
+        # stamp against `alert_backup_stale_hours`, and a watcher that guessed would
+        # disagree with the threshold the Admin can move.
+        os.utime(ok, (time.time() - 145 * 3600, time.time() - 145 * 3600))
+        self.assertEqual(boxwatch.dumps(root)[0], 'ok')
+
+        fail = os.path.join(root, 'LAST_FAIL')
+        with open(fail, 'w') as handle:
+            handle.write('20261207-030405')
+        self.assertEqual(boxwatch.dumps(root)[0], 'fail')
+        self.assertIn('failed', boxwatch.dumps(root)[1])
+
+    def test_the_depth_of_the_queue_is_the_number_the_desk_reads_as_a_backlog(self):
+        client = mock.Mock()
+        client.llen.return_value = 61
+        with mock.patch('redis.Redis.from_url', return_value=client):
+            rows = self.run_watch(**{
+                self.PUBLIC: ('{"status": "ok"}',), self.DIRECT: ('{"status": "ok"}',),
+            })
+        self.assertEqual(rows['jobs'].counts, {'waiting': 61})
+        alerts.scan(media=MEDIA_DISK)
+        self.assertIn('jobs:backlog', AdminAlert.objects.values_list('key', flat=True))
+
+    def test_a_broker_that_will_not_answer_costs_the_queue_row_only(self):
+        with mock.patch('redis.Redis.from_url', side_effect=ConnectionError('no redis')):
+            rows = self.run_watch(**{
+                self.PUBLIC: ('{"status": "ok"}',), self.DIRECT: ('{"status": "ok"}',),
+            })
+        self.assertEqual(rows['jobs'].state, 'warn')
+        self.assertIn('could not be read', rows['jobs'].detail)
+        self.assertEqual(rows['web'].state, 'ok')

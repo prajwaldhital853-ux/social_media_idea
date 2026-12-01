@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Exposing",
+    "slug": "exposing",
+    "version": "1.0.0",
+    "scheme": "exposing",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "online.exposing",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "online.exposing",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#101114"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#101114"
+        }
+      ]
+    ]
+  }
+}

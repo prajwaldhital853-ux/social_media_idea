@@ -12,8 +12,11 @@ export default function MessagesPage() {
   const router = useRouter();
   const { me, t, featureLock } = useApp();
   const chatOff = featureLock('messages');
-  // Shared cache with the column below; here it is only the header count.
-  const { conversations } = useInbox();
+  // Shared cache with the column below; here it is only the header count. The
+  // column is gated on the seat rather than on the resolved row: a re-built cache
+  // that misses the self row for one render would otherwise tear the inbox down
+  // and drop the reader at the top of a page that is suddenly three rows tall.
+  const { conversations, selfId } = useInbox();
   const totalUnread = conversations.reduce((n, c) => n + c.unread, 0);
 
   const head = (
@@ -34,7 +37,7 @@ export default function MessagesPage() {
     <div className="inbox-view messenger">
       <div className="messenger-side">
         {chatOff && <p className="feature-off-note">{chatOff.msg}</p>}
-        {!me ? (
+        {!selfId ? (
           <div className="empty-state">
             <span className="empty-state-icon">{IC.msg}</span>
             <h2>{t('needLogin')}</h2>
@@ -45,7 +48,7 @@ export default function MessagesPage() {
         )}
       </div>
       <div className="messenger-main">
-        {me && (
+        {selfId && (
           <div className="messenger-empty">
             <span className="messenger-empty-icon">{IC.msg}</span>
             <h2>{t('chooseConversation')}</h2>

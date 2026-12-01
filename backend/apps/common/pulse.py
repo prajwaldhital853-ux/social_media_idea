@@ -18,14 +18,32 @@ import json
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 
 
-def _send(group, event):
+def _deliver(group, event):
     try:
         frame = json.dumps(event, cls=DjangoJSONEncoder, separators=(',', ':'))
         async_to_sync(get_channel_layer().group_send)(group, {'type': 'pulse', 'frame': frame})
     except Exception:  # noqa: BLE001 - the wire is a courtesy, the write is the job
         pass
+
+
+def _send(group, event):
+    """Hand the frame over once the write behind it is actually in the database.
+
+    Two reasons to wait for the commit, and they point at different things. A frame sent
+    inside the transaction describes rows nobody else can read yet, so a browser that
+    believes it goes and asks for a comment that is not there, and a transaction that
+    then rolls back has announced something that never happened. And the publish is a
+    round trip to Redis: on a box where one worker holds the lock on a post while it
+    counts that post's comments, the lock is held for as long as Redis takes to answer,
+    which is how a busy thread starts queueing writers behind a cache.
+
+    Outside a transaction the callback runs at once, so a caller with nothing open,
+    which is what a management command and a stream tick are, behaves exactly as before.
+    """
+    transaction.on_commit(lambda: _deliver(group, event))
 
 
 def to_user(user_pk, kind, **fields):

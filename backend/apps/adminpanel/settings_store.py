@@ -8,6 +8,8 @@ able to take the dashboard down with a stray "abc" in a number box.
 
 from decimal import Decimal, InvalidOperation
 
+from django.core.cache import cache
+
 from .models import AdminSetting
 
 # key: (default, type, label, help, group)
@@ -246,9 +248,10 @@ DEFAULTS = {
     'limit_video_mb': (150, 'int', 'Size of one video (MB)',
                        'The heaviest file the upload endpoint is expected to take.', 'platform'),
     # The wording a suspension email ends with. Contract 6.4 promises the person
-    # an appeal route, and 6.6 makes these editable from the dashboard; the
-    # address is the platform's own no-reply domain, not a placeholder to fill in.
-    'contact_email': ('support@exposing.app', 'str', 'Contact email for enforcement notices',
+    # an appeal route, and 6.6 makes these editable from the dashboard. The Client
+    # handed over the platform's own boxes, so the default is an address that is read
+    # rather than a placeholder on a domain nobody owns.
+    'contact_email': ('contact@exposing.online', 'str', 'Contact email for enforcement notices',
                       'Printed at the foot of a suspension or warning email.', 'platform'),
     'contact_phone': ('', 'str', 'Contact phone for enforcement notices',
                       'Left out of the email when blank.', 'platform'),
@@ -256,15 +259,18 @@ DEFAULTS = {
                      'The link at the bottom of an enforcement email, instead of the site root.', 'platform'),
     # Who gets told a complaint arrived. The Client asked for this to be a setting,
     # not a constant, because the person who reads reports changes without a deploy.
-    'report_inbox': ('', 'str', 'Complaints inbox',
-                     'A copy of every report is mailed here as it arrives. Empty keeps complaints '
-                     'inside the console queue.', 'platform'),
+    # The complaints box they supplied is the default, so a deployment that never
+    # opens the console still tells someone that a report landed. Up to three seats,
+    # so an admin and a moderator both learn it without anybody forwarding a thread.
+    'report_inbox': ('complaints@exposing.online', 'str', 'Complaints inbox',
+                     'A copy of every report is mailed to these addresses, up to three, as it '
+                     'arrives. Empty keeps complaints inside the console queue.', 'platform'),
     # A coin purchase and a promotion order are money arriving, and the person who
     # clears them is not always the person who reads complaints. Empty falls back to
     # the complaints box so a deployment that filled one box is not silently mute.
-    'request_inbox': ('', 'str', 'Requests inbox',
-                      'A coin purchase and a promotion order are mailed here as they arrive. '
-                      'Empty sends them to the complaints inbox.', 'platform'),
+    'request_inbox': ('info@exposing.online', 'str', 'Requests inbox',
+                      'A coin purchase and a promotion order are mailed to these addresses, up to '
+                      'three, as they arrive. Empty sends them to the complaints inbox.', 'platform'),
     # The console is deployed apart from the member site, so a letter that invites
     # somebody to sign in cannot guess its address. It is a setting for the same
     # reason the Client asked for the complaints inbox: a domain can move, and a
@@ -280,6 +286,13 @@ DEFAULTS = {
                         'The sentence on the card a visitor sees first.', 'platform'),
     'tagline': ('Expose the work.', 'str', 'Tagline',
                 'The short line under the welcome message and in the page title.', 'platform'),
+    # The one answer on this desk that is not a line of wording. Turning it off is the
+    # Client's way of saying the platform shows nothing on a first sign-in -- the boxes
+    # keep their sentences, so switching it back on puts the same card out again rather
+    # than an emptied one. Only the card is hidden: the open read still answers.
+    'welcome_card': (True, 'bool', 'Show the welcome card',
+                     'Off: nobody is shown the first-load card when they sign in, and the wording '
+                     'boxes above stay written for when it is switched back on.', 'platform'),
 }
 
 GROUPS = {'safety': 'Safety and audit', 'payments': 'Coins and payments',
@@ -307,9 +320,21 @@ def defaults():
     return {key: spec[0] for key, spec in DEFAULTS.items()}
 
 
-def cached(rows=None):
-    """Every known key at its current value, overridden rows winning."""
-    stored = rows if rows is not None else {row.key: row.value for row in AdminSetting.objects.all()}
+# How long one read of the whole table is reused, and the key it is reused under.
+#
+# `values()` sits underneath the DRF throttles, and those run on every request the
+# API answers, so an uncached read here is a full-table SELECT charged to every door
+# before that door's own work starts. It is also what a post publish repeats four or
+# five times over through `rules`. The desks clear this key when they save, so a
+# number typed at the console stands on the next request rather than the next deploy;
+# the TTL is the backstop for a row written by some other door, and for a worker whose
+# in-process cache the writer cannot reach, which is what a hosted tier without Redis
+# runs on.
+PICTURE_KEY = 'adminpanel.settings.picture'
+PICTURE_TTL = 10
+
+
+def _picture(stored):
     out = {}
     for key, (fallback, kind, label, help_text, group) in DEFAULTS.items():
         out[key] = {
@@ -323,6 +348,57 @@ def cached(rows=None):
             'group': group,
         }
     return out
+
+
+def cached(rows=None):
+    """Every known key at its current value, overridden rows winning.
+
+    Pass `rows` to build the picture from rows already in hand; that path reads the
+    table for itself and is deliberately not cached, because the caller is asking
+    about those rows and not about the platform's current state.
+    """
+    if rows is not None:
+        return _picture(rows)
+    try:
+        picture = cache.get(PICTURE_KEY)
+    except Exception:  # noqa: BLE001 - a cache that cannot be read is a cache miss
+        picture = None
+    if picture is not None:
+        return picture
+    stored = {row.key: row.value for row in AdminSetting.objects.all()}
+    picture = _picture(stored)
+    try:
+        cache.set(PICTURE_KEY, picture, PICTURE_TTL)
+    except Exception:  # noqa: BLE001 - the read is correct without the reuse
+        pass
+    return picture
+
+
+def forget_picture():
+    """Drop the reused picture so the next read goes back to the table."""
+    try:
+        cache.delete(PICTURE_KEY)
+    except Exception:  # noqa: BLE001 - the window is short enough to expire on its own
+        pass
+
+
+def _row_touched(*args, **kwargs):
+    forget_picture()
+
+
+def connect():
+    """Every save of a knob ends the reused picture, whoever wrote it.
+
+    The desks all go through `write()`, and a plain save covers it; these two are for
+    the rows written by anything else: a management command, a fixture, a later
+    section that saves an instance directly. A picture that outlives those is a
+    console that says it saved and a server that carries on with the old number.
+    `AdminSettingQuerySet.update` handles the one write that fires no signal.
+    """
+    from django.db.models.signals import post_delete, post_save
+
+    post_save.connect(_row_touched, sender=AdminSetting, dispatch_uid='settings_picture_save')
+    post_delete.connect(_row_touched, sender=AdminSetting, dispatch_uid='settings_picture_delete')
 
 
 def lines(keys=None, group=None):
@@ -386,7 +462,11 @@ def written(key, fallback=None):
 
 
 def write(actor, updates):
-    """Apply {key: value} and hand back the full, typed picture."""
+    """Apply {key: value} and hand back the full, typed picture.
+
+    Each save ends the reused picture on its own (`connect`), so a number typed at a
+    desk stands on the next request rather than the next deploy.
+    """
     for key, value in updates.items():
         if key not in DEFAULTS:
             raise ValueError(f'Unknown setting: {key}')

@@ -17,6 +17,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.comments import tallies
+from apps.comments.models import Comment
 from apps.common.emails import queue_welcome_email
 from apps.common.ratelimit import client_ip, enforce
 from apps.common.rules import rate
@@ -284,9 +286,11 @@ def _purge_media(user):
 
     Cascades cover every table that points at the user, but an upload's key has
     no owner column, so the urls have to be collected while the profile and the
-    posts are still there.
+    posts are still there. The key then has to be deleted in whichever place this
+    box keeps bytes, because a file on the media volume is the same face in a table
+    nobody can see it from.
     """
-    from apps.common.models import MediaBlob
+    from apps.common import media
 
     urls = []
     profile = getattr(user, 'profile', None)
@@ -296,8 +300,7 @@ def _purge_media(user):
     urls += list(user.listings.values_list('images__url', flat=True))
     keys = {_media_key(url) for url in urls}
     keys.discard('')
-    if keys:
-        MediaBlob.objects.filter(key__in=keys).delete()
+    media.forget(keys)
 
 
 def _otp_response(otp):
@@ -601,9 +604,18 @@ def _verify_otp(request, force_purpose=None):
         # The row goes first, then the pictures it pointed at: a cascade cannot
         # reach MediaBlob, and a blob left behind is somebody's face in a table
         # nobody can see it from.
+        #
+        # The threads this person spoke in belong to other accounts and stay up, so
+        # each post they wrote under is told how many of its rows just went.
+        under_others = list(
+            Comment.objects.filter(author=user)
+            .exclude(post__author=user)
+            .values_list('post_id', flat=True).distinct()
+        )
         _purge_media(user)
         with purging_ledger():
             user.delete()
+        tallies.reconcile(under_others)
         response = Response({'detail': 'Your account and all of its data have been deleted.'})
         return clear_auth_cookies(response)
     if otp.purpose == 'unlock':
@@ -702,10 +714,18 @@ def logout(request):
             payload = decode_token(token, 'refresh')
             session = RefreshSession.objects.filter(jti=payload['jti']).select_related('user').first()
             if session:
-                RefreshSession.objects.filter(jti=session.jti).update(revoked_at=timezone.now())
-                # Ending the seat also ends the shortcut back into it, so a switcher
-                # can never hold an account this browser was deliberately signed out of.
-                switching.forget(request, session.user)
+                if switching.keeps(request, session.user):
+                    # A browser that carries the account switcher signs out of the
+                    # seat in front of it, not out of the account: the person is
+                    # making room for a second profile on the same machine, and
+                    # every other app on the planet leaves the first one a tap
+                    # away. Removing it from the switcher is what ends the seat.
+                    switching.touch(request, session.user, session.device_id)
+                else:
+                    RefreshSession.objects.filter(jti=session.jti).update(revoked_at=timezone.now())
+                    # A seat nobody may come back to: an account the switcher is not
+                    # allowed to carry loses its row along with its session.
+                    switching.forget(request, session.user)
         except Exception:
             pass
     return clear_auth_cookies(Response({'detail': 'Signed out.'}))
@@ -973,4 +993,10 @@ def google(request):
 @permission_classes([IsAuthenticated])
 def me(request):
     from apps.common.sync import me_payload
-    return Response(me_payload(request.user))
+    resp = Response(me_payload(request.user))
+    # Every account that was already sitting in a seat when the switcher shipped
+    # has a live session and no roster row, because rows used to be minted only
+    # at the sign-in door - and a browser that clears its storage keeps the seat
+    # while losing the cookie that named its roster. This page load is the one
+    # thing every visit does, so the roster rebuilds itself here.
+    return switching.remember(request, resp, request.user, _seat_device(request, request.user))

@@ -106,6 +106,10 @@ class PostMedia(models.Model):
     height = models.PositiveIntegerField(null=True, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
     like_count = models.PositiveIntegerField(default=0)
+    # How many words are still up on this picture alone. The button beside a
+    # picture wears the number, so it is stored rather than counted every time a
+    # page of cards is drawn.
+    comment_count = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ['position']

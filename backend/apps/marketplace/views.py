@@ -9,9 +9,17 @@ from apps.common.features import notice as feature_notice
 from apps.common.pagination import KeysetPagination
 from apps.common.rules import blocked_wording
 from apps.promotions.models import Promotion
-from apps.promotions.services import live_campaigns, plan, place, promo_card, serving
+from apps.promotions.services import hold_on_target, live_campaigns, plan, place, promo_card, serving
 
 from .models import Listing, ListingImage
+
+# A moderator approved one picture and one price, and the coins are buying reach for
+# exactly that. Rewriting it, marking it sold or taking it down while the run is open
+# changes what the bought audience is shown without a second look, so every door that
+# moves the row waits for the campaign.
+PROMO_HOLD = ('This listing is under a promotion, or its promotion request is still waiting for '
+              'approval. Changing it would alter what people are being shown without a fresh '
+              'review. End the promotion first, then edit or take down the listing.')
 
 
 class ListingImageSerializer(serializers.ModelSerializer):
@@ -24,9 +32,10 @@ class ListingImageSerializer(serializers.ModelSerializer):
 class ListingListSerializer(serializers.ListSerializer):
     def to_representation(self, data):
         rows = list(data.all() if hasattr(data, 'all') else data)
-        self.context['_listing_notices'] = notice_map('listing', [row.pk for row in rows], self.context.get('request'))
+        request = self.context.get('request')
+        self.context['_listing_notices'] = notice_map('listing', [row.pk for row in rows], request)
         self.context['_listing_promos'] = live_campaigns(
-            [row.pk for row in rows], Promotion.Target.LISTING)
+            [row.pk for row in rows], Promotion.Target.LISTING, user=getattr(request, 'user', None))
         return [self.child.to_representation(row) for row in rows]
 
 
@@ -55,9 +64,16 @@ class ListingSerializer(serializers.ModelSerializer):
         return self.context['_listing_notices'].get(str(obj.pk), [])
 
     def campaign(self, obj):
-        """The ad bought on this offer, or None. One lookup for the whole page."""
+        """The ad bought on this offer, or None. One lookup for the whole page.
+
+        A page answers through the list serializer, which already asked the question
+        for this reader; a single read asks for itself, so an offer opened from a
+        shared link wears the paid line only for the towns the seller named.
+        """
         if '_listing_promos' not in self.context:
-            self.context['_listing_promos'] = live_campaigns([obj.pk], Promotion.Target.LISTING)
+            request = self.context.get('request')
+            self.context['_listing_promos'] = live_campaigns(
+                [obj.pk], Promotion.Target.LISTING, user=getattr(request, 'user', None))
         return self.context['_listing_promos'].get(str(obj.pk))
 
     def get_promoted(self, obj):
@@ -129,6 +145,8 @@ class ListingViewSet(viewsets.ModelViewSet):
         refused = feature_notice('marketplace')
         if refused:
             return refused
+        if hold_on_target(self.get_object().pk, Promotion.Target.LISTING):
+            return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
         refused = blocked_wording(request, 'listing')
         if refused:
             return refused
@@ -139,6 +157,8 @@ class ListingViewSet(viewsets.ModelViewSet):
         refused = feature_notice('marketplace')
         if refused:
             return refused
+        if hold_on_target(self.get_object().pk, Promotion.Target.LISTING):
+            return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
         return super().destroy(request, *args, **kwargs)
 
     def get_queryset(self):
@@ -275,6 +295,8 @@ def set_status(request, pk, action):
     listing = Listing.objects.filter(pk=pk, seller=request.user).first()
     if not listing:
         return Response({'detail': 'Not your listing.'}, status=404)
+    if hold_on_target(listing.pk, Promotion.Target.LISTING):
+        return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
     if action == 'sold' and listing.status == 'active':
         listing.status = Listing.Status.SOLD
     elif action == 'relist' and listing.status == 'sold':

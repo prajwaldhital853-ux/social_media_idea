@@ -7,6 +7,7 @@ answering them cheaply: each byte leaves through a request worker, so the
 response carries validators that let a rewatch cost nothing.
 """
 
+import logging
 import os
 import re
 
@@ -21,6 +22,8 @@ from django.utils._os import safe_join
 from django.utils.http import http_date, parse_http_date
 
 from .models import MediaBlob
+
+logger = logging.getLogger(__name__)
 
 # Only the types the upload view accepts, so nothing served from here can be a
 # script or a document the browser would run on this origin.
@@ -59,21 +62,58 @@ BLOB_TYPES = IMAGE_TYPES | VIDEO_TYPES | {PDF_TYPE}
 SERVED_TYPES = IMAGE_TYPES | VIDEO_TYPES
 
 
-def save_upload(name, upload):
-    """Write the bytes where the next deploy cannot erase them.
+def _stores_on_disk(mime):
+    """Whether a file of this type belongs on the volume rather than in a row.
 
-    On the hosted demo the database is the only part of the stack a rebuild leaves
-    alone, so both pictures and clips go into a row under the key the URL already
-    names: a file written to the media root is gone minutes after the next push,
-    which is what made a reel play yesterday and 404 today. Anything the upload
-    endpoint does not recognise still goes to the storage backend.
+    Only what this door is willing to hand out moves. A receipt stays in its row so
+    /media keeps refusing it and the desk keeps reading it through a signed link, and
+    a type the upload view would not accept was never in a row to begin with.
+    """
+    return getattr(settings, 'MEDIA_STORE', 'row') == 'disk' and mime in SERVED_TYPES
+
+
+def save_upload(name, upload):
+    """Write the bytes where this box can reach them again.
+
+    Two hosts, two answers. On a hosted demo the database is the only part of the
+    stack a rebuild leaves alone, so pictures and clips go into a row under the key
+    the URL already names: a file written to that filesystem is gone minutes after
+    the next push, which is what made a reel play yesterday and 404 today. On a box
+    that mounts its media as a volume the file survives the deploy, and a web server
+    can hand it to a browser by itself, which is the reason to have one: a row has no
+    way to be read except through a request worker, so every picture on every card
+    costs one of the same processes that sign people in.
+
+    The row is written either way. Stripped of its bytes it becomes the list of what
+    this account owns and this box is holding, which is what makes a deletion something
+    the desk can prove rather than a file a script hopes it found, and what lets the
+    retention sweep name an upload nobody references any more.
+
+    Anything the upload endpoint does not recognise still goes to the storage backend.
     """
     if upload.content_type in BLOB_TYPES:
+        if _stores_on_disk(upload.content_type):
+            saved = default_storage.save(name, upload)
+            MediaBlob.objects.create(
+                key=saved, content_type=upload.content_type, size=upload.size, data=b'',
+            )
+            return saved
         MediaBlob.objects.create(
             key=name, content_type=upload.content_type, size=upload.size, data=upload.read(),
         )
         return name
     return default_storage.save(name, upload)
+
+
+def _holds_bytes(blob):
+    """Whether this row is the file, rather than a note that one exists.
+
+    Reading the row alone was the plan while every upload was a row. A box that stores
+    on disk keeps an empty one, so a reader that trusted `data` would answer a member's
+    payment screenshot with no bytes at all, and /media would return an empty picture for
+    a file sitting a few directories away.
+    """
+    return bool(blob.data)
 
 
 def _blob_mime(blob):
@@ -87,23 +127,53 @@ def blob_bytes(name):
     Most media leaves through `serve_media`, which looks in the row first. Anything
     read by hand instead has to make the same look: a picture sent after uploads
     moved into rows never reaches the disk, so a disk-only read reports a file the
-    database is holding as one that was lost.
+    database is holding as one that was lost. The answer runs the other way too, and
+    `None` here means look outside the table rather than that nothing was ever stored.
     """
     blob = MediaBlob.objects.filter(key=name).first()
-    if blob is None:
+    if blob is None or not _holds_bytes(blob):
         return None
     return bytes(blob.data), _blob_mime(blob) or 'application/octet-stream'
 
 
+def _drop_file(name):
+    """One file out of the media root, if this box keeps them there."""
+    try:
+        if default_storage.exists(name):
+            default_storage.delete(name)
+    except (OSError, ValueError, SuspiciousOperation):
+        # A name that never was a path, or a mount that will not give it up. The row
+        # is already gone with the account that owned it, so refusing here would
+        # leave a half-purged account instead of one leak written in the log.
+        logger.warning('media: could not remove %s from the media root', name)
+
+
+def forget(names):
+    """Delete uploads by key, in whichever place this store keeps them.
+
+    A row and a file are two different deletions, and an upload is gone only when
+    both have happened. Reading only the table leaves a picture on the disk of a box
+    that stores there; reading only the disk leaves the bytes of a receipt in a row
+    anybody holding its key can still open.
+    """
+    keys = [name for name in names if name]
+    if not keys:
+        return
+    MediaBlob.objects.filter(key__in=keys).delete()
+    for key in keys:
+        _drop_file(key)
+
+
 def drop_blob(name):
-    """Take a stored file out of its row.
+    """Take one stored file out, row and disk both.
 
     The retention sweep used to end at the storage backend, which was the whole file
     when uploads lived on disk. Since a receipt is a row instead, that delete cleared
     a path and left the bytes behind, and a purchase the desk was told had been
-    cleaned still had its bank slip readable by id.
+    cleaned still had its bank slip readable by id. The mirror of the same mistake is
+    a box that stores on disk: no row was ever there, and the file is the leak.
     """
-    MediaBlob.objects.filter(key=name).delete()
+    forget([name])
 
 
 def _true_type(target, declared):
@@ -253,6 +323,12 @@ def serve_media(request, path):
     if request.method not in ('GET', 'HEAD'):
         raise Http404
     blob = MediaBlob.objects.filter(key=path).first()
+    if blob is not None and not _holds_bytes(blob):
+        # This row is an inventory entry on a box that keeps the bytes on its volume, and
+        # the file the rest of this function looks for is the thing it stands for. A key
+        # with no file behind it still ends in the 404 below, so nothing that was refused
+        # yesterday becomes readable because a row grew an empty column.
+        blob = None
     if blob is not None:
         # A receipt PDF sits in a row so it survives a rebuild, and it is the one
         # upload this open door must never hand over: /media/ answers whoever asks,

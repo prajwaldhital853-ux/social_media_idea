@@ -64,9 +64,9 @@ const waitReceipt = async (page, want, ms) => {
   return null;
 };
 const sendFromCompose = async (page, text) => {
-  await page.waitForSelector('.chat-compose input', { timeout: 10000 });
+  await page.waitForSelector('.chat-compose textarea', { timeout: 10000 });
   await page.evaluate(t => {
-    const input = document.querySelector('.chat-compose input');
+    const input = document.querySelector('.chat-compose textarea');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     setter.call(input, t);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -175,15 +175,15 @@ ok('SSE stream is connected in the page', sse.built >= 1 && (sse.open >= 1 || ss
 
 // Two-sided thread: typing, live message, live read receipt.
 await goto(A.page, '/messages/arjun');
-await A.page.waitForSelector('.chat-compose input', { timeout: 15000 });
+await A.page.waitForSelector('.chat-compose textarea', { timeout: 15000 });
 await signIn(B.page, 'arjun');
 await goto(B.page, '/messages/sita');
-await B.page.waitForSelector('.chat-compose input', { timeout: 15000 });
+await B.page.waitForSelector('.chat-compose textarea', { timeout: 15000 });
 await sleep(800);
 
 const stamp = Date.now();
 await A.page.evaluate(() => {
-  const input = document.querySelector('.chat-compose input');
+  const input = document.querySelector('.chat-compose textarea');
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
   setter.call(input, 't');
   input.dispatchEvent(new Event('input', { bubbles: true }));

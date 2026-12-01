@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AuthCode from '@/components/AuthCode';
 import BrandLogo from '@/components/BrandLogo';
+import CityPicker from '@/components/CityPicker';
 import DatePicker, { todayIso } from '@/components/DatePicker';
 import { AuthResult, useApp } from '@/lib/AppContext';
 import { API_ENABLED } from '@/lib/api';
-import { COUNTRIES, THEME_KEY, ageFromDob, uid } from '@/lib/utils';
+import { findCity } from '@/lib/cities';
+import { THEME_KEY, ageFromDob, countryOptions, uid } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import { SignupProvider, User } from '@/lib/types';
 import type { TranslationKey } from '@/lib/i18n';
@@ -127,7 +129,9 @@ export default function SignupPage() {
     if (!dob || ageFromDob(dob) < 13) return { field: 'dob', message: t('e_dob13') };
     // The city is what promotion targeting reads. A blank box is not "everywhere",
     // it is invisible, so it is asked for here — the one moment it is cheap to give.
-    if (!city.trim()) return { field: 'city', message: t('e_city') };
+    // A name the city book does not know is invisible the same way, which is why the
+    // box under this label only hands over a place it found in its own list.
+    if (!findCity(city)) return { field: 'city', message: city.trim() ? t('cityFromList') : t('e_city') };
     if (!ageOk) return { field: 'age', message: t('e_age') };
     if (!legalOk) return { field: 'legal', message: t('e_legal') };
     return null;
@@ -139,10 +143,11 @@ export default function SignupPage() {
     if (invalid) return showFieldError(invalid.field, invalid.message);
     setError('');
     setFieldErrors({});
+    const named = findCity(city);
 
     if (!API_ENABLED) {
       return localAccount({
-        name: name.trim(), username, email, dob, country, province, city,
+        name: name.trim(), username, email, dob, country, province, city: named,
         provider: prefill ? 'google' : 'email'
       });
     }
@@ -150,7 +155,7 @@ export default function SignupPage() {
     setBusy(true);
     try {
       const res = await signupAccount({
-        username, email, password, name: name.trim(), dob, country, province, city,
+        username, email, password, name: name.trim(), dob, country, province, city: named,
         // The ticket is the server's own signature on the Google sign-in; a raw
         // `google` block would be our word for nothing the server verified.
         ticket: prefill?.ticket,
@@ -360,7 +365,7 @@ export default function SignupPage() {
                 aria-describedby={fieldErrors.country ? 'signup-country-error' : undefined}
                 onChange={e => { setCountry(e.target.value); clearFieldError('country'); }}
               >
-                {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {countryOptions(country).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
               {fieldErrors.country ? <span className="signup-field-error" id="signup-country-error" role="alert">{fieldErrors.country}</span> : null}
             </label>
@@ -381,21 +386,21 @@ export default function SignupPage() {
               />
               {fieldErrors.province ? <span className="signup-field-error" id="signup-province-error" role="alert">{fieldErrors.province}</span> : null}
             </label>
-            <label className="signup-field">
+            <div className="signup-field">
               <span>{t('cityRequired')}</span>
-              <input
+              <CityPicker
                 ref={el => { fields.current.city = el; }}
-                className="login-input"
-                type="text"
-                value={city}
-                maxLength={40}
-                autoComplete="off"
-                aria-invalid={!!fieldErrors.city}
-                aria-describedby={fieldErrors.city ? 'signup-city-error' : undefined}
-                onChange={e => { setCity(e.target.value); clearFieldError('city'); }}
+                inputClassName="login-input"
+                text={city}
+                onText={v => { setCity(v); clearFieldError('city'); }}
+                onPick={setCity}
+                placeholder={t('cityPick')}
+                ariaLabel={t('city')}
+                invalid={!!fieldErrors.city}
+                describedBy={fieldErrors.city ? 'signup-city-error' : undefined}
               />
               {fieldErrors.city ? <span className="signup-field-error" id="signup-city-error" role="alert">{fieldErrors.city}</span> : null}
-            </label>
+            </div>
           </div>
 
           <div className="signup-check-wrap">

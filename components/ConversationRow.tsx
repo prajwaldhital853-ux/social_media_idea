@@ -42,7 +42,11 @@ export default function ConversationRow({ c, active, avatarSize = 52, onOpen }: 
             {c.last && <span className="inbox-row-time">{ago(c.last.ts, db.lang)}</span>}
           </span>
           <span className={`inbox-row-preview ${c.last ? '' : 'hint'}`}>
-            {c.last ? `${c.last.from === me?.id ? `${t('you')}: ` : ''}${c.last.text}` : t('mutualHint')}
+            {c.last
+              ? c.last.deleted
+                ? t('messageDeleted')
+                : `${c.last.from === me?.id ? `${t('you')}: ` : ''}${c.last.text}`
+              : t('mutualHint')}
             {receipt && <span className={`chat-receipt ${receipt}`}>{receipt === 'sent' ? '✓' : '✓✓'}</span>}
           </span>
         </span>

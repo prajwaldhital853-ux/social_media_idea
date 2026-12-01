@@ -37,7 +37,7 @@ def saved_posts(request):
     paginator = KeysetPagination()
     rows = paginator.paginate_queryset(qs, request)
     data = PostSerializer([r.post for r in rows], many=True, context={'request': request}).data
-    mark_promoted(data)
+    mark_promoted(data, user=request.user)
     return paginator.get_paginated_response(data)
 
 

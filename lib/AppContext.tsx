@@ -7,7 +7,7 @@ import { getDb, save, emptyDb } from './storage';
 import { hydrateVideoSrcs } from './videoStore';
 import { THEME_KEY, LANG_KEY, SOUND_KEY, uid, ageFromDob, reactionRank } from './utils';
 import { I18N, TranslationKey } from './i18n';
-import { api, API_ENABLED, ApiError, onWakeChange } from './api';
+import { api, API_ENABLED, ApiError, onWakeChange, primeSession } from './api';
 import { merge as applyFragment, Fragment } from './store';
 import { noteRoute } from './navStack';
 import {
@@ -93,7 +93,9 @@ interface AppContextType {
   notify: (uid: string, kind: NotificationKind, text: string, href?: string, actor?: string) => void;
   markAllRead: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
-  sendMessage: (to: string, text: string, promo?: string) => Promise<void>;
+  sendMessage: (to: string, text: string, promo?: string, replyTo?: string) => Promise<void>;
+  editMessage: (id: string, text: string) => Promise<boolean>;
+  deleteMessage: (id: string) => Promise<boolean>;
   deleteConversation: (to: string) => Promise<boolean>;
   markThreadRead: (username: string, opts?: { force?: boolean }) => Promise<void>;
   addReport: (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => Promise<void>;
@@ -104,6 +106,7 @@ interface AppContextType {
   updatePromotion: (id: string, patch: PromoTarget) => Promise<boolean>;
   activePromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
   openPromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
+  promoLock: (targetType: 'post' | 'listing', targetId: string) => FeatureLock | null;
   pendingPromo: () => Promotion | undefined;
   promoEligible: (promo: Promotion) => boolean;
   trackPromo: (promoId: string, kind: 'click' | 'profile') => void;
@@ -370,6 +373,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dbRef = useRef(db);
   dbRef.current = db;
 
+  /**
+   * Set the moment a sign-out starts and cleared only by a sign-in this person
+   * asked for. A live badge poll, a focus re-pull or a socket event can land
+   * while the logout request is still on the wire, and the server still holds
+   * the old cookies at that instant: without this the answered sync writes the
+   * session back and the login screen bounces to the feed a second later.
+   */
+  const signedOut = useRef(false);
+
   /** Stable identity: screens list it in an effect's deps to fetch once per subject. */
   const merge = useCallback((frag: Fragment) => setDb(cur => applyFragment(cur, frag)), []);
 
@@ -525,6 +537,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Write the one round-trip that hydrates session, graph, saves, promotions and counters. */
   const pullSession = async (): Promise<User | null> => {
+    if (signedOut.current) return null;
     let payload: any;
     try {
       payload = await api.get<any>('/api/sync/');
@@ -954,9 +967,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (es) { es.close(); es = null; }
         stopPolling();
       } else {
-        void pullBadges();
-        refreshPage();
-        open();
+        // The seat first, then the reads. Coming back to a tab that went quiet is the one
+        // moment every call in the burst is certain to be answered with a 401 and made
+        // twice over, and a person standing at a button should not pay for that.
+        void primeSession().then(() => {
+          if (document.visibilityState !== 'visible') return;
+          void pullBadges();
+          refreshPage();
+          open();
+        });
       }
     };
 
@@ -1056,8 +1075,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!data?.user) {
       return { ok: true, status: 200, challenge, expiresIn, emailHint: data?.email_hint, newDevice: !!data?.new_device };
     }
+    // A sign-in the person just completed is the only thing that reopens the
+    // cache after a sign-out, and it has to be reopened before the session is
+    // read back, or this very request would be the one holding it shut.
+    signedOut.current = false;
     const user = await pullSession();
     setReady(true);
+    // A sign-in is the one moment the roster gains a row, so the switcher reads
+    // the list the server just wrote instead of waiting for the next page load.
+    void refreshSaved();
     return {
       ok: true,
       status: 200,
@@ -1169,6 +1195,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    signedOut.current = true;
     setDb(prev => ({ ...prev, meId: null, unread: undefined }));
     setDrawerOpen(false);
     setSaved([]);
@@ -1220,7 +1247,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDrawerOpen(false);
       forgetLists();
       const result = await finishAuth(data);
-      void refreshSaved();
       router.push('/');
       return result;
     } catch (err) {
@@ -1451,6 +1477,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const updatePost = async (id: string, updates: Partial<Post>) => {
+    // Asked before the row is rewritten on screen: a campaign is still buying reach
+    // for what a moderator approved, and the server refuses this PATCH too. Throwing
+    // keeps the composer open over the draft instead of closing over a post that
+    // never saved, which is what the delete door already does.
+    if (openPromo('post', id)) {
+      throw new Error(t('promoEditHold', { what: t('dpost') }));
+    }
     const before = dbRef.current.posts.find(p => p.id === id);
     setDb(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === id ? { ...p, ...updates } : p)) }));
     if (!API_ENABLED) return;
@@ -2135,13 +2168,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // `promo` is the campaign the advert was carrying the reader in from. It buys the
   // server nothing on its own — only a message that really left the composer is
   // counted, and only against a campaign the reach ledger says it was shown.
-  const sendMessage = async (to: string, text: string, promo?: string) => {
+  const sendMessage = async (to: string, text: string, promo?: string, replyTo?: string) => {
     const self = currentMe();
     const body = text.trim();
     if (!self || !body) return;
+    // The chip is drawn from the row this composer is answering, so the quote is
+    // on screen the moment the bubble is — not when the server hands the row back.
+    const quoted = replyTo ? dbRef.current.messages.find(m => m.id === replyTo) : undefined;
+    const card = quoted ? {
+      id: quoted.id,
+      from: quoted.from,
+      name: dbRef.current.users.find(u => u.id === quoted.from)?.name || quoted.from,
+      text: quoted.text,
+      deleted: quoted.deleted,
+    } : null;
     if (!API_ENABLED) {
       const id = uid();
-      const sent: Message = { id, from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' };
+      const sent: Message = { id, from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent', reply: card };
       setDb(prev => ({
         ...prev,
         // A receipt still waiting from an earlier session was delivered long ago.
@@ -2162,11 +2205,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const username = usernameOf(to);
     if (!username) return;
-    const optimistic = { id: uid(), from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' as const };
+    const optimistic = { id: uid(), from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' as const, reply: card };
     setDb(prev => ({ ...prev, messages: [...prev.messages, optimistic] }));
     try {
       const row = await api.post<any>(`/api/messages/${username}/`, {
-        text: body, ...(promo ? { promo } : {}),
+        text: body, ...(promo ? { promo } : {}), ...(replyTo ? { reply: replyTo } : {}),
       });
       const real = mapMessage(row, self.id, to);
       setDb(prev => {
@@ -2185,6 +2228,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setDb(prev => ({ ...prev, messages: prev.messages.filter(m => m.id !== optimistic.id) }));
       showToast(errText(err, 'Message not sent.'));
+    }
+  };
+
+  /**
+   * Reword one of my own messages inside the editing window. The bubble keeps its
+   * place and gains an "edited" mark, and the other person's screen follows on the
+   * same wire a new message uses. Nothing is sent until the tick is pressed, so a
+   * composer closed halfway leaves the original words exactly where they were.
+   */
+  const editMessage = async (id: string, text: string): Promise<boolean> => {
+    const self = currentMe();
+    const body = text.trim();
+    if (!self || !body) return false;
+    const before = dbRef.current.messages.find(m => m.id === id);
+    if (!before) return false;
+    const stamped = { ...before, text: body, edited: Date.now() };
+    setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? stamped : m)) }));
+    if (!API_ENABLED) return true;
+    try {
+      const row = await api.patch<any>(`/api/messages/item/${id}/edit/`, { text: body });
+      const real = mapMessage(row, self.id, before.to);
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? real : m)) }));
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? before : m)) }));
+      showToast(errText(err, 'The message could not be edited.'));
+      return false;
+    }
+  };
+
+  /**
+   * Take one of my messages out of both copies of the thread. The row stays and
+   * its words go, so nobody is left looking at a gap they cannot explain.
+   */
+  const deleteMessage = async (id: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self) return false;
+    const before = dbRef.current.messages.find(m => m.id === id);
+    if (!before) return false;
+    const retracted = { ...before, text: '', deleted: true };
+    setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? retracted : m)) }));
+    if (!API_ENABLED) return true;
+    try {
+      await api.del(`/api/messages/item/${id}/delete/`);
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? before : m)) }));
+      showToast(errText(err, 'The message could not be deleted.'));
+      return false;
     }
   };
 
@@ -2272,6 +2364,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void pullBadges();
   }, [pullBadges]);
 
+  useEffect(() => {
+    // A card's "Mark as read" button is pressed with no page in front of it, and
+    // the worker cannot do the call itself: it has no access to cookies, so it
+    // cannot carry the seat's token. The window that is open does the reading,
+    // and the bell clears without anybody navigating anywhere.
+    if (!pushSupported()) return;
+    const onRead = async (event: MessageEvent) => {
+      const username = (event.data as { read?: unknown } | null)?.read;
+      if (typeof username !== 'string' || !username) return;
+      if (!dbRef.current.users.some(u => u.username === username)) {
+        // A first message from somebody this session never met has no cached row
+        // to read, and quietly fetching the person is the only way to clear it
+        // without dragging the reader into a thread they did not ask to open.
+        const found = await loadPerson(username).catch(() => null);
+        if (!found) return;
+      }
+      void markThreadRead(username, { force: true });
+    };
+    navigator.serviceWorker.addEventListener('message', onRead);
+    return () => navigator.serviceWorker.removeEventListener('message', onRead);
+  }, [markThreadRead, loadPerson]);
+
   const addReport = async (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => {
     const self = currentMe();
     if (!self) return;
@@ -2329,6 +2443,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     db.promotions.find(p => p.targetType === targetType && p.targetId === targetId
       && (p.status === 'pending' || p.status === 'active' || p.status === 'paused')
       && (!p.ends || p.ends > Date.now()));
+
+  /**
+   * The grey-with-a-reason the closed features already use, for a row a campaign is
+   * holding. A moderator approved one picture and one sentence, and the audience that
+   * was bought is being shown that promise; the author editing underneath the run
+   * changes what those people see without anybody looking again. The server refuses
+   * the write, so this only saves them from opening a form they cannot save in.
+   */
+  const promoLock = (targetType: 'post' | 'listing', targetId: string): FeatureLock | null => {
+    if (!openPromo(targetType, targetId)) return null;
+    const msg = t('promoEditHold', { what: t(targetType === 'listing' ? 'dlisting' : 'dpost') });
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
 
   /**
    * The order this account still has with the desk, on any post or advert. Coins
@@ -2546,8 +2684,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toggleFollow, isFollowing, followState, requestFrom, incomingRequests, acceptRequest, declineRequest, removeFollower, mutualIds, followedIds,
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
-        notify, markAllRead, markRead, sendMessage, deleteConversation, markThreadRead, addReport, logAudit,
-        requestPromotion, cancelPromotion, activePromo, openPromo, pendingPromo, promoEligible, trackPromo,
+        notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead, addReport, logAudit,
+        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
         saved, refreshSaved, switchAccount, removeSaved,

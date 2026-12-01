@@ -22,6 +22,14 @@ def _database():
     rotate its password for you; splitting it into five variables would only
     invite a stale credential.
     """
+    # Sockets are opened per request without this, and the handshake plus the
+    # backend startup is a measurable part of every door's idle cost. It stays off
+    # by default: a hosted pooler sits between us and Postgres there, and a
+    # pooled connection kept idle by Django is one the pooler cannot hand out.
+    keepalive = {
+        'CONN_MAX_AGE': int(os.environ.get('DJANGO_CONN_MAX_AGE') or '0'),
+        'CONN_HEALTH_CHECKS': (os.environ.get('DJANGO_CONN_HEALTH_CHECKS') or '0') == '1',
+    }
     url = os.environ.get('DATABASE_URL', '').strip()
     if url:
         parsed = urlparse(url.replace('postgres://', 'postgresql://', 1))
@@ -36,6 +44,7 @@ def _database():
             # server-side cursors Django would otherwise open.
             'OPTIONS': {'connect_timeout': 10},
             'DISABLE_SERVER_SIDE_CURSORS': True,
+            **keepalive,
         }
     return {
         'ENGINE': 'django.db.backends.postgresql',
@@ -44,6 +53,7 @@ def _database():
         'PASSWORD': os.environ.get('POSTGRES_PASSWORD', ''),
         'HOST': os.environ.get('POSTGRES_HOST', '127.0.0.1'),
         'PORT': os.environ.get('POSTGRES_PORT', '5434'),
+        **keepalive,
     }
 
 
@@ -124,9 +134,61 @@ TEMPLATES = [
 WSGI_APPLICATION = 'exposing.wsgi.application'
 ASGI_APPLICATION = 'exposing.asgi.application'
 
-# One process, one copy of the layer: enough for DM threads and typing. When the
-# app ever runs as more than one instance, swap this for the Redis layer.
-CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
+# Redis is decided here rather than next to CACHES because the channel layer
+# below needs the same answer. The probe runs once, at import: a process that
+# chose the in-memory layer keeps it until it restarts.
+REDIS_URL = os.environ.get('REDIS_URL') or 'redis://127.0.0.1:6379/0'
+
+
+def _redis_up():
+    import socket
+    try:
+        rest = REDIS_URL.split('://', 1)[1]
+        netloc = rest.split('/', 1)[0]
+        # A managed Redis hands out a URL with credentials in it, and only the
+        # host and port mean anything to a socket.
+        if '@' in netloc:
+            netloc = netloc.rsplit('@', 1)[1]
+        host, _, port = netloc.partition(':')
+        with socket.create_connection((host, int(port or 6379)), timeout=0.3):
+            return True
+    except (OSError, IndexError, ValueError):
+        return False
+
+
+REDIS_AVAILABLE = _redis_up()
+# On our own server a Redis that is not there has to be a refusal, not a quiet
+# fall back to process memory. The channel layer, the throttle counters, the
+# presence map and the per-user stream leases all stop being shared the moment it
+# is missing, and a platform that drops messages while answering health checks is
+# a worse failure than one that does not start. Hosted platforms leave this
+# unset, which keeps the single-process behaviour they have always had.
+REDIS_REQUIRED = (os.environ.get('EXPOSING_REDIS_REQUIRED') or '0') == '1'
+if REDIS_REQUIRED and not REDIS_AVAILABLE:
+    raise RuntimeError(f'EXPOSING_REDIS_REQUIRED is set, but no Redis answered at {REDIS_URL}.')
+REDIS_ON = REDIS_REQUIRED or REDIS_AVAILABLE
+
+# One process, one copy of the layer: enough for DM threads and typing, and it is
+# what a hosted instance with no Redis still has to use. With more than one
+# worker, group_send reaches only the process holding the socket unless this is
+# the Redis layer, so roughly one message in N arrives.
+if REDIS_ON:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                'hosts': [REDIS_URL],
+                # A burst to one group (a large account's bell row, a comment on a
+                # crowded post) is dropped past the capacity, so it is set well
+                # above the default 100; expiry keeps a stalled reader from
+                # holding that memory.
+                'capacity': int(os.environ.get('EXPOSING_CHANNEL_CAPACITY') or '500'),
+                'expiry': int(os.environ.get('EXPOSING_CHANNEL_EXPIRY') or '120'),
+            },
+        },
+    }
+else:
+    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
 
 # A browser always sends Origin on a WebSocket handshake; anything not on this
 # list is rejected before auth even runs.
@@ -184,26 +246,10 @@ REST_FRAMEWORK = {
     },
 }
 
-REDIS_URL = os.environ.get('REDIS_URL') or 'redis://127.0.0.1:6379/0'
-
-
-def _redis_up():
-    import socket
-    try:
-        host_port = REDIS_URL.split('://', 1)[1].split('/', 1)[0]
-        host, _, port = host_port.partition(':')
-        with socket.create_connection((host, int(port or 6379)), timeout=0.3):
-            return True
-    except (OSError, IndexError):
-        return False
-
-
-REDIS_AVAILABLE = _redis_up()
-
 CACHES = {
     'default': (
         {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}
-        if REDIS_AVAILABLE else
+        if REDIS_ON else
         {
             'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
             'LOCATION': 'exposing',
@@ -231,6 +277,31 @@ CELERY_BEAT_SCHEDULE = {
     'prune-expired-auth-rows': {
         'task': 'apps.accounts.tasks.prune_expired_auth_rows',
         'schedule': 3600.0,
+    },
+    # The watches below all existed as page loads. Beat is what makes them true on a
+    # box where nobody has the console open: one beat container, so a job never runs
+    # twice at once, and every interval is set against the cost of the check rather
+    # than against how fast the thing it measures can change.
+    'scan-alerts': {
+        # Five minutes, which is also how long the storage figure this scan reads is
+        # cached, so a scan never walks the upload directory twice for one number.
+        # An alert that lands four minutes late is still the first person to know.
+        'task': 'apps.adminpanel.tasks.scan_alerts',
+        'schedule': 300.0,
+    },
+    'sweep-coin-proofs': {
+        # The window is measured in days and the desk reads the count when it opens
+        # the queue, so an hourly pass is already earlier than anyone needs it.
+        'task': 'apps.adminpanel.tasks.sweep_proofs',
+        'schedule': 3600.0,
+    },
+    'heal-comment-tallies': {
+        # Every door that writes a comment keeps the columns in step, and this is the
+        # net under the ones that do not: an import, a hand-edited row, a bug. Six
+        # hours because the heal reads the whole post table, and a drift left for that
+        # long is a number on a card nobody can prove from the row count anyway.
+        'task': 'apps.comments.tasks.heal_tallies',
+        'schedule': 21600.0,
     },
 }
 
@@ -358,6 +429,17 @@ MEDIA_URL = 'media/'
 # A hosted filesystem is disposable; a mounted disk keeps what people upload
 # between deploys. Point MEDIA_DISK at a Render disk mount path when you have one.
 MEDIA_ROOT = Path(os.environ.get('MEDIA_DISK') or '') if os.environ.get('MEDIA_DISK') else BASE_DIR / 'media'
+# Where an upload's bytes live. 'row' keeps them in the database, which is the only
+# place a rebuild from the image cannot erase, and is what the hosted demo needs.
+# 'disk' writes them under MEDIA_ROOT instead, which on a box that mounts a named
+# volume outlives every deploy and, more than that, is a file a web server can hand
+# to a browser by itself: a row has no choice but to travel through a request worker,
+# so a thousand people looking at one photo costs a thousand reads by the same four
+# processes that sign people in. Only a filesystem the proxy can read is asked not to.
+# A receipt stays in a row either way, because /media must never answer for it.
+MEDIA_STORE = (os.environ.get('EXPOSING_MEDIA_STORE') or 'row').strip().lower()
+if MEDIA_STORE not in ('row', 'disk'):
+    raise RuntimeError(f'EXPOSING_MEDIA_STORE says {MEDIA_STORE!r}, which is neither row nor disk.')
 # Off only when something in front of Django (a CDN, an nginx) owns /media.
 SERVE_MEDIA = (os.environ.get('DJANGO_SERVE_MEDIA') or '1') == '1'
 

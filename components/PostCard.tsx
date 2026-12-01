@@ -98,7 +98,7 @@ function FeedFollow({ author }: { author: User }) {
 export default function PostCard({ post, author, featured }: PostCardProps) {
   const router = useRouter();
   const { db, me, t, deletePost, toggleSave, isSaved, sharePost, mayShare, openComposer, activePromo, openPromo,
-    pendingPromo, promoEligible, trackPromo, showToast, showConfirm, reactionCount, serverMode, blockUser, unblockUser, isBlocked, featureLock } = useApp();
+    pendingPromo, promoEligible, trackPromo, showToast, showConfirm, reactionCount, serverMode, blockUser, unblockUser, isBlocked, featureLock, promoLock } = useApp();
   const promoOff = featureLock('promotion');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showComments, setShowComments] = useState(false);
@@ -123,6 +123,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
   // A post already under a campaign does not get the door twice. A running one hides it
   // outright; a waiting one stays on the menu only long enough to say what it waits on.
   const held = own ? openPromo('post', post.id) : undefined;
+  const editOff = own ? promoLock('post', post.id) : null;
   const waiting = held?.status === 'pending' ? held : undefined;
   // One order with the desk at a time, so a card with nothing on it still has no
   // door while an earlier order on another post is unread.
@@ -302,7 +303,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
                     false,
                     promoOff,
                   )}
-                  {own && menuItem(t('edit'), () => openComposer(post.id))}
+                  {own && menuItem(t('edit'), () => openComposer(post.id), false, editOff)}
                   {own && menuItem(t('del'), () => showConfirm(t('confirmDelete'), () => deletePost(post.id)), true)}
                   {!own && me && menuItem(t('report'), () => setReporting(true))}
                   {!own && !me && menuItem(t('report'), () => router.push('/login'))}

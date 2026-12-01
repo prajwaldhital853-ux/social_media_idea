@@ -65,7 +65,7 @@ export default function PrivacyPage() {
         },
         {
           h: 'Changes and contact',
-          paras: ['We will post material changes to this policy on this page with a new updated date. Questions go to support@exposing.demo or the Exposing Team account inside the app.']
+          paras: ['We will post material changes to this policy on this page with a new updated date. Questions go to contact@exposing.online or the Exposing Team account inside the app.']
         }
       ]}
     />

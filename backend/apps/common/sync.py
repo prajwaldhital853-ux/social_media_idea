@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 from apps.follows.models import Block, Follow
 from apps.follows.suggest import suggested_accounts
-from apps.messages.models import ConversationHide, Message
+from apps.messages.models import Conversation, ConversationHide, Message
 from apps.notifications.models import Notification
 from apps.promotions.models import Promotion
 from apps.promotions.services import target_labels
@@ -75,6 +75,7 @@ def me_payload(user):
         'notifyEmail': profile.notify_email,
         'notifyFollowEmail': profile.notify_follow_email,
         'notifyLoginEmail': profile.notify_login_email,
+        'notifyMessagePreview': profile.notify_message_preview,
         'joined': user.date_joined,
         'coins': int(wallet.balance) if wallet else 0,
         'susp': {'until': user.suspended_until, 'reason': user.suspend_reason} if suspended else None,
@@ -134,12 +135,26 @@ def sync(request):
     # shape the inbox list uses — so the suggested band above the threads agrees
     # with the list it sits on.
     hidden_chats = []
-    hides = list(ConversationHide.objects.filter(user=user).select_related('conversation'))
-    hidden_threads = [hide.conversation_id for hide in hides]
-    for hide in hides:
-        other = hide.conversation.participants.exclude(pk=user.pk).first()
-        if other:
-            hidden_chats.append(other.pk)
+    hidden_threads = list(
+        ConversationHide.objects.filter(user=user).values_list('conversation_id', flat=True)
+    )
+    # One query for the whole set. This used to ask for the other participant once per
+    # hidden thread, which is a round trip for every conversation anybody has ever
+    # tidied away, and a member who clears an inbox of three hundred threads pays for
+    # three hundred of them on every bootstrap. Ordering by (thread, user) and keeping
+    # the first stranger seen is the same answer `first()` gave.
+    if hidden_threads:
+        others = {}
+        pairing = (
+            Conversation.participants.through.objects
+            .filter(conversation_id__in=hidden_threads)
+            .order_by('conversation_id', 'user_id')
+            .values_list('conversation_id', 'user_id')
+        )
+        for thread_id, other_id in pairing:
+            if other_id != user.pk and thread_id not in others:
+                others[thread_id] = other_id
+        hidden_chats = [others[thread] for thread in hidden_threads if thread in others]
 
     suggestion_rows = []
     for row, mutuals in suggested_accounts(user, limit=SUGGEST_LIMIT):
@@ -151,7 +166,6 @@ def sync(request):
     graph_ids |= {card['id'] for card in suggestion_rows}
     graph_ids |= set(my_blocks)
 
-    wallet = Wallet.objects.filter(user=user).first()
     saves = list(SavedPost.objects.filter(user=user).values_list('post_id', flat=True)[:GRAPH_LIMIT])
     listing_saves = list(SavedListing.objects.filter(user=user).values_list('listing_id', flat=True)[:GRAPH_LIMIT])
 
@@ -202,10 +216,6 @@ def sync(request):
             }
             for promo in own_promotions
         ],
-        'wallet': {
-            'balance': wallet.balance if wallet else 0,
-            'currency': wallet.currency if wallet else 'NPR',
-        },
         'unread': {'notifications': unread_notifications, 'messages': unread_messages},
         'config': client_config(),
         'server_time': timezone.now(),

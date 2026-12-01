@@ -73,6 +73,7 @@ export function mapMe(p: any): User {
     notifyEmail: p.notifyEmail !== false,
     notifyFollowEmail: p.notifyFollowEmail !== false,
     notifyLoginEmail: p.notifyLoginEmail !== false,
+    notifyMessagePreview: p.notifyMessagePreview !== false,
     joined: at(p.joined),
     coins: Math.round(amount(p.coins)),
   };
@@ -186,11 +187,10 @@ export function mapPost(row: any): Post {
     activity: row.activity === 'profile' || row.activity === 'cover' ? row.activity : undefined,
     audience: row.audience === 'followers' ? 'followers' : 'public',
     likes: amount(row.like_count),
-    // Every comment the post still has counts: a reply the reader wrote and a
-    // word left on one picture of a multi-picture post are both comments, even
-    // though the first hangs under its parent and the second also sits in that
-    // picture's own thread. Counted once, wherever it is read.
-    comments: amount(row.comment_total ?? row.comment_count),
+    // The number the post keeps for itself. A reply the reader wrote and a word
+    // left on one picture of a multi-picture post are both comments, so the
+    // server has already folded both in: one comment, one count, wherever read.
+    comments: amount(row.comment_count),
     shares: amount(row.share_count),
     views: amount(row.views),
     reactionKinds: row.reaction_kinds || undefined,
@@ -266,6 +266,9 @@ export function hrefOf(kind: string, targetType: string, targetId: string, actor
   // proof sits in the console queue rather than on a member screen.
   if (targetType === 'coin_request') return '/admin';
   if (targetType === 'wallet') return '/wallet';
+  // A campaign's numbers live on the payer's own list, so that is where a bell row
+  // about it goes, including the one that says the run has ended.
+  if (targetType === 'promotion') return '/wallet/promotions';
   return undefined;
 }
 
@@ -287,6 +290,7 @@ export function mapNotification(row: any): Notification {
 
 export function mapMessage(row: any, meId: string, otherId: string): Message {
   const sender = idOf(row.sender);
+  const quote = row.reply_card;
   return {
     id: idOf(row.id),
     from: sender,
@@ -295,6 +299,17 @@ export function mapMessage(row: any, meId: string, otherId: string): Message {
     ts: at(row.created_at),
     read: !!row.read_at,
     status: row.status || undefined,
+    edited: row.edited_at ? at(row.edited_at) : undefined,
+    deleted: !!row.deleted_at,
+    reply: quote
+      ? {
+        id: idOf(quote.id),
+        from: idOf(quote.sender),
+        name: quote.name || '',
+        text: quote.text || '',
+        deleted: !!quote.deleted,
+      }
+      : null,
   };
 }
 
@@ -456,6 +471,7 @@ export function mapSettings(config: any): Settings {
     googleClientId: config.googleClientId || undefined,
     wording: config.wording && Object.keys(config.wording).length
       ? {
+        shown: config.wording.shown !== false,
         message: config.wording.message || '',
         tagline: config.wording.tagline || '',
         contact: (config.wording.contact || []).map((row: any) => ({ label: row.label || '', value: row.value || '' })),
@@ -556,6 +572,7 @@ export function profilePatch(data: any): Partial<User> {
   if (data.notify_email !== undefined) patch.notifyEmail = !!data.notify_email;
   if (data.notify_follow_email !== undefined) patch.notifyFollowEmail = !!data.notify_follow_email;
   if (data.notify_login_email !== undefined) patch.notifyLoginEmail = !!data.notify_login_email;
+  if (data.notify_message_preview !== undefined) patch.notifyMessagePreview = !!data.notify_message_preview;
   if (data.dob !== undefined) patch.dob = data.dob || '';
   if (data.country !== undefined) patch.country = data.country || '';
   if (data.city !== undefined) patch.city = data.city || patch.city;

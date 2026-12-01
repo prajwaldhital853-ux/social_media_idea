@@ -363,7 +363,7 @@ await shot(d, 'ss9-desktop-messenger-thread');
 
 const sentFromMessenger = await d.evaluate(async () => {
   const before = document.querySelectorAll('.chat-bubble').length;
-  const input = document.querySelector('.chat-compose input');
+  const input = document.querySelector('.chat-compose textarea');
   if (!input) return null;
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
   setter.call(input, 'Qoder phase 9 check');

@@ -31,6 +31,7 @@ from apps.accounts.demo_content import (
     PHOTO_LINES, PLACES, RAIN_POST_TEXT, REEL_ASIDES, REEL_LINES, REPLY_LINES, contacts_for,
 )
 from apps.common.models import MediaBlob
+from apps.comments import tallies
 from apps.comments.models import Comment
 from apps.follows.models import Follow
 from apps.marketplace.models import Listing, ListingImage
@@ -533,12 +534,10 @@ class Command(BaseCommand):
         rows = tops + replies
         self.comments = rows
         self.comments_by_id = {row.pk: row for row in rows}
-        counts = {}
-        for row in rows:
-            counts[row.post_id] = counts.get(row.post_id, 0) + 1
-        for post in self.all_posts:
-            post.comment_count = counts.get(post.id, 0)
-        Post.objects.bulk_update(self.all_posts, ['comment_count'], batch_size=400)
+        # Every thread number the site wears is a column now, so a seeded post has to
+        # be told what its rows are worth. One read of the rows fills the post's
+        # tally, each picture's badge and each row's reply count at once.
+        tallies.reconcile([post.id for post in self.all_posts])
 
     # ------------------------------- reactions ----------------------------
     def reactions(self):

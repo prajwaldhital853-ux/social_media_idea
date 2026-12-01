@@ -10,7 +10,7 @@ answer to "is mail working?" is a click instead of a guess.
 from django.conf import settings
 from django.core import mail as django_mail
 
-from apps.common.emails import mail_delivery_problem, support_context
+from apps.common.emails import mail_delivery_problem, money_context, support_context
 from apps.common.tasks import send_branded_email
 
 SUBJECT = 'Exposing mail test'
@@ -39,6 +39,9 @@ def status():
                      else 'SMTP' if 'smtp' in backend else backend),
         'sender': settings.DEFAULT_FROM_EMAIL,
         'reply_to': support_context()['email'],
+        # A letter about money answers at the platform's own money box, whatever the
+        # desk has the notification inboxes set to, so the desk says both.
+        'reply_to_money': money_context()['email'],
         'site': settings.SITE_URL,
         'provider_key': bool((getattr(settings, 'RESEND_API_KEY', '') or '').strip()),
         # A letter handed to a queue nobody consumes is never posted, and nothing says so.

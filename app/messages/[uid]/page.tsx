@@ -23,6 +23,7 @@ function SeededThread({ other }: { other: User }) {
       other={other}
       seed={query.get('text') || undefined}
       promo={query.get('promo') || undefined}
+      reply={query.get('reply') === '1'}
     />
   );
 }

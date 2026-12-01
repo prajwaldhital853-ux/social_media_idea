@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Avatar from '@/components/Avatar';
 import { useApp } from '@/lib/AppContext';
 import { useDismiss } from '@/lib/useDismiss';
@@ -36,13 +35,13 @@ const PLUS = (
  *
  * The list is the server's, never a copy kept in local storage: an account is
  * offered only while the session that earned it is still alive, so signing out,
- * an admin lock or an expiry takes the button's row away on the next read. A
- * different phone or laptop has no roster cookie, so it sees no switcher at all.
+ * an admin lock or an expiry takes the button's row away on the next read. The
+ * button itself belongs to a signed-in member on any device, since it is also
+ * the door that puts a second account onto this browser.
  */
 export default function AccountSwitcher() {
-  const router = useRouter();
   const {
-    t, saved, refreshSaved, switchAccount, removeSaved, showConfirm, showToast, serverMode, ready,
+    t, saved, refreshSaved, switchAccount, removeSaved, showConfirm, showToast, serverMode, ready, isAuthenticated, logout,
   } = useApp();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
@@ -55,7 +54,7 @@ export default function AccountSwitcher() {
   }, [serverMode, ready, refreshSaved]);
 
   const others = saved.filter(row => !row.is_current);
-  if (!serverMode || others.length === 0) return null;
+  if (!serverMode || !isAuthenticated) return null;
 
   const current = saved.find(row => row.is_current);
   const full = saved.length >= 3;
@@ -119,9 +118,14 @@ export default function AccountSwitcher() {
               </button>
             </div>
           ))}
-          <button type="button" className="post-menu-item acct-add" onClick={() => { setOpen(false); router.push('/login'); }}>
-            {PLUS}<span>{t('addAnotherAccount')}</span>
-          </button>
+          {others.length === 0 && !full && (
+            <div className="acct-menu-note">{t('noSavedAccounts')}</div>
+          )}
+          {!full && (
+            <button type="button" className="post-menu-item acct-add" onClick={() => { setOpen(false); void logout(); }}>
+              {PLUS}<span>{t('addAnotherAccount')}</span>
+            </button>
+          )}
           {full && <div className="acct-menu-note">{t('switchLimitNote')}</div>}
         </div>
       )}

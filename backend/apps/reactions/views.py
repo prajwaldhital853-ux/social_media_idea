@@ -110,6 +110,11 @@ def _pulse_reaction(target_type, target_id):
     pulse.to_user(owner_pk, 'reaction', **event)
     if room:
         pulse.to_site('reaction', **event)
+    # The thread a reader is standing on holds a wire of its own, and the comment
+    # tally already rides it. A like under somebody else's comment is the same kind
+    # of news to that room, and a seat whose bell fell over was never going to see
+    # this one move without it.
+    pulse.to_post(event['post_id'], 'reaction', **event)
     pulse.to_staff('reaction', **event)
 
 

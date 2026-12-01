@@ -29,16 +29,17 @@ class CardTests(WelcomeTestCase):
         """Seven days is the Client’s deadline, not the visitor’s problem."""
         out = self.client.get(CARD_URL)
         self.assertEqual(out.status_code, 200)
-        self.assertEqual(set(out.data), {'message', 'tagline', 'contact'})
+        self.assertEqual(set(out.data), {'shown', 'message', 'tagline', 'contact'})
+        self.assertTrue(out.data['shown'], 'the desk ships with the card out')
         self.assertTrue(out.data['message'].startswith('Welcome to Exposing'))
         self.assertEqual(out.data['tagline'], 'Expose the work.')
-        self.assertEqual(out.data['contact'], [{'label': 'Email', 'value': 'support@exposing.app'}])
+        self.assertEqual(out.data['contact'], [{'label': 'Email', 'value': 'contact@exposing.online'}])
 
     def test_the_open_door_shows_the_card_and_none_of_the_knobs_behind_it(self):
         out = self.client.get(CARD_URL)
         self.assertNotIn('lines', out.data)
         self.assertNotIn('welcome_message', str(out.data))
-        self.assertNotIn('support@exposing.app', str(out.data['tagline']))
+        self.assertNotIn('contact@exposing.online', str(out.data['tagline']))
 
     def test_the_card_moves_when_the_desk_writes(self):
         desk = self.desk()

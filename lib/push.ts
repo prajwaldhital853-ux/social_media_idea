@@ -61,6 +61,50 @@ export function pushSupported(): boolean {
     && 'Notification' in window;
 }
 
+function applePhone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/**
+ * Whether this is an iPhone or iPad running Exposing as its own installed app.
+ *
+ * iOS hands out `PushManager` only to a Home Screen web app, so its presence is
+ * the test for both halves of the question: Apple's rules apply, and the site is
+ * in the one shape where Apple lets them be used.
+ */
+export function iosWebApp(): boolean {
+  return applePhone() && 'PushManager' in window;
+}
+
+/** An iPhone in a Safari tab, where Apple withholds the push API entirely. */
+export function iosTab(): boolean {
+  return applePhone() && typeof window !== 'undefined' && !('PushManager' in window);
+}
+
+let regCache: Promise<ServiceWorkerRegistration> | null = null;
+let keyCache = '';
+
+/**
+ * The registration is remembered, not re-requested.
+ *
+ * iOS decides whether a tap is behind `pushManager.subscribe()` by looking at
+ * what was awaited before it. A handler that waits on a registration, a config
+ * read and a permission dialog has nothing left to spend by the time it
+ * subscribes, and Apple refuses the call without a word. Caching lets the second
+ * tap reach `subscribe()` through promises that already settled.
+ */
+function worker(): Promise<ServiceWorkerRegistration> {
+  if (!regCache) {
+    regCache = navigator.serviceWorker.register(SW_PATH).catch(err => {
+      regCache = null;
+      throw err;
+    });
+  }
+  return regCache;
+}
+
 /**
  * Brave on a computer deserves its own sentence.
  *
@@ -90,10 +134,6 @@ function asKey(base64url: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(new ArrayBuffer(raw.length));
   for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
   return bytes;
-}
-
-async function worker(): Promise<ServiceWorkerRegistration> {
-  return navigator.serviceWorker.register(SW_PATH);
 }
 
 function keysOf(sub: PushSubscription) {
@@ -164,39 +204,76 @@ function untilVisible(): Promise<void> {
 }
 
 /**
+ * The server's half of the VAPID pair, remembered so a tap does not have to wait
+ * for the network before it is allowed to subscribe.
+ */
+async function fetchedKey(): Promise<string> {
+  const config = await api.get<{ enabled: boolean; public_key: string }>(CONFIG);
+  keyCache = config?.enabled ? (config.public_key || '') : '';
+  return keyCache;
+}
+
+function warmKey(): Promise<string> {
+  return fetchedKey().catch(() => '');
+}
+
+/**
  * Ask, subscribe, hand the address over.
  *
  * Nothing here throws: a browser that will not register its worker, or a server
  * that is briefly unreachable, has to come back as an answer the switch can
  * show. A click whose promise rejects leaves the switch frozen mid-click, which
  * reads to the member as a control that does nothing.
+ *
+ * On an iPhone this is a two-tap door by design. Apple gives the first tap to the
+ * permission dialog and then looks for a tap of its own behind `subscribe()`, so
+ * the same click cannot do both, and the answer says so instead of failing quiet.
  */
-export async function enablePush(): Promise<{ ok: boolean; detail?: string }> {
-  if (!pushSupported()) return { ok: false, detail: 'This browser cannot receive notifications.' };
+export async function enablePush(): Promise<{ ok: boolean; detail?: string; again?: boolean }> {
+  if (!pushSupported()) {
+    return { ok: false, detail: 'This site has to be added to the Home Screen before it can send notifications.' };
+  }
   if (!API_ENABLED) return { ok: false, detail: 'Push needs the server.' };
+  const onIos = iosWebApp();
   if (Notification.permission === 'denied') {
-    return { ok: false, detail: 'Notifications are blocked for this site. Allow them in the address bar.' };
+    return {
+      ok: false,
+      detail: onIos
+        ? 'iPhone has notifications turned off for Exposing. Allow them in the Settings app, then switch this back on.'
+        : 'Notifications are blocked for this site. Allow them in the address bar.',
+    };
   }
   try {
-    if (Notification.permission !== 'granted') {
+    if (Notification.permission === 'default') {
+      // Nothing that needs a tap goes first: registering the worker and reading
+      // the key are warm before the dialog has eaten the click.
+      void worker();
+      void warmKey();
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') return { ok: false, detail: 'Notifications were not allowed.' };
+      if (onIos) return { ok: false, again: true, detail: 'Allowed. Tap the switch once more to finish.' };
     }
-    const config = await api.get<{ enabled: boolean; public_key: string }>(CONFIG);
-    if (!config.enabled || !config.public_key) {
-      return { ok: false, detail: 'Push is not switched on at Exposing yet.' };
-    }
+    const publicKey = keyCache || await fetchedKey();
+    if (!publicKey) return { ok: false, detail: 'Push is not switched on at Exposing yet.' };
     const reg = await worker();
+    if (onIos) {
+      // Subscribed straight through, with no read of the old address first: that
+      // read is a wait, and a wait is what iOS counts against the tap.
+      const sub = await iosSubscribe(reg, publicKey);
+      await api.post(SUBSCRIBE, { endpoint: sub.endpoint, keys: keysOf(sub) });
+      forget(window.sessionStorage, MUTED);
+      return { ok: true };
+    }
     const held = await reg.pushManager.getSubscription();
     // An address filed under a key we no longer hold is a dead one — the push
     // service shrugs at every card sealed for the new half. Throw it and re-take.
-    const keeps = held !== null && filedKey(held) === config.public_key;
+    const keeps = held !== null && filedKey(held) === publicKey;
     if (held && !keeps) await held.unsubscribe();
     const sub = keeps
       ? held!
       : await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: asKey(config.public_key),
+        applicationServerKey: asKey(publicKey),
       });
     await api.post(SUBSCRIBE, { endpoint: sub.endpoint, keys: keysOf(sub) });
     forget(window.sessionStorage, MUTED);
@@ -206,12 +283,32 @@ export async function enablePush(): Promise<{ ok: boolean; detail?: string }> {
     // could never be diagnosed: a swallowed subscribe leaves no trace anywhere.
     console.warn('[push] could not file this browser:', err);
     const refused = err instanceof DOMException && err.name === 'NotAllowedError';
+    if (refused && onIos) {
+      return {
+        ok: false,
+        again: true,
+        detail: 'iPhone wanted another tap. Press the switch again.',
+      };
+    }
     return {
       ok: false,
       detail: refused
         ? 'The browser or Windows refused it. Check the site permission in the address bar and the notification switch Windows holds for this browser.'
         : 'This browser would not take the address. Try again.',
     };
+  }
+}
+
+/** Subscribe without looking first, and make one attempt to untangle an old key. */
+async function iosSubscribe(reg: ServiceWorkerRegistration, publicKey: string): Promise<PushSubscription> {
+  const options = { userVisibleOnly: true, applicationServerKey: asKey(publicKey) };
+  try {
+    return await reg.pushManager.subscribe(options);
+  } catch (err) {
+    const stale = await reg.pushManager.getSubscription();
+    if (!stale) throw err;
+    await stale.unsubscribe();
+    return reg.pushManager.subscribe(options);
   }
 }
 
@@ -235,6 +332,15 @@ export async function autoPush(): Promise<PushState> {
     // left behind by a key that has since changed.
     if (read(window.sessionStorage, MUTED)) return 'off';
     return (await enablePush()).ok ? 'on' : 'off';
+  }
+  // iOS shows no dialog to a page nobody tapped, so the arrival ask is not spent
+  // here — it would be answered by silence and remembered as a question already
+  // asked. What an iPhone does get is the worker installed and the key read, so
+  // the tap on the Settings switch finds everything settled and can subscribe.
+  if (iosWebApp()) {
+    void worker();
+    void warmKey();
+    return 'off';
   }
   // Nothing answered yet, so ask. Once per session is enough for one visit;
   // Chrome stops drawing the bubble for a site that is told no repeatedly, so

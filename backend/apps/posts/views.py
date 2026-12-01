@@ -27,6 +27,14 @@ FEED_CACHE_SECONDS = 15
 PROMO_HOLD = ('This post is under a promotion, or its promotion request is still waiting for '
               'approval. End the promotion first, then delete the post.')
 
+# And what the edit door says. A payer had one picture and one sentence approved by a
+# moderator, and the reach they bought is spent on that promise; swapping either while
+# the run is open puts unreviewed material in front of the audience that was approved
+# for something else. The campaign ends, the row is the author's again.
+PROMO_EDIT_HOLD = ('This post is under a promotion, or its promotion request is still waiting '
+                   'for approval. Editing it would change what people are being shown without a '
+                   'fresh review. End the promotion first, then edit the post.')
+
 
 def _carries_video(request):
     """Whether this write asks to attach a moving picture.
@@ -132,14 +140,16 @@ class PostViewSet(viewsets.ModelViewSet):
         """Every shelf wears the label, not just the one the algorithm was paid for.
 
         The cached anonymous page is labelled before it is stored, so a stranger who
-        arrives a minute later reads the same disclosure as the first one did.
+        arrives a minute later reads the same disclosure as the first one did. A member's
+        page is labelled for the member: a campaign bought for Pokhara wears the paid
+        line for the people in Pokhara and reads as an ordinary post elsewhere.
         """
-        mark_promoted(response.data.get('results') or [])
+        mark_promoted(response.data.get('results') or [], user=self.request.user)
         return response
 
     def retrieve(self, request, *args, **kwargs):
         response = super().retrieve(request, *args, **kwargs)
-        mark_promoted([response.data])
+        mark_promoted([response.data], user=request.user)
         return response
 
     def create(self, request, *args, **kwargs):
@@ -169,6 +179,9 @@ class PostViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         """So is an edit that puts the wording back in after the fact, or one that
         re-commits more attachments than the limits desk allows."""
+        held = hold_on_target(self.get_object().pk)
+        if held:
+            return Response({'detail': PROMO_EDIT_HOLD}, status=status.HTTP_409_CONFLICT)
         refused = blocked_wording(request, 'post')
         if refused:
             return refused
@@ -379,7 +392,7 @@ def _feed_page(request):
     # and until then it holds its paid card. Once the day's seats are spent its post
     # sinks back into the ordinary walk below, marked as promoted there too, or the
     # payer's advert turns up twice and only the copy nobody paid for wears the label.
-    mark_promoted(data)
+    mark_promoted(data, user=request.user)
     if promo_ids:
         # The sponsored slot is still a post: a private author or a followers-only
         # ad must not reach a stranger because somebody paid for it.

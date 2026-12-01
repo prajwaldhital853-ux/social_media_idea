@@ -28,6 +28,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.accounts import safety
 from apps.accounts.models import RefreshSession, User
+from apps.comments import tallies
 from apps.comments.models import Comment
 from apps.common.api import person
 from apps.common.emails import queue_event_email
@@ -853,11 +854,18 @@ def delete(user, caller, *, confirm, reason=''):
                                     f'Your Exposing account @{username} was deleted by the Exposing team. '
                                     f'Reason: {reason}. Your posts, comments, listings and wallet went with '
                                     'it, and this cannot be undone.')
+        # Read here, while the account is still a row to ask: the comments they left
+        # under other people's posts are the tallies that survive this, and once the
+        # cascade has run there is nothing left to point at.
+        threads = list(Comment.objects.filter(author=account)
+                       .exclude(post__author=account)
+                       .values_list('post_id', flat=True).distinct())
         # The cascade takes the wallet and its ledger rows with the account, and
         # the ledger trigger only lets a transaction that asked for a purge
         # remove them — this one did, after the archive copy above.
         with purging_ledger():
             account.delete()
+        tallies.reconcile(threads)
     return {
         'action': 'delete', 'username': username, 'holdings': held, 'emailed': emailed,
         'detail': (f'@{username} is deleted, with their {held["posts"]} post(s), '

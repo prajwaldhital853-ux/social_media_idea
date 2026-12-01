@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '@/lib/AppContext';
 import { useBackClose } from '@/lib/useBackClose';
-import { COUNTRIES, POST_TOPICS } from '@/lib/utils';
+import { POST_TOPICS, countryOptions } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import { Promotion } from '@/lib/types';
 import CityTargets from './CityTargets';
@@ -125,7 +125,7 @@ export default function PromotionEditor({ promo, onClose }: PromotionEditorProps
                   <label>
                     {t('country')}
                     <select value={country} onChange={e => setCountry(e.target.value)}>
-                      {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+                      {countryOptions(country).map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </label>
                 </div>

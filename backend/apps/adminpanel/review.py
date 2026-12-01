@@ -17,11 +17,11 @@ is written to the same audit log the rest of the console uses.
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, F, Q
-from django.db.models.functions import Greatest
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.comments import tallies
 from apps.comments.models import Comment
 from apps.common.api import person
 from apps.marketplace.models import Listing
@@ -447,13 +447,13 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
             raise ValueError('Say why it is coming down. The author is shown this sentence.')
         if row.status == REMOVED_STATE[kind]:
             raise ValueError(f'That {kind} is already taken down, restore it, or leave it down.')
-        was_live = row.status == LIVE_STATE[kind]
         row.status = REMOVED_STATE[kind]
         row.save(update_fields=['status'])
-        if kind == 'comment' and was_live:
-            # A row that was held pending review already paid the counter when it
-            # was hidden; only a live comment leaving now takes another one off.
-            Post.objects.filter(pk=row.post_id).update(comment_count=Greatest(F('comment_count') - 1, 0))
+        if kind == 'comment':
+            # The row leaves, and so does every reply that was only reachable
+            # through it. How much that is differs by thread, so the post's number
+            # is read back off the rows instead of moved by one.
+            tallies.reconcile([row.post_id])
         out['reports_closed'] = close_reports(kind, row.pk, Report.Status.RESOLVED, now)
         campaigns, refunded = cancel_campaigns(kind, row.pk, now, actor=actor)
         out['campaigns'], out['refunded'] = campaigns, str(refunded)
@@ -496,7 +496,10 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
         row.status = LIVE_STATE[kind]
         row.save(update_fields=['status'])
         if kind == 'comment':
-            Post.objects.filter(pk=row.post_id).update(comment_count=F('comment_count') + 1)
+            # The whole thread comes back at once, and a reply written while the
+            # row was held was invisible before and readable now, so one is not
+            # necessarily the amount that returns.
+            tallies.reconcile([row.post_id])
         out['reports_closed'] = close_reports(kind, row.pk, Report.Status.DISMISSED, now)
         _say(kind, row, actor, f'Your {kind} was reviewed and is back in the feed.')
         owner_mail = (f'Your Exposing {kind} is back in the feed',
@@ -514,7 +517,7 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
         row.status = LIVE_STATE[kind]
         row.save(update_fields=['status'])
         if kind == 'comment':
-            Post.objects.filter(pk=row.post_id).update(comment_count=F('comment_count') + 1)
+            tallies.reconcile([row.post_id])
         _say(kind, row, actor, f'Your {kind} was restored by moderation.')
         owner_mail = (f'Your Exposing {kind} was restored',
                       f'Your {kind} was restored by moderation. It is back in the feed.', False)

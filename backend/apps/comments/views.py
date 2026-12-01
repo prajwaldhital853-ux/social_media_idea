@@ -1,14 +1,13 @@
 from django.db import transaction
-from django.db.models import Count, F, Q
 from rest_framework import viewsets
 from rest_framework.permissions import BasePermission, IsAuthenticatedOrReadOnly, SAFE_METHODS
 
-from apps.common.api import comment_totals, media_totals
 from apps.common.rules import blocked_wording, write_gate
 from apps.notifications.services import notify
-from apps.posts.models import Post
+from apps.posts.models import Post, PostMedia
 from apps.posts.views import visible_posts
 
+from . import tallies
 from .models import Comment
 from .serializers import CommentSerializer
 
@@ -23,12 +22,14 @@ def _pulse_comments(post, *, row=None, deleted_ids=None, parent_id=None, author_
     from apps.common import pulse
     from apps.profiles.models import Profile
 
-    # The tally every card and sheet wears is counted from the rows that are
-    # still up and reachable, so a comment leaving by any door moves the number
-    # with it. The stored column rides along with that read, so the desk and the
-    # ranking score stop disagreeing with what the site shows.
-    count = comment_totals([post.pk]).get(str(post.pk), 0)
-    Post.objects.filter(pk=post.pk).update(comment_count=count)
+    # The door that got here already moved the stored columns, so the frame reads
+    # them back instead of counting the comment table a third time. The number on
+    # a card, the number under it and the number this frame carries are then one
+    # number, and a page of cards stops paying for two grouped reads to answer
+    # what a column knows.
+    count = Post.objects.filter(pk=post.pk).values_list('comment_count', flat=True).first() or 0
+    photos = {str(position): n for position, n in
+              PostMedia.objects.filter(post_id=post.pk).values_list('position', 'comment_count') if n}
     event = {'post_id': str(post.pk), 'comments': count}
     pulse.to_user(post.author_id, 'comment', **event)
     room = post.audience == Post.Audience.PUBLIC and not Profile.objects.filter(
@@ -50,7 +51,7 @@ def _pulse_comments(post, *, row=None, deleted_ids=None, parent_id=None, author_
     detail = {**event, 'action': 'create' if row else 'delete',
               # Each picture of this post carries a number of its own, and the
               # page a reader is standing on has to move with the same row.
-              'media_comments': media_totals([post.pk]).get(str(post.pk), {})}
+              'media_comments': photos}
     if row:
         detail.update(comment=row, comment_id=str(row['id']), author_id=row.get('author'))
     if deleted_ids:
@@ -59,9 +60,8 @@ def _pulse_comments(post, *, row=None, deleted_ids=None, parent_id=None, author_
         detail['author_id'] = author_id
     if parent_id:
         detail['parent_id'] = str(parent_id)
-        detail['parent_replies'] = Comment.objects.filter(pk=parent_id).aggregate(
-            n=Count('replies', filter=Q(replies__status=Comment.Status.LIVE), distinct=True),
-        )['n'] or 0
+        detail['parent_replies'] = Comment.objects.filter(pk=parent_id).values_list(
+            'reply_count', flat=True).first() or 0
     pulse.to_post(post.pk, 'comment', **detail)
     pulse.to_staff('comment', **{key: value for key, value in detail.items() if key != 'comment'})
 
@@ -74,11 +74,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         qs = Comment.objects.filter(
             status=Comment.Status.LIVE,
             post__in=visible_posts(self.request.user),
-        ).select_related('author', 'author__profile', 'post').annotate(
-            annotated_reply_count=Count(
-                'replies', filter=Q(replies__status=Comment.Status.LIVE), distinct=True,
-            )
-        )
+        ).select_related('author', 'author__profile', 'post')
         post_id = self.request.query_params.get('post')
         if post_id:
             qs = qs.filter(post_id=post_id)
@@ -117,7 +113,6 @@ class CommentViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         with transaction.atomic():
-            Post.objects.select_for_update().get(pk=serializer.validated_data['post'].pk)
             parent = serializer.validated_data.get('parent')
             # A thread about one picture stays on that picture, whether the reader
             # opened the picture or met its comment in the post's own list.
@@ -125,7 +120,10 @@ class CommentViewSet(viewsets.ModelViewSet):
                       if parent is not None and parent.media_index is not None
                       and serializer.validated_data.get('media_index') is None else {})
             comment = serializer.save(author=self.request.user, **folded)
-            Post.objects.filter(pk=comment.post_id).update(comment_count=F('comment_count') + 1)
+            # One row landing moves a tally by one, which an atomic update settles
+            # between itself and any other comment arriving on the same post, so
+            # this door takes no lock on the post it is speaking under.
+            tallies.add(comment)
         post = comment.post
         if comment.parent_id:
             notify(comment.parent.author, self.request.user, 'reply', f'{self.request.user.username} replied to your comment.', 'post', post.pk)
@@ -136,15 +134,37 @@ class CommentViewSet(viewsets.ModelViewSet):
         row.pop('notices', None)
         _pulse_comments(post, row=row, parent_id=comment.parent_id, author_id=comment.author_id)
 
+    def perform_update(self, serializer):
+        """An edit that moves a row re-tallies; one that only changes the words
+        leaves the numbers where they are.
+
+        The door lets a reply change its parent, a word change its picture, and a
+        held row come back. Each of those moves the row between two different
+        answers to "is this counted", and a reply's parent loses or gains it, so the
+        honest update is the one read off the rows. A row's own reply count travels
+        with it, which is why only these four fields decide the re-tally.
+
+        Words alone are what an edit is nearly always about, and they cost nothing
+        here beyond the read that proves they are all that changed.
+        """
+        before = Comment.objects.filter(pk=serializer.instance.pk).values(
+            'post_id', 'parent_id', 'media_index', 'status').first() or {}
+        comment = serializer.save()
+        shape = ('post_id', 'parent_id', 'media_index', 'status')
+        if any(before.get(key) != getattr(comment, key) for key in shape):
+            tallies.reconcile([before.get('post_id'), comment.post_id])
+
     def perform_destroy(self, instance):
         post_id = instance.post_id
-        deleted_ids = [instance.pk, *instance.replies.values_list('pk', flat=True)]
         with transaction.atomic():
+            # A delete reads the shape of its whole thread before the rows go, so
+            # it takes the post's lock while it works: every other delete here is
+            # waiting for the same shape. A create only adds one to a number, which
+            # is atomic on its own, and no longer queues behind this.
             Post.objects.select_for_update().get(pk=post_id)
-            delta = 1 + instance.replies.count()
+            standing = Comment.objects.filter(pk=instance.pk).exists()
+            deleted_ids = tallies.drop(instance) if standing else []
             deleted, _ = Comment.objects.filter(pk=instance.pk).delete()
-            if deleted:
-                Post.objects.filter(pk=post_id).update(comment_count=F('comment_count') - delta)
         if deleted:
             post = Post.objects.filter(pk=post_id).first()
             if post:
