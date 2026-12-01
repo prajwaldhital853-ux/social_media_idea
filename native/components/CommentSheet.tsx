@@ -15,6 +15,7 @@ import VerifiedBadge from './VerifiedBadge';
 import NoticeBanner from './NoticeBanner';
 import Popover, { type Anchor } from './Popover';
 import ReportSheet from './ReportSheet';
+import useKeyboardBand from '../lib/useKeyboardBand';
 
 const SUGGESTIONS = ['Nice!', 'Beautiful!', 'Congrats!', 'Love this!', 'Amazing!', 'So good!', 'Well done!'];
 const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', '👍', '👏', '🙏', '🔥', '❤️', '💯', '🎉', '✨',
@@ -111,6 +112,10 @@ interface Props {
   onToast: (message: string) => void;
   /** `sheet` floats over the feed; `page` is the thread the post page carries inline. */
   presentation?: 'sheet' | 'page';
+  /** The post itself, carried at the head of the page's one scroller. */
+  threadHeader?: React.ReactNode;
+  /** Bumped by the card's Comment button: the page focuses the box instead of opening a panel. */
+  focusSignal?: number;
 }
 
 /**
@@ -122,7 +127,7 @@ interface Props {
  */
 export default function CommentSheet({
   postId, mediaIndex, total, mix = [], reactionCount = 0, myReaction, onReact, onCount, onClose,
-  onToast, presentation = 'sheet',
+  onToast, presentation = 'sheet', threadHeader, focusSignal = 0,
 }: Props) {
   const { theme, me, lang, mode, t } = useApp();
   const insets = useSafeAreaInsets();
@@ -147,11 +152,10 @@ export default function CommentSheet({
   /** Replies this reader took down, so "View 3 replies" does not keep a deleted one. */
   const [cuts, setCuts] = useState<Record<number, number>>({});
 
-  const [keyboard, setKeyboard] = useState(0);
   const [closing, setClosing] = useState(false);
   const rise = useRef(new Animated.Value(0));
   const shade = useRef(new Animated.Value(0));
-  const kb = useRef(new Animated.Value(0)).current;
+  const { keyboard, pad, band: kb, onLayout } = useKeyboardBand();
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
@@ -160,26 +164,7 @@ export default function CommentSheet({
 
   const targetId = String(postId);
 
-  /**
-   * The sheet rides the keyboard instead of waiting for it. A plain state change moved
-   * the whole thread in one jump the frame the keys finished rising, which is what read
-   * as the panel being "covered": here the same distance is crossed on the keyboard's
-   * own clock, so the compose bar meets the keys as they arrive.
-   */
-  useEffect(() => {
-    if (!sheet) return undefined;
-    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
-      const h = e.endCoordinates?.height || 0;
-      setKeyboard(h);
-      Animated.timing(kb, { toValue: h, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
-    });
-    const hidden = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboard(0);
-      Animated.timing(kb, { toValue: 0, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
-    });
-    return () => { shown.remove(); hidden.remove(); };
-  }, [kb, sheet]);
-
+  /** The keys' band, measured against the surface that has to move. See lib/useKeyboardBand. */
   useEffect(() => {
     live.current = true;
     if (!sheet) return () => { live.current = false; };
@@ -206,6 +191,16 @@ export default function CommentSheet({
     Animated.timing(shade.current, { toValue: 0, duration: 200, easing: Easing.in(Easing.ease), useNativeDriver: false }).start();
     closeTimer.current = setTimeout(() => onClose?.(), 215);
   }, [onClose, sheet]);
+
+  /**
+   * The card's Comment button on the post page. There is no panel to open there, so
+   * the tap does what it does on the site: the box takes the caret and the keys come up
+   * to meet a bar that is already held at the foot of the screen.
+   */
+  useEffect(() => {
+    if (sheet || !focusSignal) return;
+    box.current?.focus();
+  }, [focusSignal, sheet]);
 
   const isMedia = mediaIndex !== undefined;
   const query = useCallback(() => ({
@@ -357,13 +352,6 @@ export default function CommentSheet({
   };
 
   const win = Dimensions.get('window');
-  /**
-   * The sheet is sized against the whole screen and not only against what the keys
-   * leave: a panel that filled 88% of the band carried its own close button up past
-   * the reach of a thumb the moment the keyboard arrived.
-   */
-  const band = win.height - keyboard;
-  const sheetH = Math.round(Math.min(win.height * 0.62, Math.max(win.height * 0.34, band * 0.78)));
   const quickKinds = [...mix, ...REACTIONS.map(r => r.kind).filter(k => mix.indexOf(k) < 0)];
   const shown = quickKinds.slice(0, 5);
 
@@ -592,7 +580,7 @@ export default function CommentSheet({
   );
 
   const composer = me ? (
-    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: sheet ? (keyboard ? 10 : 10 + insets.bottom) : 10 }]}>
+    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + (keyboard ? 0 : insets.bottom) + (sheet ? 0 : pad) }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
         {shown.map(kind => (
           <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -672,16 +660,28 @@ export default function CommentSheet({
       </View>
     </View>
   ) : (
-    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: sheet ? (keyboard ? 10 : 10 + insets.bottom) : 10 }]}>
+    <View style={[s.compose, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + (keyboard ? 0 : insets.bottom) + (sheet ? 0 : pad) }]}>
       <Text style={[s.signIn, { color: theme.brand }]}>{t('needLogin')}</Text>
     </View>
   );
 
   if (!sheet) {
+    // The site's post page holds its bar and its compose box still and lets only the
+    // middle move, so the box is never the last row of a page long enough to be under
+    // the reader's thumb already.
     return (
-      <View style={s.page}>
-        {sortRow}
-        <View style={s.pageList}>{body}</View>
+      <View style={s.page} onLayout={onLayout}>
+        <ScrollView
+          ref={scroll}
+          style={s.list}
+          contentContainerStyle={s.pageList}
+          keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={() => { if (menu) setMenu(null); }}
+        >
+          {threadHeader}
+          {sortRow}
+          <View style={s.pageRows}>{body}</View>
+        </ScrollView>
         {composer}
         {reporting !== null && (
           <ReportSheet
@@ -696,9 +696,10 @@ export default function CommentSheet({
   }
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
+    <Modal visible transparent animationType="none" onRequestClose={requestClose}>
       <Animated.View
         pointerEvents={closing ? 'none' : 'auto'}
+        onLayout={onLayout}
         style={[s.overlay, { opacity: shade.current, paddingBottom: kb }]}
       >
         <Pressable style={s.shade} onPress={requestClose} accessibilityLabel={t('close')} />
@@ -707,7 +708,9 @@ export default function CommentSheet({
             s.sheet,
             {
               backgroundColor: theme.paper,
-              height: sheetH,
+              // The site's own sheet: full height of the band the keys leave, capped at
+              // 88% of it, so the grip and the close button stay under a thumb.
+              height: '88%',
               opacity: rise.current.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
               transform: [{ translateY: rise.current.interpolate({ inputRange: [0, 1], outputRange: [win.height, 0] }) }],
             },
@@ -751,9 +754,11 @@ const s = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 24, shadowOffset: { width: 0, height: -12 },
     elevation: 24, overflow: 'hidden',
   },
-  // The thread the post page carries, with no panel of its own around it.
-  page: { marginTop: 2 },
-  pageList: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 8 },
+  // The thread the post page carries: one scroller for the post and its comments, and
+  // the compose bar held at the foot of the screen outside it.
+  page: { flex: 1 },
+  pageList: { paddingBottom: 12 },
+  pageRows: { paddingHorizontal: 14, paddingTop: 2 },
 
   grip: { width: 36, height: 4, borderRadius: 4, opacity: 0.5, alignSelf: 'center', marginTop: 10, marginBottom: 4 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1 },

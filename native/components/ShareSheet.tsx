@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Easing, Image, Keyboard, Linking, Modal, Pressable, ScrollView,
+  Animated, Easing, Image, Linking, Modal, Pressable, ScrollView,
   Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { api } from '../lib/api';
 import { Person, mapPerson } from '../lib/feed';
+import useKeyboardBand from '../lib/useKeyboardBand';
 import Avatar from './Avatar';
 import Icon, { type IconName } from './Icon';
 
@@ -67,20 +68,11 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
   const [sending, setSending] = useState(false);
   const [recent, setRecent] = useState<Person[]>([]);
   const [circles, setCircles] = useState<Person[]>([]);
-  const [keyboard, setKeyboard] = useState(0);
+  const { keyboard, band: lift, onLayout } = useKeyboardBand();
   const rise = useRef(new Animated.Value(0)).current;
   const shade = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const live = useRef(true);
-
-  // The keys take the bottom of the screen for themselves inside a modal window, so
-  // the sheet is moved by hand and shortened: otherwise the search box would sit
-  // behind the keyboard the moment the reader tapped it.
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', e => setKeyboard(e.endCoordinates?.height || 0));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
-    return () => { shown.remove(); hidden.remove(); };
-  }, []);
 
   useEffect(() => {
     live.current = true;
@@ -220,8 +212,8 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
   const host = url.replace(/^https?:\/\//, '').split('/')[0];
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View style={[s.overlay, { opacity: shade, paddingBottom: keyboard ? Math.max(10, insets.bottom) : insets.bottom }]}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: shade, paddingBottom: keyboard ? lift : insets.bottom }]}>
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
         <Band>
           <Animated.View
@@ -229,7 +221,6 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
               s.sheet,
               {
                 backgroundColor: theme.paper,
-                maxHeight: keyboard ? '56%' : '84%',
                 transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [640, 0] }) }],
               },
             ]}

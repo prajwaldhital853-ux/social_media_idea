@@ -45,7 +45,7 @@ export default function Popover({
     ? { bottom: Math.min(screen.height - anchor.y + gap, screen.height - 72) }
     : { top: Math.min(anchor.y + anchor.h + gap, Math.max(8, screen.height - 12)) };
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <View style={StyleSheet.absoluteFill}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
         <View pointerEvents="box-none" style={[s.box, { left, width }, place]}>

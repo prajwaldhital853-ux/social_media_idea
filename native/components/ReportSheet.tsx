@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
+import useKeyboardBand from '../lib/useKeyboardBand';
 
 const REASONS = ['r_spam', 'r_abuse', 'r_sexual', 'r_violence', 'r_false', 'r_other'] as const;
 
@@ -16,8 +17,8 @@ interface Props {
 
 /**
  * The report dialog, opened over the card or the thread it is about. The site's
- * own overlay centres it in the band above the keyboard, so the app pads the
- * sheet by the height the keys take rather than letting the note box go under.
+ * own overlay centres it in the band above the keyboard; Android's window already
+ * hands the keys that band, so only iOS pays for it as padding here.
  */
 export default function ReportSheet({ targetType, targetId, onClose, onToast }: Props) {
   const { theme, t } = useApp();
@@ -25,18 +26,12 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
   const [reason, setReason] = useState<string>('r_spam');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  const [keyboard, setKeyboard] = useState(0);
+  const { keyboard, pad, onLayout } = useKeyboardBand();
   const pop = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.timing(pop, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: true }).start();
   }, [pop]);
-
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates?.height || 0));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
-    return () => { shown.remove(); hidden.remove(); };
-  }, []);
 
   const submit = async () => {
     if (sending) return;
@@ -57,8 +52,8 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
   const lift = pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View style={[s.overlay, { opacity: pop, backgroundColor: 'rgba(91,112,131,0.4)', paddingBottom: keyboard }]}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: pop, backgroundColor: 'rgba(91,112,131,0.4)', paddingBottom: keyboard ? pad : insets.bottom }]}>
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
         <Animated.View style={[s.card, { backgroundColor: theme.paper, borderColor: theme.line, opacity: pop, transform: [{ scale: lift }] }]}>
           <View style={[s.head, { borderBottomColor: theme.line }]}>
@@ -67,7 +62,7 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
               <Icon name="x" size={19} color={theme.ink} />
             </Pressable>
           </View>
-          <ScrollView style={s.body} contentContainerStyle={[s.form, { paddingBottom: keyboard ? 16 : 16 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+          <ScrollView style={s.body} contentContainerStyle={[s.form, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
             {REASONS.map((key) => {
               const on = reason === key;
               return (
