@@ -23,7 +23,32 @@ RESEND_URL = 'https://api.resend.com/emails'
 
 
 class MailError(Exception):
-    """The provider said no, or was not reachable at all."""
+    """The provider said no, or was not reachable at all.
+
+    `status` travels with it because the sender has to tell a refusal that will
+    fix itself from one that never will: a 429 or a 5xx is worth waiting on, a
+    rejected sender or address is not, and a letter retried for the second reason
+    only delays the one honest answer. `retry_after` is what the provider asked
+    for, which is a better number than any backoff this side could invent.
+    """
+
+    def __init__(self, message='', status=None, retry_after=None):
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
+
+
+def wait_seconds(headers):
+    """The `Retry-After` the provider asked for, in seconds, or none.
+
+    Resend answers that header in seconds; the RFC also allows an HTTP-date, and
+    a date parsed as a number would send a letter to sleep for five hundred
+    years, so only a plain integer is trusted.
+    """
+    raw = str(headers.get('Retry-After') or '').strip()
+    if raw.isdigit():
+        return min(int(raw), 3600)
+    return None
 
 
 def attachment_part(attachment):
@@ -126,13 +151,18 @@ class EmailBackend(BaseEmailBackend):
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
                     if response.status >= 400:
-                        raise MailError(f'Resend answered {response.status}.')
+                        raise MailError(f'Resend answered {response.status}.', status=response.status,
+                                        retry_after=wait_seconds(response.headers))
             except urllib.error.HTTPError as err:
                 if self.fail_silently:
                     continue
                 # The provider's own sentence is the only thing that explains a
                 # rejected sender, and it is not in any log this side of the call.
-                raise MailError(f'Resend answered {err.code}: {err.read().decode(errors="replace")[:300]}') from err
+                raise MailError(
+                    f'Resend answered {err.code}: {err.read().decode(errors="replace")[:300]}',
+                    status=err.code,
+                    retry_after=wait_seconds(err.headers),
+                ) from err
             except (urllib.error.URLError, OSError, TimeoutError) as err:
                 if self.fail_silently:
                     continue
