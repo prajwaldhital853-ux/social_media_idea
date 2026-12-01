@@ -10,9 +10,9 @@ from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.mail import EmailMessage, EmailMultiAlternatives
 
-from django.db import connection
+from django.db import connection, transaction
 from django.http import Http404
-from django.test import Client, RequestFactory, TestCase, override_settings
+from django.test import Client, RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from apps.common import media
@@ -477,6 +477,70 @@ class BeatScheduleTests(TestCase):
         self.assertGreaterEqual(raised['raised'], 1)
         self.assertTrue(AdminAlert.objects.filter(kind='signup_wave').exists(),
                         'a scan that raises nothing tells nobody about a bot fleet')
+
+
+class LiveFrameTests(TransactionTestCase):
+    """A live frame belongs after the commit it describes, not beside it.
+
+    TransactionTestCase rather than TestCase because the whole promise is about a real
+    commit: a test that never commits cannot tell a frame that waited from a frame that
+    was dropped. The layer is a recorder instead of the in-memory one so nothing here
+    depends on how long a receive is willing to wait for a message that never comes.
+    """
+
+    def setUp(self):
+        from apps.common import pulse
+        self.pulse = pulse
+        self.sent = []
+
+        async def group_send(group, message):
+            self.sent.append((group, message['type'], message['frame']))
+
+        layer = mock.Mock()
+        layer.group_send = group_send
+        patcher = mock.patch.object(pulse, 'get_channel_layer', return_value=layer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.user = make_user('frameholder')
+        self.post = Post.objects.create(author=self.user, text='a page with a tally')
+
+    def test_a_write_with_no_transaction_open_still_sends(self):
+        # A management command and a stream tick are the ordinary callers, and neither
+        # holds a transaction: waiting for a commit that is never coming would be a
+        # frame silently dropped rather than one delivered late.
+        self.pulse.to_user(self.user.pk, 'balance', coins=5)
+        self.assertEqual([item[0] for item in self.sent], [f'user.{self.user.pk}'])
+        self.assertIn('"coins":5', self.sent[0][2])
+
+    def test_a_frame_inside_a_transaction_waits_for_the_commit(self):
+        with transaction.atomic():
+            Post.objects.filter(pk=self.post.pk).update(comment_count=2)
+            self.pulse.to_post(self.post.pk, 'comments', counts={'2': 2})
+            self.assertEqual(self.sent, [], 'the frame left before the row it names did')
+        self.assertEqual([item[0] for item in self.sent], [f'post.{self.post.pk}'])
+        self.assertIn('"counts":{"2":2}', self.sent[0][2])
+
+    def test_a_write_that_rolls_back_announces_nothing(self):
+        # This is the failure the deferral exists for: the browser is told a number that
+        # no reader can ever get, and the only thing that puts it right is a reload.
+        with self.assertRaises(RuntimeError), transaction.atomic():
+            Post.objects.filter(pk=self.post.pk).update(comment_count=7)
+            self.pulse.to_post(self.post.pk, 'comments', counts={'7': 7})
+            raise RuntimeError('the write failed after the nudge')
+        self.assertEqual(self.sent, [])
+        self.assertEqual(Post.objects.get(pk=self.post.pk).comment_count, 0)
+
+    def test_a_layer_that_will_not_answer_costs_the_frame_not_the_write(self):
+        # The nudge now rides the commit of the write, so a Redis that is down has to be
+        # swallowed there. Raised at the door it would turn a comment that saved into a
+        # 500; raised after it, it would roll back a row that is already in the table.
+        with mock.patch.object(self.pulse, 'get_channel_layer',
+                               side_effect=RuntimeError('redis gone')):
+            with transaction.atomic():
+                Post.objects.filter(pk=self.post.pk).update(like_count=4)
+                self.pulse.to_post(self.post.pk, 'likes', likes=4)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(Post.objects.get(pk=self.post.pk).like_count, 4)
 
 
 class BrandedEmailTests(TestCase):
