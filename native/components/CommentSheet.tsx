@@ -158,7 +158,10 @@ export default function CommentSheet({
   useEffect(() => {
     live.current = true;
     Animated.parallel([
-      Animated.timing(shade.current, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+      // The overlay carries the keyboard's padding as well as its fade, and one node
+      // cannot be driven natively for one property and by JS for the other. The sheet
+      // below keeps the native driver; this fade crosses the same 200ms in JS.
+      Animated.timing(shade.current, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: false }),
       Animated.timing(rise.current, { toValue: 1, duration: 160, easing: Easing.out(Easing.ease), useNativeDriver: true }),
     ]).start();
     return () => {
@@ -172,7 +175,7 @@ export default function CommentSheet({
     if (closeTimer.current) return;
     setClosing(true);
     Animated.timing(rise.current, { toValue: 0, duration: 210, easing: Easing.in(Easing.ease), useNativeDriver: true }).start();
-    Animated.timing(shade.current, { toValue: 0, duration: 200, easing: Easing.in(Easing.ease), useNativeDriver: true }).start();
+    Animated.timing(shade.current, { toValue: 0, duration: 200, easing: Easing.in(Easing.ease), useNativeDriver: false }).start();
     closeTimer.current = setTimeout(() => onClose(), 215);
   }, [onClose]);
 
