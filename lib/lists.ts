@@ -34,6 +34,8 @@ export interface ListState {
   loaded: boolean;
   done: boolean;
   loading: boolean;
+  /** Deeper pages than page one are open, so the cursor points past the head. */
+  deep: boolean;
   /** A re-read of page one while the previous rows stay on screen. */
   refreshing: boolean;
   error: string | null;
@@ -42,9 +44,11 @@ export interface ListState {
   pulled: number;
 }
 
-const IDLE: ListState = { ids: [], cursor: null, loaded: false, done: false, loading: false, refreshing: false, error: null, pulled: 0 };
+const IDLE: ListState = { ids: [], cursor: null, loaded: false, done: false, loading: false, deep: false, refreshing: false, error: null, pulled: 0 };
 
 const states = new Map<string, ListState>();
+/** The page request each list is answering right now, so a second question can wait on it instead of being dropped. */
+const inflight = new Map<string, Promise<void>>();
 /** When each list last answered page one, so a screen returning to it knows whether the answer is stale. */
 const pulledAt = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -99,11 +103,24 @@ function apiPath(path: string): string {
   return `/api${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-async function fetchPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode = 'append'): Promise<void> {
+function fetchPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode = 'append'): Promise<void> {
+  const run = runPage(key, def, query, cursor, mode);
+  inflight.set(key, run);
+  void run.finally(() => { if (inflight.get(key) === run) inflight.delete(key); });
+  return run;
+}
+
+async function runPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode): Promise<void> {
   // A demo build has no server of its own: fetching anyway would merge real
   // rows into the seeded cache and hand screens people the demo never had.
   const before = snapshot(key);
-  if (!API_ENABLED || before.loading || before.refreshing) return;
+  if (!API_ENABLED) return;
+  // The same later page must not be asked for twice by two taps. A re-read of
+  // the head is a different question, though, and refusing a request for more
+  // rows while that re-read was in flight is what threw the tap away: the
+  // button looked dead for two or three tries, and it was never slow, it was
+  // dropped.
+  if (cursor ? before.loading : before.loading || before.refreshing) return;
   // A refresh is deliberately not a `loading` transition: `loading` is what
   // every screen reads to decide whether to show a skeleton, and re-running
   // the first page has to leave the rows already on screen alone.
@@ -116,7 +133,7 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     ? { loading: true, error: null }
     : mode === 'refresh'
       ? { refreshing: true, error: null }
-      : { ids: [], cursor: null, loaded: false, done: false, loading: true, refreshing: false, error: null });
+      : { ids: [], cursor: null, loaded: false, done: false, deep: false, loading: true, refreshing: false, error: null });
   try {
     const page = await api.get<{ results: any[]; next_cursor: string | null; has_more: boolean }>(
       apiPath(def.path),
@@ -125,19 +142,31 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     const rows = page.results || [];
     if (apply) apply(def.frag(rows));
     const ids = (def.ids || (r => r.map(row => idOf(row.id))))(rows);
-    const prev = snapshot(key).ids;
+    const prev = snapshot(key);
     const now = Date.now();
+    // Page one was answered while deeper pages are already open. Those rows and
+    // the cursor that reaches past them belong to the reader's place in the list,
+    // and rewinding both sent every following click back through pages they had
+    // already read. Page one is the first block of the order on screen, in either
+    // direction, so the new head goes in front and the deeper rows keep their run.
+    const deeper = !cursor && prev.deep;
     set(key, {
-      // A refresh answers with page one, so it replaces; a later page appends.
-      ids: cursor ? [...prev, ...ids.filter(id => !prev.includes(id))] : ids,
-      cursor: page.next_cursor || null,
-      done: !page.has_more,
+      ids: cursor
+        ? [...prev.ids, ...ids.filter(id => !prev.ids.includes(id))]
+        : deeper
+          ? [...ids, ...prev.ids.filter(id => !ids.includes(id))]
+          : ids,
+      cursor: deeper ? prev.cursor : (page.next_cursor || null),
+      deep: cursor ? true : deeper,
+      // Only a first page that has nothing under it may answer for the end of
+      // the list; deeper rows still have their own cursor to follow.
+      done: deeper ? prev.done : !page.has_more,
       loaded: true,
       loading: false,
       refreshing: false,
       // Only a page-one answer is a reading of the head of the list, so only one
       // moves the stamp a screen waits on to call the new rows seen.
-      pulled: cursor ? snapshot(key).pulled : now,
+      pulled: cursor ? prev.pulled : now,
     });
     // Only a page-one answer settles the question of how fresh a screen is. A
     // later page tells you nothing about whether the head of the list moved.
@@ -149,7 +178,7 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     // already said the failure out loud, and an error line over a page that
     // still reads fine is worse than a page that is a beat stale.
     if (mode === 'rebuild' && before.ids.length) {
-      set(key, { ids: before.ids, cursor: before.cursor, done: before.done, loaded: true, loading: false, refreshing: false, error: null });
+      set(key, { ids: before.ids, cursor: before.cursor, done: before.done, deep: before.deep, loaded: true, loading: false, refreshing: false, error: null });
       return;
     }
     // Rows that are already on screen outlive a failed re-read; only a list
@@ -241,9 +270,13 @@ export function usePull(fn: () => unknown, enabled = true): void {
   }, [enabled]);
 }
 
-function loadMoreAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+async function loadMoreAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+  // A tap that lands while the head is being re-read waits for that answer and
+  // then asks from where the list actually stands, instead of being dropped.
+  const running = inflight.get(sk);
+  if (running) await running.catch(() => undefined);
   const state = snapshot(sk);
-  if (!state.loaded || state.loading || state.refreshing || state.done || !state.cursor) return Promise.resolve();
+  if (!state.loaded || state.loading || state.refreshing || state.done || !state.cursor) return;
   return fetchPage(sk, def, query, state.cursor);
 }
 

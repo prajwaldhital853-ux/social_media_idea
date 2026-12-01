@@ -55,14 +55,14 @@ class MessageTests(TestCase):
         self.assertEqual(inbox.data['results'][0]['unread'], 0)
 
     def test_thread_ascending_and_pagination(self):
-        for i in range(12):
+        for i in range(45):
             self.ca.post('/api/messages/msgb/', {'text': f'm{i}'}, format='json')
         resp = self.cb.get('/api/messages/msga/')
-        self.assertEqual(len(resp.data['results']), 10)
-        self.assertEqual(resp.data['results'][-1]['text'], 'm11')
+        self.assertEqual(len(resp.data['results']), 40)
+        self.assertEqual(resp.data['results'][-1]['text'], 'm44')
         self.assertTrue(resp.data['has_more'])
         older = self.cb.get('/api/messages/msga/?cursor=' + resp.data['next_cursor'])
-        self.assertEqual([m['text'] for m in older.data['results']], ['m0', 'm1'])
+        self.assertEqual([m['text'] for m in older.data['results']], ['m0', 'm1', 'm2', 'm3', 'm4'])
 
     def test_mutuals_appear_in_inbox_until_talked(self):
         Follow.objects.create(follower=self.a, followee=self.b, status='accepted')

@@ -204,9 +204,12 @@ def thread(request, username):
     if cursor:
         ts, pk = cursor
         qs = qs.filter(Q(created_at__lt=ts) | Q(created_at=ts, pk__lt=pk))
-    rows = list(qs.order_by('-created_at', '-pk')[:11])
-    has_more = len(rows) > 10
-    rows = rows[:10]
+    # Ten at a time is a page of a feed, not a page of a conversation: a reader
+    # going back to last month was tapping for their history one sentence at a
+    # time. The rows are short text, so the window is wide instead.
+    rows = list(qs.order_by('-created_at', '-pk')[:41])
+    has_more = len(rows) > 40
+    rows = rows[:40]
     rows.reverse()
     # Fetching the thread proves delivery of everything addressed to the reader,
     # including the older pages this page did not carry.
