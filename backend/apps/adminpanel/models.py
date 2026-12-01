@@ -148,6 +148,23 @@ class StaffAccount(models.Model):
         return len(remaining)
 
 
+class AdminSettingQuerySet(models.QuerySet):
+    """The one write path that fires no signal.
+
+    `settings_store` keeps a short-lived copy of the whole table so a request is not
+    a SELECT on it, and a saved row clears that copy through post_save. A bulk
+    `update()` arrives at the same row from the other side: no instance, no signal,
+    and a console whose save would then sit invisible until the window closed.
+    """
+
+    def update(self, *args, **kwargs):
+        rows = super().update(*args, **kwargs)
+        if rows:
+            from . import settings_store
+            settings_store.forget_picture()
+        return rows
+
+
 class AdminSetting(models.Model):
     """One knob the console turns, as a keyed text row.
 
@@ -165,6 +182,8 @@ class AdminSetting(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='settings_written',
     )
+
+    objects = models.Manager.from_queryset(AdminSettingQuerySet)()
 
     def __str__(self):
         return f'{self.key}={self.value}'

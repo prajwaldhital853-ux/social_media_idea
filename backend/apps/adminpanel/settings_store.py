@@ -8,6 +8,8 @@ able to take the dashboard down with a stray "abc" in a number box.
 
 from decimal import Decimal, InvalidOperation
 
+from django.core.cache import cache
+
 from .models import AdminSetting
 
 # key: (default, type, label, help, group)
@@ -318,9 +320,21 @@ def defaults():
     return {key: spec[0] for key, spec in DEFAULTS.items()}
 
 
-def cached(rows=None):
-    """Every known key at its current value, overridden rows winning."""
-    stored = rows if rows is not None else {row.key: row.value for row in AdminSetting.objects.all()}
+# How long one read of the whole table is reused, and the key it is reused under.
+#
+# `values()` sits underneath the DRF throttles, and those run on every request the
+# API answers, so an uncached read here is a full-table SELECT charged to every door
+# before that door's own work starts. It is also what a post publish repeats four or
+# five times over through `rules`. The desks clear this key when they save, so a
+# number typed at the console stands on the next request rather than the next deploy;
+# the TTL is the backstop for a row written by some other door, and for a worker whose
+# in-process cache the writer cannot reach, which is what a hosted tier without Redis
+# runs on.
+PICTURE_KEY = 'adminpanel.settings.picture'
+PICTURE_TTL = 10
+
+
+def _picture(stored):
     out = {}
     for key, (fallback, kind, label, help_text, group) in DEFAULTS.items():
         out[key] = {
@@ -334,6 +348,57 @@ def cached(rows=None):
             'group': group,
         }
     return out
+
+
+def cached(rows=None):
+    """Every known key at its current value, overridden rows winning.
+
+    Pass `rows` to build the picture from rows already in hand; that path reads the
+    table for itself and is deliberately not cached, because the caller is asking
+    about those rows and not about the platform's current state.
+    """
+    if rows is not None:
+        return _picture(rows)
+    try:
+        picture = cache.get(PICTURE_KEY)
+    except Exception:  # noqa: BLE001 - a cache that cannot be read is a cache miss
+        picture = None
+    if picture is not None:
+        return picture
+    stored = {row.key: row.value for row in AdminSetting.objects.all()}
+    picture = _picture(stored)
+    try:
+        cache.set(PICTURE_KEY, picture, PICTURE_TTL)
+    except Exception:  # noqa: BLE001 - the read is correct without the reuse
+        pass
+    return picture
+
+
+def forget_picture():
+    """Drop the reused picture so the next read goes back to the table."""
+    try:
+        cache.delete(PICTURE_KEY)
+    except Exception:  # noqa: BLE001 - the window is short enough to expire on its own
+        pass
+
+
+def _row_touched(*args, **kwargs):
+    forget_picture()
+
+
+def connect():
+    """Every save of a knob ends the reused picture, whoever wrote it.
+
+    The desks all go through `write()`, and a plain save covers it; these two are for
+    the rows written by anything else: a management command, a fixture, a later
+    section that saves an instance directly. A picture that outlives those is a
+    console that says it saved and a server that carries on with the old number.
+    `AdminSettingQuerySet.update` handles the one write that fires no signal.
+    """
+    from django.db.models.signals import post_delete, post_save
+
+    post_save.connect(_row_touched, sender=AdminSetting, dispatch_uid='settings_picture_save')
+    post_delete.connect(_row_touched, sender=AdminSetting, dispatch_uid='settings_picture_delete')
 
 
 def lines(keys=None, group=None):
@@ -397,7 +462,11 @@ def written(key, fallback=None):
 
 
 def write(actor, updates):
-    """Apply {key: value} and hand back the full, typed picture."""
+    """Apply {key: value} and hand back the full, typed picture.
+
+    Each save ends the reused picture on its own (`connect`), so a number typed at a
+    desk stands on the next request rather than the next deploy.
+    """
     for key, value in updates.items():
         if key not in DEFAULTS:
             raise ValueError(f'Unknown setting: {key}')
