@@ -118,8 +118,8 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock }: Props) {
   const [viewer, setViewer] = useState<number | null>(null);
   const [reactors, setReactors] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const menuBtn = useRef<View>(null);
-  const whyBtn = useRef<View>(null);
+  const menuBtn = useRef<React.ComponentRef<typeof View>>(null);
+  const whyBtn = useRef<React.ComponentRef<typeof View>>(null);
   const fade = useRef(new Animated.Value(0)).current;
 
   /** A popover is placed by the button that opened it, measured before it shows. */
