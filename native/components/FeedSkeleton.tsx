@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { useApp } from '../lib/AppContext';
 
@@ -9,23 +9,30 @@ import { useApp } from '../lib/AppContext';
  */
 const Clock = createContext<Animated.Value | null>(null);
 
+const BAND = 150;
+const TRAVEL = 360;
+
 function Bar({ width, height, round = 8 }: { width: number | `${number}%`; height: number; round?: number }) {
   const { theme } = useApp();
   const t = useContext(Clock);
-  const [w, setW] = useState(0);
-  const band = 150;
-  const travel = t && w
-    ? { transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-band, w] }) }] }
-    : undefined;
+  /**
+   * The band crosses a fixed distance and is clipped by the row, so nothing here has to
+   * know how wide the row is. Measuring each row and re-laying it out mid-animation is
+   * what made a page of these stutter instead of shimmer.
+   */
   return (
-    <View
-      onLayout={e => setW(e.nativeEvent.layout.width)}
-      style={{ width, height, borderRadius: round, backgroundColor: theme.surface, overflow: 'hidden' }}
-    >
+    <View style={{ width, height, borderRadius: round, backgroundColor: theme.surface, overflow: 'hidden' }}>
       {t ? (
         <Animated.View
-          style={[StyleSheet.absoluteFill, { width: band, backgroundColor: theme.tint }, travel]}
           pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              width: BAND,
+              backgroundColor: theme.tint,
+              transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-BAND, TRAVEL] }) }],
+            },
+          ]}
         />
       ) : null}
     </View>

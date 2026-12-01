@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard } from 'react-native';
+import { Animated, Easing, Keyboard, LayoutChangeEvent } from 'react-native';
 
 /**
  * The room the keys leave, measured the way the site measures it.
  *
- * `ViewportSync` publishes `--keyboard-bottom` as the *difference* between the layout
+ * `ViewportSync` publishes `--keyboard-bottom` as the difference between the layout
  * viewport and the visible one, because a browser shrinks the page for the keys on some
- * platforms and paints them straight over the page on others. React Native splits the
- * same way, and a modal window resizes on its own without the screen behind it knowing,
- * so the subtraction is taken against the surface that has to move: the height that
- * surface held before the keys arrived, against the height it holds now.
+ * platforms and paints them straight over the page on others, and a modal window does
+ * whichever its own window was told to do. React Native splits the same way, so nothing
+ * is guessed from a height: the surface that has to move reports the height it held
+ * before the keys and the height it holds now, and only what it did not give back is
+ * added as padding.
  *
- * The reading is taken a beat after the last of the two events, since the keyboard's
- * arrival and the surface's reflow land in either order. Measuring in the same frame the
- * keys report is what threw a bar up twice its distance and back.
+ * A window that shrank for the keys has taken the whole of the band, so the padding is
+ * zero and the bar rides up on its own. A window that painted the keys over it kept its
+ * height, so the whole of the band comes back as padding. Which event arrives first does
+ * not matter: the baseline is the tallest the surface has ever been, and a keyboard can
+ * never lower it. Only a turn of the phone can, which is known by the width changing.
+ *
+ * `band` rides the same distance on the keyboard's own clock for a node that is already
+ * an Animated view; `pad` is the same number for one that is not.
  */
 export default function useKeyboardBand() {
   const [keyboard, setKeyboard] = useState(0);
@@ -21,37 +27,35 @@ export default function useKeyboardBand() {
   const [pad, setPad] = useState(0);
   const band = useRef(new Animated.Value(0));
   const full = useRef(0);
+  const wide = useRef(0);
 
-  const onLayout = useCallback((e: { nativeEvent: { layout: { height: number } } }) => {
-    setHeight(Math.round(e.nativeEvent.layout.height));
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height: h } = e.nativeEvent.layout;
+    const w = Math.round(width);
+    const at = Math.round(h);
+    if (w !== wide.current) {
+      wide.current = w;
+      full.current = 0;
+    }
+    if (!full.current || at > full.current) full.current = at;
+    setHeight(at);
   }, []);
 
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
-      setKeyboard(e.endCoordinates?.height || 0);
-    });
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates?.height || 0));
     const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
     return () => { shown.remove(); hidden.remove(); };
   }, []);
 
   useEffect(() => {
-    let done = false;
-    const run = () => {
-      if (done) return;
-      const next = keyboard ? Math.max(0, keyboard - Math.max(0, full.current - height)) : 0;
-      setPad(next);
-      Animated.timing(band.current, {
-        toValue: next, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: false,
-      }).start();
-    };
-    const at = setTimeout(run, keyboard ? 110 : 0);
-    return () => { done = true; clearTimeout(at); };
+    const left = keyboard && full.current && height
+      ? Math.max(0, keyboard - Math.max(0, full.current - height))
+      : 0;
+    setPad(left);
+    Animated.timing(band.current, {
+      toValue: left, duration: 190, easing: Easing.out(Easing.quad), useNativeDriver: false,
+    }).start();
   }, [band, height, keyboard]);
-
-  // Keys away, whatever the surface holds is the whole of it: a rotation, or a nav bar
-  // that came and went, folds into the baseline instead of being read as a keyboard.
-  if (!keyboard) full.current = height || full.current;
-  else if (height > full.current) full.current = height;
 
   return { keyboard, pad, band: band.current, onLayout };
 }

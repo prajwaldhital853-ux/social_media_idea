@@ -81,33 +81,16 @@ function Notice({
 }
 
 /**
- * The page-two wait: a thin ring in a box that never changes height. The site's own
- * marker is quiet for the same reason, and a card-shaped skeleton is what used to
- * shatter the list when the row that landed was taller than the one it replaced.
+ * The page-two wait: the same grey rows the site shows while the next page is on the
+ * wire. The band that crosses them travels a fixed distance and is clipped by the row,
+ * so nothing measures itself and re-lays out mid-sweep, which is what used to shatter
+ * the list when the row that landed was taller than the one it replaced.
  */
-function Spinner() {
-  const { theme } = useApp();
-  const turn = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(turn, { toValue: 1, duration: 850, easing: Easing.linear, useNativeDriver: true }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [turn]);
+function MoreRows() {
   return (
-    <View style={s.more} accessibilityRole="progressbar">
-      <Animated.View
-        style={[
-          s.ring,
-          {
-            borderColor: theme.line,
-            borderTopColor: theme.brand,
-            transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }],
-          },
-        ]}
-      />
-    </View>
+    <ShimmerClock>
+      <FeedSkeleton />
+    </ShimmerClock>
   );
 }
 
@@ -338,7 +321,7 @@ export default function FeedScreen() {
 
   const footer = () => {
     if (fillingList) return undefined;
-    if (windowPending || (loadingMore && hasMore)) return <Spinner />;
+    if ((windowPending || loadingMore) && hasMore) return <MoreRows />;
     if (!me && list.done && rows.length && !error) {
       return <Notice message={t('keepReading')} action={t('signIn')} onAction={signIn} />;
     }
@@ -477,7 +460,5 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   ghostText: { fontSize: 13, fontWeight: '600' },
-  more: { height: 62, alignItems: 'center', justifyContent: 'center' },
-  ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5 },
   sentinel: { height: 2 },
 });
