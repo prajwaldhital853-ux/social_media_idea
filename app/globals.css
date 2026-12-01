@@ -3522,31 +3522,6 @@ body::-webkit-scrollbar {
   object-fit: contain;
 }
 
-/* Desktop only: a clip or photo shown at its own shape can be taller than the
-   window, so the reader scrolls to find the picture's bottom and the actions
-   under it. The media stops at what the screen actually shows and stays whole
-   inside that bound — contain, never a crop; a clip letterboxes on its own
-   black, a photo centres on the card. The phone is untouched: there the hand
-   sets the width and the same media already fits. The post's own page keeps
-   more room, because that is where a picture is looked at. */
-@media (min-width: 1024px) {
-  .media-mosaic.single.single-video .auto-video {
-    max-height: max(340px, min(calc(100svh - 250px), 760px));
-  }
-  .media-mosaic.single-photo img {
-    width: auto;
-    max-width: 100%;
-    max-height: max(340px, min(calc(100svh - 250px), 760px));
-    margin: 0 auto;
-  }
-  .thread-view .post-featured .media-mosaic.single.single-video .auto-video {
-    max-height: max(380px, min(calc(100svh - 205px), 820px));
-  }
-  .thread-view .post-featured .media-mosaic.single-photo img {
-    max-height: max(380px, min(calc(100svh - 205px), 820px));
-  }
-}
-
 
 /* Fixed layout for comment section - prevent jumping */
 .post-actions {
