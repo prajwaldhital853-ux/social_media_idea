@@ -1,0 +1,23 @@
+{
+  "name": "exposing-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Exposing native shell: the website, wrapped.",
+  "scripts": {
+    "assets": "node scripts/make-assets.mjs && capacitor-assets generate --android --ios",
+    "open:android": "npx cap open android",
+    "sync": "npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2"
+  }
+}
