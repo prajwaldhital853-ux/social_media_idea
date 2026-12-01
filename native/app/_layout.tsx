@@ -6,8 +6,10 @@ function Screens() {
   // The native splash holds the frame until the session has been read.
   if (!booted) return null;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#101114' } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
       <Stack.Screen name="index" />
+      <Stack.Screen name="signup" />
+      <Stack.Screen name="forgot" />
       <Stack.Screen name="feed" />
     </Stack>
   );

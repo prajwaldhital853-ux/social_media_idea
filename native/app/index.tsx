@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
-  StatusBar, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import AuthCode from '../components/AuthCode';
+import AuthScreen, { AuthInput } from '../components/AuthScreen';
 import { useApp, type AuthResult } from '../lib/AppContext';
 import { dark as theme } from '../lib/theme';
 
@@ -37,8 +35,6 @@ export default function LoginScreen() {
   /** Which door the server closed: the account, this device, or the network. */
   const [banScope, setBanScope] = useState('email');
   const [toast, setToast] = useState('');
-  const [emailFocus, setEmailFocus] = useState(false);
-  const [passFocus, setPassFocus] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = (message: string) => {
@@ -177,132 +173,111 @@ export default function LoginScreen() {
   const goLegal = (doc: string) => router.push({ pathname: '/legal/[doc]', params: { doc } });
 
   return (
-    <View style={s.screen}>
-      <StatusBar barStyle="light-content" />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-          <View style={s.content}>
-            <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
-            <Text style={s.title}>{t('loginTitle')}</Text>
+    <AuthScreen toast={toast}>
+      <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
+      <Text style={s.title}>{t('loginTitle')}</Text>
 
-            {step.kind === 'form' && lockedFor === null ? (
-              <View style={{ width: '100%' }}>
-                <Pressable style={s.google} onPress={() => showToast(GOOGLE_HINT)}>
-                  <Ionicons name="logo-google" size={18} color={theme.ink} />
-                  <Text style={s.googleText}>Sign in with Google</Text>
-                </Pressable>
-                <View style={s.divider}>
-                  <View style={s.dividerLine} />
-                  <Text style={s.dividerText}>{t('or')}</Text>
-                  <View style={s.dividerLine} />
-                </View>
-
-                <TextInput
-                  style={[s.input, emailFocus ? s.inputFocus : null]}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  placeholder={t('email')}
-                  placeholderTextColor={theme.muted}
-                  value={email}
-                  onChangeText={setEmail}
-                  onFocus={() => setEmailFocus(true)}
-                  onBlur={() => setEmailFocus(false)}
-                />
-                <TextInput
-                  style={[s.input, passFocus ? s.inputFocus : null]}
-                  secureTextEntry
-                  autoComplete="password"
-                  placeholder={t('password')}
-                  placeholderTextColor={theme.muted}
-                  value={password}
-                  onChangeText={setPassword}
-                  onFocus={() => setPassFocus(true)}
-                  onBlur={() => setPassFocus(false)}
-                />
-                {error ? (
-                  <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
-                ) : null}
-                {notice ? (
-                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
-                ) : null}
-                <Pressable style={[s.submit, canSubmit ? s.submitOn : null]} disabled={!canSubmit} onPress={submit}>
-                  <Text style={[s.submitText, canSubmit ? s.submitTextOn : null]}>
-                    {busy ? t('checking') : t('signIn')}
-                  </Text>
-                </Pressable>
-                <Pressable style={s.forgot} onPress={() => router.push('/forgot')}>
-                  <Text style={s.forgotText}>{t('forgot')}</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {step.kind === 'code' ? (
-              <View style={{ width: '100%' }}>
-                {notice ? (
-                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
-                ) : null}
-                <AuthCode
-                  title={t('codeTitle')}
-                  detail={t('codeDetail')}
-                  hint={step.hint ? t('codeSentTo', { email: step.hint }) : undefined}
-                  expiresAt={step.expiresAt}
-                  error={error}
-                  busy={busy}
-                  submitLabel={t('confirm')}
-                  resendLabel={t('resendCode')}
-                  backLabel={t('backToLogin')}
-                  onCode={confirmCode}
-                  onResend={resend}
-                  onBack={() => { setStep({ kind: 'form' }); setError(''); setNotice(''); }}
-                />
-              </View>
-            ) : null}
-
-            {lockedFor !== null ? (
-              <View style={{ width: '100%' }}>
-                <Text style={s.lockTitle}>{banTitle}</Text>
-                <Text style={s.lockDetail}>{banDetail}</Text>
-                {lockedFor > 0 ? (
-                  <Text style={s.lockClock}>{t('lockedWait', { time: clock(lockedFor) })}</Text>
-                ) : (
-                  <Pressable style={s.actions} onPress={() => setLockedFor(null)}>
-                    <Text style={s.link}>{t('backToLogin')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            ) : null}
-
-            {lockedFor === null ? (
-              <Text style={s.footer}>
-                Don't have an account?{' '}
-                <Text style={s.link} onPress={() => router.push('/signup')}>{t('signUp')}</Text>
-              </Text>
-            ) : null}
-
-            <View style={s.legalRow}>
-              <Text style={s.legalLink} onPress={() => goLegal('privacy')}>{t('privacy')}</Text>
-              <Text style={s.legalLink} onPress={() => goLegal('terms')}>{t('terms')}</Text>
-              <Text style={s.legalLink} onPress={() => goLegal('user-policy')}>{t('userPolicy')}</Text>
-              <Text style={s.legalLink} onPress={() => goLegal('cookies')}>{t('cookies')}</Text>
-            </View>
+      {step.kind === 'form' && lockedFor === null ? (
+        <View style={s.block}>
+          <Pressable style={s.google} onPress={() => showToast(GOOGLE_HINT)}>
+            <Ionicons name="logo-google" size={18} color={theme.ink} />
+            <Text style={s.googleText}>Sign in with Google</Text>
+          </Pressable>
+          <View style={s.divider}>
+            <View style={s.dividerLine} />
+            <Text style={s.dividerText}>{t('or')}</Text>
+            <View style={s.dividerLine} />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
 
-      {toast ? (
-        <View style={s.toast}>
-          <Text style={s.toastText}>{toast}</Text>
+          <AuthInput
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            placeholder={t('email')}
+            value={email}
+            onChangeText={setEmail}
+          />
+          <AuthInput
+            secureTextEntry
+            autoComplete="password"
+            placeholder={t('password')}
+            value={password}
+            onChangeText={setPassword}
+            returnKeyType="done"
+            onSubmitEditing={submit}
+          />
+          {error ? (
+            <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
+          ) : null}
+          {notice ? (
+            <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+          ) : null}
+          <Pressable style={[s.submit, canSubmit ? s.submitOn : null]} disabled={!canSubmit} onPress={submit}>
+            <Text style={[s.submitText, canSubmit ? s.submitTextOn : null]}>
+              {busy ? t('checking') : t('signIn')}
+            </Text>
+          </Pressable>
+          <Pressable style={s.forgot} onPress={() => router.push('/forgot')}>
+            <Text style={s.forgotText}>{t('forgot')}</Text>
+          </Pressable>
         </View>
       ) : null}
-    </View>
+
+      {step.kind === 'code' ? (
+        <View style={s.block}>
+          {notice ? (
+            <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+          ) : null}
+          <AuthCode
+            title={t('codeTitle')}
+            detail={t('codeDetail')}
+            hint={step.hint ? t('codeSentTo', { email: step.hint }) : undefined}
+            expiresAt={step.expiresAt}
+            error={error}
+            busy={busy}
+            submitLabel={t('confirm')}
+            resendLabel={t('resendCode')}
+            backLabel={t('backToLogin')}
+            onCode={confirmCode}
+            onResend={resend}
+            onBack={() => { setStep({ kind: 'form' }); setError(''); setNotice(''); }}
+          />
+        </View>
+      ) : null}
+
+      {lockedFor !== null ? (
+        <View style={s.block}>
+          <Text style={s.lockTitle}>{banTitle}</Text>
+          <Text style={s.lockDetail}>{banDetail}</Text>
+          {lockedFor > 0 ? (
+            <Text style={s.lockClock}>{t('lockedWait', { time: clock(lockedFor) })}</Text>
+          ) : (
+            <Pressable style={s.actions} onPress={() => setLockedFor(null)}>
+              <Text style={s.link}>{t('backToLogin')}</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
+
+      {lockedFor === null ? (
+        <Text style={s.footer}>
+          Don't have an account?{' '}
+          <Text style={s.link} onPress={() => router.push('/signup')}>{t('signUp')}</Text>
+        </Text>
+      ) : null}
+
+      <View style={s.legalRow}>
+        <Text style={s.legalLink} onPress={() => goLegal('privacy')}>{t('privacy')}</Text>
+        <Text style={s.legalLink} onPress={() => goLegal('terms')}>{t('terms')}</Text>
+        <Text style={s.legalLink} onPress={() => goLegal('user-policy')}>{t('userPolicy')}</Text>
+        <Text style={s.legalLink} onPress={() => goLegal('cookies')}>{t('cookies')}</Text>
+      </View>
+    </AuthScreen>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.paper },
-  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  content: { width: '100%', maxWidth: 540 },
+  block: { width: '100%' },
   brand: { width: 230, height: 56, alignSelf: 'center', marginBottom: 20 },
   title: { fontSize: 30, fontWeight: '800', color: theme.ink, marginBottom: 28, textAlign: 'center' },
   google: {
@@ -314,12 +289,6 @@ const s = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   dividerLine: { flex: 1, height: 1, backgroundColor: theme.line },
   dividerText: { fontSize: 14, color: theme.muted, marginHorizontal: 12 },
-  input: {
-    width: '100%', borderWidth: 1, borderColor: theme.line, borderRadius: 4,
-    backgroundColor: theme.paper, color: theme.ink, fontSize: 15,
-    paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12,
-  },
-  inputFocus: { borderColor: theme.brand, borderWidth: 2 },
   errorBox: {
     backgroundColor: 'rgba(228,1,4,0.08)', borderColor: 'rgba(228,1,4,0.3)', borderWidth: 1,
     borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12,
@@ -350,10 +319,4 @@ const s = StyleSheet.create({
     columnGap: 16, rowGap: 6, marginTop: 18,
   },
   legalLink: { fontSize: 12, color: theme.muted },
-  toast: {
-    position: 'absolute', bottom: 48, alignSelf: 'center', maxWidth: '86%',
-    backgroundColor: 'rgba(16,17,20,0.95)', borderRadius: 9999,
-    paddingHorizontal: 16, paddingVertical: 10,
-  },
-  toastText: { fontSize: 13, color: '#F2F3F4' },
 });

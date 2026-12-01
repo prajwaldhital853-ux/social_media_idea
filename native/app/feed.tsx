@@ -80,7 +80,7 @@ function Row({ post }: { post: Post }) {
 }
 
 export default function Feed() {
-  const { me, signOut } = useApp();
+  const { me, signOut, theme } = useApp();
   const [posts, setPosts] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -119,14 +119,14 @@ export default function Feed() {
   }
 
   return (
-    <SafeAreaView style={s.screen}>
+    <SafeAreaView style={[s.screen, { backgroundColor: theme.canvas }]}>
       <View style={s.top}>
-        <Text style={s.word}>Exposing</Text>
+        <Text style={[s.word, { color: theme.ink }]}>Exposing</Text>
         <Pressable onPress={signOut} hitSlop={12}>
-          <Text style={s.out}>{me?.username ?? ''} · Sign out</Text>
+          <Text style={[s.out, { color: theme.muted }]}>{me?.username ?? ''} · Sign out</Text>
         </Pressable>
       </View>
-      {error ? <Text style={s.error}>{error}</Text> : null}
+      {error ? <Text style={[s.error, { color: theme.brand }]}>{error}</Text> : null}
       <FlatList
         data={posts}
         keyExtractor={(item) => String(item.id)}
@@ -137,18 +137,18 @@ export default function Feed() {
         onEndReached={() => { if (hasMore) void load(true, cursor); }}
         ListFooterComponent={hasMore && busy ? <ActivityIndicator style={{ padding: 18 }} /> : undefined}
         ListEmptyComponent={!busy ? <Text style={s.empty}>Nothing here yet.</Text> : undefined}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#8A9099" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.muted} colors={[theme.brand]} />}
       />
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F2F4F7' },
+  screen: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  word: { fontSize: 22, fontWeight: '800', color: '#101114', letterSpacing: 0.5 },
-  out: { fontSize: 13, color: '#5A6470' },
-  error: { paddingHorizontal: 16, paddingVertical: 8, color: '#B63740', fontSize: 13 },
+  word: { fontSize: 22, fontWeight: '800', letterSpacing: 0.5 },
+  out: { fontSize: 13 },
+  error: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   list: { paddingHorizontal: 10, paddingBottom: 32 },
   row: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 10, paddingHorizontal: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
@@ -159,5 +159,5 @@ const s = StyleSheet.create({
   photo: { width: '100%', borderRadius: 12, marginBottom: 8 },
   counts: { flexDirection: 'row' },
   count: { fontSize: 13 },
-  empty: { textAlign: 'center', color: '#5A6470', paddingVertical: 40 },
+  empty: { textAlign: 'center', color: '#8A9099', paddingVertical: 40 },
 });

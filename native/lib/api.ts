@@ -9,6 +9,8 @@ const TIMEOUT_MS = 12000;
 
 const CSRF_KEY = 'exposing.native.csrf';
 const DEVICE_KEY = 'exposing.native.device';
+const ACCESS_KEY = 'exposing.native.access';
+const REFRESH_KEY = 'exposing.native.refresh';
 
 export class ApiError extends Error {
   status: number;
@@ -43,6 +45,12 @@ export type Query = Record<string, string | number | boolean | undefined>;
 
 let device = '';
 let csrf = '';
+// The seat, held in the app's own storage. A phone's cookie jar is written by the
+// network stack and read by nobody: it survives, it evaporates on an app update,
+// and on some builds a Set-Cookie never lands in it at all. Every request below
+// still sends whatever the jar holds, and asks the server for a copy it can keep.
+let access = '';
+let refreshTok = '';
 
 function newDevice(): string {
   let out = '';
@@ -56,11 +64,35 @@ export async function loadIdentity(): Promise<void> {
   device = stored || newDevice();
   if (!stored) await AsyncStorage.setItem(DEVICE_KEY, device);
   csrf = (await AsyncStorage.getItem(CSRF_KEY)) || '';
+  access = (await AsyncStorage.getItem(ACCESS_KEY)) || '';
+  refreshTok = (await AsyncStorage.getItem(REFRESH_KEY)) || '';
 }
 
 function rememberCsrf(value: string): void {
   csrf = value;
   void AsyncStorage.setItem(CSRF_KEY, value);
+}
+
+/** Keeps whichever half of the seat an answer carried. */
+function rememberTokens(row: Record<string, unknown>): void {
+  const next = typeof row.access === 'string' ? row.access : '';
+  const nextRefresh = typeof row.refresh === 'string' ? row.refresh : '';
+  if (next) {
+    access = next;
+    void AsyncStorage.setItem(ACCESS_KEY, next);
+  }
+  if (nextRefresh) {
+    refreshTok = nextRefresh;
+    void AsyncStorage.setItem(REFRESH_KEY, nextRefresh);
+  }
+}
+
+/** Forgets the seat. Called on sign-out and whenever the server says it is over. */
+export async function forgetSession(): Promise<void> {
+  access = '';
+  refreshTok = '';
+  csrf = '';
+  await AsyncStorage.multiRemove([ACCESS_KEY, REFRESH_KEY, CSRF_KEY]);
 }
 
 function withQuery(path: string, query?: Query): string {
@@ -74,11 +106,16 @@ function withQuery(path: string, query?: Query): string {
   return `${path}${path.includes('?') ? '&' : '?'}${parts.join('&')}`;
 }
 
-function headersFor(unsafe: boolean, withBody: boolean): Record<string, string> {
+function headersFor(unsafe: boolean, withBody: boolean, seat = access): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-Device-Id': device || newDevice(),
+    // Asks the auth doors to write the seat into the body as well as the jar.
+    // A browser never sends it, so a token nobody can steal from a page is all
+    // this ever buys.
+    'X-Token-Session': '1',
   };
+  if (seat) headers.Authorization = `Bearer ${seat}`;
   if (withBody) headers['Content-Type'] = 'application/json';
   if (unsafe && csrf) headers['X-CSRF-Token'] = csrf;
   return headers;
@@ -130,12 +167,15 @@ async function request<T>(
     if (outcome === 'unreachable') {
       throw new ApiError(0, null, 'The server is not answering right now. Wait a few seconds and try again.');
     }
+    // The server refused the seat itself, so the copy in storage is worth nothing.
+    if (outcome === 'rejected') void forgetSession();
   }
   const data = await parseBody(res);
   if (!res.ok) throw new ApiError(res.status, data);
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     const row = data as Record<string, unknown>;
     if (typeof row.csrf === 'string') rememberCsrf(row.csrf);
+    rememberTokens(row);
   }
   return data as T;
 }
@@ -154,9 +194,11 @@ async function doRefresh(): Promise<'ok' | 'rejected' | 'unreachable'> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
+    // The long token, not the short one: this door trades a seat for a newer seat,
+    // and the access header every other call carries would be read as no seat at all.
     const res = await fetch(`${API_BASE}/api/auth/refresh/`, {
       method: 'POST',
-      headers: headersFor(false, false),
+      headers: headersFor(false, false, refreshTok),
       credentials: 'include',
       signal: controller.signal,
     });
@@ -164,6 +206,7 @@ async function doRefresh(): Promise<'ok' | 'rejected' | 'unreachable'> {
     if (!res.ok) return 'rejected';
     const data = (await parseBody(res)) as Record<string, unknown> | null;
     if (data && typeof data.csrf === 'string') rememberCsrf(data.csrf);
+    if (data) rememberTokens(data);
     return 'ok';
   } catch {
     return 'unreachable';
@@ -189,6 +232,8 @@ export const api = {
       xhr.open('POST', `${API_BASE}/api/uploads/`);
       xhr.setRequestHeader('Accept', 'application/json');
       xhr.setRequestHeader('X-Device-Id', api.deviceId());
+      xhr.setRequestHeader('X-Token-Session', '1');
+      if (access) xhr.setRequestHeader('Authorization', `Bearer ${access}`);
       if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && onProgress) {

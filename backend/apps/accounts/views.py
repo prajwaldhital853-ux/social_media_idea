@@ -26,7 +26,7 @@ from apps.profiles.models import Profile
 from apps.wallet.models import purging_ledger
 
 from .auth import (
-    clear_auth_cookies, decode_token, hash_code, set_auth_cookies,
+    bearer_token, clear_auth_cookies, decode_token, hash_code, set_auth_cookies,
 )
 from .models import DeviceTrust, EmailOTP, RefreshSession, User
 from . import alerts, passwords, safety, switching
@@ -340,7 +340,7 @@ def _finish_login(request, user, device_id):
     if stranger:
         alerts.alert_signin(request, user, device_id)
     resp = Response({'user': {'id': user.pk, 'username': user.username, 'email': user.email}})
-    return switching.remember(request, set_auth_cookies(resp, user, device_id), user, device_id)
+    return switching.remember(request, set_auth_cookies(resp, user, device_id, request=request), user, device_id)
 
 
 def _queue_welcome(user):
@@ -456,7 +456,7 @@ def signup(request):
         _trust_device(request, user, device_id)
         resp = Response({'user': {'id': user.pk, 'username': user.username, 'email': user.email}},
                         status=status.HTTP_201_CREATED)
-        return set_auth_cookies(resp, user, device_id)
+        return set_auth_cookies(resp, user, device_id, request=request)
     # An emailed address is not proved yet, so no account row is written here. The
     # form's payload waits on the code: only a right code writes the account, marks
     # it verified and signs the person in. Cancelling at this step leaves nothing
@@ -675,7 +675,7 @@ def otp_resend(request):
 @authentication_classes([])
 def refresh(request):
     enforce(f'refresh:{client_ip(request)}', 30, 60)
-    token = request.COOKIES.get('exposing_refresh')
+    token = request.COOKIES.get('exposing_refresh') or bearer_token(request)
     if not token:
         return Response({'detail': 'No refresh token.'}, status=401)
     payload = decode_token(token, 'refresh')
@@ -702,13 +702,13 @@ def refresh(request):
     session.revoked_at = timezone.now()
     session.save(update_fields=['revoked_at'])
     resp = Response({'refreshed': True})
-    return set_auth_cookies(resp, session.user, session.device_id)
+    return set_auth_cookies(resp, session.user, session.device_id, request=request)
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def logout(request):
-    token = request.COOKIES.get('exposing_refresh')
+    token = request.COOKIES.get('exposing_refresh') or bearer_token(request)
     if token:
         try:
             payload = decode_token(token, 'refresh')

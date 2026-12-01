@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ApiError, api, loadIdentity } from './api';
+import { ApiError, api, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
 import { dark, light, type Mode, type Theme } from './theme';
 
@@ -178,35 +178,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+  /**
+   * A door that names the person who got in has already opened. The profile read
+   * afterwards only buys a nicer display name, so a seat the phone failed to keep
+   * cannot turn a right password into a sentence about missing credentials.
+   */
+  const withSeat = useCallback(async (row: Record<string, unknown>, status: number): Promise<AuthResult> => {
+    const res = authFromData(row, status);
+    if (!res.user) return res;
+    const named = res.user;
     try {
-      const data = await api.post<unknown>('/api/auth/login/', {
-        email, password, device_id: api.deviceId(),
-      });
-      const row = rowOf(data);
-      if (typeof row.challenge === 'string') return authFromData(row, 200);
-      const user = await readSession();
-      return user ? { ok: true, user } : { ok: true };
-    } catch (err) {
-      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
-      throw err;
+      const me = await readSession();
+      return { ...res, user: me || named };
+    } catch {
+      return { ...res, user: named };
     }
   }, [readSession]);
 
-  const confirmOtp = useCallback(async (challenge: string, code: string): Promise<AuthResult> => {
+  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     try {
-      const data = await api.post<unknown>('/api/auth/otp/', {
-        challenge, code, device_id: api.deviceId(),
-      });
-      const row = rowOf(data);
+      const row = rowOf(await api.post<unknown>('/api/auth/login/', {
+        email, password, device_id: api.deviceId(),
+      }));
       if (typeof row.challenge === 'string') return authFromData(row, 200);
-      const user = await readSession();
-      return user ? { ok: true, user } : { ok: true };
+      return await withSeat(row, 200);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
       throw err;
     }
-  }, [readSession]);
+  }, [withSeat]);
+
+  const confirmOtp = useCallback(async (challenge: string, code: string): Promise<AuthResult> => {
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/otp/', {
+        challenge, code, device_id: api.deviceId(),
+      }));
+      if (typeof row.challenge === 'string') return authFromData(row, 200);
+      return await withSeat(row, 200);
+    } catch (err) {
+      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
+      throw err;
+    }
+  }, [withSeat]);
 
   const resendOtp = useCallback(async (challenge: string): Promise<OtpResend> => {
     try {
@@ -225,18 +238,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback(async (payload: SignupPayload): Promise<AuthResult> => {
     try {
-      const data = await api.post<unknown>('/api/auth/signup/', {
+      const row = rowOf(await api.post<unknown>('/api/auth/signup/', {
         ...payload, device_id: api.deviceId(),
-      });
-      const row = rowOf(data);
+      }));
       if (typeof row.challenge === 'string') return authFromData(row, 201);
-      const user = await readSession();
-      return user ? { ok: true, user } : { ok: true };
+      return await withSeat(row, 201);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
       throw err;
     }
-  }, [readSession]);
+  }, [withSeat]);
 
   const requestReset = useCallback(async (email: string): Promise<ResetAsk> => {
     try {
@@ -288,6 +299,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try { await api.post('/api/auth/logout/'); } catch { /* the seat ends locally regardless */ }
+    await forgetSession();
     setMe(null);
   }, []);
 

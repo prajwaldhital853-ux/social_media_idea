@@ -1,4 +1,6 @@
 // The same tokens app/globals.css paints the site with, one object per theme.
+// Dark carries the phone reading pass at the end of that file, where a charcoal
+// page was dropped to true black so the cards have ground under them.
 export const light = {
   paper: '#FFFFFF',
   ink: '#101114',
@@ -19,18 +21,18 @@ export const light = {
 } as const;
 
 export const dark = {
-  paper: '#17191C',
+  paper: '#000000',
   ink: '#F2F3F4',
   muted: '#8A9099',
-  line: '#2A2C30',
+  line: '#26282D',
   brand: '#C34B55',
   brandD: '#A63A44',
   brandTint: 'rgba(195,75,85,0.14)',
   tint: 'rgba(242,243,244,0.09)',
-  surface: '#24272C',
-  canvas: '#101114',
-  card: '#181A1E',
-  calm: '#0C0E11',
+  surface: '#1E2126',
+  canvas: '#000000',
+  card: '#0B0C0E',
+  calm: '#000000',
   like: '#5B9BFF',
   amber: '#FDA041',
   red: '#FF3B3B',

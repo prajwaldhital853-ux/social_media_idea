@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
-  StatusBar, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import AuthCode from '../components/AuthCode';
+import AuthScreen, { AuthInput } from '../components/AuthScreen';
 import { useApp } from '../lib/AppContext';
 import { dark as theme } from '../lib/theme';
 
@@ -28,7 +26,6 @@ export default function ForgotScreen() {
   const [resendAt, setResendAt] = useState(0);
   const [expiresAt, setExpiresAt] = useState(0);
   const [now, setNow] = useState(0);
-  const [focusField, setFocusField] = useState('');
 
   useEffect(() => {
     setNow(Date.now());
@@ -37,7 +34,6 @@ export default function ForgotScreen() {
   }, []);
 
   const resendLeft = resendAt > now ? Math.ceil((resendAt - now) / 1000) : 0;
-  const expiresLeft = expiresAt > now ? Math.ceil((expiresAt - now) / 1000) : 0;
 
   const send = () => {
     const value = email.trim();
@@ -117,166 +113,139 @@ export default function ForgotScreen() {
       .finally(() => setBusy(false));
   };
 
+  const goLogin = () => router.replace('/');
+
   return (
-    <View style={s.screen}>
-      <StatusBar barStyle="light-content" />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-          <View style={s.content}>
-            <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
-            <Text style={s.title}>{t('forgotTitle')}</Text>
-            {step === 'ask' ? <Text style={s.detail}>{t('forgotDetail')}</Text> : null}
+    <AuthScreen>
+      <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
+      <Text style={s.title}>{t('forgotTitle')}</Text>
+      {step === 'ask' ? <Text style={s.detail}>{t('forgotDetail')}</Text> : null}
 
-            {step === 'ask' ? (
-              <View style={{ width: '100%' }}>
-                <TextInput
-                  style={[s.input, focusField === 'email' ? s.inputFocus : null]}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  placeholder={t('email')}
-                  placeholderTextColor={theme.muted}
-                  value={email}
-                  onChangeText={setEmail}
-                  onFocus={() => setFocusField('email')}
-                  onBlur={() => setFocusField('')}
-                />
-                {error ? (
-                  <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
-                ) : null}
-                {notice ? (
-                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
-                ) : null}
-                <Pressable
-                  style={[s.submit, email.trim() && !busy ? s.submitOn : null]}
-                  disabled={!email.trim() || busy}
-                  onPress={send}
-                >
-                  <Text style={[s.submitText, email.trim() && !busy ? s.submitTextOn : null]}>
-                    {busy ? t('checking') : t('sendCode')}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {step === 'code' ? (
-              <View style={{ width: '100%' }}>
-                {notice ? (
-                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
-                ) : null}
-                <AuthCode
-                  title={t('codeTitle')}
-                  detail={t('codeDetail')}
-                  hint={t('codeSentTo', { email: email.trim() })}
-                  expiresAt={expiresAt}
-                  error={error}
-                  busy={busy}
-                  submitLabel={t('confirm')}
-                  backLabel={t('backToLogin')}
-                  onCode={verify}
-                  onBack={() => {
-                    setStep('ask'); setChallenge(''); setError(''); setNotice('');
-                    setResendAt(0); setExpiresAt(0);
-                  }}
-                />
-                <View style={s.actions}>
-                  <Pressable disabled={resendLeft > 0 || busy} onPress={resend}>
-                    <Text style={[s.link, resendLeft > 0 || busy ? s.linkOff : null]}>
-                      {resendLeft > 0 ? `${t('resendCode')} in ${clock(resendLeft)}` : t('resendCode')}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            {step === 'new' ? (
-              <View style={{ width: '100%' }}>
-                {notice ? (
-                  <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
-                ) : null}
-                <TextInput
-                  style={[s.input, focusField === 'p1' ? s.inputFocus : null]}
-                  secureTextEntry
-                  autoComplete="new-password"
-                  placeholder={t('newPassword')}
-                  placeholderTextColor={theme.muted}
-                  value={password}
-                  onChangeText={setPassword}
-                  onFocus={() => setFocusField('p1')}
-                  onBlur={() => setFocusField('')}
-                />
-                <TextInput
-                  style={[s.input, focusField === 'p2' ? s.inputFocus : null]}
-                  secureTextEntry
-                  autoComplete="new-password"
-                  placeholder={t('confirmPassword')}
-                  placeholderTextColor={theme.muted}
-                  value={again}
-                  onChangeText={setAgain}
-                  onFocus={() => setFocusField('p2')}
-                  onBlur={() => setFocusField('')}
-                />
-                {error ? (
-                  <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
-                ) : null}
-                <Pressable
-                  style={[s.submit, password && again && !busy ? s.submitOn : null]}
-                  disabled={!password || !again || busy}
-                  onPress={apply}
-                >
-                  <Text style={[s.submitText, password && again && !busy ? s.submitTextOn : null]}>
-                    {busy ? t('checking') : t('setPassword')}
-                  </Text>
-                </Pressable>
-                <View style={s.actions}>
-                  <Pressable onPress={() => router.replace('/')}>
-                    <Text style={s.link}>{t('backToLogin')}</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            {step === 'done' ? (
-              <View style={{ width: '100%' }}>
-                <Text style={s.doneTitle}>{t('passwordChanged')}</Text>
-                <Text style={s.detail}>{notice}</Text>
-                <View style={s.actions}>
-                  <Pressable onPress={() => router.replace('/')}>
-                    <Text style={s.link}>{t('signIn')}</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            <Text style={s.footer}>
-              {t('haveAccount')}{' '}
-              <Text style={s.link} onPress={() => router.replace('/')}>{t('signIn')}</Text>
+      {step === 'ask' ? (
+        <View style={s.block}>
+          <AuthInput
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            placeholder={t('email')}
+            value={email}
+            onChangeText={setEmail}
+            returnKeyType="done"
+            onSubmitEditing={send}
+          />
+          {error ? (
+            <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
+          ) : null}
+          {notice ? (
+            <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+          ) : null}
+          <Pressable
+            style={[s.submit, email.trim() && !busy ? s.submitOn : null]}
+            disabled={!email.trim() || busy}
+            onPress={send}
+          >
+            <Text style={[s.submitText, email.trim() && !busy ? s.submitTextOn : null]}>
+              {busy ? t('checking') : t('sendCode')}
             </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
-            <View style={s.legalRow}>
-              <Text style={s.legalLink} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacy' } })}>{t('privacy')}</Text>
-              <Text style={s.legalLink} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terms' } })}>{t('terms')}</Text>
-            </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+      {step === 'code' ? (
+        <View style={s.block}>
+          {notice ? (
+            <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+          ) : null}
+          <AuthCode
+            title={t('codeTitle')}
+            detail={t('codeDetail')}
+            hint={t('codeSentTo', { email: email.trim() })}
+            expiresAt={expiresAt}
+            error={error}
+            busy={busy}
+            submitLabel={t('confirm')}
+            backLabel={t('backToLogin')}
+            onCode={verify}
+            onBack={() => {
+              setStep('ask'); setChallenge(''); setError(''); setNotice('');
+              setResendAt(0); setExpiresAt(0);
+            }}
+          />
+          <Pressable style={s.actions} disabled={resendLeft > 0 || busy} onPress={resend}>
+            <Text style={[s.link, resendLeft > 0 || busy ? s.linkOff : null]}>
+              {resendLeft > 0 ? `${t('resendCode')} in ${clock(resendLeft)}` : t('resendCode')}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {step === 'new' ? (
+        <View style={s.block}>
+          {notice ? (
+            <View style={s.noticeBox}><Text style={s.notice}>{notice}</Text></View>
+          ) : null}
+          <AuthInput
+            secureTextEntry
+            autoComplete="new-password"
+            placeholder={t('newPassword')}
+            value={password}
+            onChangeText={setPassword}
+          />
+          <AuthInput
+            secureTextEntry
+            autoComplete="new-password"
+            placeholder={t('confirmPassword')}
+            value={again}
+            onChangeText={setAgain}
+            returnKeyType="done"
+            onSubmitEditing={apply}
+          />
+          {error ? (
+            <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
+          ) : null}
+          <Pressable
+            style={[s.submit, password && again && !busy ? s.submitOn : null]}
+            disabled={!password || !again || busy}
+            onPress={apply}
+          >
+            <Text style={[s.submitText, password && again && !busy ? s.submitTextOn : null]}>
+              {busy ? t('checking') : t('setPassword')}
+            </Text>
+          </Pressable>
+          <Pressable style={s.actions} onPress={goLogin}>
+            <Text style={s.link}>{t('backToLogin')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {step === 'done' ? (
+        <View style={s.block}>
+          <Text style={s.doneTitle}>{t('passwordChanged')}</Text>
+          <Text style={s.detail}>{notice}</Text>
+          <Pressable style={s.actions} onPress={goLogin}>
+            <Text style={s.link}>{t('signIn')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <Text style={s.footer}>
+        {t('haveAccount')}{' '}
+        <Text style={s.link} onPress={goLogin}>{t('signIn')}</Text>
+      </Text>
+
+      <View style={s.legalRow}>
+        <Text style={s.legalLink} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacy' } })}>{t('privacy')}</Text>
+        <Text style={s.legalLink} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terms' } })}>{t('terms')}</Text>
+      </View>
+    </AuthScreen>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.paper },
-  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  content: { width: '100%', maxWidth: 540 },
+  block: { width: '100%' },
   brand: { width: 230, height: 56, alignSelf: 'center', marginBottom: 20 },
   title: { fontSize: 30, fontWeight: '800', color: theme.ink, marginBottom: 16, textAlign: 'center' },
   detail: { fontSize: 14, color: theme.muted, textAlign: 'center', marginBottom: 16 },
-  input: {
-    width: '100%', borderWidth: 1, borderColor: theme.line, borderRadius: 4,
-    backgroundColor: theme.paper, color: theme.ink, fontSize: 15,
-    paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12,
-  },
-  inputFocus: { borderColor: theme.brand, borderWidth: 2 },
   errorBox: {
     backgroundColor: 'rgba(228,1,4,0.08)', borderColor: 'rgba(228,1,4,0.3)', borderWidth: 1,
     borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12,
