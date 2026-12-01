@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
+import { useLift } from './AuthScreen';
 import { dark as theme } from '../lib/theme';
 
 interface Props {
@@ -21,12 +22,27 @@ interface Props {
 export default function SelectField({ label, options, value, onPick, invalid }: Props) {
   const { t } = useApp();
   const insets = useSafeAreaInsets();
+  const lift = useLift();
+  const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const [open, setOpen] = useState(false);
+
+  /**
+   * The keys and the sheet cannot share the foot of the screen: the site's select
+   * hands the tap to a picker and the text field lets go of the keyboard, so the
+   * app does the same. The box is carried up by the height the sheet takes so the
+   * choice it is answering stays on screen with the list.
+   */
+  const enter = () => {
+    Keyboard.dismiss();
+    lift(box.current, 300);
+    setOpen(true);
+  };
+
   return (
-    <View>
+    <View ref={box}>
       <Pressable
         style={[s.box, invalid ? s.boxBad : null]}
-        onPress={() => setOpen(true)}
+        onPress={enter}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
