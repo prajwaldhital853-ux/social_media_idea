@@ -79,11 +79,11 @@ def set_auth_cookies(response, user, device_id='', access_ttl=None):
         'exposing_refresh', issue_refresh(user, device_id),
         max_age=int(REFRESH_TTL.total_seconds()), httponly=True, samesite='Lax', path='/api/auth', secure=secure,
     )
+    csrf = uuid.uuid4().hex
     response.set_cookie(
-        'exposing_csrf', uuid.uuid4().hex,
+        'exposing_csrf', csrf,
         max_age=int(REFRESH_TTL.total_seconds()), httponly=False, samesite='Lax', path='/', secure=secure,
-    )
-    if device_id:
+    )    if device_id:
         # The readable mirror of the id the browser keeps in localStorage. WebKit
         # evicts that storage after a week of quiet and takes the id with it, which
         # turned every returning owner into a new device; a cookie the server set
@@ -92,6 +92,11 @@ def set_auth_cookies(response, user, device_id='', access_ttl=None):
             'exposing_device', device_id,
             max_age=int(REFRESH_TTL.total_seconds()), httponly=False, samesite='Lax', path='/', secure=secure,
         )
+    # A native shell holds this same cookie jar but cannot read it, so the value
+    # it must echo in X-CSRF-Token also travels in the body. The website ignores
+    # the extra key.
+    if isinstance(getattr(response, 'data', None), dict):
+        response.data['csrf'] = csrf
     return response
 
 
