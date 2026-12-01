@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { dark as theme } from '../lib/theme';
 
@@ -19,6 +20,7 @@ interface Props {
  */
 export default function SelectField({ label, options, value, onPick, invalid }: Props) {
   const { t } = useApp();
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   return (
     <View>
@@ -33,7 +35,10 @@ export default function SelectField({ label, options, value, onPick, invalid }: 
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
+        <Pressable
+          style={[s.backdrop, { paddingBottom: insets.bottom + 12 }]}
+          onPress={() => setOpen(false)}
+        >
           <Pressable style={s.sheet} onPress={(e) => e.stopPropagation()}>
             <Text style={s.head}>{label}</Text>
             <ScrollView style={s.list} keyboardShouldPersistTaps="handled">

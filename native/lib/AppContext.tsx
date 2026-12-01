@@ -88,9 +88,19 @@ const rowOf = (value: unknown): Record<string, unknown> =>
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 
+/**
+ * The challenge is the server's own row id. It comes back as a number, and a
+ * screen that only reads a string throws the whole code step away: the letter
+ * arrives, the box never does. Same widening the site's dto.idOf does.
+ */
+const idOf = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+
+const challengeOf = (row: Record<string, unknown>): string => idOf(row.challenge);
+
 function authFromData(row: Record<string, unknown>, status: number): AuthResult {
   const out: AuthResult = { ok: status < 400, detail: typeof row.detail === 'string' ? row.detail : undefined };
-  if (typeof row.challenge === 'string') out.challenge = row.challenge;
+  const challenge = challengeOf(row);
+  if (challenge) out.challenge = challenge;
   const expiresIn = num(row.expires_in);
   if (expiresIn !== undefined) out.expiresIn = expiresIn;
   if (typeof row.email_hint === 'string') out.emailHint = row.email_hint;
@@ -200,7 +210,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const row = rowOf(await api.post<unknown>('/api/auth/login/', {
         email, password, device_id: api.deviceId(),
       }));
-      if (typeof row.challenge === 'string') return authFromData(row, 200);
+      if (challengeOf(row)) return authFromData(row, 200);
       return await withSeat(row, 200);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
@@ -213,7 +223,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const row = rowOf(await api.post<unknown>('/api/auth/otp/', {
         challenge, code, device_id: api.deviceId(),
       }));
-      if (typeof row.challenge === 'string') return authFromData(row, 200);
+      if (challengeOf(row)) return authFromData(row, 200);
       return await withSeat(row, 200);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
@@ -226,7 +236,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const row = rowOf(await api.post<unknown>('/api/auth/otp/resend/', {
         challenge, device_id: api.deviceId(),
       }));
-      return { challenge: typeof row.challenge === 'string' ? row.challenge : undefined, expiresIn: num(row.expires_in) };
+      return { challenge: challengeOf(row) || undefined, expiresIn: num(row.expires_in), resendIn: num(row.resend_in) };
     } catch (err) {
       if (err instanceof ApiError) {
         const row = rowOf(err.data);
@@ -241,7 +251,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const row = rowOf(await api.post<unknown>('/api/auth/signup/', {
         ...payload, device_id: api.deviceId(),
       }));
-      if (typeof row.challenge === 'string') return authFromData(row, 201);
+      if (challengeOf(row)) return authFromData(row, 201);
       return await withSeat(row, 201);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
@@ -253,7 +263,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/reset/', { email, device_id: api.deviceId() }));
       return {
-        challenge: typeof row.challenge === 'string' ? row.challenge : undefined,
+        challenge: challengeOf(row) || undefined,
         expiresIn: num(row.expires_in),
         resendIn: num(row.resend_in),
         detail: typeof row.detail === 'string' ? row.detail : undefined,
