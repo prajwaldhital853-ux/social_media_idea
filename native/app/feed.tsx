@@ -135,8 +135,8 @@ export default function Feed() {
         contentContainerStyle={s.list}
         onEndReachedThreshold={0.4}
         onEndReached={() => { if (hasMore) void load(true, cursor); }}
-        ListFooterComponent={hasMore && busy ? <ActivityIndicator style={{ padding: 18 }} /> : null}
-        ListEmptyComponent={!busy ? <Text style={s.empty}>Nothing here yet.</Text> : null}
+        ListFooterComponent={hasMore && busy ? <ActivityIndicator style={{ padding: 18 }} /> : undefined}
+        ListEmptyComponent={!busy ? <Text style={s.empty}>Nothing here yet.</Text> : undefined}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#8A9099" />}
       />
     </SafeAreaView>
