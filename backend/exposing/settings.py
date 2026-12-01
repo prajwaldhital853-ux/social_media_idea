@@ -278,6 +278,31 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.accounts.tasks.prune_expired_auth_rows',
         'schedule': 3600.0,
     },
+    # The watches below all existed as page loads. Beat is what makes them true on a
+    # box where nobody has the console open: one beat container, so a job never runs
+    # twice at once, and every interval is set against the cost of the check rather
+    # than against how fast the thing it measures can change.
+    'scan-alerts': {
+        # Five minutes, which is also how long the storage figure this scan reads is
+        # cached, so a scan never walks the upload directory twice for one number.
+        # An alert that lands four minutes late is still the first person to know.
+        'task': 'apps.adminpanel.tasks.scan_alerts',
+        'schedule': 300.0,
+    },
+    'sweep-coin-proofs': {
+        # The window is measured in days and the desk reads the count when it opens
+        # the queue, so an hourly pass is already earlier than anyone needs it.
+        'task': 'apps.adminpanel.tasks.sweep_proofs',
+        'schedule': 3600.0,
+    },
+    'heal-comment-tallies': {
+        # Every door that writes a comment keeps the columns in step, and this is the
+        # net under the ones that do not: an import, a hand-edited row, a bug. Six
+        # hours because the heal reads the whole post table, and a drift left for that
+        # long is a number on a card nobody can prove from the row count anyway.
+        'task': 'apps.comments.tasks.heal_tallies',
+        'schedule': 21600.0,
+    },
 }
 
 # `get_connection()` — and therefore send_mail — reads EMAIL_BACKEND. The name

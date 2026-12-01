@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import tempfile
@@ -407,6 +408,75 @@ class PingTests(TestCase):
     def test_never_throttled(self):
         codes = {self.client.get('/api/ping/').status_code for _ in range(130)}
         self.assertEqual(codes, {200})
+
+
+class BeatScheduleTests(TestCase):
+    """What runs on the server when no person opens a page.
+
+    A beat entry naming a task that was never registered is the quietest failure this
+    file can hold. The container starts, beat logs one line about the unknown task, and
+    the box goes on never checking its own disk, which is exactly the outage the alert
+    desk exists to catch. So these read the schedule out of the settings that ship and
+    match it against the registry, instead of writing the names out a second time here.
+    """
+
+    def scheduled(self):
+        from exposing.celery import app
+        app.loader.import_default_modules()
+        return app, settings.CELERY_BEAT_SCHEDULE
+
+    def test_every_scheduled_name_is_a_task_the_worker_can_find(self):
+        app, schedule = self.scheduled()
+        self.assertIn('prune-expired-auth-rows', schedule)
+        for name, entry in schedule.items():
+            with self.subTest(name=name):
+                self.assertIn(entry['task'], app.tasks,
+                              f'beat will never run {entry["task"]}')
+                self.assertTrue(entry['schedule'] >= 60,
+                                f'{name} fires every {entry["schedule"]}s, which is a load of its own')
+
+    def test_a_run_answers_with_json_the_result_backend_can_hold(self):
+        # Celery complains into the log and skips the write when a return value will
+        # not serialise, so a task that hands back model rows works and leaves nothing
+        # to read afterwards: the beat container reports a success nobody can check.
+        from apps.adminpanel.tasks import scan_alerts, sweep_proofs
+        from apps.comments.tasks import heal_tallies
+        for name, body in (('scan_alerts', scan_alerts), ('sweep_proofs', sweep_proofs),
+                           ('heal_tallies', heal_tallies)):
+            with self.subTest(name=name):
+                self.assertTrue(json.dumps(body()).startswith('{'))
+
+    def test_the_heal_finds_a_number_no_door_wrote(self):
+        from apps.comments.models import Comment
+        from apps.comments.tasks import heal_tallies
+        from apps.posts.models import Post
+
+        author = make_user('tallydrift')
+        post = Post.objects.create(author=author, text='hello', audience='public')
+        # Straight around the API door, which is the case the periodic heal is the net for.
+        Comment.objects.create(author=author, post=post, text='uncounted', status='live')
+        Post.objects.filter(pk=post.pk).update(comment_count=0)
+        self.assertEqual(Post.objects.get(pk=post.pk).comment_count, 0)
+        moved = heal_tallies()
+        self.assertEqual(moved['posts'], 1)
+        self.assertEqual(Post.objects.get(pk=post.pk).comment_count, 1)
+
+    def test_the_scan_raises_a_condition_the_desk_has_not_been_told_about(self):
+        from apps.adminpanel import alerts, settings_store
+        from apps.adminpanel.models import AdminAlert
+        from apps.adminpanel.tasks import scan_alerts
+
+        # Two joins are not a wave. The threshold is the Admin's number, and the only
+        # part being proved here is that the task runs the checks and keeps their answer.
+        low = {**settings_store.values(), 'alert_signup_wave': 2}
+        with mock.patch.object(settings_store, 'values', return_value=low):
+            for number in range(2):
+                make_user(f'rush{number}')
+            self.assertEqual(AdminAlert.objects.filter(kind='signup_wave').count(), 0)
+            raised = scan_alerts()
+        self.assertGreaterEqual(raised['raised'], 1)
+        self.assertTrue(AdminAlert.objects.filter(kind='signup_wave').exists(),
+                        'a scan that raises nothing tells nobody about a bot fleet')
 
 
 class BrandedEmailTests(TestCase):
