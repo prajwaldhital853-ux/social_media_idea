@@ -32,7 +32,6 @@ export interface Post {
   created_at: string;
   like_count?: number;
   comment_count?: number;
-  comment_total?: number;
   media: MediaRow[];
 }
 
@@ -74,7 +73,7 @@ function Row({ post }: { post: Post }) {
         />
       ) : null}
       <View style={s.counts}>
-        <Text style={[s.count, { color: theme.muted }]}>{'\u2661'} {post.like_count ?? 0}{'   '}{'\u{1F4AC}'} {post.comment_total ?? post.comment_count ?? 0}</Text>
+        <Text style={[s.count, { color: theme.muted }]}>{'\u2661'} {post.like_count ?? 0}{'   '}{'\u{1F4AC}'} {post.comment_count ?? 0}</Text>
       </View>
     </View>
   );
