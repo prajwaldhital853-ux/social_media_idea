@@ -1,0 +1,164 @@
+# Exposing at the edge. The nginx container renders this template with envsubst on
+# startup (official image behaviour: /etc/nginx/templates -> /etc/nginx/conf.d), so
+# the domain and the certificate paths come from deploy/.env and nothing in here has
+# to be hand-edited during the deploy.
+#
+#   docker compose exec nginx nginx -s reload   # after a change, no rebuild
+#
+# Two rules in here are load-bearing for this application and easy to "tidy" into a
+# bug. Buffering must stay off on the streaming paths, or chat and the bell deliver
+# one lump when the buffer fills instead of frame by frame. And /media must stay
+# proxied to Django instead of being served off disk, because the signed short-lived
+# link is the only thing keeping payment screenshots unreadable to a stranger.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# Docker's embedded DNS: a scaled api service resolves to all of its tasks on every
+# lookup, instead of being pinned to whichever container nginx happened to start
+# against. This is why proxy_pass below carries a variable.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# Credential doors get shed at the edge, before a single CPU is spent on a password
+# hash. PBKDF2 costs hundreds of milliseconds per attempt, so an unthrottled flood
+# makes the box unavailable to everybody long before the application's own
+# per-account lockout can mean anything. nodelay refuses the burst now rather than
+# queuing it into a later spike.
+limit_req_zone $binary_remote_addr zone=auth:20m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=api:20m rate=600r/m;
+limit_conn_zone $binary_remote_addr zone=perip:20m;
+
+# No `listen [::]:80` here on purpose. The containers sit on a Docker bridge network
+# that has no IPv6 by default, and an address family nginx cannot bind is fatal at
+# startup: the proxy does not fall back to IPv4, it refuses to start, which reads as
+# "the deploy succeeded and the site is down". Add the IPv6 listens back when the
+# network has an IPv6 pool.
+server {
+    listen 80;
+    server_name ${EXPOSING_DOMAIN};
+
+    # ACME http-01 stays reachable over plain HTTP; everything else goes to TLS.
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${EXPOSING_DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${EXPOSING_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${EXPOSING_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_prefer_server_ciphers off;
+
+    # A 60 second clip from a phone can be a 150 MB POST. Django re-checks the real
+    # file type and size, so this only stops nginx refusing the body first.
+    client_max_body_size 220m;
+    client_body_timeout 120s;
+    keepalive_timeout 65;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types application/json text/plain text/css application/javascript image/svg+xml;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    set $upstream http://api:8000;
+
+    # ---- streaming reads: /api/notifications/stream/, /api/messages/<who>/stream/ ----
+    # A stream holds one response open for up to SSE_MAX_LIFE (300s). The 60s default
+    # read timeout would cut it on any quiet conversation, and the client's automatic
+    # reconnect turns that into a handshake loop that reads to the user as lag.
+    location ~ ^/api/.*/stream/$ {
+        proxy_pass $upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection '';
+        proxy_buffering off;
+        proxy_cache off;
+        request_buffering off;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        limit_req zone=api burst=60 nodelay;
+    }
+
+    # ---- chat WebSocket ----
+    location /ws/ {
+        proxy_pass $upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+    }
+
+    # ---- sign-in, reset, verification ----
+    location ^~ /api/auth/ {
+        proxy_pass $upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        limit_req zone=auth burst=15 nodelay;
+        limit_conn perip 20;
+    }
+
+    location /media/ {
+        proxy_pass $upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Range has to survive the proxy or a reel cannot be seeked: the browser
+        # asks for a byte window and Django answers 206 with the slice.
+        proxy_set_header Range $http_range;
+        proxy_set_header If-Range $http_if_range;
+        proxy_force_ranges on;
+        # No `expires` or `add_header Cache-Control` here on purpose. Django already
+        # answers media with its own Cache-Control, and nginx appends rather than
+        # replaces, so a second copy of the header would make the response ambiguous
+        # to a cache. The same reason keeps /static/ untouched: WhiteNoise serves it
+        # with a short max-age because the filenames are not content-hashed, and a
+        # long one here would pin a stale stylesheet on every browser the moment the
+        # CSS changes.
+    }
+
+    location /static/ {
+        proxy_pass $upstream;
+        proxy_set_header Host $host;
+    }
+
+    location / {
+        proxy_pass $upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 60s;
+        limit_req zone=api burst=120 nodelay;
+        limit_conn perip 40;
+    }
+}

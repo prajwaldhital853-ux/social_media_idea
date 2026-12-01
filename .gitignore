@@ -39,3 +39,16 @@ admin/.vercel/
 admin/out/
 # QA output: screenshots, and the cached TOTP secrets the walkthrough reuses
 admin/qa/shots/
+
+# VPS deploy. The compose file reads deploy/.env, and that file holds the database
+# password, the backup encryption key and the object-storage credentials, so it never
+# enters git. env.example is the committed shape of it.
+deploy/.env
+deploy/.env.local
+
+# Left behind if a backup or a restore drill is ever run from a checkout instead of
+# inside the containers.
+deploy/backups/
+deploy/*.dump
+deploy/*.dump.enc
+deploy/*.tar.gz
