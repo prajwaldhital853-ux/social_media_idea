@@ -253,6 +253,40 @@ services:
         max-file: "5"
     networks: [internal]
 
+  # What watches the box. The alerts desk has rows for the site's uptime, the last dump
+  # and the depth of the queue, and it can only fill them from something that runs on the
+  # machine: this container asks `http://api:8000/api/health/` whether the application
+  # answers, reads the marker the dump job leaves, and counts what is waiting on Redis.
+  # Without it those three conditions on the screen read "nobody has ever reported", which
+  # is the honest answer the day before a deploy and not the day after.
+  #
+  # This is not an uptime monitor. Nothing inside a network can prove that network is
+  # reachable from the internet, so the public door stays unchecked here unless
+  # EXPOSING_WATCH_PUBLIC names it and the host hairpins its own address back; put a free
+  # external probe on /api/ping/ for that.
+  watch:
+    <<: *backend
+    # Not `command: boxwatch`: the image's entrypoint passes an unknown role straight to
+    # exec, and there is no `boxwatch` on PATH, so the module has to be named.
+    command: ["python", "manage.py", "boxwatch", "--every=${EXPOSING_WATCH_INTERVAL:-60}"]
+    mem_limit: 256m
+    volumes:
+      # The dump's own volume, read-only, because "did the backup run" is only answerable
+      # from the markers it writes, and a watcher that could delete them is a watcher that
+      # can fake a healthy desk.
+      - dbdump:/backups:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+
   certbot:
     image: certbot/certbot:latest
     # Started by tls.sh, and on every renew: it sleeps between checks rather than
