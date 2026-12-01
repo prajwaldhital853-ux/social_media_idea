@@ -286,9 +286,11 @@ def _purge_media(user):
 
     Cascades cover every table that points at the user, but an upload's key has
     no owner column, so the urls have to be collected while the profile and the
-    posts are still there.
+    posts are still there. The key then has to be deleted in whichever place this
+    box keeps bytes, because a file on the media volume is the same face in a table
+    nobody can see it from.
     """
-    from apps.common.models import MediaBlob
+    from apps.common import media
 
     urls = []
     profile = getattr(user, 'profile', None)
@@ -298,8 +300,7 @@ def _purge_media(user):
     urls += list(user.listings.values_list('images__url', flat=True))
     keys = {_media_key(url) for url in urls}
     keys.discard('')
-    if keys:
-        MediaBlob.objects.filter(key__in=keys).delete()
+    media.forget(keys)
 
 
 def _otp_response(otp):

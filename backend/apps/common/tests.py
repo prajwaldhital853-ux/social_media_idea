@@ -6,6 +6,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.mail import EmailMessage, EmailMultiAlternatives
 
 from django.db import connection
@@ -13,9 +14,11 @@ from django.http import Http404
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
+from apps.common import media
 from apps.common.emails import queue_event_email
 from apps.common.mail import send_off_request
 from apps.common.media import serve_media
+from apps.common.models import MediaBlob
 from apps.common.tasks import safe_link, send_branded_email
 from apps.common.testutils import auth_client, make_user
 from apps.follows.models import Follow
@@ -183,6 +186,119 @@ class MediaServingTests(TestCase):
         with override_settings(MEDIA_ROOT=self.root):
             with self.assertRaises(Http404):
                 serve_media(RequestFactory().get('/media/x'), '../../exposing/settings.py')
+
+
+class MediaStoreTests(TestCase):
+    """Which store an upload lands in, and that both still answer and both still go away.
+
+    A row is what made a picture survive a rebuild on a host with no disk. A volume is
+    what makes a picture cheap on a box that has one, because the proxy beside it can
+    read the file itself. One environment name chooses between them, so both doors have
+    to stay correct: bytes nobody can read back are a lost photo, and bytes a deletion
+    leaves behind are somebody's face in a place no command reaches.
+    """
+
+    PNG = b'\x89PNG\r\n\x1a\n' + b'pixels'
+    CLIP = b'\x00\x00\x00\x18ftypmp42' + b'frames'
+    PDF = b'%PDF-1.4\nbody\n%%EOF'
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.member = make_user('storemember')
+        self.co = auth_client(self.member)
+
+    def on_disk(self, **extra):
+        return override_settings(
+            MEDIA_STORE='disk', MEDIA_ROOT=self.root,
+            STORAGES={**settings.STORAGES,
+                      'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage',
+                                  'OPTIONS': {'location': self.root, 'base_url': '/media/'}}},
+            **extra)
+
+    def speak(self, name, body, mime):
+        response = self.co.post('/api/uploads/',
+                                {'file': SimpleUploadedFile(name, body, content_type=mime)},
+                                format='multipart')
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.data['url']
+
+    def key_of(self, url):
+        return url.split('/media/', 1)[1]
+
+    def read(self, response):
+        """The bytes of an answer, which is also what closes the file behind it.
+
+        A file on a volume leaves through a streaming response, and Windows will not
+        let the temp folder go while a handle stays open on it.
+        """
+        if getattr(response, 'streaming', False):
+            return b''.join(response.streaming_content)
+        return response.content
+
+    def test_a_picture_lands_on_the_volume_and_a_row_still_names_it(self):
+        with self.on_disk():
+            url = self.speak('cat.png', self.PNG, 'image/png')
+            key = self.key_of(url)
+            self.assertTrue(os.path.isfile(os.path.join(self.root, key)),
+                            'the file the proxy is meant to read is not there')
+            row = MediaBlob.objects.get(key=key)
+            self.assertEqual(bytes(row.data), b'', 'the bytes went into the row as well')
+            self.assertEqual(row.size, len(self.PNG))
+            # A box without the proxy in place still answers its own media.
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.read(response), self.PNG)
+            self.assertEqual(response['Content-Type'], 'image/png')
+
+    def test_a_clip_lands_there_too_rather_than_in_a_column(self):
+        with self.on_disk():
+            url = self.speak('reel.mp4', self.CLIP, 'video/mp4')
+            key = self.key_of(url)
+            with open(os.path.join(self.root, key), 'rb') as handle:
+                self.assertEqual(handle.read(), self.CLIP)
+            row = MediaBlob.objects.get(key=key)
+            self.assertEqual(bytes(row.data), b'',
+                             'a clip copied into a row is a TOAST write per upload and '
+                             'a decompression per viewer')
+            response = self.client.get(url, HTTP_RANGE='bytes=8-15')
+            self.assertEqual(response.status_code, 206)
+            self.assertEqual(self.read(response), self.CLIP[8:16])
+
+    def test_a_receipt_stays_in_its_row_and_out_of_the_open_door(self):
+        with self.on_disk():
+            url = self.speak('slip.pdf', self.PDF, 'application/pdf')
+            key = self.key_of(url)
+            self.assertFalse(os.path.exists(os.path.join(self.root, key)),
+                             'a bank slip must not sit where any file server reaches it')
+            self.assertEqual(bytes(MediaBlob.objects.get(key=key).data), self.PDF)
+            self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_an_empty_row_never_answers_for_a_file_that_is_not_there(self):
+        """The row is an inventory entry, so reading it as bytes would show a blank."""
+        with self.on_disk():
+            url = self.speak('dog.png', self.PNG, 'image/png')
+            key = self.key_of(url)
+            self.assertIsNone(media.blob_bytes(key))
+            os.remove(os.path.join(self.root, key))
+            self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_forgetting_an_upload_takes_the_file_with_the_row(self):
+        with self.on_disk():
+            url = self.speak('me.png', self.PNG, 'image/png')
+            key = self.key_of(url)
+            media.forget([key, 'never-stored.png', ''])
+            self.assertFalse(MediaBlob.objects.filter(key=key).exists())
+            self.assertFalse(os.path.exists(os.path.join(self.root, key)))
+
+    def test_a_box_that_was_never_given_a_volume_changes_its_mind_about_nothing(self):
+        with override_settings(MEDIA_STORE='row', MEDIA_ROOT=self.root):
+            url = self.speak('cat.png', self.PNG, 'image/png')
+            key = self.key_of(url)
+            self.assertEqual(bytes(MediaBlob.objects.get(key=key).data), self.PNG)
+            self.assertFalse(os.path.exists(os.path.join(self.root, key)))
+            self.assertEqual(self.client.get(url).status_code, 200)
+            self.assertEqual(self.read(self.client.get(url)), self.PNG)
 
 
 class RequestIdTests(TestCase):

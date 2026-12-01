@@ -42,6 +42,12 @@ x-backend: &backend
     CELERY_ALWAYS_EAGER: "0"
     # Nginx is the only proxy in front, and it appends the real client address.
     NUM_PROXIES: "1"
+    # An upload's bytes go on the volume below rather than in a database row, because
+    # this is the one host where that volume outlives a deploy AND the proxy beside it
+    # can read it. Every picture a reader opens then costs a file read by nginx instead
+    # of a TOAST decompression and one of these four processes. A receipt stays in a row
+    # whatever this says: /media is not allowed to answer for it.
+    EXPOSING_MEDIA_STORE: "disk"
   volumes:
     - media:/app/media
   networks: [internal]
@@ -225,6 +231,11 @@ services:
       - ./nginx:/etc/nginx/templates:ro
       - certs:/etc/letsencrypt
       - certwebroot:/var/www/certbot
+      # The same volume the API writes uploads to, read-only, and mounted at a path
+      # whose tail matches the URL: /media/uploads/x.png resolves under /srv, so the
+      # proxy can answer a picture without waking Django. Read-only is the point as
+      # much as the convenience: nothing that serves files should be able to write them.
+      - media:/srv/media:ro
     # worker_connections is a promise only the file-descriptor limit can keep. Docker
     # inherits nofile from the daemon, which on some distributions is 1048576 and on
     # others 4096, so it is stated rather than assumed.
@@ -300,10 +311,17 @@ services:
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       WAL_RETENTION_DAYS: ${WAL_RETENTION_DAYS:-8}
       BASE_RETENTION_DAYS: ${BASE_RETENTION_DAYS:-30}
+      # Left blank, the media copy below is skipped: a box can be backed up in the
+      # database alone until its owner points a bucket at the uploads.
+      EXPOSING_MEDIA_REMOTE: ${EXPOSING_MEDIA_REMOTE:-}
+      MEDIA_DIR: /media
     volumes:
       - ./sync.sh:/scripts/sync.sh:ro
       - dbdump:/backups
       - wal:/wal:ro
+      # Read-only again for the same reason nginx mounts it read-only: the process that
+      # copies what members posted should not also be able to delete it.
+      - media:/media:ro
     healthcheck:
       disable: true
     logging:

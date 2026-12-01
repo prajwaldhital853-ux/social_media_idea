@@ -17,6 +17,10 @@ WAL_KEEP="${WAL_RETENTION_DAYS:-8}"
 # The physical base backup is what that WAL replays onto, so it outlives the segments
 # around it rather than being pruned first.
 BASE_KEEP="${BASE_RETENTION_DAYS:-30}"
+# Members' files. Empty means "not asked for", which is how a box with no bucket for
+# them keeps running its database backups instead of failing on a remote that is not set.
+MEDIA_REMOTE="${EXPOSING_MEDIA_REMOTE:-}"
+MEDIA_SRC="${MEDIA_DIR:-/media}"
 
 stamp() { date -u +%Y%m%d-%H%M%S; }
 log() { echo "[exposing-offsite $(stamp)] $*"; }
@@ -24,6 +28,7 @@ log() { echo "[exposing-offsite $(stamp)] $*"; }
 show() { printf '%s\n' "${1:-}" | grep -v '^$' | tail -4 || true; }
 
 log "pushing ${SRC} and ${WAL_SRC} to ${REMOTE} every ${INTERVAL}s"
+[ -n "$MEDIA_REMOTE" ] && log "pushing ${MEDIA_SRC} to ${MEDIA_REMOTE}" || log "EXPOSING_MEDIA_REMOTE is unset: uploads stay on this box only"
 
 while :; do
     if ! out=$(rclone lsd "r2:" 2>&1); then
@@ -67,6 +72,26 @@ while :; do
             else
                 show "$out"
                 log "WARN: base copy failed. Without a base backup the WAL archive restores nothing."
+            fi
+        fi
+
+        # Members' files. A dump alone restores a site with no pictures on it, and on
+        # this box the volume rather than the database is what holds them.
+        #
+        # copy, never sync: the one failure of a synced source is the volume that was
+        # not mounted, and that mistake should cost a cycle rather than the bucket. An
+        # empty source is said out loud for the same reason, because a container that
+        # came up without its volume would otherwise report a healthy run that copied
+        # nothing, which is indistinguishable from a site nobody has posted to.
+        if [ -n "$MEDIA_REMOTE" ]; then
+            if [ -z "$(ls -A "$MEDIA_SRC" 2>/dev/null)" ]; then
+                log "WARN: $MEDIA_SRC holds no files, so the media copy is skipped this cycle"
+            elif out=$(rclone copy "$MEDIA_SRC" "$MEDIA_REMOTE" \
+                          --transfers 4 --checkers 8 2>&1); then
+                log "media copied to ${MEDIA_REMOTE}"
+            else
+                show "$out"
+                log "WARN: media copy failed. The only copy of what members posted is on this box."
             fi
         fi
 

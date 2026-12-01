@@ -404,6 +404,17 @@ MEDIA_URL = 'media/'
 # A hosted filesystem is disposable; a mounted disk keeps what people upload
 # between deploys. Point MEDIA_DISK at a Render disk mount path when you have one.
 MEDIA_ROOT = Path(os.environ.get('MEDIA_DISK') or '') if os.environ.get('MEDIA_DISK') else BASE_DIR / 'media'
+# Where an upload's bytes live. 'row' keeps them in the database, which is the only
+# place a rebuild from the image cannot erase, and is what the hosted demo needs.
+# 'disk' writes them under MEDIA_ROOT instead, which on a box that mounts a named
+# volume outlives every deploy and, more than that, is a file a web server can hand
+# to a browser by itself: a row has no choice but to travel through a request worker,
+# so a thousand people looking at one photo costs a thousand reads by the same four
+# processes that sign people in. Only a filesystem the proxy can read is asked not to.
+# A receipt stays in a row either way, because /media must never answer for it.
+MEDIA_STORE = (os.environ.get('EXPOSING_MEDIA_STORE') or 'row').strip().lower()
+if MEDIA_STORE not in ('row', 'disk'):
+    raise RuntimeError(f'EXPOSING_MEDIA_STORE says {MEDIA_STORE!r}, which is neither row nor disk.')
 # Off only when something in front of Django (a CDN, an nginx) owns /media.
 SERVE_MEDIA = (os.environ.get('DJANGO_SERVE_MEDIA') or '1') == '1'
 
