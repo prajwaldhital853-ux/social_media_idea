@@ -242,30 +242,36 @@ export function PostFab({
           transform: [{ scale: boxScale }, { scale: pressScale }],
         },
       ]}
-      pointerEvents="box-none"
     >
+      {/* The site's `<button>` holds both its own spans, so a touch that lands on the
+          word or the plus still bubbles to the button. A sibling does not: the faded
+          "Post" text kept the middle of the circle to itself, and `pointerEvents`
+          asked of a Text is a prop the text view never reads. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Create post or reel"
         onPress={onPress}
         onPressIn={() => Animated.timing(pressed, { toValue: 1, duration: 120, useNativeDriver: true }).start()}
         onPressOut={() => Animated.timing(pressed, { toValue: 0, duration: 180, useNativeDriver: true }).start()}
-        style={StyleSheet.absoluteFill}
-      />
-      <Animated.Text
-        allowFontScaling={false}
-        numberOfLines={1}
-        pointerEvents="none"
-        style={[
-          s.fabLabel,
-          { color: theme.onBrand, opacity: labelOn, transform: [{ scale: labelScale }] },
-        ]}
+        style={s.fabHit}
       >
-        Post
-      </Animated.Text>
-      <Animated.View pointerEvents="none" style={{ opacity: plusOn, transform: [{ rotate: plusTurn }, { scale: plusScale }] }}>
-        <Icon name="plus" size={25} color={theme.onBrand} />
-      </Animated.View>
+        <Animated.Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          style={[
+            s.fabLabel,
+            { color: theme.onBrand, pointerEvents: 'none', opacity: labelOn, transform: [{ scale: labelScale }] },
+          ]}
+        >
+          Post
+        </Animated.Text>
+        <Animated.View
+          pointerEvents="none"
+          style={{ opacity: plusOn, transform: [{ rotate: plusTurn }, { scale: plusScale }] }}
+        >
+          <Icon name="plus" size={25} color={theme.onBrand} />
+        </Animated.View>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -396,6 +402,15 @@ const s = StyleSheet.create({
     shadowOpacity: 0.28,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 5 },
+  },
+  fabHit: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   fabLabel: {
     position: 'absolute',

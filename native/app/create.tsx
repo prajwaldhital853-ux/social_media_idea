@@ -417,7 +417,9 @@ export default function CreatePost() {
               const box = single
                 ? { width: inner, height: Math.round(inner * 10 / 16) }
                 : { width: cell, height: cell };
-              const shot = mediaUrl(item.url);
+              // The site's own order, `item.src || item.gen`: the address the upload
+              // answered with, and the file still on the phone when there is no address.
+              const shot = mediaUrl(item.url) || item.uri;
               return (
               <View
                 key={`${item.kind}-${item.url}-${i}`}
