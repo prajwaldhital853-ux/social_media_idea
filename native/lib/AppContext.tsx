@@ -163,6 +163,8 @@ interface AppCtx {
   verifyReset(challenge: string, code: string): Promise<ResetVerify>;
   confirmReset(challenge: string, password: string, ticket: string, email: string): Promise<ResetConfirm>;
   signOut(): Promise<void>;
+  /** Whose seat is held right now. A switched account re-reads it instead of guessing. */
+  readSession(): Promise<AuthUser | null>;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -377,8 +379,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(() => ({
     booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock,
-    signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut,
-  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
+    signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession,
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

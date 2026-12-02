@@ -191,6 +191,13 @@ const ART: Record<string, Paint> = {
       <Circle cx={12} cy={13} r={4} stroke={c} strokeWidth={2} fill="none" />
     </>
   ),
+  /** The place marker the composer's location row and a tagged post's chip carry. */
+  pin: (c) => (
+    <>
+      <Path stroke={c} strokeWidth={1.9} strokeLinejoin="round" fill="none" d="M12 21.5S5 14 5 9.3A7 7 0 0 1 19 9.3c0 4.7-7 12.2-7 12.2z" />
+      <Circle cx={12} cy={9.4} r={2.4} stroke={c} strokeWidth={1.9} fill="none" />
+    </>
+  ),
   /** Facebook keeps its own blue on the share row, the way the site paints it. */
   fb: () => (
     <>

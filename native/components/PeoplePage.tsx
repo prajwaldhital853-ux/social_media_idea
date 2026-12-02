@@ -7,6 +7,7 @@ import { ShimmerClock } from './FeedSkeleton';
 import Avatar from './Avatar';
 import Icon from './Icon';
 import MenuSheet from './MenuSheet';
+import SiteFooter from './SiteFooter';
 import VerifiedBadge from './VerifiedBadge';
 import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
@@ -426,6 +427,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
               </>
             )}
           </View>
+          <SiteFooter onContact={() => openWeb('/contact')} />
         </ScrollView>
       )}
 

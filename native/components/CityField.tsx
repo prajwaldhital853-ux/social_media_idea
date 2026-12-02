@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useApp } from '../lib/AppContext';
 import { findCity, suggestCities } from '../lib/cities';
 import { useLift } from './AuthScreen';
-import { dark as theme } from '../lib/theme';
+import type { Theme } from '../lib/theme';
 
 interface Props {
   /** Whatever is typed, held by the caller: a half-typed name is not an answer yet. */
@@ -13,6 +13,8 @@ interface Props {
   onPick: (name: string) => void;
   placeholder?: string;
   invalid?: boolean;
+  /** The sign-in pages are dark whatever the phone is set to, so they name their palette. */
+  palette?: Theme;
 }
 
 /**
@@ -20,8 +22,9 @@ interface Props {
  * under the box the way the site puts it there. A promotion aimed at "Kathmandu"
  * and one aimed at "ktm" are one campaign that reaches nobody.
  */
-export default function CityField({ text, onText, onPick, placeholder, invalid }: Props) {
-  const { t } = useApp();
+export default function CityField({ text, onText, onPick, placeholder, invalid, palette }: Props) {
+  const { t, theme: current } = useApp();
+  const theme = palette ?? current;
   const lift = useLift();
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,7 +59,12 @@ export default function CityField({ text, onText, onPick, placeholder, invalid }
   return (
     <View ref={box} style={s.wrap}>
       <TextInput
-        style={[s.input, open ? s.inputOn : null, invalid ? s.inputBad : null]}
+        style={[
+          s.input,
+          { borderColor: theme.line, backgroundColor: theme.paper, color: theme.ink },
+          open && { borderColor: theme.brand, borderWidth: 2 },
+          invalid && { borderColor: theme.red },
+        ]}
         value={text}
         maxLength={40}
         autoCapitalize="none"
@@ -68,21 +76,27 @@ export default function CityField({ text, onText, onPick, placeholder, invalid }
         onBlur={blur}
       />
       {open && matches.length > 0 ? (
-        <ScrollView style={s.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+        <ScrollView
+          style={[s.list, { borderColor: theme.line, backgroundColor: theme.card }]}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+        >
           {matches.map((name) => (
             <Pressable
               key={name}
-              style={[s.row, name === text ? s.rowOn : null]}
+              style={[s.row, name === text && { backgroundColor: theme.brandTint }]}
               onPressIn={() => { if (closing.current) clearTimeout(closing.current); }}
               onPress={() => pick(name)}
             >
-              <Text style={[s.rowText, name === text ? s.rowTextOn : null]}>{name}</Text>
+              <Text style={[s.rowText, name === text && { color: theme.brand, fontWeight: '700' }]}>
+                {name}
+              </Text>
             </Pressable>
           ))}
         </ScrollView>
       ) : null}
       {open && matches.length === 0 && text.trim() ? (
-        <Text style={s.none}>{t('cityNoMatch')}</Text>
+        <Text style={[s.none, { color: theme.muted }]}>{t('cityNoMatch')}</Text>
       ) : null}
     </View>
   );
@@ -91,19 +105,11 @@ export default function CityField({ text, onText, onPick, placeholder, invalid }
 const s = StyleSheet.create({
   wrap: { width: '100%', marginBottom: 12 },
   input: {
-    width: '100%', borderWidth: 1, borderColor: theme.line, borderRadius: 4,
-    backgroundColor: theme.paper, color: theme.ink, fontSize: 15,
-    paddingHorizontal: 16, paddingVertical: 14,
+    width: '100%', borderWidth: 1, borderRadius: 4,
+    fontSize: 15, paddingHorizontal: 16, paddingVertical: 14,
   },
-  inputOn: { borderColor: theme.brand, borderWidth: 2 },
-  inputBad: { borderColor: theme.red },
-  list: {
-    maxHeight: 190, borderWidth: 1, borderColor: theme.line, borderRadius: 10,
-    backgroundColor: theme.card, marginTop: 6,
-  },
+  list: { maxHeight: 190, borderWidth: 1, borderRadius: 10, marginTop: 6 },
   row: { paddingHorizontal: 14, paddingVertical: 12 },
-  rowOn: { backgroundColor: theme.brandTint },
-  rowText: { fontSize: 15, color: theme.ink },
-  rowTextOn: { fontWeight: '700', color: theme.brand },
-  none: { fontSize: 13, color: theme.muted, marginTop: 6 },
+  rowText: { fontSize: 15 },
+  none: { fontSize: 13, marginTop: 6 },
 });

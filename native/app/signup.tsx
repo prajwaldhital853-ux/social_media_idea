@@ -215,7 +215,7 @@ export default function SignupScreen() {
           ) : null}
 
           <Text style={s.label}>{`${t('dob')} *`}</Text>
-          <DatePicker value={dob} onChange={(v) => { setDob(v); clear(); }} max={todayIso()} invalid={bad === 'dob'} />
+          <DatePicker value={dob} onChange={(v) => { setDob(v); clear(); }} max={todayIso()} invalid={bad === 'dob'} palette={theme} />
 
           <Text style={s.label}>{`${t('country')} *`}</Text>
           <SelectField
@@ -223,6 +223,7 @@ export default function SignupScreen() {
             options={countryOptions(country)}
             value={country}
             onPick={(v) => { setCountry(v); clear(); }}
+            palette={theme}
           />
 
           <Text style={s.label}>{`${t('province')} (${t('optional')})`}</Text>
@@ -241,6 +242,7 @@ export default function SignupScreen() {
             onPick={(v) => { setCity(v); clear(); }}
             placeholder={t('cityPick')}
             invalid={bad === 'city'}
+            palette={theme}
           />
 
           <Pressable style={s.tickRow} onPress={() => setAgeOk(!ageOk)}>

@@ -56,8 +56,10 @@ function Screens() {
           <Stack.Screen name="marketplace/index" />
           <Stack.Screen name="marketplace/[id]" />
           <Stack.Screen name="u/[username]/index" />
+          <Stack.Screen name="u/[username]/edit" />
           <Stack.Screen name="u/[username]/followers" />
           <Stack.Screen name="u/[username]/following" />
+          <Stack.Screen name="create" />
         </Stack>
       )}
       {!!shade && (

@@ -7,6 +7,8 @@ import * as Clipboard from 'expo-clipboard';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../../components/Chrome';
+import AccountSwitch from '../../../components/AccountSwitch';
+import CreateChooser from '../../../components/CreateChooser';
 import FeedSkeleton, { ShimmerClock } from '../../../components/FeedSkeleton';
 import Avatar from '../../../components/Avatar';
 import Icon from '../../../components/Icon';
@@ -14,11 +16,13 @@ import MenuSheet from '../../../components/MenuSheet';
 import NoticeBanner from '../../../components/NoticeBanner';
 import Popover, { type Anchor } from '../../../components/Popover';
 import PostCard from '../../../components/PostCard';
+import SiteFooter from '../../../components/SiteFooter';
 import VerifiedBadge from '../../../components/VerifiedBadge';
 import { useApp } from '../../../lib/AppContext';
 import { API_BASE, ApiError, api, mediaUrl, type Page, type Query } from '../../../lib/api';
 import { ago, compact, mapPerson, mapPost, type NoticeRow, type Person, type Post } from '../../../lib/feed';
 import { askGraph, cellFor, setGraph, tapFollow, tapUnfollow, useGraph } from '../../../lib/graph';
+import { COVER_EDGE, pickPicture, refusalOf } from '../../../lib/pickMedia';
 
 /**
  * The public profile, ported from app/u/[username]/ProfileView.tsx at the sizes the
@@ -141,7 +145,9 @@ export default function ProfileScreen() {
   const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
   const [toast, setToast] = useState('');
   const menuBtn = useRef<React.ComponentRef<typeof View> | null>(null);
   const scroller = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -367,6 +373,32 @@ export default function ProfileScreen() {
     }
   };
 
+  /**
+   * A cover chosen on the phone, at the web's own 1600 edge, through the same two
+   * doors: `POST /api/uploads/` for the bytes and a JSON patch for the row. The
+   * server hangs a feed post on a new picture, so the shelf is read again.
+   */
+  const raiseCover = async () => {
+    if (coverBusy) return;
+    setCoverBusy(true);
+    try {
+      const got = await pickPicture(COVER_EDGE, 'cover');
+      if (!got) return;
+      await api.patch(`/api/profiles/${username}/`, { cover_url: got.url });
+      setPerson(prev => (prev ? { ...prev, cover_url: got.url } : prev));
+      showToast(t('profileUpdated'));
+      loadPerson(true);
+      void pullShelf('posts');
+    } catch (err) {
+      const line = err instanceof ApiError && err.detail
+        ? err.detail
+        : (err instanceof Error && err.message ? err.message : 'Your cover could not be saved.');
+      showToast(line);
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
   if (stage === 'loading') {
     return (
       <View style={[s.screen, { backgroundColor: theme.paper }]}>
@@ -506,85 +538,91 @@ export default function ProfileScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('uploadCover')}
-              onPress={() => openWeb('/settings')}
+              onPress={() => void raiseCover()}
               style={[s.coverUpload, { borderColor: theme.line, backgroundColor: theme.tint }]}
             >
               <Icon name="photo" size={30} color={theme.muted} />
-              <Text allowFontScaling={false} style={[s.coverUploadText, { color: theme.muted }]}>{t('uploadCover')}</Text>
+              <Text allowFontScaling={false} style={[s.coverUploadText, { color: theme.muted }]}>
+                {coverBusy ? t('sending') : t('uploadCover')}
+              </Text>
             </Pressable>
           ) : null}
         </View>
 
         <View style={[s.head, { borderBottomColor: theme.line }]}>
-          <View style={s.headRow}>
-            <View style={[s.avatarWrap, { borderColor: theme.paper }]}>
-              {avatar ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={t('viewPhoto')} onPress={() => setZoom({ src: avatar, caption: `${person.name || person.username} · ${t('viewPhoto')}` })}>
-                  <Avatar person={{ id: person.id, name: person.name, username: person.username, avatar: person.avatar_url }} size={112} />
-                </Pressable>
-              ) : (
-                <Avatar person={{ id: person.id, name: person.name, username: person.username }} size={112} />
-              )}
-            </View>
-
-            <View style={s.actions}>
-              {own ? (
-                <>
-                  <Pressable accessibilityRole="button" onPress={() => openWeb('/settings')} style={[s.followBtn, { backgroundColor: theme.brand }]}>
-                    <Icon name="user" size={16} color={theme.onBrand} />
-                    <Text allowFontScaling={false} style={[s.followText, { color: theme.onBrand }]}>{t('editProfile')}</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => openWeb('/create')} style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}>
-                    <Icon name="plus" size={15} color={theme.ink} />
-                    <Text allowFontScaling={false} style={[s.ghostText, { color: theme.ink }]}>{t('post')}</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={t('saved')} onPress={() => openWeb('/saved')} style={s.iconBtn} hitSlop={4}>
-                    <Icon name="bookmark" size={20} color={theme.ink} />
-                  </Pressable>
-                </>
-              ) : !who ? (
-                <View style={[s.wait, { backgroundColor: theme.line }]} />
-              ) : (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void toggleFollow()}
-                    style={[s.followBtn, fState === 'none'
-                      ? { backgroundColor: theme.brand }
-                      : { backgroundColor: theme.surface, borderColor: theme.line }]}
-                  >
-                    <Text
-                      allowFontScaling={false}
-                      style={[s.followText, { color: fState === 'none' ? theme.onBrand : fState === 'pending' ? theme.muted : theme.ink }]}
-                    >
-                      {followLabel}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => { if (!me) { router.push('/'); return; } openWeb(`/messages/${person.username}`); }}
-                    style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}
-                  >
-                    <Icon name="msg" size={15} color={theme.ink} />
-                    <Text allowFontScaling={false} style={[s.ghostText, { color: theme.ink }]}>{t('message')}</Text>
-                  </Pressable>
-                  <View ref={menuBtn}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="More"
-                      onPress={() => { if (menuBtn.current) menuBtn.current.measureInWindow((x, y, w, h) => setMenuAt({ x, y, w, h })); }}
-                      style={s.iconBtn}
-                      hitSlop={4}
-                    >
-                      <Icon name="dots" size={20} color={theme.ink} />
-                    </Pressable>
-                  </View>
-                </>
-              )}
-              <Pressable accessibilityRole="button" accessibilityLabel={t('share')} onPress={() => void shareProfile()} style={s.iconBtn} hitSlop={4}>
-                <Icon name="share" size={20} color={theme.ink} />
+          <View style={[s.avatarWrap, { borderColor: theme.paper }]}>
+            {avatar ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('viewPhoto')} onPress={() => setZoom({ src: avatar, caption: `${person.name || person.username} · ${t('viewPhoto')}` })}>
+                <Avatar person={{ id: person.id, name: person.name, username: person.username, avatar: person.avatar_url }} size={112} />
               </Pressable>
-            </View>
+            ) : (
+              <Avatar person={{ id: person.id, name: person.name, username: person.username }} size={112} />
+            )}
+          </View>
+
+          {/* The phone pass of `.profile-actions` is a full-width row of its own,
+              under the disc and above the name, with the primary button stretched. */}
+          <View style={s.actions}>
+            {own ? (
+              <>
+                <Pressable accessibilityRole="button" onPress={() => router.push(`/u/${person.username}/edit`)} style={[s.followBtn, { backgroundColor: theme.brand }]}>
+                  <Icon name="user" size={16} color={theme.onBrand} />
+                  <Text allowFontScaling={false} style={[s.followText, { color: theme.onBrand }]}>{t('editProfile')}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => setCreating(true)} style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}>
+                  <Icon name="plus" size={15} color={theme.ink} />
+                  <Text allowFontScaling={false} style={[s.ghostText, { color: theme.ink }]}>{t('post')}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('saved')} onPress={() => openWeb('/saved')} style={s.iconBtn} hitSlop={4}>
+                  <Icon name="bookmark" size={20} color={theme.ink} />
+                </Pressable>
+                <AccountSwitch onToast={showToast} onSwitched={() => { loadPerson(); void pullShelf('posts'); }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={t('share')} onPress={() => void shareProfile()} style={s.iconBtn} hitSlop={4}>
+                  <Icon name="share" size={20} color={theme.ink} />
+                </Pressable>
+              </>
+            ) : !who ? (
+              <View style={[s.wait, { backgroundColor: theme.line }]} />
+            ) : (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void toggleFollow()}
+                  style={[s.followBtn, fState === 'none'
+                    ? { backgroundColor: theme.brand }
+                    : { backgroundColor: theme.surface, borderColor: theme.line }]}
+                >
+                  <Text
+                    allowFontScaling={false}
+                    style={[s.followText, { color: fState === 'none' ? theme.onBrand : fState === 'pending' ? theme.muted : theme.ink }]}
+                  >
+                    {followLabel}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => { if (!me) { router.push('/'); return; } openWeb(`/messages/${person.username}`); }}
+                  style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}
+                >
+                  <Icon name="msg" size={15} color={theme.ink} />
+                  <Text allowFontScaling={false} style={[s.ghostText, { color: theme.ink }]}>{t('message')}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('share')} onPress={() => void shareProfile()} style={s.iconBtn} hitSlop={4}>
+                  <Icon name="share" size={20} color={theme.ink} />
+                </Pressable>
+                <View ref={menuBtn}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="More"
+                    onPress={() => { if (menuBtn.current) menuBtn.current.measureInWindow((x, y, w, h) => setMenuAt({ x, y, w, h })); }}
+                    style={s.iconBtn}
+                    hitSlop={4}
+                  >
+                    <Icon name="dots" size={20} color={theme.ink} />
+                  </Pressable>
+                </View>
+              </>
+            )}
           </View>
 
           <NoticeBanner notices={person.notices} />
@@ -965,6 +1003,8 @@ export default function ProfileScreen() {
             )}
           </View>
         )}
+
+        <SiteFooter onContact={() => openWeb('/contact')} />
       </ScrollView>
 
       <BottomNav
@@ -980,6 +1020,7 @@ export default function ProfileScreen() {
         feedNew={0}
       />
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => loadPerson(true)} />
+      <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
 
       {menuAt && (
@@ -1024,7 +1065,6 @@ export default function ProfileScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   skeletonBody: { padding: 12, gap: 12 },
-  headRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   retryBtn: { marginTop: 4, paddingVertical: 8, paddingHorizontal: 24, borderRadius: 999, borderWidth: 1 },
   retryText: { fontSize: 13.5, fontWeight: '700' },
   missing: { alignItems: 'center', gap: 10, paddingVertical: 60, paddingHorizontal: 20 },
@@ -1065,13 +1105,12 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingBottom: 6,
-    paddingTop: 4,
+    marginTop: 14,
     flexWrap: 'wrap',
-    flexShrink: 1,
-    justifyContent: 'flex-end',
   },
   wait: { width: 128, height: 36, borderRadius: 18 },
+  // `.profile-actions .follow-btn { flex: 1 }` at the phone width: the primary
+  // button takes the room its row has left over.
   followBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1082,6 +1121,8 @@ const s = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'transparent',
+    flexGrow: 1,
+    flexShrink: 1,
   },
   followText: { fontSize: 13.5, fontWeight: '700' },
   ghostBtn: {
@@ -1096,9 +1137,9 @@ const s = StyleSheet.create({
   },
   ghostText: { fontSize: 13, fontWeight: '600' },
   iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 16 },
   name: { fontSize: 24, fontWeight: '800', lineHeight: 29, flexShrink: 1 },
-  handleRow: { flexDirection: 'row', alignItems: 'center', marginTop: -4 },
+  handleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
   handle: { fontSize: 13.5 },
   privateChip: {
     flexDirection: 'row',
@@ -1111,21 +1152,21 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   privateText: { fontSize: 11, fontWeight: '700' },
-  bio: { fontSize: 14, lineHeight: 21, marginTop: 4 },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  bio: { fontSize: 14, lineHeight: 21, marginTop: 12 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 11,
+    gap: 7,
+    paddingVertical: 8,
+    paddingHorizontal: 15,
     borderRadius: 999,
     borderWidth: 1,
     maxWidth: '100%',
   },
   chipText: { fontSize: 12.5, flexShrink: 1 },
-  stats: { flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap' },
-  stat: { paddingHorizontal: 4, paddingVertical: 2, borderRadius: 8 },
+  stats: { flexDirection: 'row', gap: 24, marginTop: 22, flexWrap: 'wrap' },
+  stat: { paddingVertical: 6, borderRadius: 8 },
   statText: { fontSize: 13 },
   statNum: { fontSize: 15.5, fontWeight: '800' },
   tabs: { flexDirection: 'row', borderBottomWidth: 1 },

@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import Icon from './Icon';
+import { useApp } from '../lib/AppContext';
 import { useLift } from './AuthScreen';
-import { dark as theme } from '../lib/theme';
+import type { Theme } from '../lib/theme';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
@@ -36,13 +37,18 @@ interface Props {
   /** Highest pickable day, yyyy-mm-dd. A birthday form passes today. */
   max?: string;
   invalid?: boolean;
+  /** The sign-in pages are dark whatever the phone is set to, so they name their palette. */
+  palette?: Theme;
 }
 
 /**
  * The site's birthday box, which is not the phone's own date control: three
  * fields that take a tap each, and a sheet that is touched rather than spun.
  */
-export default function DatePicker({ value, onChange, max, invalid }: Props) {
+export default function DatePicker({ value, onChange, max, invalid, palette }: Props) {
+  const { theme: current } = useApp();
+  const theme = palette ?? current;
+  const s = useMemo(() => makeStyles(theme), [theme]);
   const lift = useLift();
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const seed = parts(value);
@@ -275,7 +281,7 @@ export default function DatePicker({ value, onChange, max, invalid }: Props) {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (theme: Theme) => StyleSheet.create({
   box: {
     flexDirection: 'row', alignItems: 'center', gap: 2, width: '100%',
     borderWidth: 1, borderColor: theme.line, borderRadius: 4,

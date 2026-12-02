@@ -4,12 +4,13 @@ import {
   Pressable, RefreshControl, StyleSheet, Text, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BOTTOM_BAR, BottomNav, PostFab, Toast, TopBar,
 } from '../components/Chrome';
 import FeedSkeleton, { ShimmerClock } from '../components/FeedSkeleton';
+import CreateChooser from '../components/CreateChooser';
 import MenuSheet from '../components/MenuSheet';
 import PostCard from '../components/PostCard';
 import { useApp } from '../lib/AppContext';
@@ -110,7 +111,10 @@ export default function FeedScreen() {
   const [lifted, setLifted] = useState(false);
   const [compact, setCompact] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState('');
+  /** The composer publishes from its own screen and sends the words along. */
+  const params = useLocalSearchParams<{ flashed?: string }>();
   /** The Following tab answered empty, and this seat does follow people. */
   const [quiet, setQuiet] = useState(false);
 
@@ -137,6 +141,10 @@ export default function FeedScreen() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     if (windowTimer.current) clearTimeout(windowTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (params.flashed) showToast(String(params.flashed));
+  }, [params.flashed, showToast]);
 
   const openWeb = useCallback((path: string) => {
     showToast(t('opensWeb'));
@@ -411,7 +419,7 @@ export default function FeedScreen() {
         )}
       />
 
-      <PostFab compact={compact} onPress={() => (me ? openWeb('/create') : signIn())} />
+      <PostFab compact={compact} onPress={() => (me ? setCreating(true) : signIn())} />
       <BottomNav
         active="/"
         onTab={(key) => {
@@ -429,6 +437,7 @@ export default function FeedScreen() {
         onToast={showToast}
         onSignedOut={() => void pull(true)}
       />
+      <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
     </View>
   );
