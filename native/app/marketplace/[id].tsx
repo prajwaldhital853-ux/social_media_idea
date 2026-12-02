@@ -89,7 +89,8 @@ export default function ListingDetailScreen() {
   const [writing, setWriting] = useState(false);
   const [toast, setToast] = useState('');
 
-  const gen = useRef(0);
+  const rowGen = useRef(0);
+  const profileGen = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -107,11 +108,14 @@ export default function ListingDetailScreen() {
 
   const pull = useCallback(() => {
     if (!id) { setState('missing'); return; }
-    const mine = ++gen.current;
-    setState('loading');
+    const mine = ++rowGen.current;
+    // A row already in hand keeps painting while its fresh copy is on the wire; only a
+    // page with nothing to show falls back to the shimmer. The site paints its cache and
+    // re-reads quietly, and the shimmer was never meant to answer a row it already has.
+    setState(prev => (prev === 'ready' ? prev : 'loading'));
     api.get<Record<string, unknown>>(`/api/marketplace/${id}/`)
       .then((raw) => {
-        if (mine !== gen.current) return;
+        if (mine !== rowGen.current) return;
         const next = mapListing(raw);
         // The seller's count is read off the rows this session has seen.
         rememberListings([next]);
@@ -119,7 +123,7 @@ export default function ListingDetailScreen() {
         setState('ready');
       })
       .catch((err) => {
-        if (mine !== gen.current) return;
+        if (mine !== rowGen.current) return;
         setState(err instanceof ApiError && err.status === 404 ? 'missing' : 'error');
       });
   }, [id]);
@@ -138,13 +142,15 @@ export default function ListingDetailScreen() {
   }, [me, id]);
 
   // The row names the seller but carries no picture, so the card is read on its own.
+  // It gets its own counter: this answer arrives after the row's and must not be read
+  // as the row going stale.
   const sellerHandle = row?.sellerUsername || '';
   useEffect(() => {
     if (!sellerHandle) { setSeller(null); return; }
-    const mine = ++gen.current;
+    const mine = ++profileGen.current;
     api.get<Record<string, unknown>>(`/api/profiles/${sellerHandle}/`)
       .then((p) => {
-        if (mine !== gen.current) return;
+        if (mine !== profileGen.current) return;
         setSeller({
           id: Number(p.id) || 0,
           username: String(p.username || sellerHandle),
