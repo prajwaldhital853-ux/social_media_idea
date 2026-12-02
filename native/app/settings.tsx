@@ -156,6 +156,7 @@ export default function SettingsScreen() {
     } catch { /* the seat ends locally either way */ }
     clearGraph();
     clearSaves();
+    clearWallet();
     router.replace('/');
   };
 
