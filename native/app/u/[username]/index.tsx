@@ -313,13 +313,15 @@ export default function ProfileScreen() {
   }, [username]);
 
   // Posts are read with the page whatever tab is open: the about tab's stats
-  // tile counts their rows. The other shelves wait for their tab.
+  // tile counts their rows. So are the listings, because the strip only offers the
+  // Market tab once it knows the seller has rows — a shelf read on tap could never be
+  // tapped. The reels and the photos wait for their tab, as they do on the site.
   useEffect(() => {
     if (stage !== 'ready') return;
     if (!posts.loaded) void pullShelf('posts');
     if (tab === 'reels' && !reels.loaded) void pullShelf('reels');
     if (tab === 'photos' && !photos.loaded) void pullShelf('photos');
-    if (tab === 'listings' && !listings.loaded && !locked) void pullShelf('listings');
+    if (!listings.loaded && !locked) void pullShelf('listings');
     if (tab === 'about' && follows.length === 0 && !locked) loadFollows();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, tab, order, locked, posts.loaded, reels.loaded, photos.loaded, listings.loaded, follows.length]);
@@ -364,6 +366,10 @@ export default function ProfileScreen() {
     arrivedAt.current = Date.now();
     loadPerson(true);
     if (tab !== 'about' && !(tab === 'listings' && locked)) void pullShelf(tab, null, true);
+    // The market shelf rides the page from the door now, so the wake re-reads it with the
+    // rest: an advert written on the market page arrives as a tile here, the way the
+    // site's shell pull rebuilds every list the page has mounted.
+    if (tab !== 'listings' && !locked) void pullShelf('listings', null, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadPerson, tab, pullShelf, username, locked]));
 
@@ -372,6 +378,7 @@ export default function ProfileScreen() {
     loadPerson(true);
     if (tab === 'about') loadFollows();
     void pullShelf(tab === 'about' ? 'posts' : tab);
+    if (tab !== 'listings' && !locked) void pullShelf('listings');
     setRefreshing(true);
     setTimeout(() => setRefreshing(false), 600);
   };
