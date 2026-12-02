@@ -17,6 +17,7 @@ import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
 import { mapPost, type Post } from '../lib/feed';
 import { readSaves } from '../lib/graph';
+import { pullBadge, startChat, useChatStore } from '../lib/chatStore';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -145,6 +146,17 @@ export default function FeedScreen() {
   useEffect(() => {
     if (params.flashed) showToast(String(params.flashed));
   }, [params.flashed, showToast]);
+
+  // The app has no live wire for the messenger, so the tab's count is asked for on a
+  // beat, the way the site's own bell reads it. A fresh seat owns a fresh count.
+  const chat = useChatStore();
+  useEffect(() => {
+    if (!me) return undefined;
+    startChat(String(me.id));
+    void pullBadge();
+    const id = setInterval(() => void pullBadge(), 15000);
+    return () => clearInterval(id);
+  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openWeb = useCallback((path: string) => {
     showToast(t('opensWeb'));
@@ -424,11 +436,12 @@ export default function FeedScreen() {
         active="/"
         onTab={(key) => {
           if (key === '/video') { router.push('/video'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
           if (key !== '/') openWeb(key);
         }}
-        unreadMsg={0}
+        unreadMsg={chat.unread}
         feedNew={0}
       />
       <MenuSheet

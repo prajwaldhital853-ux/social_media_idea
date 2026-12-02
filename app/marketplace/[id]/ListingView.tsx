@@ -17,6 +17,7 @@ import { forgetLists } from '@/lib/lists';
 import { goBack } from '@/lib/navStack';
 import { IC } from '@/lib/icons';
 import NoticeBanner from '@/components/NoticeBanner';
+import Lightbox from '@/components/Lightbox';
 import { ago } from '@/lib/utils';
 import type { Listing } from '@/lib/types';
 
@@ -33,6 +34,7 @@ export default function ListingPage() {
   // the shut door would go looking for a switch that is not there.
   const contactOff = marketOff || chatOff;
   const [photo, setPhoto] = useState(0);
+  const [zoom, setZoom] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [promote, setPromote] = useState(false);
   const [report, setReport] = useState(false);
@@ -182,7 +184,9 @@ export default function ListingPage() {
           <div className="listing-media">
             <div className={`listing-media-main${suspended ? ' listing-held' : ''}`}>
               {current ? (
-                <img src={current.src} alt={listing.title} decoding="async" />
+                <button type="button" className="listing-media-zoom" aria-label={t('viewFull')} onClick={() => setZoom(current.src)}>
+                  <img src={current.src} alt={listing.title} decoding="async" />
+                </button>
               ) : (
                 <span className="listing-photos-empty">{IC.store}</span>
               )}
@@ -307,6 +311,7 @@ export default function ListingPage() {
       </div>
 
       {editing && mine && <ListingForm listingId={listing.id} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
+      {zoom && <Lightbox src={zoom} caption={listing.title} onClose={() => setZoom(null)} />}
       {promote && <PromoteModal targetType="listing" targetId={listing.id} defaultCategory={listing.category} onClose={() => setPromote(false)} />}
       {report && <ReportModal type="listing" targetId={listing.id} onClose={() => setReport(false)} />}
       <ShareDialog

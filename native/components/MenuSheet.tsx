@@ -170,7 +170,13 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
                 key={item.key}
                 accessibilityRole="link"
                 accessibilityLabel={item.label}
-                onPress={() => { if (item.native) { onClose(); router.push(item.path); } else openWeb(item.path); }}
+                onPress={() => {
+                  // A door the app has its own screen for opens in the app; the rest
+                  // still live on the site.
+                  const native = item.native || item.path === '/messages';
+                  if (native) { onClose(); router.push(item.path); return; }
+                  openWeb(item.path);
+                }}
                 style={({ pressed }) => row(pressed)}
               >
                 <Icon name={GLYPHS[item.icon]} size={22} color={theme.ink} />

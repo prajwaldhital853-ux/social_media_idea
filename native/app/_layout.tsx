@@ -60,6 +60,8 @@ function Screens() {
           <Stack.Screen name="u/[username]/followers" />
           <Stack.Screen name="u/[username]/following" />
           <Stack.Screen name="create" />
+          <Stack.Screen name="messages/index" options={{ animation: 'fade' }} />
+          <Stack.Screen name="messages/[handle]" options={{ animation: 'slide_from_right' }} />
         </Stack>
       )}
       {!!shade && (
