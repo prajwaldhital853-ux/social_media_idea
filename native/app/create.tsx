@@ -13,7 +13,7 @@ import { Toast } from '../components/Chrome';
 import Icon from '../components/Icon';
 import Popover, { type Anchor } from '../components/Popover';
 import { useApp } from '../lib/AppContext';
-import { ApiError, api } from '../lib/api';
+import { ApiError, api, mediaUrl } from '../lib/api';
 import { fmtDur, mapPost, type MediaCell } from '../lib/feed';
 import { SHIPPED, fetchLimits, type Limits } from '../lib/limits';
 import { setPostDraft, takeCreateDraft } from '../lib/draftMedia';
@@ -98,7 +98,8 @@ export default function CreatePost() {
   const insets = useSafeAreaInsets();
   const band = useKeyboardBand();
   const screen = Dimensions.get('window');
-  const cell = (Math.min(screen.width, 680) - PAD * 2 - GAP * 2) / 3;
+  const inner = Math.min(screen.width, 680) - PAD * 2;
+  const cell = (inner - GAP * 2) / 3;
   /** The grid is four across inside a card that carries its own 14px of air. */
   const moodW = (Math.min(screen.width, 680) - PAD * 2 - 28 - 24) / 4;
 
@@ -409,14 +410,20 @@ export default function CreatePost() {
           )}
 
           <View style={st.media}>
-            {media.map((item, i) => (
+            {media.map((item, i) => {
+              // The cell is measured in points and its picture is given the same box,
+              // the way the feed's mosaic and the crop sheet size theirs: a shelf that
+              // leans on aspectRatio and an inset-only image paints a frame and no file.
+              const box = single
+                ? { width: inner, height: Math.round(inner * 10 / 16) }
+                : { width: cell, height: cell };
+              const shot = mediaUrl(item.url);
+              return (
               <View
                 key={`${item.kind}-${item.url}-${i}`}
                 style={[
                   st.cellBox,
-                  single
-                    ? { width: '100%', aspectRatio: 16 / 10 }
-                    : { width: cell, aspectRatio: 1 },
+                  box,
                   { borderColor: theme.line, backgroundColor: theme.surface },
                 ]}
               >
@@ -425,12 +432,15 @@ export default function CreatePost() {
                     <Icon name="play" size={26} color="#FFFFFF" />
                   </View>
                 ) : (
-                  <Image
-                    source={{ uri: item.uri }}
-                    accessibilityLabel={`Attachment ${i + 1}`}
-                    style={StyleSheet.absoluteFill}
-                    resizeMode="cover"
-                  />
+                  shot && (
+                    <Image
+                      source={{ uri: shot }}
+                      accessibilityLabel={`Attachment ${i + 1}`}
+                      style={box}
+                      resizeMode="cover"
+                      resizeMethod="resize"
+                    />
+                  )
                 )}
                 {item.kind === 'video' && (
                   <View style={st.dur}>
@@ -447,7 +457,8 @@ export default function CreatePost() {
                   <Icon name="x" size={13} color="#FFFFFF" />
                 </Pressable>
               </View>
-            ))}
+              );
+            })}
             {!atCap && (
               <Pressable
                 accessibilityRole="button"
