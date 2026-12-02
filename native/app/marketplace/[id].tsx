@@ -224,8 +224,7 @@ export default function ListingDetailScreen() {
     // credited to that listing's own run.
     const link = `${API_BASE}/marketplace/${row.id}`;
     const asked = `${t('listingAsk', { title: row.title })} ${link}`;
-    const handle = seller?.username || row.sellerUsername || String(row.sellerId);
-    router.push(`/messages/${handle}?seed=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
+    openWeb(`/messages/${seller?.username || row.sellerUsername || row.sellerId}?text=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
   };
 
   /** Reading the seller's own page off a paid listing is the answer the payer bought. */
@@ -277,6 +276,7 @@ export default function ListingDetailScreen() {
     }
     return (
       <ScrollView
+        style={st.fill}
         contentContainerStyle={[st.layout, { paddingBottom: BOTTOM_BAR + insets.bottom + 36 }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -704,7 +704,6 @@ export default function ListingDetailScreen() {
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/marketplace') { router.replace('/marketplace'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
-          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}
@@ -770,6 +769,9 @@ export default function ListingDetailScreen() {
 
 const st = StyleSheet.create({
   screen: { flex: 1 },
+  // The tab strip follows the body in the flow, so whatever holds the gap has to be
+  // told to fill it: a short listing otherwise parks the bar in the middle of the screen.
+  fill: { flex: 1 },
 
   // .detail-header: 6px over the row, 10 to the sides, 10 between the parts, 56 tall.
   head: {
@@ -792,7 +794,7 @@ const st = StyleSheet.create({
   headTitle: { flex: 1, textAlign: 'center', fontSize: 15, fontWeight: '700' },
   headSpacer: { width: 36 },
 
-  skeleton: { paddingTop: 8 },
+  skeleton: { flex: 1, paddingTop: 8 },
 
   // .listing-layout on a phone: one column, 14 between the halves, 12 to the sides.
   layout: { flexGrow: 1, gap: 14, padding: 12 },
@@ -968,8 +970,8 @@ const st = StyleSheet.create({
   safetyIcon: { marginTop: 1 },
   safetyText: { flex: 1, fontSize: 12.5, lineHeight: 19 },
 
-  // .empty-state: 64 of air, a 76 disc, then the brand pill.
-  empty: { alignItems: 'center', gap: 14, paddingVertical: 64, paddingHorizontal: 24 },
+  // .empty-state: 64 of air, a 76 disc, then the brand pill — centered in the pane it fills.
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingVertical: 64, paddingHorizontal: 24 },
   emptyIcon: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontSize: 16, fontWeight: '700', textAlign: 'center', maxWidth: 340, lineHeight: 22 },
   cta: {
