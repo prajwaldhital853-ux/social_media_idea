@@ -9,6 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../../components/Chrome';
 import AccountSwitch from '../../../components/AccountSwitch';
 import CreateChooser from '../../../components/CreateChooser';
+import CropSheet, { type CropSheetHandle } from '../../../components/CropSheet';
 import FeedSkeleton, { ShimmerClock } from '../../../components/FeedSkeleton';
 import Avatar from '../../../components/Avatar';
 import Icon from '../../../components/Icon';
@@ -23,6 +24,7 @@ import { useApp } from '../../../lib/AppContext';
 import { API_BASE, ApiError, api, mediaUrl, type Page, type Query } from '../../../lib/api';
 import { ago, compact, mapPerson, mapPost, type NoticeRow, type Person, type Post } from '../../../lib/feed';
 import { askGraph, cellFor, setGraph, tapFollow, tapUnfollow, useGraph } from '../../../lib/graph';
+import { takePostDraft, takeProfileDraft } from '../../../lib/draftMedia';
 import { COVER_EDGE, pickPicture, refusalOf } from '../../../lib/pickMedia';
 
 /**
@@ -83,6 +85,28 @@ interface Shelf<T> {
 }
 
 const EMPTY: Shelf<never> = { rows: [], cursor: null, done: false, loaded: false };
+
+/**
+ * A quiet re-read of a shelf the reader already pulled deeper keeps the tail: the
+ * site's refreshing pass lays the newest page over the head and leaves the rows
+ * underneath, because a list that shortens under a phone reader throws them to
+ * the top of the page.
+ */
+const restack = <T extends { id: number }>(
+  prev: Shelf<T>,
+  fresh: T[],
+  page: { next_cursor?: string | null; has_more?: boolean },
+  size: number,
+): Shelf<T> => {
+  if (prev.rows.length <= size) return mergeShelf(prev, fresh, page, true);
+  const held = new Set(fresh.map(r => r.id));
+  return {
+    rows: [...fresh, ...prev.rows.slice(size).filter(r => !held.has(r.id))],
+    cursor: prev.cursor,
+    done: prev.done,
+    loaded: true,
+  };
+};
 
 /** One shelf page lands: a first read replaces the rows, a cursor page appends the new ones. */
 const mergeShelf = <T extends { id: number }>(
@@ -152,9 +176,12 @@ export default function ProfileScreen() {
   const [toast, setToast] = useState('');
   const menuBtn = useRef<React.ComponentRef<typeof View> | null>(null);
   const scroller = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const cropper = useRef<CropSheetHandle>(null);
   const tabsY = useRef(0);
   const busy = useRef(false);
   const gen = useRef(0);
+  /** Shelves live through a quiet re-read of the row, so they count their own resets. */
+  const shelfGen = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const screen = Dimensions.get('window');
 
@@ -195,9 +222,9 @@ export default function ProfileScreen() {
   }, [username, me]);
 
   /** One shelf, read straight through the site's own doors. */
-  const pullShelf = useCallback(async (which: Tab, cursor?: string | null) => {
+  const pullShelf = useCallback(async (which: Tab, cursor?: string | null, top?: boolean) => {
     if (!username || which === 'about') return;
-    const mine = gen.current;
+    const mine = shelfGen.current;
     const first = !cursor;
     busy.current = true;
     setPaging(true);
@@ -218,18 +245,24 @@ export default function ProfileScreen() {
     if (cursor) q.cursor = cursor;
     try {
       const page = await api.get<Page<Record<string, unknown>>>(path, q);
-      if (mine !== gen.current) return;
+      if (mine !== shelfGen.current) return;
       if (which === 'listings') {
         const fresh = (page.results || []) as unknown as ListingRow[];
-        setListings(prev => mergeShelf(prev, fresh, page, first));
+        setListings(prev => (top
+          ? restack(prev, fresh, page, GRID_PAGE)
+          : mergeShelf(prev, fresh, page, first)));
       } else {
         const fresh = (page.results || []).map(mapPost);
-        if (which === 'posts') setPosts(prev => mergeShelf(prev, fresh, page, first));
-        else if (which === 'reels') setReels(prev => mergeShelf(prev, fresh, page, first));
-        else setPhotos(prev => mergeShelf(prev, fresh, page, first));
+        const size = which === 'posts' ? POST_PAGE : GRID_PAGE;
+        const next = (prev: Shelf<Post>) => (top
+          ? restack(prev, fresh, page, size)
+          : mergeShelf(prev, fresh, page, first));
+        if (which === 'posts') setPosts(prev => next(prev));
+        else if (which === 'reels') setReels(prev => next(prev));
+        else setPhotos(prev => next(prev));
       }
     } catch {
-      if (mine !== gen.current) return;
+      if (mine !== shelfGen.current) return;
       if (which === 'posts') setPosts(prev => ({ ...prev, loaded: true }));
       else if (which === 'reels') setReels(prev => ({ ...prev, loaded: true }));
       else if (which === 'photos') setPhotos(prev => ({ ...prev, loaded: true }));
@@ -249,9 +282,24 @@ export default function ProfileScreen() {
       .catch(() => setFollows([]));
   }, [username]);
 
+  /**
+   * The row a card took out comes out of every shelf this page holds, and the counter on
+   * the head follows it — `removeListRow` and `bumpStats` in the site's `deletePost`. The
+   * pictures and the reels are filtered too because a post with a photo on it was standing
+   * on the photos grid as well.
+   */
+  const forget = useCallback((postId: number) => {
+    const out = (prev: Shelf<Post>) => ({ ...prev, rows: prev.rows.filter(p => p.id !== postId) });
+    setPosts(out);
+    setReels(out);
+    setPhotos(out);
+    setStats(prev => ({ ...prev, posts: Math.max(0, prev.posts - 1) }));
+  }, []);
+
   // A new username resets the page: the row is read again and every shelf,
   // the open tab and the window start over.
   useEffect(() => {
+    shelfGen.current += 1;
     loadPerson();
     setTab('posts');
     setOrder('latest');
@@ -265,33 +313,72 @@ export default function ProfileScreen() {
   }, [username]);
 
   // Posts are read with the page whatever tab is open: the about tab's stats
-  // tile counts their rows. The other shelves wait for their tab.
+  // tile counts their rows. So are the listings, because the strip only offers the
+  // Market tab once it knows the seller has rows — a shelf read on tap could never be
+  // tapped. The reels and the photos wait for their tab, as they do on the site.
   useEffect(() => {
     if (stage !== 'ready') return;
     if (!posts.loaded) void pullShelf('posts');
     if (tab === 'reels' && !reels.loaded) void pullShelf('reels');
     if (tab === 'photos' && !photos.loaded) void pullShelf('photos');
-    if (tab === 'listings' && !listings.loaded && !locked) void pullShelf('listings');
+    if (!listings.loaded && !locked) void pullShelf('listings');
     if (tab === 'about' && follows.length === 0 && !locked) loadFollows();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, tab, order, locked, posts.loaded, reels.loaded, photos.loaded, listings.loaded, follows.length]);
 
   // A return to this screen is the site's pull: the row and the open shelf are
-  // re-read, so a follow answered elsewhere lands as a number on the stats.
+  // re-read, so a follow answered elsewhere lands as a number on the stats. A row
+  // the editor saved arrives at once, the way the site merges its patch response,
+  // and a picture that moved costs the cached shelves their pages.
   const arrivedAt = useRef(0);
   useFocusEffect(useCallback(() => {
+    const saved = takeProfileDraft<ProfileRow>(username);
+    if (saved) {
+      arrivedAt.current = Date.now();
+      setPerson(prev => (prev ? { ...prev, ...saved.row } : prev));
+      loadPerson(true);
+      if (saved.pictures) {
+        setPosts(EMPTY);
+        setReels(EMPTY);
+        setPhotos(EMPTY);
+      }
+      return;
+    }
+    // A card the composer saved is folded into the shelves that hold it, which is what
+    // `merge({ posts: [mapPost(row)] })` does on the site. A shelf keeps the row only as
+    // long as the row still belongs there: an edit that took the video out of a post
+    // takes the post out of the reels grid with it.
+    const edited = takePostDraft();
+    if (edited) {
+      arrivedAt.current = Date.now();
+      const { row } = edited;
+      const stays = (keep: boolean) => (prev: Shelf<Post>) => ({
+        ...prev,
+        rows: prev.rows.flatMap(p => (p.id !== row.id ? [p] : keep ? [row] : [])),
+      });
+      setPosts(prev => ({ ...prev, rows: prev.rows.map(p => (p.id === row.id ? row : p)) }));
+      setReels(stays(row.media.some(m => m.kind === 'video')));
+      setPhotos(stays(row.media.some(m => m.kind === 'image')));
+      showToast(edited.line);
+      return;
+    }
     if (Date.now() - arrivedAt.current < 1500) return;
     arrivedAt.current = Date.now();
     loadPerson(true);
-    if (tab === 'posts') void pullShelf('posts');
+    if (tab !== 'about' && !(tab === 'listings' && locked)) void pullShelf(tab, null, true);
+    // The market shelf rides the page from the door now, so the wake re-reads it with the
+    // rest: an advert written on the market page arrives as a tile here, the way the
+    // site's shell pull rebuilds every list the page has mounted.
+    if (tab !== 'listings' && !locked) void pullShelf('listings', null, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadPerson, tab, pullShelf]));
+  }, [loadPerson, tab, pullShelf, username, locked]));
 
   const refresh = () => {
     setLimit(tab === 'posts' ? POST_PAGE : GRID_PAGE);
     loadPerson(true);
     if (tab === 'about') loadFollows();
     void pullShelf(tab === 'about' ? 'posts' : tab);
+    if (tab !== 'listings' && !locked) void pullShelf('listings');
     setRefreshing(true);
     setTimeout(() => setRefreshing(false), 600);
   };
@@ -375,21 +462,25 @@ export default function ProfileScreen() {
   };
 
   /**
-   * A cover chosen on the phone, at the web's own 1600 edge, through the same two
-   * doors: `POST /api/uploads/` for the bytes and a JSON patch for the row. The
-   * server hangs a feed post on a new picture, so the shelf is read again.
+   * A cover chosen on the phone, framed in the web's own crop sheet, at the web's
+   * own 1600 edge, through the same two doors: `POST /api/uploads/` for the bytes
+   * and a JSON patch for the row. The server hangs a feed post on a new picture,
+   * so every cached shelf starts over.
    */
   const raiseCover = async () => {
     if (coverBusy) return;
     setCoverBusy(true);
     try {
-      const got = await pickPicture(COVER_EDGE, 'cover');
+      const got = await pickPicture(COVER_EDGE, 'cover', 10, undefined, (still) =>
+        cropper.current?.crop({ ...still, max: COVER_EDGE }) || Promise.resolve(null));
       if (!got) return;
       await api.patch(`/api/profiles/${username}/`, { cover_url: got.url });
       setPerson(prev => (prev ? { ...prev, cover_url: got.url } : prev));
       showToast(t('profileUpdated'));
       loadPerson(true);
-      void pullShelf('posts');
+      setPosts(EMPTY);
+      setReels(EMPTY);
+      setPhotos(EMPTY);
     } catch (err) {
       const line = err instanceof ApiError && err.detail
         ? err.detail
@@ -743,6 +834,7 @@ export default function ProfileScreen() {
                     onToast={showToast}
                     onNeedSignIn={() => router.push('/')}
                     onBlock={(authorId) => setPosts(prev => ({ ...prev, rows: prev.rows.filter(p => p.authorId !== authorId) }))}
+                    onDeleted={forget}
                   />
                 ))}
                 {paging && <ShimmerClock><FeedSkeleton /></ShimmerClock>}
@@ -1038,6 +1130,7 @@ export default function ProfileScreen() {
       />
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => loadPerson(true)} />
       <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
+      <CropSheet ref={cropper} />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
 
       {menuAt && (

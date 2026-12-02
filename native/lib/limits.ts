@@ -54,3 +54,41 @@ export async function fetchLimits(): Promise<Limits> {
     return SHIPPED;
   }
 }
+
+/** `PromoPackage` on the site: one door a campaign can be bought through. */
+export interface PromoPackage {
+  id: string;
+  name: string;
+  coins: number;
+  days: number;
+  reach: string;
+}
+
+/** The seed's own three, which is what the member site shows before `/api/meta/` answers. */
+export const SHIPPED_PACKAGES: PromoPackage[] = [
+  { id: 'pk_starter', name: 'Starter', coins: 100, days: 3, reach: 'Up to 3,000 people' },
+  { id: 'pk_growth', name: 'Growth', coins: 300, days: 7, reach: 'Up to 12,000 people' },
+  { id: 'pk_prime', name: 'Prime', coins: 800, days: 14, reach: 'Up to 40,000 people' },
+];
+
+/** `mapSettings(meta).packages`, at the same door and with the same fallback. */
+export function packagesOf(config: unknown): PromoPackage[] {
+  const row = (config || {}) as Record<string, any>;
+  const packs = (row.packages || []) as Array<Record<string, any>>;
+  if (!packs.length) return SHIPPED_PACKAGES;
+  return packs.map(p => ({
+    id: String(p.id ?? ''),
+    name: String(p.name || ''),
+    coins: num(p.coins, 0),
+    days: num(p.days, 0),
+    reach: String(p.reach || ''),
+  }));
+}
+
+export async function fetchPackages(): Promise<PromoPackage[]> {
+  try {
+    return packagesOf(await api.get<unknown>('/api/meta/'));
+  } catch {
+    return SHIPPED_PACKAGES;
+  }
+}

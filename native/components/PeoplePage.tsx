@@ -260,28 +260,30 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
         <View style={s.headerSpacer} />
       </View>
 
+      {/* Each branch owns the space between the header and the bar, so the nav keeps
+          its seat at the foot of the window whether the circle is still arriving. */}
       {stage === 'loading' ? (
         <ShimmerClock>
-          <View style={s.list}>
+          <View style={[s.list, s.fill]}>
             {[0, 1, 2, 3, 4, 5].map(skRow)}
           </View>
         </ShimmerClock>
       ) : stage === 'missing' ? (
-        <View style={s.missing}>
+        <View style={[s.missing, s.fill]}>
           <Text style={[s.missingText, { color: theme.muted }]}>{t('noUser')}</Text>
           <Pressable accessibilityRole="link" onPress={backOut} hitSlop={8}>
             <Text style={[s.missingLink, { color: theme.brand }]}>{t('back')}</Text>
           </Pressable>
         </View>
       ) : stage === 'error' ? (
-        <View style={s.missing}>
+        <View style={[s.missing, s.fill]}>
           <Text style={[s.missingText, { color: theme.muted }]}>{t('listFailed')}</Text>
           <Pressable accessibilityRole="button" onPress={() => { loadOwner(); void pullCircle(); }} style={[s.retryBtn, { borderColor: theme.line }]}>
             <Text allowFontScaling={false} style={[s.retryText, { color: theme.brand }]}>{t('retry')}</Text>
           </Pressable>
         </View>
       ) : owner && (
-        <ScrollView onScroll={onScroll} scrollEventThrottle={16}>
+        <ScrollView style={s.fill} onScroll={onScroll} scrollEventThrottle={16}>
           <Pressable
             accessibilityRole="link"
             onPress={() => router.push(`/u/${owner.username}`)}
@@ -451,6 +453,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
+  fill: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

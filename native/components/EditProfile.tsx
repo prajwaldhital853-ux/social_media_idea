@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from './Avatar';
 import CityField from './CityField';
+import CropSheet, { type CropSheetHandle } from './CropSheet';
 import DatePicker, { todayIso } from './DatePicker';
 import Icon from './Icon';
 import { LiftProvider } from './AuthScreen';
@@ -14,18 +15,21 @@ import SelectField from './SelectField';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
 import { findCity } from '../lib/cities';
+import { setProfileDraft } from '../lib/draftMedia';
 import { AVATAR_EDGE, COVER_EDGE, pickPicture } from '../lib/pickMedia';
 
 /**
  * The profile editor, ported row for row from `components/EditProfileModal.tsx`:
  * the same fields in the same order, the same limits, the same refusals, and the
- * same two-step picture door (the file is resized on the phone, handed to
- * `POST /api/uploads/`, and the url is what the JSON patch carries). The site
- * opens it as a dialog over the profile; a phone screen is the whole window, so
- * it is a route the profile's own button pushes.
+ * same picture door (the file is framed and zoomed on the phone, resized to the
+ * web's own edge, handed to `POST /api/uploads/`, and the url is what the JSON
+ * patch carries). The site opens it as a dialog over the profile; a phone screen
+ * is the whole window, so it is a route the profile's own button pushes.
  */
 
 interface ProfileEdit {
+  id?: number;
+  username?: string;
   name?: string;
   bio?: string;
   avatar_url?: string;
@@ -85,6 +89,10 @@ export default function EditProfile() {
   const [error, setError] = useState('');
   /** The city the row arrived with, so a name typed before the list existed stays. */
   const seedCity = useRef('');
+  /** The sheet a picture is framed in before a byte leaves the phone. */
+  const cropper = useRef<CropSheetHandle>(null);
+  /** A picture that reached the server costs the profile page its cached shelves. */
+  const movedPic = useRef(false);
 
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const offset = useRef(0);
@@ -151,8 +159,16 @@ export default function EditProfile() {
     setUploading(0);
     setError('');
     try {
-      const got = await pickPicture(edge, kind, 10, (pct) => setUploading(pct));
+      // The circle gets a square frame with a round hole in it; a banner is framed
+      // to whatever shape the file itself has, which is what the site shows it in.
+      const got = await pickPicture(edge, kind, 10, (pct) => setUploading(pct), (still) => {
+        setUploading(0);
+        return cropper.current?.crop(kind === 'avatar'
+          ? { ...still, ratio: 1, round: true, max: AVATAR_EDGE }
+          : { ...still, max: COVER_EDGE }) || Promise.resolve(null);
+      });
       if (!got) return;
+      movedPic.current = true;
       if (kind === 'avatar') setAvatar(got.url); else setCover(got.url);
     } catch (err) {
       refuse(err instanceof ApiError && err.detail
@@ -170,8 +186,17 @@ export default function EditProfile() {
     setBusy(true);
     setError('');
     try {
-      await api.patch(`/api/profiles/${username}/`, kind === 'avatar' ? { avatar_url: '' } : { cover_url: '' });
+      await api.patch<ProfileEdit>(
+        `/api/profiles/${username}/`,
+        kind === 'avatar' ? { avatar_url: '' } : { cover_url: '' },
+      );
+      movedPic.current = true;
       if (kind === 'avatar') setAvatar(''); else setCover('');
+      setProfileDraft<ProfileEdit>({
+        username,
+        row: kind === 'avatar' ? { avatar_url: '' } : { cover_url: '' },
+        pictures: true,
+      });
       void readSession().catch(() => undefined);
     } catch (err) {
       refuse(err instanceof ApiError && err.detail
@@ -180,6 +205,17 @@ export default function EditProfile() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /**
+   * The profile page is the screen this one came from, and the site folds a saved
+   * row into it on the spot instead of waiting for the next read: the new picture
+   * paints on the frame the reader returns to, and a picture that moved takes the
+   * cached shelves with it so no post card keeps showing the old banner.
+   */
+  const handoff = (row: ProfileEdit) => {
+    setProfileDraft<ProfileEdit>({ username, row, pictures: movedPic.current });
+    movedPic.current = false;
   };
 
   const submit = async () => {
@@ -199,7 +235,7 @@ export default function EditProfile() {
     setBusy(true);
     setError('');
     try {
-      await api.patch(`/api/profiles/${username}/`, {
+      const row = await api.patch<ProfileEdit>(`/api/profiles/${username}/`, {
         name: name.trim(),
         bio: bio.trim(),
         avatar_url: avatar,
@@ -213,6 +249,7 @@ export default function EditProfile() {
         links: filled.map(l => ({ label: l.label.trim() || hostOf(l.url), url: safeUrl(l.url) as string })),
         is_private: isPrivate,
       });
+      handoff(row);
       void readSession().catch(() => undefined);
       if (router.canGoBack()) router.back();
       else router.replace(`/u/${username}`);
@@ -232,7 +269,7 @@ export default function EditProfile() {
   return (
     <View style={[s.screen, { backgroundColor: theme.paper, paddingBottom: floor }]}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
-      <View style={[s.header, { borderBottomColor: theme.line }]}>
+      <View style={[s.header, { paddingTop: insets.top, borderBottomColor: theme.line }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => router.back()} style={s.headerBack} hitSlop={8}>
           <Icon name="back" size={22} color={theme.ink} />
         </Pressable>
@@ -422,6 +459,7 @@ export default function EditProfile() {
           </ScrollView>
         </LiftProvider>
       )}
+      <CropSheet ref={cropper} />
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CommentSheet from '../../components/CommentSheet';
 import FeedSkeleton from '../../components/FeedSkeleton';
@@ -13,6 +13,7 @@ import { useApp } from '../../lib/AppContext';
 import { ApiError, api } from '../../lib/api';
 import { mapPost, mixOf, type Post } from '../../lib/feed';
 import { readSaves } from '../../lib/graph';
+import { takePostDraft } from '../../lib/draftMedia';
 import useAppWake from '../../lib/useAppWake';
 
 /**
@@ -77,6 +78,15 @@ export default function PostScreen() {
     if (wokeAt) pull(true);
   }, [wokeAt, pull]);
 
+  // The card here is the whole post, so the row the composer saved lands on it at once,
+  // the way the site's `merge` rewrites the row its own page is reading.
+  useFocusEffect(useCallback(() => {
+    const edited = takePostDraft();
+    if (!edited) return;
+    setPost(edited.row);
+    showToast(edited.line);
+  }, [showToast]));
+
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/feed');
@@ -126,6 +136,7 @@ export default function PostScreen() {
               onToast={showToast}
               onNeedSignIn={() => router.push('/')}
               onBlock={back}
+              onDeleted={back}
             />
           )}
         />
