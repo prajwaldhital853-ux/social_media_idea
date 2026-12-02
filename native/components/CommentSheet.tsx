@@ -357,11 +357,25 @@ export default function CommentSheet({
 
   const append = (token: string) => {
     setText(prev => (prev && !prev.endsWith(' ') ? `${prev} ${token}` : prev + token));
-    // The site's `appendToken`/`insertEmoji` hand the caret back on the frame after the
-    // draft changes, and that beat is what keeps the keys up here too: a chip is allowed
-    // to add a word without taking the field's focus with it.
+    // The site's two steps, in the order it takes them: `appendToken` asks for the caret
+    // back on the spot and `insertEmoji` asks again on the frame after the draft changes.
+    box.current?.focus();
     requestAnimationFrame(() => box.current?.focus());
   };
+
+  /**
+   * The app's spelling of the site's `onPointerDown={e => e.preventDefault()}`, which every
+   * control in the site's comment bar wears (`components/Comments.tsx`: the emoji chips, the
+   * word chips, the picker, the smiley, send, and each row's Like/Reply/dots).
+   *
+   * `Pressable` marks its view natively focusable unless told otherwise, and on Android a
+   * focusable view that is tapped takes the focus. So the field loses it, the keys go away,
+   * the bar drops by the height the keys were holding, and the tap is still travelling when
+   * the chip moves out from under the thumb: the press is cancelled, the emoji never lands,
+   * and the reader sees only the keyboard vanishing. A chip is allowed to add a word without
+   * ever being able to take the caret, which is exactly what the site's `preventDefault` says.
+   */
+  const holdFocus = { focusable: false } as const;
 
   const win = Dimensions.get('window');
   const quickKinds = [...mix, ...REACTIONS.map(r => r.kind).filter(k => mix.indexOf(k) < 0)];
@@ -412,6 +426,7 @@ export default function CommentSheet({
           <View style={s.meta}>
             <Text style={[s.time, { color: theme.muted }]}>{ago(c.ts, lang)}</Text>
             <Pressable
+              {...holdFocus}
               onPress={() => void toggleLike(c)}
               style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
               accessibilityRole="button"
@@ -423,6 +438,7 @@ export default function CommentSheet({
               </Text>
             </Pressable>
             <Pressable
+              {...holdFocus}
               onPress={() => startReply(c)}
               style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
               accessibilityRole="button"
@@ -432,6 +448,7 @@ export default function CommentSheet({
             </Pressable>
             {c.mine ? (
               <Pressable
+                {...holdFocus}
                 onPress={() => void remove(c)}
                 style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
                 accessibilityRole="button"
@@ -442,6 +459,7 @@ export default function CommentSheet({
             ) : me ? (
               <View ref={node => { dots.current[c.id] = node; }} style={s.dotWrap}>
                 <Pressable
+                  {...holdFocus}
                   onPress={() => {
                     if (menu?.id === c.id) { setMenu(null); return; }
                     const node = dots.current[c.id];
@@ -474,6 +492,7 @@ export default function CommentSheet({
           {replyTotal > 0 && (
             <>
               <Pressable
+                {...holdFocus}
                 onPress={() => void openReplies(c.id, !open)}
                 style={s.viewReplies}
                 accessibilityRole="button"
@@ -489,7 +508,7 @@ export default function CommentSheet({
                   {thread.map(reply => renderRow(reply, true, c.name || c.username))}
                   {!thread.length && loading ? <Text style={[s.time, { color: theme.muted }]}>…</Text> : null}
                   {replyTotal > thread.length ? (
-                    <Pressable onPress={() => void openReplies(c.id, true)} style={s.moreReplies}>
+                    <Pressable {...holdFocus} onPress={() => void openReplies(c.id, true)} style={s.moreReplies}>
                       <Text style={[s.viewRepliesText, { color: theme.muted }]}>
                         {`View more replies (${Math.max(0, replyTotal - thread.length)})`}
                       </Text>
@@ -593,19 +612,18 @@ export default function CommentSheet({
 
   const composer = me ? (
     <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
-      {/* `keyboardShouldPersistTaps="handled"` is this app's spelling of the site's
-          `onPointerDown={e => e.preventDefault()}` on the same two rows: a tap on an emoji
-          chip belongs to the chip and to nothing else, so it must not be read as "the
-          reader tapped away from the field, put the keyboard away". Without it the first
-          emoji takes the keys with it, and the next tap has to win them back. */}
+      {/* `keyboardShouldPersistTaps="handled"` stops the scroller reading a tap on a chip as
+          "the reader tapped away from the field, put the keys away"; `holdFocus` stops the chip
+          itself from taking the caret. The site needs only the first because a web button can
+          be told not to move focus; an Android view has to be told it cannot hold it at all. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow} keyboardShouldPersistTaps="handled">
         {shown.map(kind => (
-          <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Pressable {...holdFocus} key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={s.suggestEmojiText} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
           </Pressable>
         ))}
         {SUGGESTIONS.map(word => (
-          <Pressable key={word} onPress={() => append(word)} style={[s.suggestChip, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Pressable {...holdFocus} key={word} onPress={() => append(word)} style={[s.suggestChip, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={[s.suggestChipText, { color: theme.ink }]}>{word}</Text>
           </Pressable>
         ))}
@@ -617,6 +635,7 @@ export default function CommentSheet({
             <Text style={{ color: theme.ink, fontWeight: '700' }}>{replyingTo.name}</Text>
           </Text>
           <Pressable
+            {...holdFocus}
             onPress={() => { setReplyingTo(null); setText(''); box.current?.focus(); }}
             accessibilityRole="button"
             accessibilityLabel={t('cancel')}
@@ -630,7 +649,7 @@ export default function CommentSheet({
           <ScrollView style={s.emojiScroll} keyboardShouldPersistTaps="handled">
             <View style={s.emojiGrid}>
               {EMOJIS.map(em => (
-                <Pressable key={em} onPress={() => append(em)} style={s.emojiCell}>
+                <Pressable {...holdFocus} key={em} onPress={() => append(em)} style={s.emojiCell}>
                   <Text style={s.emojiText} allowFontScaling={false}>{em}</Text>
                 </Pressable>
               ))}
@@ -658,6 +677,7 @@ export default function CommentSheet({
           ]}
         />
         <Pressable
+          {...holdFocus}
           onPress={() => { setEmojiOpen(v => !v); box.current?.focus(); }}
           style={[s.iconAction, emojiOpen ? { backgroundColor: theme.brandTint } : null]}
           accessibilityRole="button"
@@ -666,6 +686,7 @@ export default function CommentSheet({
           <Icon name="smile" size={22} color={emojiOpen ? theme.brand : theme.muted} />
         </Pressable>
         <Pressable
+          {...holdFocus}
           onPress={() => void send()}
           disabled={!text.trim() || sending}
           style={[s.iconAction, (!text.trim() || sending) ? s.dim : null]}
