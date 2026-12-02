@@ -2827,9 +2827,10 @@ a.trend-item:hover { text-decoration: none; }
 .promote-submit, .report-submit { padding: 10px; border-radius: 8px; background: var(--brand); color: white; }
 .promote-submit:disabled { opacity: .5; cursor: not-allowed; }
 /* An order on the wire is shown on the wire: the button keeps its words, stays
-   lit, and turns a ring until the desk answers. */
-.promote-submit.sending { opacity: 1; cursor: progress; }
-.promote-submit .btn-spin {
+   lit, and turns a ring until the desk answers. A report is the same kind of
+   ask, so it wears the same ring. */
+.promote-submit.sending, .report-submit.sending { opacity: 1; cursor: progress; }
+.promote-submit .btn-spin, .report-submit .btn-spin {
   display: inline-block; vertical-align: -3px; margin-left: 8px;
   border-color: rgba(255, 255, 255, .4); border-top-color: #fff;
 }

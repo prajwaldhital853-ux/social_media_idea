@@ -239,11 +239,12 @@ export default function FeedScreen() {
   // Coming back to the app from another one is the site's tab wake, and it gets the
   // same answer: page one is re-read, so a like or a comment that landed while the app
   // sat in the background arrives as a number on the card rather than only as a row in
-  // a thread somebody has to open. The reader is left where they were reading, because
-  // the site does not move a woken page either.
+  // a thread somebody has to open. The reader is carried up with it, because the point
+  // of waking on the newest rows is to be looking at them.
   const wokeAt = useAppWake();
   useEffect(() => {
     if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
     void pull(false);
   }, [wokeAt, pull]);
 

@@ -4,6 +4,7 @@ import {
   Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Clipboard from 'expo-clipboard';
 import { useApp } from '../lib/AppContext';
 import { api } from '../lib/api';
 import { Person, mapPerson } from '../lib/feed';
@@ -176,10 +177,9 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
   };
 
   /**
-   * The app ships no clipboard of its own, so the two rows that need one — Copy, and
-   * Instagram, which takes no share from the web at all — go through the phone's own
-   * panel, where Copy and the chosen app both live. A panel the reader closed shared
-   * nobody and moves no number.
+   * Instagram takes no share from a page at all, so its row hands the whole thing to the
+   * phone's own panel, where the reader picks the app out of the list. A panel the reader
+   * closed shared nobody and moves no number.
    */
   const panel = async () => {
     try {
@@ -192,10 +192,16 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
     }
   };
 
+  /**
+   * The site's `copy()`: the link goes to the clipboard, the toast says so, and the
+   * dialog closes. Copying is not a share, so the number never moves for it, and a
+   * refused clipboard falls back to showing the link instead of swallowing the tap.
+   */
   const plainCopy = async () => {
     try {
-      const done = await Share.share({ url, message: url });
-      if (done.action === 'sharedAction') onToast(t('linkCopied'));
+      await Clipboard.setStringAsync(url);
+      onToast(t('linkCopied'));
+      onClose();
     } catch {
       onToast(url);
     }

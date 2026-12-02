@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
@@ -49,7 +49,7 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
   };
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={() => { if (!sending) onClose(); }}>
       <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: pop, backgroundColor: 'rgba(91,112,131,0.4)', paddingBottom: pad }]}>
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
         <Animated.View style={[s.card, { backgroundColor: theme.paper, borderColor: theme.line, opacity: pop }]}>
@@ -86,10 +86,15 @@ export default function ReportSheet({ targetType, targetId, onClose, onToast }: 
             />
             <Pressable
               onPress={() => void submit()}
-              style={({ pressed }) => [s.submit, { backgroundColor: theme.brand }, pressed ? s.submitPressed : null, sending ? s.dim : null]}
+              disabled={sending}
+              style={({ pressed }) => [s.submit, { backgroundColor: theme.brand }, pressed ? s.submitPressed : null]}
               accessibilityRole="button"
+              accessibilityState={{ disabled: sending, busy: sending }}
             >
-              <Text style={s.submitText}>{t('sendReport')}</Text>
+              {/* The site's button keeps its words, stays lit and turns a ring while the
+                  desk is still deciding — so the tap is never mistaken for nothing. */}
+              <Text style={s.submitText}>{sending ? t('sending') : t('sendReport')}</Text>
+              {sending && <ActivityIndicator size="small" color="#FFFFFF" />}
             </Pressable>
           </ScrollView>
         </Animated.View>
@@ -118,8 +123,7 @@ const s = StyleSheet.create({
     minHeight: 84, marginTop: 12, borderRadius: 10, borderWidth: 1,
     padding: 12, fontSize: 14, textAlignVertical: 'top',
   },
-  submit: { marginTop: 10, borderRadius: 8, paddingVertical: 11, alignItems: 'center', backgroundColor: '#B63740' },
+  submit: { marginTop: 10, borderRadius: 8, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#B63740' },
   submitPressed: { opacity: 0.85 },
-  dim: { opacity: 0.5 },
   submitText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });

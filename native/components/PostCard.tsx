@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api } from '../lib/api';
@@ -281,13 +282,13 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
     });
   };
 
-  /** The app carries no clipboard, so the share sheet's own Copy does the job. */
+  /** The same three lines the site's Copy runs: write, say so, and name the link if writing was refused. */
   const copyLink = async () => {
     setMenuAt(null);
     const url = `${API_BASE}/post/${post.id}`;
     try {
-      const done = await Share.share({ url });
-      if (done.action === 'sharedAction') onToast(t('linkCopied'));
+      await Clipboard.setStringAsync(url);
+      onToast(t('linkCopied'));
     } catch {
       onToast(url);
     }
