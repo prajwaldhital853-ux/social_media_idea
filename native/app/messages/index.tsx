@@ -12,7 +12,7 @@ import ChatPeopleSheet from '../../components/chat/PeopleSheet';
 import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { ON_BRAND } from '../../lib/chat';
-import useKeyboardBand from '../../lib/useKeyboardBand';
+import useKeyboardLift from '../../lib/useKeyboardLift';
 import {
   hideConversation, loadFeatureLock, loadInbox, loadInboxMore, pullBadge,
   showToast, startChat, useChatStore,
@@ -33,11 +33,11 @@ export default function MessagesInbox() {
   const [fresh, setFresh] = useState(false);
   const meId = me ? String(me.id) : '';
 
-  // The same reading of the keys the comment sheet and the share sheet already take:
-  // the window tells how much of them it gave up on its own, and only the rest is
-  // lifted here. iOS is handed the whole move by the avoider, so it takes none.
-  const strip = useKeyboardBand();
-  const lift = Platform.OS === 'ios' ? 0 : strip.pad;
+  // The same reading the thread takes: the column says how much of the keys the
+  // platform gave up on its own and only the rest is lifted here. iOS is handed the
+  // whole move by the avoider, so it takes none.
+  const strip = useKeyboardLift();
+  const lift = Platform.OS === 'ios' ? 0 : strip.lift;
 
   useEffect(() => {
     if (!meId) return;

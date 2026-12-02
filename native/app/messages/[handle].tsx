@@ -16,7 +16,7 @@ import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { API_BASE } from '../../lib/api';
 import { chat as doors } from '../../lib/chat';
-import useKeyboardBand from '../../lib/useKeyboardBand';
+import useKeyboardLift from '../../lib/useKeyboardLift';
 import {
   capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
@@ -65,9 +65,9 @@ export default function ChatScreen() {
   const [screen, setScreen] = useState({ width: 0, height: 0 });
   const [asked, setAsked] = useState(false);
 
-  // The same reading every other surface in the app takes of the keys: what the
-  // window already gave up, and what is left to lift.
-  const band = useKeyboardBand();
+  // The keys' height and the lift this column still owes for them, both asked of the
+  // column's own layout instead of the screen's. See lib/useKeyboardLift.
+  const band = useKeyboardLift();
   const kb = band.keyboard;
 
   const list = useRef<ScrollView | null>(null);
@@ -181,7 +181,7 @@ export default function ChatScreen() {
   // KeyboardAvoidingView, which measures the same overlap itself and glides
   // through it, so the strip under the composer is only ever drawn on Android.
   // Two lifts at once is what sends a field flying past the keys.
-  const pad = Platform.OS === 'ios' ? 0 : band.pad;
+  const pad = Platform.OS === 'ios' ? 0 : band.lift;
   const keys = Platform.OS === 'ios' ? Math.max(0, kb - insets.bottom) : pad;
   const seat = kb ? 0 : insets.bottom;
 
