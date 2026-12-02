@@ -357,54 +357,8 @@ export default function CommentSheet({
 
   const append = (token: string) => {
     setText(prev => (prev && !prev.endsWith(' ') ? `${prev} ${token}` : prev + token));
-    // The site's two steps, in the order it takes them: `appendToken` asks for the caret
-    // back on the spot and `insertEmoji` asks again on the frame after the draft changes.
     box.current?.focus();
-    requestAnimationFrame(() => box.current?.focus());
   };
-
-  /**
-   * The app's nearest spelling of the site's `onPointerDown={e => e.preventDefault()}`, which
-   * every control in the site's comment bar wears (`components/Comments.tsx`: the emoji chips,
-   * the word chips, the picker, the smiley, send, and each row's Like/Reply/dots): the tap
-   * belongs to the control and to nothing else, so the draft keeps its caret.
-   *
-   * `Pressable` marks its own view natively focusable unless told otherwise, which puts it in
-   * Android's focus chain at all. That is worth removing, but on its own it is not enough,
-   * because the phone drops the field for the touch of anything that is not it. The bar's own
-   * controls go further, below.
-   */
-  const holdFocus = { focusable: false } as const;
-
-  /**
-   * A chip's tap, taken at the press *in* rather than at its end.
-   *
-   * The keyboard cannot be kept from starting to hide; what can be kept is the press dying
-   * with the draft uninserted, and that is a layout matter rather than a focus one. The keys
-   * held `pad` of the panel up, so the moment they go the panel drops by that much, and the
-   * chip walks out from under the thumb before the finger lifts: no press, no emoji, and
-   * nothing to show for the tap but a keyboard vanishing. So the band is held while the field
-   * is in play, and the caret is asked back on the way *in*, while the keys are still up and
-   * their hiding is cancelled instead of chased.
-   */
-  const holdPress = { ...holdFocus, onPressIn: () => box.current?.focus() } as const;
-
-  /**
-   * Whether the reader is in the field. The freeze is released once a beat after they are
-   * not, so a tap on the thread still puts the keys away and the thread still takes the room
-   * back, while a tap on a chip, whose blur and refocus land in the same beat, never loses it.
-   */
-  const [typing, setTyping] = useState(false);
-  const [held, setHeld] = useState(false);
-  const lastPad = useRef(0);
-  useEffect(() => { if (pad > 0) lastPad.current = pad; }, [pad]);
-  useEffect(() => {
-    if (typing) { setHeld(true); return; }
-    const at = setTimeout(() => setHeld(false), 220);
-    return () => clearTimeout(at);
-  }, [typing]);
-  /** The lift the panel is drawn with: the keys' own, or the last one while the field holds. */
-  const band = held ? Math.max(pad, lastPad.current) : pad;
 
   const win = Dimensions.get('window');
   const quickKinds = [...mix, ...REACTIONS.map(r => r.kind).filter(k => mix.indexOf(k) < 0)];
@@ -455,7 +409,6 @@ export default function CommentSheet({
           <View style={s.meta}>
             <Text style={[s.time, { color: theme.muted }]}>{ago(c.ts, lang)}</Text>
             <Pressable
-              {...holdFocus}
               onPress={() => void toggleLike(c)}
               style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
               accessibilityRole="button"
@@ -467,7 +420,6 @@ export default function CommentSheet({
               </Text>
             </Pressable>
             <Pressable
-              {...holdFocus}
               onPress={() => startReply(c)}
               style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
               accessibilityRole="button"
@@ -477,7 +429,6 @@ export default function CommentSheet({
             </Pressable>
             {c.mine ? (
               <Pressable
-                {...holdFocus}
                 onPress={() => void remove(c)}
                 style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
                 accessibilityRole="button"
@@ -488,7 +439,6 @@ export default function CommentSheet({
             ) : me ? (
               <View ref={node => { dots.current[c.id] = node; }} style={s.dotWrap}>
                 <Pressable
-                  {...holdFocus}
                   onPress={() => {
                     if (menu?.id === c.id) { setMenu(null); return; }
                     const node = dots.current[c.id];
@@ -521,7 +471,6 @@ export default function CommentSheet({
           {replyTotal > 0 && (
             <>
               <Pressable
-                {...holdFocus}
                 onPress={() => void openReplies(c.id, !open)}
                 style={s.viewReplies}
                 accessibilityRole="button"
@@ -537,7 +486,7 @@ export default function CommentSheet({
                   {thread.map(reply => renderRow(reply, true, c.name || c.username))}
                   {!thread.length && loading ? <Text style={[s.time, { color: theme.muted }]}>…</Text> : null}
                   {replyTotal > thread.length ? (
-                    <Pressable {...holdFocus} onPress={() => void openReplies(c.id, true)} style={s.moreReplies}>
+                    <Pressable onPress={() => void openReplies(c.id, true)} style={s.moreReplies}>
                       <Text style={[s.viewRepliesText, { color: theme.muted }]}>
                         {`View more replies (${Math.max(0, replyTotal - thread.length)})`}
                       </Text>
@@ -641,18 +590,14 @@ export default function CommentSheet({
 
   const composer = me ? (
     <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
-      {/* `keyboardShouldPersistTaps="handled"` stops the scroller reading a tap on a chip as
-          "the reader tapped away from the field, put the keys away"; `holdFocus` stops the chip
-          itself from taking the caret. The site needs only the first because a web button can
-          be told not to move focus; an Android view has to be told it cannot hold it at all. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow} keyboardShouldPersistTaps="handled">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
         {shown.map(kind => (
-          <Pressable {...holdPress} key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={s.suggestEmojiText} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
           </Pressable>
         ))}
         {SUGGESTIONS.map(word => (
-          <Pressable {...holdPress} key={word} onPress={() => append(word)} style={[s.suggestChip, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Pressable key={word} onPress={() => append(word)} style={[s.suggestChip, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={[s.suggestChipText, { color: theme.ink }]}>{word}</Text>
           </Pressable>
         ))}
@@ -664,8 +609,7 @@ export default function CommentSheet({
             <Text style={{ color: theme.ink, fontWeight: '700' }}>{replyingTo.name}</Text>
           </Text>
           <Pressable
-            {...holdPress}
-            onPress={() => { setReplyingTo(null); setText(''); box.current?.focus(); }}
+            onPress={() => { setReplyingTo(null); setText(''); }}
             accessibilityRole="button"
             accessibilityLabel={t('cancel')}
           >
@@ -675,10 +619,10 @@ export default function CommentSheet({
       ) : null}
       {emojiOpen ? (
         <View style={[s.emojiPicker, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-          <ScrollView style={s.emojiScroll} keyboardShouldPersistTaps="handled">
+          <ScrollView style={s.emojiScroll}>
             <View style={s.emojiGrid}>
               {EMOJIS.map(em => (
-                <Pressable {...holdPress} key={em} onPress={() => append(em)} style={s.emojiCell}>
+                <Pressable key={em} onPress={() => append(em)} style={s.emojiCell}>
                   <Text style={s.emojiText} allowFontScaling={false}>{em}</Text>
                 </Pressable>
               ))}
@@ -699,8 +643,6 @@ export default function CommentSheet({
           autoCapitalize="sentences"
           autoCorrect
           blurOnSubmit={false}
-          onFocus={() => setTyping(true)}
-          onBlur={() => setTyping(false)}
           style={[
             s.field,
             { backgroundColor: theme.surface, color: theme.ink },
@@ -708,8 +650,7 @@ export default function CommentSheet({
           ]}
         />
         <Pressable
-          {...holdPress}
-          onPress={() => { setEmojiOpen(v => !v); box.current?.focus(); }}
+          onPress={() => setEmojiOpen(v => !v)}
           style={[s.iconAction, emojiOpen ? { backgroundColor: theme.brandTint } : null]}
           accessibilityRole="button"
           accessibilityLabel="Emoji"
@@ -717,7 +658,6 @@ export default function CommentSheet({
           <Icon name="smile" size={22} color={emojiOpen ? theme.brand : theme.muted} />
         </Pressable>
         <Pressable
-          {...holdPress}
           onPress={() => void send()}
           disabled={!text.trim() || sending}
           style={[s.iconAction, (!text.trim() || sending) ? s.dim : null]}
@@ -743,7 +683,7 @@ export default function CommentSheet({
         <ScrollView
           ref={scroll}
           style={s.list}
-          contentContainerStyle={[s.pageList, { paddingBottom: bar + band }]}
+          contentContainerStyle={[s.pageList, { paddingBottom: bar + pad }]}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => { if (menu) setMenu(null); }}
         >
@@ -756,7 +696,7 @@ export default function CommentSheet({
             field holds still while the keys push the band up. The thread reserves the
             bar's own measured height, because the suggestion row and the reply banner
             make it taller than the 84px the site's stylesheet names. */}
-        <View style={[s.pin, { bottom: band }]} onLayout={onBar}>
+        <View style={[s.pin, { bottom: pad }]} onLayout={onBar}>
           {composer}
         </View>
         {reporting !== null && (
@@ -776,7 +716,7 @@ export default function CommentSheet({
       <Animated.View
         pointerEvents={closing ? 'none' : 'auto'}
         onLayout={onLayout}
-        style={[s.overlay, { opacity: shade.current, paddingBottom: band }]}
+        style={[s.overlay, { opacity: shade.current, paddingBottom: pad }]}
       >
         <Pressable style={s.shade} onPress={requestClose} accessibilityLabel={t('close')} />
         <Animated.View
