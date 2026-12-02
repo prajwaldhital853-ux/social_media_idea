@@ -534,6 +534,7 @@ export default function MarketplaceScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           if (key !== '/marketplace') openWeb(key);
         }}
         unreadMsg={0}

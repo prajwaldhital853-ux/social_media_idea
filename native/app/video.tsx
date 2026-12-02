@@ -505,8 +505,8 @@ export default function ReelsScreen() {
     const promoId = post.promoId;
     const seed = post.text.trim() ? t('promoAsk', { text: post.text.trim().slice(0, 80) }) : t('promoAskBare');
     if (!me) { router.push('/'); return; }
-    openWeb(`/messages/${post.username}?text=${encodeURIComponent(seed)}${promoId ? `&promo=${promoId}` : ''}`);
-  }, [me, openWeb, router, t, track]);
+    router.push(`/messages/${post.username}?seed=${encodeURIComponent(seed)}${promoId ? `&promo=${promoId}` : ''}`);
+  }, [me, router, t, track]);
 
   // The app carries the person's own page, so the name and the face go there and the
   // paid tap is written down on the way.
@@ -793,6 +793,7 @@ export default function ReelsScreen() {
           if (key === '/video') return;
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}

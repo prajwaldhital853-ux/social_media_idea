@@ -344,7 +344,9 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const openAsk = () => {
     track('click');
     if (!me) { onNeedSignIn(); return; }
-    openWeb(`/messages/${post.username}?text=${encodeURIComponent(askText)}${promoId ? `&promo=${promoId}` : ''}`);
+    // The app has its own inbox now, so the paid tap stays inside it: the question and
+    // the campaign id ride the same params the site's thread reads.
+    router.push(`/messages/${post.username}?seed=${encodeURIComponent(askText)}${promoId ? `&promo=${promoId}` : ''}`);
   };
 
   // The campaign row the site prints inside its own disclosure.

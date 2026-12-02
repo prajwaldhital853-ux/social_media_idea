@@ -224,7 +224,8 @@ export default function ListingDetailScreen() {
     // credited to that listing's own run.
     const link = `${API_BASE}/marketplace/${row.id}`;
     const asked = `${t('listingAsk', { title: row.title })} ${link}`;
-    openWeb(`/messages/${seller?.username || row.sellerUsername || row.sellerId}?text=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
+    const handle = seller?.username || row.sellerUsername || String(row.sellerId);
+    router.push(`/messages/${handle}?seed=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
   };
 
   /** Reading the seller's own page off a paid listing is the answer the payer bought. */
@@ -703,6 +704,7 @@ export default function ListingDetailScreen() {
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/marketplace') { router.replace('/marketplace'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}

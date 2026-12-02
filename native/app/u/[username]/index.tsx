@@ -452,6 +452,7 @@ export default function ProfileScreen() {
             if (key === '/video') { router.push('/video'); return; }
             if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
             if (key === '/marketplace') { router.push('/marketplace'); return; }
+            if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
             openWeb(key);
           }}
           unreadMsg={0}
@@ -602,7 +603,7 @@ export default function ProfileScreen() {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => { if (!me) { router.push('/'); return; } openWeb(`/messages/${person.username}`); }}
+                  onPress={() => { if (!me) { router.push('/'); return; } router.push(`/messages/${person.username}`); }}
                   style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}
                 >
                   <Icon name="msg" size={15} color={theme.ink} />
@@ -1029,6 +1030,7 @@ export default function ProfileScreen() {
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}

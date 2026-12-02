@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { BOTTOM_BAR, BottomNav } from '../../components/Chrome';
 import ChatInboxRow from '../../components/chat/InboxRow';
 import ChatPeopleSheet from '../../components/chat/PeopleSheet';
 import ChatToast from '../../components/chat/Toast';
@@ -224,6 +225,21 @@ export default function MessagesInbox() {
             />
           </>
         )}
+
+        {/* The site keeps the tab strip on the inbox and drops it only inside a thread,
+            so the bar belongs here: the reader leaves by a tab, not by hunting a back. */}
+        <BottomNav
+          active="/messages"
+          onTab={(key) => {
+            if (key === '/messages') return;
+            if (key === '/') { router.push('/feed'); return; }
+            if (key === '/video') { router.push('/video'); return; }
+            if (key === '/marketplace') { router.push('/marketplace'); return; }
+            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); }
+          }}
+          unreadMsg={store.unread}
+          feedNew={0}
+        />
       </SafeAreaView>
 
       {picker && me && (
@@ -233,7 +249,8 @@ export default function MessagesInbox() {
           onSelect={(person) => { setPicker(false); openThread(person.username); }}
         />
       )}
-      <ChatToast />
+      {/* The pill clears the tab strip it now sits over. */}
+      <ChatToast offset={BOTTOM_BAR} />
     </KeyboardAvoidingView>
   );
 }
