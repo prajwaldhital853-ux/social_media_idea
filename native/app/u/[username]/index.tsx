@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Dimensions, Image, Linking, Modal, Pressable, RefreshControl,
+  Dimensions, Image, Linking, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -9,6 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../../components/Chrome';
 import AccountSwitch from '../../../components/AccountSwitch';
 import CreateChooser from '../../../components/CreateChooser';
+import CropSheet, { type CropSheetHandle } from '../../../components/CropSheet';
 import FeedSkeleton, { ShimmerClock } from '../../../components/FeedSkeleton';
 import Avatar from '../../../components/Avatar';
 import Icon from '../../../components/Icon';
@@ -16,12 +17,14 @@ import MenuSheet from '../../../components/MenuSheet';
 import NoticeBanner from '../../../components/NoticeBanner';
 import Popover, { type Anchor } from '../../../components/Popover';
 import PostCard from '../../../components/PostCard';
+import ShotViewer from '../../../components/ShotViewer';
 import SiteFooter from '../../../components/SiteFooter';
 import VerifiedBadge from '../../../components/VerifiedBadge';
 import { useApp } from '../../../lib/AppContext';
 import { API_BASE, ApiError, api, mediaUrl, type Page, type Query } from '../../../lib/api';
 import { ago, compact, mapPerson, mapPost, type NoticeRow, type Person, type Post } from '../../../lib/feed';
 import { askGraph, cellFor, setGraph, tapFollow, tapUnfollow, useGraph } from '../../../lib/graph';
+import { takePostDraft, takeProfileDraft } from '../../../lib/draftMedia';
 import { COVER_EDGE, pickPicture, refusalOf } from '../../../lib/pickMedia';
 
 /**
@@ -83,6 +86,28 @@ interface Shelf<T> {
 
 const EMPTY: Shelf<never> = { rows: [], cursor: null, done: false, loaded: false };
 
+/**
+ * A quiet re-read of a shelf the reader already pulled deeper keeps the tail: the
+ * site's refreshing pass lays the newest page over the head and leaves the rows
+ * underneath, because a list that shortens under a phone reader throws them to
+ * the top of the page.
+ */
+const restack = <T extends { id: number }>(
+  prev: Shelf<T>,
+  fresh: T[],
+  page: { next_cursor?: string | null; has_more?: boolean },
+  size: number,
+): Shelf<T> => {
+  if (prev.rows.length <= size) return mergeShelf(prev, fresh, page, true);
+  const held = new Set(fresh.map(r => r.id));
+  return {
+    rows: [...fresh, ...prev.rows.slice(size).filter(r => !held.has(r.id))],
+    cursor: prev.cursor,
+    done: prev.done,
+    loaded: true,
+  };
+};
+
 /** One shelf page lands: a first read replaces the rows, a cursor page appends the new ones. */
 const mergeShelf = <T extends { id: number }>(
   prev: Shelf<T>,
@@ -142,7 +167,7 @@ export default function ProfileScreen() {
   const [follows, setFollows] = useState<Person[]>([]);
   const [limit, setLimit] = useState(POST_PAGE);
   const [paging, setPaging] = useState(false);
-  const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
+  const [zoom, setZoom] = useState<{ src: string; caption: string; shots?: { src: string; caption: string }[] } | null>(null);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -151,9 +176,12 @@ export default function ProfileScreen() {
   const [toast, setToast] = useState('');
   const menuBtn = useRef<React.ComponentRef<typeof View> | null>(null);
   const scroller = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const cropper = useRef<CropSheetHandle>(null);
   const tabsY = useRef(0);
   const busy = useRef(false);
   const gen = useRef(0);
+  /** Shelves live through a quiet re-read of the row, so they count their own resets. */
+  const shelfGen = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const screen = Dimensions.get('window');
 
@@ -194,9 +222,9 @@ export default function ProfileScreen() {
   }, [username, me]);
 
   /** One shelf, read straight through the site's own doors. */
-  const pullShelf = useCallback(async (which: Tab, cursor?: string | null) => {
+  const pullShelf = useCallback(async (which: Tab, cursor?: string | null, top?: boolean) => {
     if (!username || which === 'about') return;
-    const mine = gen.current;
+    const mine = shelfGen.current;
     const first = !cursor;
     busy.current = true;
     setPaging(true);
@@ -217,18 +245,24 @@ export default function ProfileScreen() {
     if (cursor) q.cursor = cursor;
     try {
       const page = await api.get<Page<Record<string, unknown>>>(path, q);
-      if (mine !== gen.current) return;
+      if (mine !== shelfGen.current) return;
       if (which === 'listings') {
         const fresh = (page.results || []) as unknown as ListingRow[];
-        setListings(prev => mergeShelf(prev, fresh, page, first));
+        setListings(prev => (top
+          ? restack(prev, fresh, page, GRID_PAGE)
+          : mergeShelf(prev, fresh, page, first)));
       } else {
         const fresh = (page.results || []).map(mapPost);
-        if (which === 'posts') setPosts(prev => mergeShelf(prev, fresh, page, first));
-        else if (which === 'reels') setReels(prev => mergeShelf(prev, fresh, page, first));
-        else setPhotos(prev => mergeShelf(prev, fresh, page, first));
+        const size = which === 'posts' ? POST_PAGE : GRID_PAGE;
+        const next = (prev: Shelf<Post>) => (top
+          ? restack(prev, fresh, page, size)
+          : mergeShelf(prev, fresh, page, first));
+        if (which === 'posts') setPosts(prev => next(prev));
+        else if (which === 'reels') setReels(prev => next(prev));
+        else setPhotos(prev => next(prev));
       }
     } catch {
-      if (mine !== gen.current) return;
+      if (mine !== shelfGen.current) return;
       if (which === 'posts') setPosts(prev => ({ ...prev, loaded: true }));
       else if (which === 'reels') setReels(prev => ({ ...prev, loaded: true }));
       else if (which === 'photos') setPhotos(prev => ({ ...prev, loaded: true }));
@@ -248,9 +282,24 @@ export default function ProfileScreen() {
       .catch(() => setFollows([]));
   }, [username]);
 
+  /**
+   * The row a card took out comes out of every shelf this page holds, and the counter on
+   * the head follows it — `removeListRow` and `bumpStats` in the site's `deletePost`. The
+   * pictures and the reels are filtered too because a post with a photo on it was standing
+   * on the photos grid as well.
+   */
+  const forget = useCallback((postId: number) => {
+    const out = (prev: Shelf<Post>) => ({ ...prev, rows: prev.rows.filter(p => p.id !== postId) });
+    setPosts(out);
+    setReels(out);
+    setPhotos(out);
+    setStats(prev => ({ ...prev, posts: Math.max(0, prev.posts - 1) }));
+  }, []);
+
   // A new username resets the page: the row is read again and every shelf,
   // the open tab and the window start over.
   useEffect(() => {
+    shelfGen.current += 1;
     loadPerson();
     setTab('posts');
     setOrder('latest');
@@ -276,15 +325,47 @@ export default function ProfileScreen() {
   }, [stage, tab, order, locked, posts.loaded, reels.loaded, photos.loaded, listings.loaded, follows.length]);
 
   // A return to this screen is the site's pull: the row and the open shelf are
-  // re-read, so a follow answered elsewhere lands as a number on the stats.
+  // re-read, so a follow answered elsewhere lands as a number on the stats. A row
+  // the editor saved arrives at once, the way the site merges its patch response,
+  // and a picture that moved costs the cached shelves their pages.
   const arrivedAt = useRef(0);
   useFocusEffect(useCallback(() => {
+    const saved = takeProfileDraft<ProfileRow>(username);
+    if (saved) {
+      arrivedAt.current = Date.now();
+      setPerson(prev => (prev ? { ...prev, ...saved.row } : prev));
+      loadPerson(true);
+      if (saved.pictures) {
+        setPosts(EMPTY);
+        setReels(EMPTY);
+        setPhotos(EMPTY);
+      }
+      return;
+    }
+    // A card the composer saved is folded into the shelves that hold it, which is what
+    // `merge({ posts: [mapPost(row)] })` does on the site. A shelf keeps the row only as
+    // long as the row still belongs there: an edit that took the video out of a post
+    // takes the post out of the reels grid with it.
+    const edited = takePostDraft();
+    if (edited) {
+      arrivedAt.current = Date.now();
+      const { row } = edited;
+      const stays = (keep: boolean) => (prev: Shelf<Post>) => ({
+        ...prev,
+        rows: prev.rows.flatMap(p => (p.id !== row.id ? [p] : keep ? [row] : [])),
+      });
+      setPosts(prev => ({ ...prev, rows: prev.rows.map(p => (p.id === row.id ? row : p)) }));
+      setReels(stays(row.media.some(m => m.kind === 'video')));
+      setPhotos(stays(row.media.some(m => m.kind === 'image')));
+      showToast(edited.line);
+      return;
+    }
     if (Date.now() - arrivedAt.current < 1500) return;
     arrivedAt.current = Date.now();
     loadPerson(true);
-    if (tab === 'posts') void pullShelf('posts');
+    if (tab !== 'about' && !(tab === 'listings' && locked)) void pullShelf(tab, null, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadPerson, tab, pullShelf]));
+  }, [loadPerson, tab, pullShelf, username, locked]));
 
   const refresh = () => {
     setLimit(tab === 'posts' ? POST_PAGE : GRID_PAGE);
@@ -374,21 +455,25 @@ export default function ProfileScreen() {
   };
 
   /**
-   * A cover chosen on the phone, at the web's own 1600 edge, through the same two
-   * doors: `POST /api/uploads/` for the bytes and a JSON patch for the row. The
-   * server hangs a feed post on a new picture, so the shelf is read again.
+   * A cover chosen on the phone, framed in the web's own crop sheet, at the web's
+   * own 1600 edge, through the same two doors: `POST /api/uploads/` for the bytes
+   * and a JSON patch for the row. The server hangs a feed post on a new picture,
+   * so every cached shelf starts over.
    */
   const raiseCover = async () => {
     if (coverBusy) return;
     setCoverBusy(true);
     try {
-      const got = await pickPicture(COVER_EDGE, 'cover');
+      const got = await pickPicture(COVER_EDGE, 'cover', 10, undefined, (still) =>
+        cropper.current?.crop({ ...still, max: COVER_EDGE }) || Promise.resolve(null));
       if (!got) return;
       await api.patch(`/api/profiles/${username}/`, { cover_url: got.url });
       setPerson(prev => (prev ? { ...prev, cover_url: got.url } : prev));
       showToast(t('profileUpdated'));
       loadPerson(true);
-      void pullShelf('posts');
+      setPosts(EMPTY);
+      setReels(EMPTY);
+      setPhotos(EMPTY);
     } catch (err) {
       const line = err instanceof ApiError && err.detail
         ? err.detail
@@ -451,6 +536,7 @@ export default function ProfileScreen() {
             if (key === '/video') { router.push('/video'); return; }
             if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
             if (key === '/marketplace') { router.push('/marketplace'); return; }
+            if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
             openWeb(key);
           }}
           unreadMsg={0}
@@ -601,7 +687,7 @@ export default function ProfileScreen() {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => { if (!me) { router.push('/'); return; } openWeb(`/messages/${person.username}`); }}
+                  onPress={() => { if (!me) { router.push('/'); return; } router.push(`/messages/${person.username}`); }}
                   style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}
                 >
                   <Icon name="msg" size={15} color={theme.ink} />
@@ -741,6 +827,7 @@ export default function ProfileScreen() {
                     onToast={showToast}
                     onNeedSignIn={() => router.push('/')}
                     onBlock={(authorId) => setPosts(prev => ({ ...prev, rows: prev.rows.filter(p => p.authorId !== authorId) }))}
+                    onDeleted={forget}
                   />
                 ))}
                 {paging && <ShimmerClock><FeedSkeleton /></ShimmerClock>}
@@ -756,10 +843,17 @@ export default function ProfileScreen() {
           ) : (
             <View style={s.market}>
               {shownListings.map(l => {
-                const img = (l.images || []).slice().sort((a, b) => a.position - b.position)[0];
+                const ordered = (l.images || []).slice().sort((a, b) => a.position - b.position);
+                const img = ordered[0];
                 const held = own && (l.status === 'removed' || l.status === 'hidden');
                 const made = new Date(l.created_at);
                 const shot = img ? mediaUrl(img.url) : null;
+                // The ad's whole shelf, so opening one picture walks to the next the way the
+                // listing page's own viewer does.
+                const shots = ordered
+                  .map(i => mediaUrl(i.url))
+                  .filter((u): u is string => !!u)
+                  .map(src => ({ src, caption: l.title }));
                 return (
                   <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push(`/marketplace/${l.id}`)} style={[s.marketCard, { borderColor: theme.line, backgroundColor: theme.paper }]}>
                     <View style={[s.marketMedia, { backgroundColor: theme.surface }]}>
@@ -767,7 +861,7 @@ export default function ProfileScreen() {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={t('viewFull')}
-                          onPress={() => setZoom({ src: shot, caption: l.title })}
+                          onPress={() => setZoom({ src: shot, caption: l.title, shots })}
                           style={StyleSheet.absoluteFill}
                         >
                           <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="contain" />
@@ -1021,6 +1115,7 @@ export default function ProfileScreen() {
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}
@@ -1028,6 +1123,7 @@ export default function ProfileScreen() {
       />
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => loadPerson(true)} />
       <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
+      <CropSheet ref={cropper} />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
 
       {menuAt && (
@@ -1055,15 +1151,10 @@ export default function ProfileScreen() {
       )}
 
       {zoom && (
-        <Modal visible transparent onRequestClose={() => setZoom(null)} statusBarTranslucent>
-          <View style={s.lightbox}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => setZoom(null)} style={s.lightboxClose} hitSlop={6}>
-              <Icon name="x" size={22} color="#FFFFFF" />
-            </Pressable>
-            <Image source={{ uri: zoom.src }} style={s.lightboxImg} resizeMode="contain" />
-            <Text style={s.lightboxCaption}>{zoom.caption}</Text>
-          </View>
-        </Modal>
+        <ShotViewer
+          shots={zoom.shots?.length ? zoom.shots : [{ src: zoom.src, caption: zoom.caption }]}
+          onClose={() => setZoom(null)}
+        />
       )}
     </View>
   );
@@ -1294,18 +1385,4 @@ const s = StyleSheet.create({
   },
   menuItem: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 7 },
   menuItemText: { fontSize: 13 },
-  lightbox: { flex: 1, backgroundColor: 'rgba(8, 10, 12, 0.92)', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  lightboxClose: {
-    position: 'absolute',
-    top: 54,
-    right: 18,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxImg: { width: '100%', height: '78%' },
-  lightboxCaption: { color: 'rgba(255, 255, 255, 0.82)', fontSize: 13.5, textAlign: 'center' },
 });

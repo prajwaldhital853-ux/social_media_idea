@@ -17,6 +17,7 @@ import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
 import { mapPost, type Post } from '../lib/feed';
 import { readSaves } from '../lib/graph';
+import { takePostDraft } from '../lib/draftMedia';
 import { pullBadge, startChat, useChatStore } from '../lib/chatStore';
 import useAppWake from '../lib/useAppWake';
 
@@ -251,10 +252,19 @@ export default function FeedScreen() {
   // Every arrival at Home is a fresh reading rather than a replay of the ids the last
   // visit left behind. A cold open has already asked, so only a return re-pulls.
   useFocusEffect(useCallback(() => {
+    // A card the composer just saved is painted with the row the server answered, the way
+    // the site folds its patch response into the open list, and this arrival is the fresh
+    // reading — a re-pull would shuffle page one under the reader for nothing.
+    const saved = takePostDraft();
+    if (saved) {
+      setList(prev => ({ ...prev, rows: prev.rows.map(p => (p.id === saved.row.id ? saved.row : p)) }));
+      showToast(saved.line);
+      return;
+    }
     if (Date.now() - pulledAt.current < 1500) return;
     flat.current?.scrollToOffset({ offset: 0, animated: false });
     void pull(false);
-  }, [pull]));
+  }, [pull, showToast]));
 
   // Coming back to the app from another one is the site's tab wake, and it gets the
   // same answer: page one is re-read, so a like or a comment that landed while the app
@@ -319,11 +329,14 @@ export default function FeedScreen() {
   const dropAuthor = useCallback((authorId: number) => {
     setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.authorId !== authorId) }));
   }, []);
+  const forget = useCallback((postId: number) => {
+    setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.id !== postId) }));
+  }, []);
   // The card is memoised, so the row builder itself has to hold still while the
   // list scrolls; otherwise every frame re-renders every card on screen.
   const rowFor = useCallback(({ item }: { item: Post }) => (
-    <PostCard post={item} onToast={showToast} onNeedSignIn={signIn} onBlock={dropAuthor} />
-  ), [showToast, signIn, dropAuthor]);
+    <PostCard post={item} onToast={showToast} onNeedSignIn={signIn} onBlock={dropAuthor} onDeleted={forget} />
+  ), [showToast, signIn, dropAuthor, forget]);
   const rows = list.rows.slice(0, limit);
   const fillingList = filling && rows.length === 0;
   const hasMore = limit < list.rows.length || !list.done;

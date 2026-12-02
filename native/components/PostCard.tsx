@@ -19,6 +19,9 @@ import CommentSheet from './CommentSheet';
 import MediaViewer from './MediaViewer';
 import ReactorsSheet from './ReactorsSheet';
 import ReportSheet from './ReportSheet';
+import PromoteSheet from './PromoteSheet';
+import { useConfirm } from '../lib/ConfirmHost';
+import { openPromo, pullPromos, usePromos } from '../lib/promos';
 import { useShare } from '../lib/ShareHost';
 
 /**
@@ -61,6 +64,8 @@ interface Props {
   featured?: boolean;
   /** The comments button on that page walks down to the thread instead of raising a sheet. */
   onOpenThread?: () => void;
+  /** The row this card took out of the list, so the page can lower its own counter. */
+  onDeleted?: (postId: number) => void;
 }
 
 /**
@@ -142,11 +147,15 @@ function usePop(from = 0.92) {
   return { press, style: { transform: [{ scale: v }] } };
 }
 
-function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread }: Props) {
-  const { theme, me, lang, t, suspensionLock } = useApp();
+function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread, onDeleted }: Props) {
+  const { theme, me, lang, t, featureLock, suspensionLock } = useApp();
   const router = useRouter();
   const share = useShare();
+  const confirm = useConfirm();
   useGraph();
+  // The card's owner menu is built from the campaigns this seat ordered, so the rows are
+  // read once and every card on the shelf answers from them.
+  usePromos();
   const [live, setLive] = useState<Record<string, Cell>>({});
   const [added, setAdded] = useState(0);
   const [shares, setShares] = useState(post.shareCount);
@@ -157,6 +166,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const [viewer, setViewer] = useState<number | null>(null);
   const [reactors, setReactors] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [promoting, setPromoting] = useState(false);
   const menuBtn = useRef<React.ComponentRef<typeof View>>(null);
   const whyBtn = useRef<React.ComponentRef<typeof View>>(null);
   const followPop = usePop();
@@ -191,6 +201,11 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
     if (me) readSaves();
   }, [me]);
 
+  // The seat's own campaigns, read once for every card on the shelf.
+  useEffect(() => {
+    if (me) void pullPromos(String(me.id));
+  }, [me]);
+
   const own = !!me && me.id === post.authorId;
   // A suspended post leaves every reader's view and stays for its author as the
   // reminder of why. The server closes every door through it, so the card names the
@@ -203,6 +218,14 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   };
   const promo = post.promo;
   const promoId = post.promoId;
+  // The owner's menu is written from the campaigns this seat ordered, the way the market
+  // page writes its own: a post with a run on it is not bought twice, one that is still
+  // with the desk says so, and an edit under a live campaign would change what people are
+  // being shown without a fresh review.
+  const campaign = own ? openPromo(post.id) : undefined;
+  const waiting = campaign?.status === 'pending' ? campaign : undefined;
+  const editOff = campaign ? { msg: t('promoEditHold', { what: t('dpost') }) } : null;
+  const promoOff = featureLock('promotion');
   const paid = !!promo || post.promoted;
   const media = post.media;
   const total = cellOf('p').n + media.reduce((n, _, i) => n + cellOf(i).n, 0);
@@ -330,6 +353,39 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
     }
   };
 
+  /**
+   * The composer, opened over this row. The site hands the same draft to the same form;
+   * the app's composer is a page, so the post's id rides along as the parameter that
+   * turns a publish into a PATCH.
+   */
+  const editPost = () => {
+    router.push(`/create?post=${post.id}`);
+  };
+
+  /** The same answers the market page gives for an advert's own campaign. */
+  const askPromote = () => {
+    if (suspOff) { onToast(suspOff.msg); return; }
+    if (promoOff) { onToast(promoOff.msg); return; }
+    if (waiting) { onToast(t('promoWaiting', { what: t('dpost') })); return; }
+    setPromoting(true);
+  };
+
+  /**
+   * The row leaves once the server has it, rather than at the tap as on the site: the two
+   * refusals the site's snapshot exists to undo, a campaign and a suspension, are both
+   * answered here before anything moves, so what is left is a write that either lands or
+   * says why it did not.
+   */
+  const del = async () => {
+    if (campaign) { onToast(t('promoDeleteHold')); return; }
+    try {
+      await api.del(`/api/posts/${post.id}/`);
+      onDeleted?.(post.id);
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.detail : 'The post is still up.');
+    }
+  };
+
   const openTag = (token: string) => {
     if (token.startsWith('#')) router.push(`/search?q=${encodeURIComponent(token)}`);
     else router.push(`/u/${token.slice(1)}`);
@@ -344,7 +400,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const openAsk = () => {
     track('click');
     if (!me) { onNeedSignIn(); return; }
-    openWeb(`/messages/${post.username}?text=${encodeURIComponent(askText)}${promoId ? `&promo=${promoId}` : ''}`);
+    router.push(`/messages/${post.username}?seed=${encodeURIComponent(askText)}${promoId ? `&promo=${promoId}` : ''}`);
   };
 
   // The campaign row the site prints inside its own disclosure.
@@ -373,6 +429,28 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
     if (featured) { onOpenThread?.(); return; }
     setThread(v => !v);
   };
+
+  /**
+   * The site's grey-with-a-reason row: a door the desk or a campaign closed keeps its
+   * place in the menu and answers with the sentence, which is what tells the author to
+   * end the run before editing rather than leaving them to guess at a missing button.
+   */
+  const menuRow = (label: string, run: () => void, off?: { msg: string } | null, danger?: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!off }}
+      onPress={() => {
+        setMenuAt(null);
+        if (off) { onToast(off.msg); return; }
+        run();
+      }}
+      style={s.menuItem}
+    >
+      <Text allowFontScaling={false} style={[s.menuText, { color: off ? theme.muted : danger ? theme.brand : theme.ink }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
 
   if (promoHidden) return null;
   const win = Dimensions.get('window');
@@ -589,6 +667,13 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
             <Pressable accessibilityRole="button" onPress={() => void copyLink()} style={s.menuItem}>
               <Text allowFontScaling={false} style={[s.menuText, { color: theme.ink }]}>{t('copyLink')}</Text>
             </Pressable>
+            {own && !me?.private && (!campaign || waiting) && menuRow(
+              t('promote'),
+              askPromote,
+              promoOff || suspOff,
+            )}
+            {own && menuRow(t('edit'), editPost, editOff || suspOff)}
+            {own && menuRow(t('del'), () => confirm.ask(t('confirmDelete'), () => void del()), suspOff, true)}
             {!own && (
               <Pressable
                 accessibilityRole="button"
@@ -680,6 +765,14 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
           targetType="post"
           targetId={String(post.id)}
           onClose={() => setReporting(false)}
+          onToast={onToast}
+        />
+      )}
+
+      {promoting && (
+        <PromoteSheet
+          postId={post.id}
+          onClose={() => setPromoting(false)}
           onToast={onToast}
         />
       )}

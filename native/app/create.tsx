@@ -4,7 +4,7 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Circle, Svg } from 'react-native-svg';
 import Avatar from '../components/Avatar';
@@ -14,9 +14,10 @@ import Icon from '../components/Icon';
 import Popover, { type Anchor } from '../components/Popover';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
-import { fmtDur } from '../lib/feed';
+import { fmtDur, mapPost, type MediaCell } from '../lib/feed';
 import { SHIPPED, fetchLimits, type Limits } from '../lib/limits';
-import { takeCreateDraft } from '../lib/draftMedia';
+import { setPostDraft, takeCreateDraft } from '../lib/draftMedia';
+import { openPromo } from '../lib/promos';
 import { pickAttachments, type Attachment } from '../lib/pickMedia';
 import useKeyboardBand from '../lib/useKeyboardBand';
 
@@ -70,9 +71,30 @@ function Reveal({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * The row's own pictures, carried back into the composer's shelf. Their `src` is the
+ * absolute address the site sends on a PATCH, and the server reads it as the same url it
+ * stored, so an edit that leaves a photo alone does not re-upload it.
+ */
+const carried = (cells: MediaCell[]): Attachment[] =>
+  cells
+    .filter(m => m.src && /^https?:/i.test(m.src))
+    .map(m => ({
+      uri: m.src,
+      url: m.src,
+      kind: m.kind,
+      width: m.width || 0,
+      height: m.height || 0,
+      duration: m.duration || 0,
+    }));
+
 export default function CreatePost() {
-  const { me, booted, mode, theme } = useApp();
+  const { me, booted, mode, theme, t } = useApp();
   const router = useRouter();
+  const params = useLocalSearchParams<{ post?: string | string[] }>();
+  // `openComposer(post.id)` on the site hands the same form the row being edited. Here the
+  // card pushes this page with the id, and the form writes a PATCH instead of a POST.
+  const editing = Number(Array.isArray(params.post) ? params.post[0] : params.post) || 0;
   const insets = useSafeAreaInsets();
   const band = useKeyboardBand();
   const screen = Dimensions.get('window');
@@ -130,6 +152,30 @@ export default function CreatePost() {
     }
   }, []);
 
+  // The row being edited, read at the door the post page reads it. Whatever the reader
+  // last typed is thrown away on purpose: an edit opens with what the server has.
+  useEffect(() => {
+    if (!editing) return undefined;
+    let alive = true;
+    setBusy(true);
+    api.get<Record<string, unknown>>(`/api/posts/${editing}/`)
+      .then((row) => {
+        if (!alive) return;
+        const fresh = mapPost(row);
+        const cells = carried(fresh.media);
+        setText(fresh.text);
+        setMedia(cells);
+        setKind(cells.some(m => m.kind === 'video') ? 'reel' : 'post');
+      })
+      .catch((err) => {
+        if (!alive) return;
+        showToast(err instanceof ApiError && err.detail ? err.detail : 'This post could not be opened.');
+      })
+      .finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+
   useEffect(() => {
     let alive = true;
     void fetchLimits().then((row) => { if (alive) setLimits(row); });
@@ -173,6 +219,13 @@ export default function CreatePost() {
 
   const publish = async (which: 'post' | 'reel') => {
     if (!me || !canPost) return;
+    // The same wall the site puts up before it rewrites the row: a campaign is still
+    // buying reach for what the desk approved, and an edit would change what people are
+    // being shown without a fresh review. The draft stays on the screen either way.
+    if (editing && openPromo(editing)) {
+      showToast(t('promoEditHold', { what: t('dpost') }));
+      return;
+    }
     if (which === 'reel' && clips === 0) {
       setError('Attach a video first to publish a reel.');
       return;
@@ -183,23 +236,35 @@ export default function CreatePost() {
     setEscapable(false);
     setProgress(PUBLISHING);
     escapeAt.current = setTimeout(() => setEscapable(true), 5000);
-    const line = which === 'reel' ? 'Reel published.' : 'Post published.';
+    const line = editing ? 'Post updated.' : which === 'reel' ? 'Reel published.' : 'Post published.';
+    const cells = media
+      .filter((m) => /^https?:/i.test(m.url))
+      .map((m) => ({
+        kind: m.kind,
+        url: m.url,
+        duration: m.duration,
+        ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
+      }));
     try {
-      await api.post('/api/posts/', {
-        text: text.trim(),
-        audience,
-        mood: mood || '',
-        place: place || '',
-        category: hashtagOf(text),
-        media: media
-          .filter((m) => /^https?:/i.test(m.url))
-          .map((m) => ({
-            kind: m.kind,
-            url: m.url,
-            duration: m.duration,
-            ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
-          })),
-      });
+      if (editing) {
+        // The words and the pictures, and nothing else. The site's composer sends these
+        // two on an edit and leaves the audience, the feeling, the place and the hashtag
+        // the first publish chose alone, and the server leaves whatever it is not told.
+        const row = await api.patch<Record<string, unknown>>(`/api/posts/${editing}/`, {
+          text: text.trim(),
+          media: cells,
+        });
+        setPostDraft({ row: mapPost(row), line });
+      } else {
+        await api.post('/api/posts/', {
+          text: text.trim(),
+          audience,
+          mood: mood || '',
+          place: place || '',
+          category: hashtagOf(text),
+          media: cells,
+        });
+      }
       if (escapeAt.current) clearTimeout(escapeAt.current);
       if (dismissed.current) {
         setProgress(null);
@@ -210,6 +275,13 @@ export default function CreatePost() {
       // The site hands the reader home with the toast still standing. The app's bar
       // belongs to the page it was raised on, so the words ride along with them.
       leave.current = setTimeout(() => {
+        // An edit goes back to the card it came from, which takes the saved row out of
+        // the draft and paints itself with it.
+        if (editing) {
+          if (router.canGoBack()) router.back();
+          else router.replace('/feed');
+          return;
+        }
         router.replace({ pathname: '/feed', params: { flashed: line } });
       }, 700);
     } catch (err) {
@@ -245,11 +317,11 @@ export default function CreatePost() {
             <Icon name="back" size={22} color={theme.ink} />
           </Pressable>
           <Text allowFontScaling={false} numberOfLines={1} style={[st.title, { color: theme.ink }]}>
-            {kind === 'reel' ? 'Create reel' : 'Create post'}
+            {editing ? t('editPost') : kind === 'reel' ? 'Create reel' : 'Create post'}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Post"
+            accessibilityLabel={editing ? t('save') : 'Post'}
             disabled={!canPost}
             onPress={() => { void publish(kind); }}
             style={({ pressed }) => [st.send, {
@@ -258,7 +330,9 @@ export default function CreatePost() {
               shadowColor: theme.brandRing,
             }]}
           >
-            <Text allowFontScaling={false} style={[st.sendText, { color: theme.onBrand }]}>Post</Text>
+            <Text allowFontScaling={false} style={[st.sendText, { color: theme.onBrand }]}>
+              {editing ? t('save') : 'Post'}
+            </Text>
           </Pressable>
         </View>
 
@@ -274,24 +348,28 @@ export default function CreatePost() {
             />
             <View style={st.authorCopy}>
               <Text allowFontScaling={false} numberOfLines={1} style={[st.authorName, { color: theme.ink }]}>{me.name}</Text>
-              <Pressable
-                ref={chip}
-                accessibilityRole="button"
-                accessibilityLabel="Audience"
-                onPress={() => {
-                  if (audienceAt) { setAudienceAt(null); return; }
-                  chip.current?.measureInWindow((x, y, w, h) => setAudienceAt({ x, y, w, h }));
-                }}
-                style={[st.audience, { borderColor: theme.line, backgroundColor: theme.surface }]}
-              >
-                <Icon name={audience === 'public' ? 'globe' : 'users'} size={12} color={theme.muted} />
-                <Text allowFontScaling={false} style={[st.audienceText, { color: theme.muted }]}>
-                  {audience === 'public' ? 'Public' : 'Followers'}
-                </Text>
-                <View style={st.audienceChev}>
-                  <Icon name="chev" size={11} color={theme.muted} />
-                </View>
-              </Pressable>
+              {/* An edit rewrites the words and the pictures, which is all the site's
+                  composer lets it rewrite. The audience a post went out to stays put. */}
+              {!editing && (
+                <Pressable
+                  ref={chip}
+                  accessibilityRole="button"
+                  accessibilityLabel="Audience"
+                  onPress={() => {
+                    if (audienceAt) { setAudienceAt(null); return; }
+                    chip.current?.measureInWindow((x, y, w, h) => setAudienceAt({ x, y, w, h }));
+                  }}
+                  style={[st.audience, { borderColor: theme.line, backgroundColor: theme.surface }]}
+                >
+                  <Icon name={audience === 'public' ? 'globe' : 'users'} size={12} color={theme.muted} />
+                  <Text allowFontScaling={false} style={[st.audienceText, { color: theme.muted }]}>
+                    {audience === 'public' ? 'Public' : 'Followers'}
+                  </Text>
+                  <View style={st.audienceChev}>
+                    <Icon name="chev" size={11} color={theme.muted} />
+                  </View>
+                </Pressable>
+              )}
             </View>
           </View>
 
@@ -308,7 +386,7 @@ export default function CreatePost() {
             style={[st.text, { color: theme.ink }]}
           />
 
-          {(!!mood || !!place) && (
+          {!editing && (!!mood || !!place) && (
             <View style={st.chips}>
               {!!mood && (
                 <View style={[st.chip, { backgroundColor: theme.brandTint, borderColor: theme.brandRing }]}>
@@ -430,23 +508,25 @@ export default function CreatePost() {
               </Pressable>
             )}
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Location"
-              onPress={() => { setPanel((p) => (p === 'location' ? null : 'location')); setPlaceDraft(place); }}
-              style={({ pressed }) => [st.addonRow, (panel === 'location' || pressed) ? { backgroundColor: theme.tint } : null]}
-            >
-              <Bubble size={38} radius={19} id="addon-place" from="#ff6b5e" to="#e02d3c">
-                <Icon name="pin" size={20} color="#FFFFFF" />
-              </Bubble>
-              <View style={st.addonCopy}>
-                <Text allowFontScaling={false} style={[st.addonTitle, { color: theme.ink }]}>Location</Text>
-                <Text allowFontScaling={false} numberOfLines={1} style={[st.addonSub, { color: theme.muted }]}>{place || 'Tag a place'}</Text>
-              </View>
-              <View style={[st.chevWrap, { transform: [{ rotate: panel === 'location' ? '90deg' : '-90deg' }] }]}>
-                <Icon name="chev" size={16} color={panel === 'location' ? theme.brand : theme.muted} />
-              </View>
-            </Pressable>
+            {!editing && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Location"
+                onPress={() => { setPanel((p) => (p === 'location' ? null : 'location')); setPlaceDraft(place); }}
+                style={({ pressed }) => [st.addonRow, (panel === 'location' || pressed) ? { backgroundColor: theme.tint } : null]}
+              >
+                <Bubble size={38} radius={19} id="addon-place" from="#ff6b5e" to="#e02d3c">
+                  <Icon name="pin" size={20} color="#FFFFFF" />
+                </Bubble>
+                <View style={st.addonCopy}>
+                  <Text allowFontScaling={false} style={[st.addonTitle, { color: theme.ink }]}>Location</Text>
+                  <Text allowFontScaling={false} numberOfLines={1} style={[st.addonSub, { color: theme.muted }]}>{place || 'Tag a place'}</Text>
+                </View>
+                <View style={[st.chevWrap, { transform: [{ rotate: panel === 'location' ? '90deg' : '-90deg' }] }]}>
+                  <Icon name="chev" size={16} color={panel === 'location' ? theme.brand : theme.muted} />
+                </View>
+              </Pressable>
+            )}
             {panel === 'location' && (
               <Reveal>
                 <View style={st.placeForm}>
@@ -504,25 +584,27 @@ export default function CreatePost() {
               </Reveal>
             )}
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Feeling/activity"
-              onPress={() => setPanel((p) => (p === 'feeling' ? null : 'feeling'))}
-              style={({ pressed }) => [st.addonRow, (panel === 'feeling' || pressed) ? { backgroundColor: theme.tint } : null]}
-            >
-              <Bubble size={38} radius={19} id="addon-mood" from="#ffc24d" to="#f59e0b">
-                <Icon name="smile" size={20} color="#FFFFFF" />
-              </Bubble>
-              <View style={st.addonCopy}>
-                <Text allowFontScaling={false} style={[st.addonTitle, { color: theme.ink }]}>Feeling/activity</Text>
-                <Text allowFontScaling={false} numberOfLines={1} style={[st.addonSub, { color: theme.muted }]}>
-                  {mood ? `${moodMeta?.emoji || '🙂'} feeling ${mood}` : 'How are you feeling?'}
-                </Text>
-              </View>
-              <View style={[st.chevWrap, { transform: [{ rotate: panel === 'feeling' ? '90deg' : '-90deg' }] }]}>
-                <Icon name="chev" size={16} color={panel === 'feeling' ? theme.brand : theme.muted} />
-              </View>
-            </Pressable>
+            {!editing && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Feeling/activity"
+                onPress={() => setPanel((p) => (p === 'feeling' ? null : 'feeling'))}
+                style={({ pressed }) => [st.addonRow, (panel === 'feeling' || pressed) ? { backgroundColor: theme.tint } : null]}
+              >
+                <Bubble size={38} radius={19} id="addon-mood" from="#ffc24d" to="#f59e0b">
+                  <Icon name="smile" size={20} color="#FFFFFF" />
+                </Bubble>
+                <View style={st.addonCopy}>
+                  <Text allowFontScaling={false} style={[st.addonTitle, { color: theme.ink }]}>Feeling/activity</Text>
+                  <Text allowFontScaling={false} numberOfLines={1} style={[st.addonSub, { color: theme.muted }]}>
+                    {mood ? `${moodMeta?.emoji || '🙂'} feeling ${mood}` : 'How are you feeling?'}
+                  </Text>
+                </View>
+                <View style={[st.chevWrap, { transform: [{ rotate: panel === 'feeling' ? '90deg' : '-90deg' }] }]}>
+                  <Icon name="chev" size={16} color={panel === 'feeling' ? theme.brand : theme.muted} />
+                </View>
+              </Pressable>
+            )}
             {panel === 'feeling' && (
               <Reveal>
                 <View style={st.moods}>
