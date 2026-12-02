@@ -119,6 +119,10 @@ export default function MarketplaceScreen() {
   const ask = useCallback(async (stamp: string, f: Filters, next: string | null) => {
     const mine = gen.current;
     busy.current = true;
+    // Stamped when the wire is touched, not when it answers: arriving on this screen
+    // fires the effect and the focus beat together, and two identical pulls of page
+    // one is one pull too many.
+    pulledAt.current = Date.now();
     if (next) setPaging(true); else setFilling(true);
     const q: Query = {};
     if (f.mine) q.mine = f.mine;
@@ -145,14 +149,15 @@ export default function MarketplaceScreen() {
           failed: false,
         };
       });
-      pulledAt.current = Date.now();
     } catch {
       if (mine !== gen.current || stamp !== atRef.current) return;
       setGrid(prev => ({ ...prev, loaded: true, failed: true }));
     } finally {
       busy.current = false;
       if (next) setPaging(false);
-      else if (stamp === atRef.current) {
+      // Only the newest pull owns the spinner. A request that was overtaken leaves it
+      // to the one that overtook it, which clears it on its own way out.
+      if (mine === gen.current) {
         setFilling(false);
         setRefreshing(false);
       }
@@ -487,6 +492,7 @@ export default function MarketplaceScreen() {
 
       <FlatList
         ref={flat}
+        style={st.fill}
         numColumns={2}
         data={shown}
         keyExtractor={(item) => String(item.id)}
@@ -534,7 +540,6 @@ export default function MarketplaceScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
-          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           if (key !== '/marketplace') openWeb(key);
         }}
         unreadMsg={0}
@@ -594,6 +599,9 @@ function split(stamp: string, signed: boolean): Filters {
 
 const st = StyleSheet.create({
   screen: { flex: 1 },
+  // The tab strip follows the list in the flow, so the list has to be told to hold the
+  // whole gap: a short shelf otherwise parks the bar in the middle of the screen.
+  fill: { flex: 1 },
   // .market-view .home-header-row: 8px over the row, 12 to the sides, 4 under.
   header: {
     flexDirection: 'row',

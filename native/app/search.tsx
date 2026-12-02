@@ -242,7 +242,10 @@ export default function SearchScreen() {
       </View>
 
       {!normalized ? (
-        <ScrollView contentContainerStyle={[st.recent, { paddingBottom: 24 + insets.bottom }]}>
+        <ScrollView
+          style={st.fill}
+          contentContainerStyle={[st.recent, { paddingBottom: 24 + insets.bottom }]}
+        >
           <Text allowFontScaling={false} style={[st.recentTitle, { color: theme.ink }]}>{t('recentSearches')}</Text>
           {history.length ? history.map(term => (
             <View key={term} style={st.recentRow}>
@@ -282,6 +285,7 @@ export default function SearchScreen() {
         </ScrollView>
       ) : (
         <FlatList
+          style={st.fill}
           data={shownPosts}
           keyExtractor={(item) => `p${item.id}`}
           keyboardShouldPersistTaps="always"
@@ -368,6 +372,8 @@ export default function SearchScreen() {
 
 const st = StyleSheet.create({
   screen: { flex: 1 },
+  // A short answer has to hold the gap anyway, or what sits under it rides up.
+  fill: { flex: 1 },
   // .search-detail-header: a column of 10px, 14px to the sides, 14px under the field.
   head: {
     gap: 10,
