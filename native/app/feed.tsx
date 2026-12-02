@@ -415,6 +415,7 @@ export default function FeedScreen() {
       <BottomNav
         active="/"
         onTab={(key) => {
+          if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
           if (key !== '/') openWeb(key);
         }}

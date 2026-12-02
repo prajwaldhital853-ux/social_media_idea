@@ -59,6 +59,11 @@ interface Props {
   emptyLabel?: string;
   /** The dark viewer paints white ink over the picture, the way the media page does. */
   onDark?: boolean;
+  /**
+   * The reel shelf's disc: the same verb in the shape the rail gives it, with the
+   * count hanging underneath rather than beside it, and the tray the shelf wears.
+   */
+  rail?: boolean;
   /** False while the reader has no seat: a tap then asks for one. */
   signedIn: boolean;
   /**
@@ -85,6 +90,7 @@ export default function ReactionBar({
   small = false,
   emptyLabel = '',
   onDark = false,
+  rail = false,
   signedIn,
   lock = null,
   onToast,
@@ -153,13 +159,28 @@ export default function ReactionBar({
   // A plain like on the dark plate reads lifted toward the sky, and the other
   // four wear the pale rose the media page gives them.
   const ink = kind
-    ? onDark
-      ? (kind === 'like' ? '#9CC3FF' : '#FFD9DC')
+    ? onDark || rail
+      ? (kind === 'like' ? (rail ? '#5B9BFF' : '#9CC3FF') : (rail ? '#FF5D6C' : '#FFD9DC'))
       : (kind === 'like' ? theme.titleLink : theme.brand)
-    : (onDark ? '#FFFFFF' : theme.actionInk);
+    : (onDark || rail ? '#FFFFFF' : theme.actionInk);
+  // The rail tells a felt reaction by its ring rather than by filling the disc.
+  const railBorder = !kind
+    ? 'rgba(255,255,255,.16)'
+    : kind === 'like' ? 'rgba(91,155,255,.55)' : 'rgba(255,93,108,.55)';
+
+  const glyph = (
+    showMix && mix.length ? (
+      <ReactionMix kinds={mix} size={rail ? 19 : (small ? 16 : 19)} />
+    ) : kind && kind !== 'like' && !likeOnly ? (
+      <ReactionArt kind={kind} size={rail ? 24 : (small ? 18 : 24)} />
+    ) : (
+      <Icon name="thumb" size={rail ? 21 : (small ? 17 : 22)} color={ink} />
+    )
+  );
+  const tally = count > 0 ? compact(count) : emptyLabel;
 
   return (
-    <View ref={box} style={small ? s.wrapSmall : s.wrap}>
+    <View ref={box} style={rail ? s.wrapRail : (small ? s.wrapSmall : s.wrap)}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={likeOnly ? t('like') : t(kind || 'like')}
@@ -178,27 +199,40 @@ export default function ReactionBar({
           // rather than clearing, so the first tap always means the same thing.
           onReact(kind || 'like');
         }}
-        style={({ pressed }) => [
-          s.trigger,
-          small ? s.triggerSmall : null,
-          {
-            opacity: lock ? 0.45 : pressed ? 0.95 : 1,
-            transform: [{ scale: pressed && !lock ? 0.95 : 1 }],
-          },
-        ]}
+        style={({ pressed }) => rail
+          ? [
+            s.railTrigger,
+            {
+              opacity: lock ? 0.45 : 1,
+              transform: [{ scale: pressed && !lock ? 0.92 : 1 }],
+            },
+          ]
+          : [
+            s.trigger,
+            small ? s.triggerSmall : null,
+            {
+              opacity: lock ? 0.45 : pressed ? 0.95 : 1,
+              transform: [{ scale: pressed && !lock ? 0.95 : 1 }],
+            },
+          ]}
       >
-        <Animated.View style={{ transform: [{ scale: punch }] }}>
-          {showMix && mix.length ? (
-            <ReactionMix kinds={mix} size={small ? 16 : 19} />
-          ) : kind && kind !== 'like' && !likeOnly ? (
-            <ReactionArt kind={kind} size={small ? 18 : 24} />
-          ) : (
-            <Icon name="thumb" size={small ? 17 : 22} color={ink} />
-          )}
-        </Animated.View>
-        <Text allowFontScaling={false} style={[s.label, small ? s.labelSmall : null, { color: ink }]}>
-          {count > 0 ? compact(count) : emptyLabel}
-        </Text>
+        {rail ? (
+          <>
+            <View style={[s.disc, { borderColor: railBorder }]}>
+              <Animated.View style={{ transform: [{ scale: punch }] }}>{glyph}</Animated.View>
+            </View>
+            <Text allowFontScaling={false} style={[s.railLabel, { color: '#FFFFFF' }]}>
+              {tally}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Animated.View style={{ transform: [{ scale: punch }] }}>{glyph}</Animated.View>
+            <Text allowFontScaling={false} style={[s.label, small ? s.labelSmall : null, { color: ink }]}>
+              {tally}
+            </Text>
+          </>
+        )}
       </Pressable>
 
       {tray && (
@@ -212,8 +246,8 @@ export default function ReactionBar({
                   left: tray.left,
                   top: tray.top,
                   width: trayWidth,
-                  backgroundColor: theme.paper,
-                  borderColor: theme.line,
+                  backgroundColor: rail ? '#15181E' : theme.paper,
+                  borderColor: rail ? 'rgba(255,255,255,.14)' : theme.line,
                   opacity: trayRise,
                   transform: [
                     { translateY: trayRise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
@@ -228,6 +262,7 @@ export default function ReactionBar({
                   index={i}
                   kind={r.kind}
                   picked={kind === r.kind}
+                  onDark={rail}
                   onPick={() => { onReact(r.kind); close(); }}
                 />
               ))}
@@ -243,11 +278,13 @@ function TrayItem({
   kind,
   index,
   picked,
+  onDark = false,
   onPick,
 }: {
   kind: ReactionKind;
   index: number;
   picked: boolean;
+  onDark?: boolean;
   onPick: () => void;
 }) {
   const { theme, t } = useApp();
@@ -284,7 +321,15 @@ function TrayItem({
       </Animated.View>
       <Text
         allowFontScaling={false}
-        style={[s.itemLabel, { color: picked ? theme.brand : theme.ink }, picked ? { fontWeight: '800' } : null]}
+        style={[
+          s.itemLabel,
+          {
+            color: picked
+              ? (onDark ? '#FF5D6C' : theme.brand)
+              : (onDark ? '#F2F4F7' : theme.ink),
+          },
+          picked ? { fontWeight: '800' } : null,
+        ]}
       >
         {t(kind)}
       </Text>
@@ -369,6 +414,32 @@ const s = StyleSheet.create({
   summaryText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
 
   wrapSmall: { alignItems: 'center' },
+  wrapRail: { alignItems: 'center' },
+  /** The disc plus the 15px band its count hangs in. */
+  railTrigger: { width: 42, height: 57, alignItems: 'center' },
+  disc: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,12,16,.45)',
+  },
+  railLabel: {
+    position: 'absolute',
+    bottom: 0,
+    left: -8,
+    width: 58,
+    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '700',
+    lineHeight: 11,
+    fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0,0,0,.85)',
+    textShadowRadius: 4,
+    textShadowOffset: { width: 0, height: 1 },
+  },
   trigger: {
     minWidth: 0,
     minHeight: 44,

@@ -12,7 +12,7 @@ const Clock = createContext<Animated.Value | null>(null);
 const BAND = 150;
 const TRAVEL = 360;
 
-function Bar({ width, height, round = 8 }: { width: number | `${number}%`; height: number; round?: number }) {
+export function SkeletonBar({ width, height, round = 8 }: { width: number | `${number}%`; height: number; round?: number }) {
   const { theme } = useApp();
   const t = useContext(Clock);
   /**
@@ -45,16 +45,16 @@ export default function FeedSkeleton() {
   return (
     <View style={[s.card, { backgroundColor: theme.paper, borderColor: theme.line }]}>
       <View style={s.head}>
-        <Bar width={44} height={44} round={22} />
+        <SkeletonBar width={44} height={44} round={22} />
         <View style={s.lines}>
-          <Bar width="62%" height={11} />
-          <Bar width="40%" height={9} />
+          <SkeletonBar width="62%" height={11} />
+          <SkeletonBar width="40%" height={9} />
         </View>
       </View>
-      <Bar width="100%" height={180} round={12} />
+      <SkeletonBar width="100%" height={180} round={12} />
       <View style={s.lines}>
-        <Bar width="88%" height={11} />
-        <Bar width="64%" height={9} />
+        <SkeletonBar width="88%" height={11} />
+        <SkeletonBar width="64%" height={9} />
       </View>
     </View>
   );

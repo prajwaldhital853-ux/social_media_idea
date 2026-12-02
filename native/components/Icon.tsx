@@ -149,6 +149,20 @@ const ART: Record<string, Paint> = {
     </>
   ),
   play: (c) => <Path fill={c} d="M8 5.4v13.2c0 .8.9 1.3 1.6.9l10.4-6.6c.6-.4.6-1.3 0-1.7L9.6 4.5C8.9 4.1 8 4.6 8 5.4z" />,
+  /** The triangle a tapped clip flashes, at the site's own sharp corners. */
+  reelPlay: (c) => <Path fill={c} d="M8 5.5v13l11-6.5L8 5.5z" />,
+  /** The two bars a held clip wears, from the site's AutoVideo PAUSE_SVG. */
+  pause: (c) => <Path fill={c} d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" />,
+  sound: (c) => (
+    <Path fill={c} d="M4 9v6h4l5 4V5L8 9H4zm11.5 3c0-1.77-1-3.29-2.5-4.03v8.06c1.5-.74 2.5-2.26 2.5-4.03zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+  ),
+  soundOff: (c) => (
+    <Path fill={c} d="M4 9v6h4l5 4V5L8 9H4zm12.5 3l2.1-2.1 1.4 1.4L18 13.4l2 2-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2-2.1-2.1 1.4-1.4 2.1 2.1z" />
+  ),
+  /** The twin chevrons a double tap flashes on the side it rewound or jumped. */
+  seekBack: (c) => <Path fill={c} d="M11 12l8.5-6v12L11 12zm-7 0l8.5-6v12L4 12z" />,
+  seekFwd: (c) => <Path fill={c} d="M4 6l8.5 6L4 18V6zm9.5 6L22 6v12l-8.5-6z" />,
+
   photo: (c) => (
     <>
       <Path stroke={c} strokeWidth={1.8} fill="none" d="M4 8.5A2.5 2.5 0 0 1 6.5 6h11A2.5 2.5 0 0 1 20 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 15.5v-7z" />

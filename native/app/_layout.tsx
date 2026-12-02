@@ -48,6 +48,8 @@ function Screens() {
           <Stack.Screen name="signup" />
           <Stack.Screen name="forgot" />
           <Stack.Screen name="feed" />
+          {/* `.reels-frame` is the black the shelf sits in, so the route behind it is too. */}
+          <Stack.Screen name="video" options={{ contentStyle: { backgroundColor: '#000000' } }} />
           <Stack.Screen name="post/[id]" />
           <Stack.Screen name="u/[username]/index" />
           <Stack.Screen name="u/[username]/followers" />

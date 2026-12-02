@@ -97,6 +97,21 @@ const idOf = (v: unknown): string => (v === null || v === undefined ? '' : Strin
 
 const challengeOf = (row: Record<string, unknown>): string => idOf(row.challenge);
 
+/**
+ * The doors the Admin can shut, and what the reader is told when one is shut. The
+ * same five switches the console's features desk writes, read from the same
+ * `GET /api/meta/` row the member site reads.
+ */
+const OFF_KEYS = {
+  marketplace: 'off_marketplace',
+  video: 'off_video',
+  wallet: 'off_wallet',
+  messages: 'off_messages',
+  promotion: 'off_promotion',
+} as const;
+
+export type FeatureName = keyof typeof OFF_KEYS;
+
 function authFromData(row: Record<string, unknown>, status: number): AuthResult {
   const out: AuthResult = { ok: status < 400, detail: typeof row.detail === 'string' ? row.detail : undefined };
   const challenge = challengeOf(row);
@@ -128,6 +143,12 @@ interface AppCtx {
   setMode(mode: Mode): void;
   t(key: TranslationKey, vars?: Record<string, unknown>): string;
   /**
+   * The doors the Admin closes, in the words the site uses. A closed door keeps its
+   * place on the screen and answers a touch with the sentence rather than a write the
+   * server has already refused, which is the site's own `aria-disabled` + toast pair.
+   */
+  featureLock(key: FeatureName): { msg: string } | null;
+  /**
    * The doors a suspended row closes, in the words the site uses. A row the console
    * took down stays readable for its author as a reminder and the server refuses
    * every change through it, so the card names the refusal instead of sending a
@@ -157,6 +178,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [lang, setLangState] = useState<'en' | 'ne'>('en');
   const [mode, setModeState] = useState<Mode>('light');
+  const [features, setFeatures] = useState<Record<string, boolean>>({});
   const theme = mode === 'dark' ? dark : light;
 
   useEffect(() => {
@@ -171,6 +193,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const saved = await AsyncStorage.getItem(MODE_KEY);
         if (saved === 'dark' || saved === 'light') setModeState(saved);
       } catch { /* nothing kept yet */ }
+      try {
+        const row = await api.get<{ features?: Record<string, unknown> }>('/api/meta/');
+        const table = row?.features;
+        if (table && typeof table === 'object') {
+          const next: Record<string, boolean> = {};
+          for (const [key, value] of Object.entries(table)) next[key] = value !== false;
+          setFeatures(next);
+        }
+      } catch { /* a meta read that failed leaves every door open, as on the site */ }
       try {
         const row = await api.get<Me>('/api/auth/me/');
         if (row && typeof row.id === 'number') setMe(row);
@@ -331,6 +362,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMe(null);
   }, []);
 
+  const featureLock = useCallback((key: FeatureName) => {
+    // Only an explicit `false` closes a door. A meta read that never happened must
+    // not grey a feature out, because the server would still take the write.
+    if (features[key] !== false) return null;
+    return { msg: t(OFF_KEYS[key]) };
+  }, [features, t]);
+
   const suspensionLock = useCallback((kind: 'post' | 'listing' | 'comment', status?: string) => {
     if (status !== 'hidden' && status !== 'removed') return null;
     const what = t(kind === 'listing' ? 'dlisting' : kind === 'comment' ? 'dcomment' : 'dpost');
@@ -338,9 +376,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [t]);
 
   const value = useMemo(() => ({
-    booted, me, lang, mode, theme, setLang, setMode, t, suspensionLock,
+    booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock,
     signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut,
-  }), [booted, me, lang, mode, theme, setLang, setMode, t, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

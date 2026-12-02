@@ -118,18 +118,33 @@ const TABS: { key: string; label: 'home' | 'video' | 'messages' | 'marketplace' 
   { key: '/me', label: 'profile', icon: 'user' },
 ];
 
+// The reels shelf repaints the bar over its own black page. `.reels-nav .mobile-nav`
+// re-declares the palette in place, so the tab strip goes dark with it.
+const NAV_DARK = {
+  paper: '#0B0D10',
+  ink: '#F2F4F7',
+  muted: '#A6ADB6',
+  line: 'rgba(255,255,255,.1)',
+  brand: '#FF5D6C',
+  surface: 'rgba(255,255,255,.07)',
+  tint: 'rgba(255,255,255,.06)',
+};
+
 export function BottomNav({
   active,
   onTab,
   unreadMsg,
   feedNew,
+  onDark,
 }: {
   active: string;
   onTab: (key: string) => void;
   unreadMsg: number;
   feedNew: number;
+  onDark?: boolean;
 }) {
-  const { theme, t } = useApp();
+  const { theme: base, t } = useApp();
+  const theme = onDark ? { ...base, ...NAV_DARK } : base;
   const insets = useSafeAreaInsets();
   return (
     <View
