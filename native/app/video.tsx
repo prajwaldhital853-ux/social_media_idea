@@ -533,7 +533,6 @@ export default function ReelsScreen() {
         <ReelPlayer
           src={item.media.src}
           duration={item.media.duration}
-          ratio={item.media.width && item.media.height ? item.media.width / item.media.height : undefined}
           active={i === index}
           rate={rate}
           onSurfaceTap={() => setMenuFor(null)}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
@@ -14,14 +14,15 @@ import Icon from './Icon';
  * clip with the sound off until it is handed a gesture, which is why AutoVideo carries
  * a `needGesture` fallback; a phone's own player answers for itself, so the clip here
  * starts as it was written to be heard.
+ *
+ * The picture is never cropped or zoomed to fill the slide: a clip plays at the shape
+ * it was uploaded in and the slide's own black stands as the bands above and below it.
  */
 
 interface Props {
   src: string;
   /** The length the upload recorded, so the bar has a span before the clip speaks. */
   duration?: number;
-  /** Width over height as the upload recorded it, so the box is right before metadata lands. */
-  ratio?: number;
   /** Whether this is the slide the reader is looking at. */
   active: boolean;
   /** Playback speed. Absent means 1x, and a change lands on a clip already running. */
@@ -41,7 +42,7 @@ interface Props {
 type Zone = 'left' | 'right';
 
 export default function ReelPlayer({
-  src, duration, ratio, active, rate = 1, onLongPress, onSurfaceTap, onBuffering,
+  src, duration, active, rate = 1, onLongPress, onSurfaceTap, onBuffering,
 }: Props) {
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(src, p => {
@@ -52,14 +53,6 @@ export default function ReelPlayer({
   const [muted, setMuted] = useState(false);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(duration || 0);
-  // A clip shot wider than the screen keeps its whole picture and takes the bars; one
-  // taller than it fills the screen and loses the edges. Only the clip's own metadata
-  // knows the first half and only the laid-out box knows the second, so the shape the
-  // upload recorded stands in until the clip speaks.
-  const [fit, setFit] = useState<'cover' | 'contain'>(() => {
-    const win = Dimensions.get('window');
-    return ratio && ratio < win.width / win.height ? 'contain' : 'cover';
-  });
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<Zone | null>(null);
   const box = useRef({ w: 0, h: 0 });
@@ -75,13 +68,6 @@ export default function ReelPlayer({
   // tear the listener down and put it back on the wire mid-playback.
   const buffering = useRef(onBuffering);
   buffering.current = onBuffering;
-
-  const measure = useCallback(() => {
-    const size = player.videoTrack?.size;
-    const { w, h } = box.current;
-    if (!size || !size.width || !size.height || !w || !h) return;
-    setFit(size.width / size.height < w / h ? 'contain' : 'cover');
-  }, [player]);
 
   // The reel on screen is the reel being watched. A clip the reader stopped themselves
   // stays stopped when they scroll back to it, as it does on the site.
@@ -101,24 +87,20 @@ export default function ReelPlayer({
   useEffect(() => {
     const status = player.addListener('statusChange', e => {
       buffering.current?.(e.status === 'loading');
-      if (e.status === 'readyToPlay') measure();
     });
-    const track = player.addListener('videoTrackChange', () => measure());
     const load = player.addListener('sourceLoad', e => {
       setTotal(e.duration || duration || 0);
       setCurrent(0);
-      measure();
     });
     const playingChange = player.addListener('playingChange', e => setPlaying(e.isPlaying));
     const time = player.addListener('timeUpdate', e => setCurrent(e.currentTime));
     return () => {
       status.remove();
-      track.remove();
       load.remove();
       playingChange.remove();
       time.remove();
     };
-  }, [player, measure, duration]);
+  }, [player, duration]);
 
   useEffect(() => () => {
     if (tapTimer.current) clearTimeout(tapTimer.current);
@@ -205,7 +187,6 @@ export default function ReelPlayer({
       style={s.wrap}
       onLayout={e => {
         box.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
-        measure();
       }}
     >
       <Pressable
@@ -224,7 +205,7 @@ export default function ReelPlayer({
         <VideoView
           player={player}
           nativeControls={false}
-          contentFit={fit}
+          contentFit="contain"
           surfaceType="textureView"
           fullscreenOptions={{ enable: false }}
           onFirstFrameRender={() => buffering.current?.(false)}
@@ -298,7 +279,7 @@ export default function ReelPlayer({
 }
 
 const s = StyleSheet.create({
-  // `.auto-video`: the slide's whole box, black behind the bars a wide clip takes.
+  // `.auto-video`: the slide's whole box, black behind the bands a clip takes.
   wrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000000' },
 
   // `.av-flash`
