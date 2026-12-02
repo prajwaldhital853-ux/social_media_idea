@@ -792,6 +792,7 @@ export default function ReelsScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') return;
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/marketplace') { router.push('/marketplace'); return; }
           openWeb(key);
         }}
         unreadMsg={0}

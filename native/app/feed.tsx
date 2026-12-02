@@ -327,7 +327,7 @@ export default function FeedScreen() {
       <Notice
         message={tab === 'following' && quiet ? t('followingQuiet') : t('followingEmpty')}
         action={t('findPeople')}
-        onAction={() => openWeb('/explore')}
+        onAction={() => router.push('/search')}
       />
     );
   };
@@ -346,7 +346,7 @@ export default function FeedScreen() {
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <TopBar
         onDrawer={() => setDrawer(true)}
-        onSearch={() => openWeb('/explore')}
+        onSearch={() => router.push('/search')}
         onBell={() => openWeb('/notifications')}
         unread={0}
       />
@@ -417,6 +417,7 @@ export default function FeedScreen() {
         onTab={(key) => {
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
+          if (key === '/marketplace') { router.push('/marketplace'); return; }
           if (key !== '/') openWeb(key);
         }}
         unreadMsg={0}

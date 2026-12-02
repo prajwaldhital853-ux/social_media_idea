@@ -240,7 +240,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <TopBar
         onDrawer={() => setDrawer(true)}
-        onSearch={() => openWeb('/explore')}
+        onSearch={() => router.push('/search')}
         onBell={() => openWeb('/notifications')}
         unread={0}
       />
@@ -434,6 +434,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
         onTab={(key) => {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/marketplace') { router.push('/marketplace'); return; }
           openWeb(key);
         }}
         unreadMsg={0}

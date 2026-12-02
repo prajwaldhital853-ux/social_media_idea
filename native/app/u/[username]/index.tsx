@@ -387,7 +387,7 @@ export default function ProfileScreen() {
         <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
         <TopBar
           onDrawer={() => setDrawer(true)}
-          onSearch={() => openWeb('/explore')}
+          onSearch={() => router.push('/search')}
           onBell={() => openWeb('/notifications')}
           unread={0}
         />
@@ -406,7 +406,7 @@ export default function ProfileScreen() {
           ) : (
             <>
               <Text style={[s.missingText, { color: theme.muted }]}>{t('noUser')}</Text>
-              <Pressable accessibilityRole="link" onPress={() => openWeb('/explore')} hitSlop={8}>
+              <Pressable accessibilityRole="link" onPress={() => router.push('/search')} hitSlop={8}>
                 <Text style={[s.missingLink, { color: theme.brand }]}>{t('search')}</Text>
               </Pressable>
             </>
@@ -418,6 +418,7 @@ export default function ProfileScreen() {
             if (key === '/') { router.push('/feed'); return; }
             if (key === '/video') { router.push('/video'); return; }
             if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+            if (key === '/marketplace') { router.push('/marketplace'); return; }
             openWeb(key);
           }}
           unreadMsg={0}
@@ -476,7 +477,7 @@ export default function ProfileScreen() {
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <TopBar
         onDrawer={() => setDrawer(true)}
-        onSearch={() => openWeb('/explore')}
+        onSearch={() => router.push('/search')}
         onBell={() => openWeb('/notifications')}
         unread={0}
       />
@@ -722,7 +723,7 @@ export default function ProfileScreen() {
                 const made = new Date(l.created_at);
                 const shot = img ? mediaUrl(img.url) : null;
                 return (
-                  <Pressable key={l.id} accessibilityRole="button" onPress={() => openWeb(`/marketplace/${l.id}`)} style={[s.marketCard, { borderColor: theme.line, backgroundColor: theme.paper }]}>
+                  <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push(`/marketplace/${l.id}`)} style={[s.marketCard, { borderColor: theme.line, backgroundColor: theme.paper }]}>
                     <View style={[s.marketMedia, { backgroundColor: theme.surface }]}>
                       {img && shot ? (
                         <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -972,6 +973,7 @@ export default function ProfileScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/marketplace') { router.push('/marketplace'); return; }
           openWeb(key);
         }}
         unreadMsg={0}
