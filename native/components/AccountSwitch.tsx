@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
 import { clearGraph, clearSaves } from '../lib/graph';
+import { clearWallet } from '../lib/wallet';
 import Avatar from './Avatar';
 import Icon from './Icon';
 import Popover, { type Anchor } from './Popover';
@@ -67,6 +68,7 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
       await readSession();
       clearGraph();
       clearSaves();
+      clearWallet();
       setAt(null);
       onToast(`${t('switchedTo')} @${row.username}`);
       onSwitched?.();
@@ -98,6 +100,7 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
     try { await signOut(); } catch { /* the door is open either way */ }
     clearGraph();
     clearSaves();
+    clearWallet();
     router.push('/');
   };
 
