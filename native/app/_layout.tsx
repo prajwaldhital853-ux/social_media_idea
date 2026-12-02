@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { AppProvider, useApp } from '../lib/AppContext';
+import { ShareProvider } from '../lib/ShareHost';
 
 function Screens() {
   const { booted, theme } = useApp();
@@ -67,7 +68,10 @@ const styles = StyleSheet.create({
 export default function RootLayout() {
   return (
     <AppProvider>
-      <Screens />
+      {/* The site hangs its dialogs off the body, not off the row that opened them. */}
+      <ShareProvider>
+        <Screens />
+      </ShareProvider>
     </AppProvider>
   );
 }

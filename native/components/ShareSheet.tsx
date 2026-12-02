@@ -75,20 +75,27 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
 
   useEffect(() => {
     live.current = true;
+    const load = () => {
+      if (!live.current) return;
+      void AsyncStorage.getItem(RECENT_KEY).then(raw => {
+        if (live.current) setRecent(readRecent(raw));
+      }).catch(() => { /* nothing kept yet */ });
+      if (me?.username) {
+        api.get<{ results: Record<string, unknown>[] }>(`/api/users/${me.username}/following/`)
+          .then(page => { if (live.current) setCircles((page.results || []).map(asPerson).slice(0, 24)); })
+          .catch(() => { /* a circle the door will not name leaves the sheet with just the apps */ });
+      }
+    };
+    // The site's dialog already holds its faces the moment it opens, because reading
+    // them cost it nothing. Here a stored list and a wire call asked in the same frame
+    // as the panel spend the two hundred milliseconds the panel is spending on its way
+    // in, so the sheet arrives and the people follow once it has landed.
     Animated.parallel([
       // `.modal-overlay { animation: fadeIn .2s }` and `.modal-content { animation:
       // scaleIn .2s }`, and both of those keyframes only move opacity.
       Animated.timing(shade, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: true }),
       Animated.timing(rise, { toValue: 1, duration: 200, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-    ]).start();
-    void AsyncStorage.getItem(RECENT_KEY).then(raw => {
-      if (live.current) setRecent(readRecent(raw));
-    }).catch(() => { /* nothing kept yet */ });
-    if (me?.username) {
-      api.get<{ results: Record<string, unknown>[] }>(`/api/users/${me.username}/following/`)
-        .then(page => { if (live.current) setCircles((page.results || []).map(asPerson).slice(0, 24)); })
-        .catch(() => { /* a circle the door will not name leaves the sheet with just the apps */ });
-    }
+    ]).start(load);
     return () => {
       live.current = false;
       if (timer.current) clearTimeout(timer.current);
@@ -216,7 +223,7 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <Animated.View onLayout={onLayout} style={[s.overlay, { opacity: shade, paddingBottom: pad + 10 + foot }]}>
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
-        <Band>
+        <View style={s.band}>
           <Animated.View
             style={[
               s.sheet,
@@ -401,31 +408,27 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
               </ScrollView>
             </View>
           </Animated.View>
-        </Band>
+        </View>
       </Animated.View>
     </Modal>
   );
 }
 
-/** The sheet never runs wider than the site's own dialog, even on a tablet. */
-function Band({ children }: { children: React.ReactNode }) {
-  return <View style={s.band}>{children}</View>;
-}
-
 const s = StyleSheet.create({
   // The site's mobile share dialog is bottom-anchored inside an overlay padded
-  // `10px 8px calc(10px + env(safe-area-inset-bottom))`, so the card floats clear of the
-  // phone's own bar with the same margin on both sides.
-  overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 8 },
+  // `10px 8px calc(10px + env(safe-area-inset-bottom))`, so the card sits on the base of
+  // the band the keys leave it, with the same margin on both sides and none of its own.
+  overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 8, paddingTop: 10 },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(6,8,11,0.55)' },
-  band: { width: '100%', maxWidth: 560 },
+  // `grid-template-columns: minmax(0, 1fr)` and `width: min(560px, 100%)`: the sheet is
+  // the overlay's own child, and the band the padding leaves is the tallest it may grow.
+  band: { width: '100%', maxWidth: 560, maxHeight: '100%' },
   sheet: {
     width: '100%',
-    maxHeight: '84%',
     gap: 10,
     paddingHorizontal: 12,
     paddingTop: 10,
-    paddingBottom: 10,
+    paddingBottom: 12,
     borderRadius: 20,
     shadowColor: '#000',
     shadowOpacity: 0.28,

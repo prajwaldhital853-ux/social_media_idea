@@ -13,6 +13,7 @@ import { useApp } from '../../lib/AppContext';
 import { ApiError, api } from '../../lib/api';
 import { mapPost, mixOf, type Post } from '../../lib/feed';
 import { readSaves } from '../../lib/graph';
+import useAppWake from '../../lib/useAppWake';
 
 /**
  * One post on its own page, the way the site's /post/[id] reads: a bar with the back
@@ -45,15 +46,19 @@ export default function PostScreen() {
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
-  const pull = useCallback(() => {
+  const pull = useCallback((quiet?: boolean) => {
     if (!id) { setState('missing'); return; }
-    setState('loading');
+    // A re-read that keeps the page on screen. Waking the app is not a new visit, and a
+    // post that flashes back to a skeleton for the length of one request is a post the
+    // reader thinks they have lost.
+    if (!quiet) setState('loading');
     api.get<Record<string, unknown>>(`/api/posts/${id}/`)
       .then(row => {
         setPost(mapPost(row));
         setState('ready');
       })
       .catch((err) => {
+        if (quiet) return;
         setState(err instanceof ApiError && (err.status === 404 || err.status === 403 || err.status === 401) ? 'missing' : 'error');
       });
   }, [id]);
@@ -63,6 +68,14 @@ export default function PostScreen() {
     pull();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, !!me]);
+
+  // The site re-reads its screen when the tab wakes; this is the same answer for the
+  // same moment, and it is what keeps the thread's heading and the card's tally from
+  // carrying a number the server left behind.
+  const wokeAt = useAppWake();
+  useEffect(() => {
+    if (wokeAt) pull(true);
+  }, [wokeAt, pull]);
 
   const back = () => {
     if (router.canGoBack()) router.back();
@@ -121,7 +134,7 @@ export default function PostScreen() {
           {state === 'error' && (
             <View style={s.note}>
               <Text style={[s.noteText, { color: theme.muted }]}>{t('postFailed')}</Text>
-              <Pressable onPress={pull} style={[s.ghost, { borderColor: theme.line }]} accessibilityRole="button">
+              <Pressable onPress={() => pull()} style={[s.ghost, { borderColor: theme.line }]} accessibilityRole="button">
                 <Text style={[s.ghostText, { color: theme.ink }]}>{t('retry')}</Text>
               </Pressable>
             </View>

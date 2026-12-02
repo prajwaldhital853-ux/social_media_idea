@@ -14,7 +14,7 @@ import {
   idOf, at, mapComment, mapFollow, mapMe, mapMessage, mapNotices, mapNotification, mapPerson, mapPost, mapPromotion,
   mapReport, mapSettings, mediaPayload, profilePatch, reactionsOfPost, toPostPayload, toProfilePayload,
 } from './dto';
-import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshList, removeListRow, walletFragment } from './lists';
+import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
 import { playChime } from './chime';
 import { emitLive, onLive } from './live';
 import { autoPush, disablePush, pushSupported } from './push';
@@ -966,17 +966,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') {
         if (es) { es.close(); es = null; }
         stopPolling();
-      } else {
-        // The seat first, then the reads. Coming back to a tab that went quiet is the one
-        // moment every call in the burst is certain to be answered with a 401 and made
-        // twice over, and a person standing at a button should not pay for that.
-        void primeSession().then(() => {
-          if (document.visibilityState !== 'visible') return;
-          void pullBadges();
-          refreshPage();
-          open();
-        });
+        return;
       }
+      // The seat first, then the reads. Coming back to a tab that went quiet is the one
+      // moment every call in the burst is certain to be answered with a 401 and made
+      // twice over, and a person standing at a button should not pay for that.
+      //
+      // But the re-read happens whether or not the seat answers. A `primeSession` that
+      // rejected used to end the chain here, and with it `open()`: the wire stayed shut,
+      // so every tally that moved after the tab woke went unseen until a manual reload —
+      // which is the "live updates stopped after a few minutes" the reader feels.
+      void primeSession().catch(() => undefined).then(() => {
+        if (document.visibilityState !== 'visible') return;
+        void pullBadges();
+        refreshPage();
+        open();
+        // The stream was shut for the whole of the sleep and no frame is replayed when it
+        // reopens, so the rows on the page are the ones the reader left behind. Every
+        // list this screen holds is re-pulled from page one, the same way the pull to
+        // refresh does it: a like or a comment that landed in the meantime arrives as a
+        // number, not only as a row. However short the sleep was, this is what runs.
+        void Promise.all([refreshHeldLists(), refreshPullers()]).catch(() => undefined);
+      });
     };
 
     open();

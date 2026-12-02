@@ -16,6 +16,7 @@ import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
 import { mapPost, type Post } from '../lib/feed';
 import { readSaves } from '../lib/graph';
+import useAppWake from '../lib/useAppWake';
 
 /**
  * Home, ported from the site's own phone screen: the bar, the two tabs under it,
@@ -234,6 +235,17 @@ export default function FeedScreen() {
     flat.current?.scrollToOffset({ offset: 0, animated: false });
     void pull(false);
   }, [pull]));
+
+  // Coming back to the app from another one is the site's tab wake, and it gets the
+  // same answer: page one is re-read, so a like or a comment that landed while the app
+  // sat in the background arrives as a number on the card rather than only as a row in
+  // a thread somebody has to open. The reader is left where they were reading, because
+  // the site does not move a woken page either.
+  const wokeAt = useAppWake();
+  useEffect(() => {
+    if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
+    void pull(false);
+  }, [wokeAt, pull]);
 
   // Once the reader is past the first card the tabs thin out, and every point they
   // save is a point of post.

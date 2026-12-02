@@ -18,7 +18,7 @@ import CommentSheet from './CommentSheet';
 import MediaViewer from './MediaViewer';
 import ReactorsSheet from './ReactorsSheet';
 import ReportSheet from './ReportSheet';
-import ShareSheet from './ShareSheet';
+import { useShare } from '../lib/ShareHost';
 
 /**
  * The feed's card, ported from components/PostCard.tsx at the sizes the phone
@@ -144,6 +144,7 @@ function usePop(from = 0.92) {
 function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread }: Props) {
   const { theme, me, lang, t } = useApp();
   const router = useRouter();
+  const share = useShare();
   useGraph();
   const [live, setLive] = useState<Record<string, Cell>>({});
   const [added, setAdded] = useState(0);
@@ -155,7 +156,6 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const [viewer, setViewer] = useState<number | null>(null);
   const [reactors, setReactors] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const menuBtn = useRef<React.ComponentRef<typeof View>>(null);
   const whyBtn = useRef<React.ComponentRef<typeof View>>(null);
   const followPop = usePop();
@@ -266,7 +266,19 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
       const gate = await api.get<{ allowed?: boolean; detail?: string }>(`/api/posts/${post.id}/share/`);
       if (gate?.allowed === false) { onToast(gate.detail || 'Wait a moment and share again.'); return; }
     } catch { /* a desk that will not answer is no reason to stop a person sharing */ }
-    setSharing(true);
+    share.open({
+      url: `${API_BASE}/post/${post.id}`,
+      title: `${post.name || post.username} on Exposing`,
+      text: post.text.slice(0, 140),
+      preview: {
+        title: post.name || post.username,
+        subtitle: post.text.slice(0, 120),
+        image: still?.src,
+        video: still ? undefined : clip?.src,
+      },
+      onShared: people => void recordShare(people),
+      onToast,
+    });
   };
 
   /** The app carries no clipboard, so the share sheet's own Copy does the job. */
@@ -651,22 +663,6 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
           targetType="post"
           targetId={String(post.id)}
           onClose={() => setReporting(false)}
-          onToast={onToast}
-        />
-      )}
-      {sharing && (
-        <ShareSheet
-          url={`${API_BASE}/post/${post.id}`}
-          title={`${post.name || post.username} on Exposing`}
-          text={post.text.slice(0, 140)}
-          preview={{
-            title: post.name || post.username,
-            subtitle: post.text.slice(0, 120),
-            image: still?.src,
-            video: still ? undefined : clip?.src,
-          }}
-          onShared={people => void recordShare(people)}
-          onClose={() => setSharing(false)}
           onToast={onToast}
         />
       )}

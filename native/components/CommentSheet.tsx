@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, Easing, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Dimensions, Easing, Keyboard, LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
@@ -155,6 +155,9 @@ export default function CommentSheet({
   const down = useRef(new Animated.Value(0));
   const shade = useRef(new Animated.Value(0));
   const { pad, foot, onLayout } = useKeyboardBand();
+  /** The pinned compose bar's own height, so the thread can hold that much room. */
+  const [bar, setBar] = useState(84);
+  const onBar = useCallback((e: LayoutChangeEvent) => setBar(Math.round(e.nativeEvent.layout.height)), []);
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
@@ -688,7 +691,7 @@ export default function CommentSheet({
         <ScrollView
           ref={scroll}
           style={s.list}
-          contentContainerStyle={[s.pageList, { paddingBottom: 84 + pad + foot }]}
+          contentContainerStyle={[s.pageList, { paddingBottom: bar + pad }]}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => { if (menu) setMenu(null); }}
         >
@@ -698,8 +701,10 @@ export default function CommentSheet({
         </ScrollView>
         {/* The site pins this box to the foot of the window at `bottom:
             var(--keyboard-bottom)` and lets the thread keep its own scroller, so the
-            field holds still while the keys push the band up. */}
-        <View style={[s.pin, { bottom: pad }]}>
+            field holds still while the keys push the band up. The thread reserves the
+            bar's own measured height, because the suggestion row and the reply banner
+            make it taller than the 84px the site's stylesheet names. */}
+        <View style={[s.pin, { bottom: pad }]} onLayout={onBar}>
           {composer}
         </View>
         {reporting !== null && (
@@ -778,7 +783,10 @@ const s = StyleSheet.create({
   // The thread the post page carries: one scroller for the post and its comments, and
   // the compose bar pinned over the foot of the screen, the way the site's
   // `.post-page-comments .comments-compose { position: fixed; bottom: var(--keyboard-bottom) }`
-  // reads. The scroller reserves the bar's own 84px so the last comment clears it.
+  // reads. The scroller reserves the bar's own measured height: the site's stylesheet
+  // names 84px, but the suggestion row and the reply banner live inside this bar too,
+  // so the number that keeps the last comment's Like and Reply clear is only the
+  // layout's to know.
   page: { flex: 1 },
   pin: { position: 'absolute', left: 0, right: 0, zIndex: 100 },
   pinShadow: {
