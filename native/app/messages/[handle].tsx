@@ -16,7 +16,7 @@ import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { API_BASE } from '../../lib/api';
 import { chat as doors } from '../../lib/chat';
-import useKeyboardLift from '../../lib/useKeyboardLift';
+import useKeyboardBand from '../../lib/useKeyboardBand';
 import {
   capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
@@ -65,9 +65,10 @@ export default function ChatScreen() {
   const [screen, setScreen] = useState({ width: 0, height: 0 });
   const [asked, setAsked] = useState(false);
 
-  // The keys' height and the lift this column still owes for them, both asked of the
-  // column's own layout instead of the screen's. See lib/useKeyboardLift.
-  const band = useKeyboardLift();
+  // Whether the keys are up is all this screen asks of them. The overlap itself is
+  // measured by the avoider below, which shrinks the column to the band left above the
+  // keys exactly as the site binds .chat-view to --visible-height.
+  const band = useKeyboardBand();
   const kb = band.keyboard;
 
   const list = useRef<ScrollView | null>(null);
@@ -176,23 +177,24 @@ export default function ChatScreen() {
     return () => clearInterval(id);
   }, [meId, person?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // How far the keys reach up the band the thread is drawn in, and the seat the
-  // composer keeps while they are away. iOS takes its lift from
-  // KeyboardAvoidingView, which measures the same overlap itself and glides
-  // through it, so the strip under the composer is only ever drawn on Android.
-  // Two lifts at once is what sends a field flying past the keys.
-  const pad = Platform.OS === 'ios' ? 0 : band.lift;
-  const keys = Platform.OS === 'ios' ? Math.max(0, kb - insets.bottom) : pad;
+  // The seat the composer keeps while the keys are away, and the beat the thread is
+  // re-pinned on. The lift itself is not calculated here at all: the avoider below keeps
+  // the column inside the band the phone leaves visible, so the composer is carried up
+  // with it at its own height -- the site's .chat-view / --visible-height rule, and the
+  // same one iOS has always used. A strip added here instead competes with the composer
+  // for the column's height, which is what stretched the field instead of moving it.
+  const keys = kb ? Math.max(0, kb - insets.bottom) : insets.bottom;
   const seat = kb ? 0 : insets.bottom;
 
   // The keys shrink the column the thread is drawn in, so a reader standing at its
   // foot is re-pinned once the move settles. Held, not glided: an animated follow
-  // reads as the page throwing itself up the screen.
+  // reads as the page throwing itself up the screen. Android settles sooner than iOS
+  // but not in the same frame, since the band narrows on the keys' own event.
   useEffect(() => {
     if (!atFoot.current) return undefined;
     const id = setTimeout(
       () => list.current?.scrollToEnd({ animated: false }),
-      Platform.OS === 'ios' ? 260 : 0,
+      Platform.OS === 'ios' ? 260 : 120,
     );
     return () => clearTimeout(id);
   }, [keys, seat]);
@@ -273,14 +275,16 @@ export default function ChatScreen() {
   }, [rows]);
 
   return (
+    // One mechanism on both phones, the site's own: the column is kept inside the band the
+    // phone leaves visible and everything in it re-lays, so the composer is shifted up by
+    // the avoider's measure of the keys rather than pushed by a strip of our own.
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: theme.paper }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
       keyboardVerticalOffset={0}
     >
       <SafeAreaView style={styles.view} edges={['top']} onLayout={e => {
         const box = e.nativeEvent.layout;
-        band.onLayout(e);
         setScreen({
           width: box.width,
           height: box.height,
@@ -495,11 +499,11 @@ export default function ChatScreen() {
         )}
 
         {/* A thread carries no tab strip, the way the site drops its own rail once a
-            conversation is open: the back arrow at the head is the way out. What sits
-            under the composer instead is its seat, the home indicator while the keys
-            are away and, on Android, the strip of keys the window did not give up. */}
-        {(pad > 0 || seat > 0) && (
-          <View style={{ height: pad + seat, backgroundColor: theme.paper }} />
+            conversation is open: the back arrow at the head is the way out. All that sits
+            under the composer is its seat -- the phone's own bar, and only while the keys
+            are away, since the band the column keeps stops at their top. */}
+        {seat > 0 && (
+          <View style={{ height: seat, flexShrink: 0, backgroundColor: theme.paper }} />
         )}
       </SafeAreaView>
 
@@ -528,7 +532,9 @@ export default function ChatScreen() {
           }}
         />
       )}
-      <ChatToast offset={keys + COMPOSE} />
+      {/* The pill clears the composer it sits above. It hangs off the same padded band,
+          so the keys need no mention here. */}
+      <ChatToast offset={COMPOSE} />
       {asked && !person && (
         <View style={styles.missing}>
           <Text allowFontScaling={false} style={{ color: theme.ink, fontSize: 14 }}>{t('noUser')}</Text>
@@ -571,6 +577,7 @@ const styles = StyleSheet.create({
   // .detail-header: 56 tall, 6/10 padding, a hairline under a paper bar.
   header: {
     minHeight: 56,
+    flexShrink: 0,
     paddingHorizontal: 10,
     paddingVertical: 6,
     flexDirection: 'row',
@@ -623,8 +630,10 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  draftCard: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, paddingBottom: 4 },
-  composeWrap: { borderTopWidth: StyleSheet.hairlineWidth },
+  // .chat-compose { flex-shrink: 0 }: the composer's own height is never part of what the
+  // band takes back, so narrowing the column for the keys moves it instead of squeezing it.
+  draftCard: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, paddingBottom: 4, flexShrink: 0 },
+  composeWrap: { borderTopWidth: StyleSheet.hairlineWidth, flexShrink: 0 },
   replyBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -675,7 +684,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   off: { opacity: 0.45 },
-  typing: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingBottom: 8 },
+  typing: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingBottom: 8, flexShrink: 0 },
   typingText: { fontSize: 12, marginLeft: 4 },
   missing: { position: 'absolute', left: 12, right: 12, top: 70, alignItems: 'center' },
 });
