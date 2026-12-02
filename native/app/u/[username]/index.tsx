@@ -725,25 +725,32 @@ export default function ProfileScreen() {
                   <Pressable key={l.id} accessibilityRole="button" onPress={() => openWeb(`/marketplace/${l.id}`)} style={[s.marketCard, { borderColor: theme.line, backgroundColor: theme.paper }]}>
                     <View style={[s.marketMedia, { backgroundColor: theme.surface }]}>
                       {img && shot ? (
-                        <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('viewFull')}
+                          onPress={() => setZoom({ src: shot, caption: l.title })}
+                          style={StyleSheet.absoluteFill}
+                        >
+                          <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                        </Pressable>
                       ) : (
                         <View style={[StyleSheet.absoluteFill, s.marketNoImg]}>
                           <Icon name="store" size={40} color={theme.muted} />
                         </View>
                       )}
                       {l.status === 'sold' && (
-                        <View style={s.soldFlag}>
+                        <View style={s.soldFlag} pointerEvents="none">
                           <Text allowFontScaling={false} style={s.flagText}>{t('sold')}</Text>
                         </View>
                       )}
                       {held && (
-                        <View style={[s.heldFlag, { backgroundColor: theme.red }]}>
+                        <View style={[s.heldFlag, { backgroundColor: theme.red }]} pointerEvents="none">
                           <Icon name="flag" size={12} color="#FFFFFF" />
                           <Text allowFontScaling={false} style={s.flagText}>{t('suspended')}</Text>
                         </View>
                       )}
                       {!!l.promoted && l.status === 'active' && (
-                        <View style={[s.promotedFlag, { backgroundColor: theme.amber }]}>
+                        <View style={[s.promotedFlag, { backgroundColor: theme.amber }]} pointerEvents="none">
                           <Icon name="chart" size={12} color={theme.amberInk} />
                           <Text allowFontScaling={false} style={[s.flagText, { color: theme.amberInk }]}>{t('promoted')}</Text>
                         </View>
