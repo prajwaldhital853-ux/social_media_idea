@@ -616,7 +616,9 @@ export default function ReelsScreen() {
           />
         </View>
 
-        <View style={[st.meta, { bottom: 14 + insets.bottom }]}>
+        {/* The site's own bottom adds the safe area, but the frame already ends at the
+            navbar's top line, so the caption would float a whole inset band above it. */}
+        <View style={[st.meta, { bottom: 14 }]}>
           {paid && (
             <View style={st.promo}>
               <View style={st.promoChip}>
