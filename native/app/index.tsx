@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import AuthCode from '../components/AuthCode';
 import AuthScreen, { AuthInput } from '../components/AuthScreen';
 import { useApp, type AuthResult } from '../lib/AppContext';
@@ -24,6 +24,7 @@ const GOOGLE_HINT = 'Google sign-in for the app is not wired yet. It needs the a
 export default function LoginScreen() {
   const { t, signIn, confirmOtp, resendOtp } = useApp();
   const router = useRouter();
+  const params = useLocalSearchParams<{ flashed?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [step, setStep] = useState<Step>({ kind: 'form' });
@@ -44,6 +45,13 @@ export default function LoginScreen() {
   };
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // A screen the reader was leaving hands its sentence over to this one, since this
+  // is the page a seat that has just ended lands on.
+  useFocusEffect(useCallback(() => {
+    if (params.flashed) showToast(String(params.flashed));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.flashed]));
 
   useEffect(() => {
     if (!lockedFor) return;

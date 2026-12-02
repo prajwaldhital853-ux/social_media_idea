@@ -44,22 +44,32 @@ function capWords(value: string): string {
 interface Props {
   /** The desk's own categories, in the order the site's dropdown prints them. */
   categories: string[];
+  /** The offer being rewritten. Without it the card is a new one. */
+  existing?: Listing;
   onClose: () => void;
   onSaved: (row: Listing) => void;
 }
 
-export default function ListingForm({ categories, onClose, onSaved }: Props) {
+export default function ListingForm({ categories, existing, onClose, onSaved }: Props) {
   const { me, theme, t } = useApp();
   const band = useKeyboardBand();
   const pop = useRef(new Animated.Value(0)).current;
 
   const [limits, setLimits] = useState<Limits>(SHIPPED);
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [price, setPrice] = useState('');
-  const [category, setCategory] = useState(categories[0] || 'Other');
-  const [location, setLocation] = useState(typeof me?.city === 'string' ? (me.city as string) : '');
-  const [media, setMedia] = useState<Attachment[]>([]);
+  const [title, setTitle] = useState(existing?.title || '');
+  const [desc, setDesc] = useState(existing?.desc || '');
+  const [price, setPrice] = useState(existing ? String(existing.price) : '');
+  const [category, setCategory] = useState(existing?.category || categories[0] || 'Other');
+  const [location, setLocation] = useState(
+    existing?.location || (typeof me?.city === 'string' ? (me.city as string) : ''),
+  );
+  // The row's own pictures come back as the writer left them: the site hands the
+  // absolute url it was given straight back to the same door.
+  const [media, setMedia] = useState<Attachment[]>(
+    (existing?.media || []).map(shot => ({
+      uri: shot.src, url: shot.src, kind: 'image' as const, width: 0, height: 0, duration: 0,
+    })),
+  );
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -122,15 +132,17 @@ export default function ListingForm({ categories, onClose, onSaved }: Props) {
     setBusy(true);
     setError('');
     try {
-      const row = await api.post<Record<string, unknown>>('/api/marketplace/', {
+      const fields = {
         title: title.trim(),
         description: desc.trim(),
         price: Math.round(amount),
         category,
         location: location.trim(),
         images: media.filter(m => /^https?:/i.test(m.url)).map(m => ({ url: m.url })),
-        currency: 'NPR',
-      });
+      };
+      const row = existing
+        ? await api.patch<Record<string, unknown>>(`/api/marketplace/${existing.id}/`, fields)
+        : await api.post<Record<string, unknown>>('/api/marketplace/', { ...fields, currency: 'NPR' });
       onSaved(mapListing(row));
     } catch (err) {
       setError(err instanceof ApiError && err.detail ? err.detail : t('listingSaveFailed'));
@@ -150,7 +162,9 @@ export default function ListingForm({ categories, onClose, onSaved }: Props) {
         <Pressable style={s.shade} onPress={() => { if (!busy) onClose(); }} accessibilityLabel={t('close')} />
         <Animated.View style={[s.card, { backgroundColor: theme.paper, opacity: pop }]}>
           <View style={[s.head, { borderBottomColor: theme.line }]}>
-            <Text allowFontScaling={false} style={[s.headText, { color: theme.ink }]}>{t('createListing')}</Text>
+            <Text allowFontScaling={false} style={[s.headText, { color: theme.ink }]}>
+              {existing ? t('editListing') : t('createListing')}
+            </Text>
             <Pressable
               onPress={onClose}
               disabled={busy}
@@ -352,7 +366,7 @@ const s = StyleSheet.create({
   },
   fill: { flexGrow: 0 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
-  headText: { fontSize: 16, fontWeight: '700' },
+  headText: { fontSize: 15, fontWeight: '700' },
   close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   form: { padding: 16, gap: 12 },
   field: { gap: 6 },

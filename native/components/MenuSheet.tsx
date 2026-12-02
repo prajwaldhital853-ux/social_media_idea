@@ -83,11 +83,11 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
   const links: { key: string; label: string; icon: Glyph; path: string; native?: boolean }[] = [
     ...(me ? [{ key: 'profile', label: t('profile'), icon: 'person' as Glyph, path: `/u/${me.username}`, native: true }] : []),
     { key: 'messages', label: t('messages'), icon: 'chat' as Glyph, path: '/messages' },
-    { key: 'saved', label: t('saved'), icon: 'bookmark' as Glyph, path: '/saved' },
+    { key: 'saved', label: t('saved'), icon: 'bookmark' as Glyph, path: '/saved', native: true },
     { key: 'wallet', label: t('wallet'), icon: 'wallet' as Glyph, path: '/wallet' },
     { key: 'video', label: t('video'), icon: 'video' as Glyph, path: '/video', native: true },
     { key: 'market', label: t('marketplace'), icon: 'store' as Glyph, path: '/marketplace', native: true },
-    { key: 'settings', label: t('settings'), icon: 'gear' as Glyph, path: '/settings' },
+    { key: 'settings', label: t('settings'), icon: 'gear' as Glyph, path: '/settings', native: true },
   ];
 
   const leave = async () => {

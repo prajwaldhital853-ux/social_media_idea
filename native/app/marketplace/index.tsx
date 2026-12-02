@@ -30,11 +30,14 @@ import useAppWake from '../../lib/useAppWake';
 
 /**
  * The market, page for page from the site's /marketplace: a title bar that stays put,
- * the two shelves, the four filters, and a grid two offers wide.
+ * the two shelves, the filters, and a grid two offers wide.
  *
  * The choosing is done where the rows are. The server answers `mine`, `q`, `category`,
- * `min` and `max`, and it is the one that decides whether a paid offer rides along —
- * a word somebody typed buys a search, not an advert, so this page never re-sorts.
+ * `min`, `max` and `location`, and it is the one that decides whether a paid offer rides
+ * along — a word somebody typed buys a search, not an advert, so this page never re-sorts.
+ * The place box is the app's own addition: `location` is a door the server already keeps
+ * open, matched as a substring, and a city typed here narrows the shelf to what is sold
+ * there instead of what merely says so in a title.
  */
 
 /** KeysetPagination.page_size, and the window the site opens ten rows at a time. */
@@ -51,6 +54,7 @@ interface Filters {
   category?: string;
   min?: string;
   max?: string;
+  location?: string;
 }
 
 interface Grid {
@@ -76,6 +80,8 @@ export default function MarketplaceScreen() {
   const [cat, setCat] = useState('all');
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
+  const [locTyped, setLocTyped] = useState('');
+  const [loc, setLoc] = useState('');
   const [cats, setCats] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -113,9 +119,15 @@ export default function MarketplaceScreen() {
     return () => clearTimeout(id);
   }, [typed]);
 
+  // The place box waits the same beat a word does.
+  useEffect(() => {
+    const id = setTimeout(() => setLoc(locTyped.trim()), 350);
+    return () => clearTimeout(id);
+  }, [locTyped]);
+
   useEffect(() => { void readCategories().then(list => setCats(list)); }, []);
 
-  const at = `${shelf}|${query}|${cat}|${min}|${max}`;
+  const at = `${shelf}|${query}|${cat}|${min}|${max}|${loc}`;
   atRef.current = at;
 
   const ask = useCallback(async (stamp: string, f: Filters, next: string | null) => {
@@ -132,6 +144,7 @@ export default function MarketplaceScreen() {
     if (f.category) q.category = f.category;
     if (f.min) q.min = f.min;
     if (f.max) q.max = f.max;
+    if (f.location) q.location = f.location;
     if (next) q.cursor = next;
     try {
       const page = await api.get<Page<Record<string, unknown>>>('/api/marketplace/', q);
@@ -177,6 +190,7 @@ export default function MarketplaceScreen() {
     if (cat !== 'all') f.category = cat;
     if (min !== '') f.min = min;
     if (max !== '') f.max = max;
+    if (loc !== '') f.location = loc;
     void ask(stamp, f, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, !!me]);
@@ -206,6 +220,7 @@ export default function MarketplaceScreen() {
     if (parts[2] && parts[2] !== 'all') f.category = parts[2];
     if (parts[3]) f.min = parts[3];
     if (parts[4]) f.max = parts[4];
+    if (parts[5]) f.location = parts[5];
     setRefreshing(true);
     void ask(stamp, f, null);
   }
@@ -221,8 +236,10 @@ export default function MarketplaceScreen() {
     rePull();
   };
 
-  const filtersOn = typed !== '' || cat !== 'all' || min !== '' || max !== '';
-  const clearFilters = () => { setTyped(''); setQuery(''); setCat('all'); setMin(''); setMax(''); };
+  const filtersOn = typed !== '' || cat !== 'all' || min !== '' || max !== '' || locTyped !== '';
+  const clearFilters = () => {
+    setTyped(''); setQuery(''); setCat('all'); setMin(''); setMax(''); setLocTyped(''); setLoc('');
+  };
 
   const create = () => {
     if (off) { showToast(off.msg); return; }
@@ -393,6 +410,26 @@ export default function MarketplaceScreen() {
           </Text>
           <Icon name="down" size={15} color={theme.muted} />
         </Pressable>
+
+        {/* Where the offer was written. The server matches this as a substring, so
+            "Pokhara" also finds a seller who wrote "Pokhara, Gandaki". */}
+        <View style={[st.locBox, { backgroundColor: theme.surface }]}>
+          <Icon name="pin" size={14} color={theme.muted} />
+          <TextInput
+            value={locTyped}
+            onChangeText={setLocTyped}
+            maxLength={80}
+            placeholder={t('location')}
+            placeholderTextColor={theme.muted}
+            accessibilityLabel={t('location')}
+            style={[st.locInput, { color: theme.ink }]}
+          />
+          {!!locTyped && (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('clearFilters')} onPress={() => setLocTyped('')} hitSlop={8}>
+              <Icon name="x" size={14} color={theme.muted} />
+            </Pressable>
+          )}
+        </View>
 
         <TextInput
           value={min}
@@ -612,6 +649,7 @@ function split(stamp: string, signed: boolean): Filters {
   if (parts[2] && parts[2] !== 'all') f.category = parts[2];
   if (parts[3]) f.min = parts[3];
   if (parts[4]) f.max = parts[4];
+  if (parts[5]) f.location = parts[5];
   return f;
 }
 
@@ -684,6 +722,18 @@ const st = StyleSheet.create({
     paddingHorizontal: 10,
   },
   selectText: { fontSize: 13, flex: 1 },
+  locBox: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 150,
+    height: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+  },
+  locInput: { flex: 1, minWidth: 0, fontSize: 14, padding: 0 },
   priceField: {
     flexGrow: 1,
     flexShrink: 1,
