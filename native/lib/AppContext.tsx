@@ -165,6 +165,13 @@ interface AppCtx {
   signOut(): Promise<void>;
   /** Whose seat is held right now. A switched account re-reads it instead of guessing. */
   readSession(): Promise<AuthUser | null>;
+  /**
+   * Fold a write into the seat's own row. The site does the same thing after a saved
+   * profile patch: the switch the reader just moved stays where they left it, and the
+   * server's answer settles the rest of the row, instead of the screen waiting on a
+   * re-read to learn what it just changed.
+   */
+  mergeMe(patch: Record<string, unknown>): void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -364,6 +371,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMe(null);
   }, []);
 
+  /**
+   * The seat's own row is what the screens read their flags from, so a write is
+   * folded into it instead of waiting on a re-read, and that is also how a refused
+   * switch finds its way back to where it started.
+   */
+  const mergeMe = useCallback((patch: Record<string, unknown>) => {
+    setMe(prev => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
   const featureLock = useCallback((key: FeatureName) => {
     // Only an explicit `false` closes a door. A meta read that never happened must
     // not grey a feature out, because the server would still take the write.
@@ -379,8 +395,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(() => ({
     booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock,
-    signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession,
-  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession]);
+    signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe,
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

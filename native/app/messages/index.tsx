@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Dimensions, FlatList, Keyboard, KeyboardAvoidingView, Platform,
+  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform,
   Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import ChatPeopleSheet from '../../components/chat/PeopleSheet';
 import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { ON_BRAND } from '../../lib/chat';
+import useKeyboardLift from '../../lib/useKeyboardLift';
 import {
   hideConversation, loadFeatureLock, loadInbox, loadInboxMore, pullBadge,
   showToast, startChat, useChatStore,
@@ -30,23 +31,13 @@ export default function MessagesInbox() {
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
   const [fresh, setFresh] = useState(false);
-  const [lift, setLift] = useState(0);
-  const full = useRef(Dimensions.get('window').height);
   const meId = me ? String(me.id) : '';
 
-  // Edge-to-edge Android paints the keys over the list instead of shrinking it, and
-  // older builds shrink it on their own. The window tells which one happened, so the
-  // strip is lifted once and not twice. iOS is handed the same lift by the avoider.
-  useEffect(() => {
-    if (Platform.OS === 'ios') return undefined;
-    const show = Keyboard.addListener('keyboardDidShow', ev => {
-      const win = Dimensions.get('window').height;
-      full.current = Math.max(full.current, win);
-      setLift(Math.max(0, ev.endCoordinates.height - Math.max(0, full.current - win)));
-    });
-    const hide = Keyboard.addListener('keyboardDidHide', () => setLift(0));
-    return () => { show.remove(); hide.remove(); };
-  }, []);
+  // The same reading the thread takes: the column says how much of the keys the
+  // platform gave up on its own and only the rest is lifted here. iOS is handed the
+  // whole move by the avoider, so it takes none.
+  const strip = useKeyboardLift();
+  const lift = Platform.OS === 'ios' ? 0 : strip.lift;
 
   useEffect(() => {
     if (!meId) return;
@@ -87,7 +78,7 @@ export default function MessagesInbox() {
       style={[styles.screen, { backgroundColor: theme.paper }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <SafeAreaView style={styles.safe} edges={['top']} onLayout={strip.onLayout}>
         <View style={styles.head}>
           {router.canGoBack() && (
             <Pressable
