@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../components/Chrome';
 import Avatar from '../../components/Avatar';
 import Icon from '../../components/Icon';
+import ListingForm from '../../components/ListingForm';
 import MenuSheet from '../../components/MenuSheet';
 import { ShimmerClock, SkeletonBar } from '../../components/FeedSkeleton';
 import { useApp } from '../../lib/AppContext';
@@ -77,6 +78,7 @@ export default function MarketplaceScreen() {
   const [max, setMax] = useState('');
   const [cats, setCats] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [grid, setGrid] = useState<Grid>(EMPTY);
   const [filling, setFilling] = useState(true);
@@ -225,7 +227,18 @@ export default function MarketplaceScreen() {
   const create = () => {
     if (off) { showToast(off.msg); return; }
     if (!me) { router.push('/'); return; }
-    openWeb('/marketplace');
+    setCreating(true);
+  };
+
+  /**
+   * The site's own answer to a saved offer: the card closes, the shelf turns to the
+   * seller's side, and the reader lands on the row they just wrote.
+   */
+  const created = (row: Listing) => {
+    rememberListings([row]);
+    setCreating(false);
+    setShelf('mine');
+    router.push(`/marketplace/${row.id}`);
   };
 
   const open = (l: Listing) => {
@@ -548,6 +561,10 @@ export default function MarketplaceScreen() {
       />
 
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => { gen.current += 1; void ask(atRef.current, split(atRef.current, false), null); }} />
+
+      {creating && (
+        <ListingForm categories={cats} onClose={() => setCreating(false)} onSaved={created} />
+      )}
 
       <Modal visible={picking} transparent animationType="fade" onRequestClose={() => setPicking(false)}>
         <Pressable style={[st.sheetBack, { paddingBottom: insets.bottom + 12 }]} onPress={() => setPicking(false)}>
