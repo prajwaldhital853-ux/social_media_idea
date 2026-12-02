@@ -269,7 +269,7 @@ export default function EditProfile() {
   return (
     <View style={[s.screen, { backgroundColor: theme.paper, paddingBottom: floor }]}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
-      <View style={[s.header, { borderBottomColor: theme.line }]}>
+      <View style={[s.header, { paddingTop: insets.top, borderBottomColor: theme.line }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => router.back()} style={s.headerBack} hitSlop={8}>
           <Icon name="back" size={22} color={theme.ink} />
         </Pressable>
