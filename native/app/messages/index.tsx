@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform,
+  ActivityIndicator, FlatList, KeyboardAvoidingView,
   Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,6 @@ import ChatPeopleSheet from '../../components/chat/PeopleSheet';
 import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { ON_BRAND } from '../../lib/chat';
-import useKeyboardLift from '../../lib/useKeyboardLift';
 import {
   hideConversation, loadFeatureLock, loadInbox, loadInboxMore, pullBadge,
   showToast, startChat, useChatStore,
@@ -32,12 +31,6 @@ export default function MessagesInbox() {
   const [picker, setPicker] = useState(false);
   const [fresh, setFresh] = useState(false);
   const meId = me ? String(me.id) : '';
-
-  // The same reading the thread takes: the column says how much of the keys the
-  // platform gave up on its own and only the rest is lifted here. iOS is handed the
-  // whole move by the avoider, so it takes none.
-  const strip = useKeyboardLift();
-  const lift = Platform.OS === 'ios' ? 0 : strip.lift;
 
   useEffect(() => {
     if (!meId) return;
@@ -74,11 +67,15 @@ export default function MessagesInbox() {
   };
 
   return (
+    // The thread's rule, and the site's: the column is kept inside the band the phone
+    // leaves visible, so the tab strip and the row being typed ride up above the keys at
+    // their own height instead of being pushed by a strip added underneath.
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: theme.paper }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
+      keyboardVerticalOffset={0}
     >
-      <SafeAreaView style={styles.safe} edges={['top']} onLayout={strip.onLayout}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.head}>
           {router.canGoBack() && (
             <Pressable
@@ -248,9 +245,6 @@ export default function MessagesInbox() {
           unreadMsg={store.unread}
           feedNew={0}
         />
-        {/* The keys take the strip with them on Android, so the search box and the
-            row being typed stay above both. */}
-        {lift > 0 && <View style={{ height: lift, backgroundColor: theme.paper }} />}
       </SafeAreaView>
 
       {picker && me && (
@@ -260,8 +254,8 @@ export default function MessagesInbox() {
           onSelect={(person) => { setPicker(false); openThread(person.username); }}
         />
       )}
-      {/* The pill clears the tab strip it sits over, and the keys when they are up. */}
-      <ChatToast offset={BOTTOM_BAR + lift} />
+      {/* The pill clears the tab strip it sits over; the band does the keys. */}
+      <ChatToast offset={BOTTOM_BAR} />
     </KeyboardAvoidingView>
   );
 }
@@ -270,7 +264,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   safe: { flex: 1 },
   // .header-title / .header-sub: 20px at 800 over a 13px muted line.
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 6 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 6, flexShrink: 0 },
   back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   headCopy: { flex: 1 },
   title: { fontSize: 20, fontWeight: '800', lineHeight: 24 },
@@ -284,7 +278,9 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginVertical: 12 },
+  // Nothing here trades height with the keys: the band narrows and the list gives, so
+  // the search box keeps the height it was drawn at.
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginVertical: 12, flexShrink: 0 },
   search: {
     flex: 1,
     minWidth: 0,
