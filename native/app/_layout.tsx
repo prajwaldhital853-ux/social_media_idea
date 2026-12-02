@@ -9,6 +9,8 @@ function Screens() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#101114' } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="feed" />
+      <Stack.Screen name="messages/index" options={{ animation: 'fade' }} />
+      <Stack.Screen name="messages/[handle]" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }

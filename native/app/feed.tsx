@@ -10,8 +10,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { api, ApiError, mediaUrl, type Page } from '../lib/api';
 import { useApp } from '../lib/AppContext';
+import { pullBadge, useChatStore } from '../lib/chatStore';
 
 interface MediaRow {
   id: number;
@@ -80,7 +83,9 @@ function Row({ post }: { post: Post }) {
 }
 
 export default function Feed() {
+  const router = useRouter();
   const { me, signOut } = useApp();
+  const chat = useChatStore();
   const [posts, setPosts] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -106,6 +111,14 @@ export default function Feed() {
 
   useEffect(() => { void load(false, null); }, []);
 
+  // The unread count on the messages door, on the same beat the site's top bar asks.
+  useEffect(() => {
+    if (!me) return undefined;
+    void pullBadge();
+    const id = setInterval(() => void pullBadge(), 20000);
+    return () => clearInterval(id);
+  }, [me]);
+
   async function refresh() {
     setRefreshing(true);
     try {
@@ -122,9 +135,19 @@ export default function Feed() {
     <SafeAreaView style={s.screen}>
       <View style={s.top}>
         <Text style={s.word}>Exposing</Text>
-        <Pressable onPress={signOut} hitSlop={12}>
-          <Text style={s.out}>{me?.username ?? ''} · Sign out</Text>
-        </Pressable>
+        <View style={s.topActions}>
+          <Pressable onPress={() => router.push('/messages')} hitSlop={10} style={s.messages}>
+            <Ionicons name="chatbubbles-outline" size={23} color="#101114" />
+            {chat.unread > 0 && (
+              <View style={s.dot}>
+                <Text style={s.dotText}>{chat.unread > 9 ? '9+' : chat.unread}</Text>
+              </View>
+            )}
+          </Pressable>
+          <Pressable onPress={signOut} hitSlop={12}>
+            <Text style={s.out}>{me?.username ?? ''} · Sign out</Text>
+          </Pressable>
+        </View>
       </View>
       {error ? <Text style={s.error}>{error}</Text> : null}
       <FlatList
@@ -146,6 +169,23 @@ export default function Feed() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F2F4F7' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  messages: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  dot: {
+    position: 'absolute',
+    top: -3,
+    right: -7,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: '#B63740',
+    borderWidth: 2,
+    borderColor: '#F2F4F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dotText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   word: { fontSize: 22, fontWeight: '800', color: '#101114', letterSpacing: 0.5 },
   out: { fontSize: 13, color: '#5A6470' },
   error: { paddingHorizontal: 16, paddingVertical: 8, color: '#B63740', fontSize: 13 },
