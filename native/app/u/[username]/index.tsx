@@ -143,7 +143,7 @@ export default function ProfileScreen() {
   const [follows, setFollows] = useState<Person[]>([]);
   const [limit, setLimit] = useState(POST_PAGE);
   const [paging, setPaging] = useState(false);
-  const [zoom, setZoom] = useState<{ src: string; caption: string; shots?: string[] } | null>(null);
+  const [zoom, setZoom] = useState<{ src: string; caption: string; shots?: { src: string; caption: string }[] } | null>(null);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
