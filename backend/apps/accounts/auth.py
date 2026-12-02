@@ -63,20 +63,28 @@ def hash_code(code):
     return hashlib.sha256(f'{settings.SECRET_KEY}:{code}'.encode()).hexdigest()
 
 
-def set_auth_cookies(response, user, device_id='', access_ttl=None):
+def bearer_token(request):
+    """The token an app carries in its header instead of a browser's cookie jar."""
+    scheme, _, value = str(request.META.get('HTTP_AUTHORIZATION', '')).partition(' ')
+    return value.strip() if scheme.lower() == 'bearer' else ''
+
+
+def set_auth_cookies(response, user, device_id='', access_ttl=None, request=None):
     # Render and Vercel both speak https to the browser, so the cookies have to
     # carry Secure; local dev runs DEBUG=1 over http and must keep working.
     secure = not settings.DEBUG
+    access = issue_access(user, access_ttl or ACCESS_TTL)
+    refresh = issue_refresh(user, device_id)
     # The console hands its seat a cookie as long as the seat itself: it has no refresh
     # dance of its own, so an access cookie that lapses reads to the person sitting at it
     # as being signed out mid-task.
     response.set_cookie(
-        'exposing_access', issue_access(user, access_ttl or ACCESS_TTL),
+        'exposing_access', access,
         max_age=int((access_ttl or ACCESS_TTL).total_seconds()),
         httponly=True, samesite='Lax', path='/', secure=secure,
     )
     response.set_cookie(
-        'exposing_refresh', issue_refresh(user, device_id),
+        'exposing_refresh', refresh,
         max_age=int(REFRESH_TTL.total_seconds()), httponly=True, samesite='Lax', path='/api/auth', secure=secure,
     )
     csrf = uuid.uuid4().hex
@@ -98,6 +106,13 @@ def set_auth_cookies(response, user, device_id='', access_ttl=None):
     # the extra key.
     if isinstance(getattr(response, 'data', None), dict):
         response.data['csrf'] = csrf
+        # A phone reads the jar even less reliably than it holds it, so an app that
+        # announces itself with X-Token-Session also gets the seat as a header value
+        # it can keep in its own storage. No browser sends that header, so a token
+        # anybody could steal from a page never appears in a page-readable body.
+        if request is not None and request.META.get('HTTP_X_TOKEN_SESSION') == '1':
+            response.data['access'] = access
+            response.data['refresh'] = refresh
     return response
 
 
@@ -132,7 +147,10 @@ class CookieJWTAuthentication(BaseAuthentication):
         return 'Cookie'
 
     def authenticate(self, request):
-        token = request.COOKIES.get('exposing_access')
+        # The cookie is how a browser sits; a phone app that could not keep one
+        # hands over the same token in its header. Both are the identical
+        # short-lived access token, checked the same way below.
+        token = request.COOKIES.get('exposing_access') or bearer_token(request)
         if not token:
             return None
         payload = decode_token(token, 'access')

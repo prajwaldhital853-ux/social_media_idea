@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../lib/AppContext';
 import { LEGAL_DOCS, LEGAL_DOC_IDS, type LegalDocId } from '../../lib/legal';
 import { dark as theme } from '../../lib/theme';
@@ -8,6 +9,7 @@ import { dark as theme } from '../../lib/theme';
 export default function LegalScreen() {
   const { t } = useApp();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ doc?: string }>();
   const docId = (LEGAL_DOC_IDS.includes(params.doc as LegalDocId) ? params.doc : 'terms') as LegalDocId;
   const doc = LEGAL_DOCS[docId];
@@ -19,7 +21,9 @@ export default function LegalScreen() {
   return (
     <View style={s.screen}>
       <StatusBar barStyle="light-content" />
-      <ScrollView contentContainerStyle={s.scroll}>
+      <ScrollView
+        contentContainerStyle={[s.scroll, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24 }]}
+      >
         <Pressable style={s.back} onPress={() => router.back()}>
           <Text style={s.backText}>{t('back')}</Text>
         </Pressable>

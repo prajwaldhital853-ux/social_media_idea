@@ -292,13 +292,15 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
               };
               return (
                 <div className="reel-slide" key={slide.key}>
+                  {/* No `cover`: a reel is played whole. A clip that does not match the
+                      phone's shape takes the bands above and below it, the way Facebook
+                      does, rather than losing its edges to fill the slide. */}
                   <AutoVideo
                     src={slide.media.src || ''}
                     dur={slide.media.dur}
                     active={i === index}
                     seek
                     loop
-                    cover
                     preload="auto"
                     rate={rate}
                     onLongPress={() => setMenuFor(menuFor === slide.key ? null : slide.key)}

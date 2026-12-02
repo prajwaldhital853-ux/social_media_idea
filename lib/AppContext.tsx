@@ -14,7 +14,7 @@ import {
   idOf, at, mapComment, mapFollow, mapMe, mapMessage, mapNotices, mapNotification, mapPerson, mapPost, mapPromotion,
   mapReport, mapSettings, mediaPayload, profilePatch, reactionsOfPost, toPostPayload, toProfilePayload,
 } from './dto';
-import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshList, removeListRow, walletFragment } from './lists';
+import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
 import { playChime } from './chime';
 import { emitLive, onLive } from './live';
 import { autoPush, disablePush, pushSupported } from './push';
@@ -107,6 +107,7 @@ interface AppContextType {
   activePromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
   openPromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
   promoLock: (targetType: 'post' | 'listing', targetId: string) => FeatureLock | null;
+  suspensionLock: (kind: 'post' | 'listing' | 'comment', status?: string) => FeatureLock | null;
   pendingPromo: () => Promotion | undefined;
   promoEligible: (promo: Promotion) => boolean;
   trackPromo: (promoId: string, kind: 'click' | 'profile') => void;
@@ -966,17 +967,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') {
         if (es) { es.close(); es = null; }
         stopPolling();
-      } else {
-        // The seat first, then the reads. Coming back to a tab that went quiet is the one
-        // moment every call in the burst is certain to be answered with a 401 and made
-        // twice over, and a person standing at a button should not pay for that.
-        void primeSession().then(() => {
-          if (document.visibilityState !== 'visible') return;
-          void pullBadges();
-          refreshPage();
-          open();
-        });
+        return;
       }
+      // The seat first, then the reads. Coming back to a tab that went quiet is the one
+      // moment every call in the burst is certain to be answered with a 401 and made
+      // twice over, and a person standing at a button should not pay for that.
+      //
+      // But the re-read happens whether or not the seat answers. A `primeSession` that
+      // rejected used to end the chain here, and with it `open()`: the wire stayed shut,
+      // so every tally that moved after the tab woke went unseen until a manual reload —
+      // which is the "live updates stopped after a few minutes" the reader feels.
+      void primeSession().catch(() => undefined).then(() => {
+        if (document.visibilityState !== 'visible') return;
+        void pullBadges();
+        refreshPage();
+        open();
+        // The stream was shut for the whole of the sleep and no frame is replayed when it
+        // reopens, so the rows on the page are the ones the reader left behind. Every
+        // list this screen holds is re-pulled from page one, the same way the pull to
+        // refresh does it: a like or a comment that landed in the meantime arrives as a
+        // number, not only as a row. However short the sleep was, this is what runs.
+        void Promise.all([refreshHeldLists(), refreshPullers()]).catch(() => undefined);
+      });
     };
 
     open();
@@ -2469,6 +2481,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   /**
+   * The same grey-with-a-reason for a row the console took down.
+   *
+   * The author is the one reader left holding it, and they hold it as a reminder: the
+   * sentence standing over it says why it left the feed. Every door that would change
+   * it, or speak through it, is closed behind them on the server, so this is what keeps
+   * the card from offering a button that only answers with an error.
+   */
+  const suspensionLock = (kind: 'post' | 'listing' | 'comment', status?: string): FeatureLock | null => {
+    if (status !== 'hidden' && status !== 'removed') return null;
+    const msg = t('suspHold', { what: t(kind === 'listing' ? 'dlisting' : kind === 'comment' ? 'dcomment' : 'dpost') });
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
+
+  /**
    * The order this account still has with the desk, on any post or advert. Coins
    * only leave the wallet when a seat approves, so 300 coins could otherwise carry
    * two 200 coin orders and pay for both; one order at a time is what keeps a
@@ -2685,7 +2722,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
         notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead, addReport, logAudit,
-        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, pendingPromo, promoEligible, trackPromo,
+        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, suspensionLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
         saved, refreshSaved, switchAccount, removeSaved,

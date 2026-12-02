@@ -2807,7 +2807,10 @@ a.trend-item:hover { text-decoration: none; }
 .city-pick input { width: 100%; }
 .city-pick-list {
   position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0;
-  margin: 0; padding: 4px; list-style: none; max-height: 214px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none;
+  /* Four names and the shoulder of a fifth: a list that fills the phone reads as a
+     wall, and the cut row is what tells a reader there is more under it. */
+  max-height: 148px; overflow-y: auto; overscroll-behavior: contain;
   border: 1px solid var(--line); border-radius: 9px;
   background: var(--paper); box-shadow: 0 12px 28px rgba(0, 0, 0, .16);
 }
@@ -2824,9 +2827,10 @@ a.trend-item:hover { text-decoration: none; }
 .promote-submit, .report-submit { padding: 10px; border-radius: 8px; background: var(--brand); color: white; }
 .promote-submit:disabled { opacity: .5; cursor: not-allowed; }
 /* An order on the wire is shown on the wire: the button keeps its words, stays
-   lit, and turns a ring until the desk answers. */
-.promote-submit.sending { opacity: 1; cursor: progress; }
-.promote-submit .btn-spin {
+   lit, and turns a ring until the desk answers. A report is the same kind of
+   ask, so it wears the same ring. */
+.promote-submit.sending, .report-submit.sending { opacity: 1; cursor: progress; }
+.promote-submit .btn-spin, .report-submit .btn-spin {
   display: inline-block; vertical-align: -3px; margin-left: 8px;
   border-color: rgba(255, 255, 255, .4); border-top-color: #fff;
 }
@@ -4615,6 +4619,36 @@ textarea {
   color: var(--ink);
   font-size: 13px;
   margin: 8px 0;
+}
+
+/* A row the console took down stays on its author's own page as a reminder. The
+   sentence over it carries the news, so the card itself only goes quiet: the
+   picture loses its colour, the words keep their place. Nothing here may be
+   light-only, or the reminder disappears in dark mode. */
+.post-held .media-mosaic img,
+.post-held .media-mosaic video {
+  filter: grayscale(1);
+  opacity: .72;
+}
+.post-held .media-mosaic { background: var(--surface); }
+.comment-held .comment-bubble { background: var(--surface); }
+.comment-held .comment-bubble p { color: var(--muted); }
+
+/* What stands in for the compose box under a post that was taken down: the thread is
+   closed, and the sentence says so in the place the box would have been. */
+.comments-held-note {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  color: var(--muted); font-size: 13px; line-height: 1.4;
+}
+.comments-held-note svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--brand); }
+
+/* The notification's "open affected content" lands on the author's shelf and asks
+   the page to point at the row. A ring that arrives and leaves, never a mark the
+   row keeps. */
+.row-flash { animation: rowFlash 1.3s ease-out 2; }
+@keyframes rowFlash {
+  0%, 55% { box-shadow: 0 0 0 2px var(--brand), 0 0 0 8px var(--brand-tint); }
+  100% { box-shadow: 0 0 0 2px transparent, 0 0 0 8px transparent; }
 }
 
 /* ===== Reaction Button Improvements ===== */
@@ -7597,6 +7631,23 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
   background: rgba(16, 17, 20, .82); color: #fff; font-size: 12px; font-weight: 800;
   text-transform: uppercase; letter-spacing: .04em;
 }
+/* The seller's own taken-down ad: the picture goes quiet, the chip names what
+   happened, and the sentence under the banner covers an ad taken down before the
+   reminder rows existed. */
+.listing-held img { filter: grayscale(1); opacity: .72; }
+.listing-held-flag {
+  position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 12px; border-radius: 9999px; background: var(--brand); color: var(--on-brand);
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
+}
+.listing-held-flag svg { width: 12px; height: 12px; }
+.listing-held-note {
+  display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 12px;
+  border-left: 3px solid var(--brand); border-radius: 4px;
+  background: var(--brand-tint); color: var(--ink); font-size: 13px; line-height: 1.45;
+}
+.listing-held-note svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--brand); }
+.market-card.listing-held { border-color: var(--brand-ring); }
 .listing-photos-nav {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-radius: 9999px;

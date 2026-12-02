@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import PostCard from '@/components/PostCard';
 import NoticeBanner from '@/components/NoticeBanner';
@@ -13,6 +13,7 @@ import AccountSwitcher from '@/components/AccountSwitcher';
 import ImageCropper from '@/components/ImageCropper';
 import Lightbox from '@/components/Lightbox';
 import { useApp } from '@/lib/AppContext';
+import { useRemoteRow } from '@/lib/useRemoteRow';
 import { listingsFragment, postsFragment, useList, usePull } from '@/lib/lists';
 import { useWindowed } from '@/lib/useWindowed';
 import { canSeePost, privateIds, compact, ago, safeUrl } from '@/lib/utils';
@@ -24,11 +25,18 @@ import { Listing, Post, User } from '@/lib/types';
 export default function UserProfilePage() {
   const params = useParams();
   const router = useRouter();
+  const query = useSearchParams();
+  // A warning letter says "open the content it is about", and for a row the console took
+  // down that content only exists here — on the writer's own shelf. The id arrives as a
+  // query because the grid below pages, and the row a moderator answered a week ago is
+  // rarely on the page a fresh load paints.
+  const spotPost = (query.get('post') || '').trim();
+  const spotListing = (query.get('listing') || '').trim();
   const { db, me, t, isFollowing, followState, toggleFollow, showToast, serverMode, loadPerson, ready, updateProfile, openCreateChooser, blockUser, unblockUser, isBlocked, featureLock } = useApp();
   const chatOff = featureLock('messages');
   const username = String(params.username || '');
   const user = db.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-  const [tab, setTab] = useState<'posts' | 'reels' | 'photos' | 'about' | 'listings'>('posts');
+  const [tab, setTab] = useState<'posts' | 'reels' | 'photos' | 'about' | 'listings'>(() => (spotListing && !spotPost ? 'listings' : 'posts'));
   const [reelOrder, setReelOrder] = useState<'views' | 'latest' | 'oldest'>('latest');
   const [editing, setEditing] = useState(false);
   const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
@@ -103,27 +111,30 @@ export default function UserProfilePage() {
     serverMode && !!username,
   );
 
+  // The author's own shelf is the one place a suspended row is still read, because that
+  // is where the reminder about it is supposed to sit. For every other visitor the server
+  // never sends the row at all, and the words below cost nothing.
   const cachedPosts = useMemo(() => {
     const index = new Map(db.posts.map(p => [p.id, p] as [string, Post]));
-    return authorPosts.ids.map(id => index.get(id)).filter((p): p is Post => !!p && p.status === 'live');
-  }, [db.posts, authorPosts.ids]);
+    return authorPosts.ids.map(id => index.get(id)).filter((p): p is Post => !!p && (p.status === 'live' || own));
+  }, [db.posts, authorPosts.ids, own]);
 
   const posts = useMemo(() => {
     if (!user || locked) return [];
     if (serverMode) return cachedPosts;
     return db.posts
-      .filter(p => p.uid === user.id && p.status === 'live' && canSeePost(p, me?.id ?? null, db.follows, privateIds(db.users)))
+      .filter(p => p.uid === user.id && (p.status === 'live' || own) && canSeePost(p, me?.id ?? null, db.follows, privateIds(db.users)))
       .sort((a, b) => b.ts - a.ts);
-  }, [cachedPosts, db.posts, db.follows, user, me?.id, locked, serverMode]);
+  }, [cachedPosts, db.posts, db.follows, user, me?.id, locked, serverMode, own]);
   const cachedPhotos = useMemo(() => {
     const index = new Map(db.posts.map(p => [p.id, p] as [string, Post]));
     const rows = serverMode
-      ? authorPhotos.ids.map(id => index.get(id)).filter((p): p is Post => !!p && p.status === 'live')
+      ? authorPhotos.ids.map(id => index.get(id)).filter((p): p is Post => !!p && (p.status === 'live' || own))
       : posts;
     return rows.flatMap(p => (p.media || [])
       .map((m, i) => ({ m, index: i, post: p }))
       .filter(cell => cell.m.type === 'image'));
-  }, [authorPhotos.ids, db.posts, posts, serverMode]);
+  }, [authorPhotos.ids, db.posts, posts, serverMode, own]);
   const photoCells = locked ? [] : cachedPhotos;
   // One cell per moving picture this author owns, in the order the reader picked.
   // Only the demo build sorts: its rows arrive in one order and the words are the
@@ -158,6 +169,36 @@ export default function UserProfilePage() {
     photoCells.length, 12, `${username}:photos`,
     serverMode ? { hasMore: authorPhotos.hasMore, loading: authorPhotos.loading, load: authorPhotos.loadMore } : undefined,
   );
+
+  // A shelf pages, and the row a warning letter names is rarely on the page a fresh load
+  // paints. Rather than walk every page to find it, the shelf asks for that one row the
+  // way a shared link does, and puts it in front of the grid it belongs to.
+  const spotPostHere = !spotPost || posts.some(p => p.id === spotPost);
+  const spotListingHere = !spotListing || db.listings.some(l => l.id === spotListing);
+  useRemoteRow('post', spotPost, spotPostHere);
+  useRemoteRow('listing', spotListing, spotListingHere);
+
+  // The letter points at content and the shelf has to put it under the eye. The card may
+  // still be on its way back from the single-row door, so the look is retried for a few
+  // beats rather than deciding on the first render that finds nothing.
+  useEffect(() => {
+    const id = spotPost ? `post-${spotPost}` : spotListing ? `listing-${spotListing}` : '';
+    if (!id) return;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const seek = () => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('row-flash');
+        timer = setTimeout(() => el.classList.remove('row-flash'), 2800);
+        return;
+      }
+      if (++tries < 24) timer = setTimeout(seek, 200);
+    };
+    seek();
+    return () => { if (timer) clearTimeout(timer); };
+  }, [spotPost, spotListing, tab, db.posts, db.listings]);
 
   if (!user) {
     return (
@@ -201,13 +242,31 @@ export default function UserProfilePage() {
   const userListings = serverMode
     ? authorListings.ids
         .map(id => db.listings.find(l => l.id === id))
-        .filter((l): l is Listing => !!l)
+        .filter((l): l is Listing => !!l && (l.status !== 'hidden' || own))
     : db.listings
-        .filter(l => l.uid === user.id && (own ? l.status !== 'removed' : l.status === 'active' || l.status === 'sold'))
+        .filter(l => l.uid === user.id && (own ? true : l.status === 'active' || l.status === 'sold'))
         .sort((a, b) => b.ts - a.ts);
   const countPosts = stats ? stats.posts : posts.length;
   const countFollowers = stats ? stats.followers : followers.length;
   const countFollowing = stats ? stats.following : followingList.length;
+  // The row a warning was written over, read back out of the cache the single-row answer
+  // landed in, and only for the person the sentence is about. A stranger asking for the
+  // same id gets nothing from that door, so they get nothing here either.
+  const reminderPost = spotPost && own
+    ? db.posts.find(p => p.id === spotPost && p.uid === user.id)
+    : undefined;
+  const reminderListing = spotListing && own
+    ? db.listings.find(l => l.id === spotListing && l.uid === user.id)
+    : undefined;
+  const shelfPosts = reminderPost && !posts.some(p => p.id === reminderPost.id)
+    ? [reminderPost, ...posts]
+    : posts;
+  // The window is what the grid paints; a named row sitting under it would never get its
+  // anchor into the page, so the shelf opens far enough to hold the one row it was sent for.
+  const spotIndex = spotPost ? shelfPosts.findIndex(p => p.id === spotPost) : -1;
+  const shownPosts = shelfPosts.slice(0, spotIndex >= 0 ? Math.max(postLimit, spotIndex + 1) : postLimit);
+  const spotListingIndex = spotListing ? userListings.findIndex(l => l.id === spotListing) : -1;
+  const shownListings = spotListingIndex >= 0 ? userListings : (reminderListing ? [reminderListing, ...userListings] : userListings);
   const tabKeys: ('posts' | 'reels' | 'photos' | 'about' | 'listings')[] = userListings.length > 0
     ? ['posts', 'reels', 'photos', 'listings', 'about']
     : ['posts', 'reels', 'photos', 'about'];
@@ -404,7 +463,7 @@ export default function UserProfilePage() {
               <div className="feed-empty profile-locked">{IC.lock}<p>{t('privateNotice')}</p></div>
             ) : suspended && !own ? (
               <p className="feed-empty">{t('suspNotice')}</p>
-            ) : posts.length === 0 ? (
+            ) : shownPosts.length === 0 ? (
               // The row above already knows the author's total; until this page's
               // first rows land, saying "no posts" would contradict it.
               serverMode && !authorPosts.loaded ? (
@@ -417,7 +476,7 @@ export default function UserProfilePage() {
               )
             ) : (
               <>
-                {posts.slice(0, postLimit).map(post => <PostCard key={post.id} post={post} author={user} />)}
+                {shownPosts.map(post => <PostCard key={post.id} post={post} author={user} anchor={`post-${post.id}`} />)}
                 {postsPending && morePosts && (
                   <div className="feed-skeleton" aria-hidden="true">
                     <div className="feed-skeleton-head"><span className="sk-avatar" /><span className="sk-lines"><i /><i /></span></div>
@@ -431,17 +490,21 @@ export default function UserProfilePage() {
         )}
 
         {tab === 'listings' && (
-          userListings.length === 0 ? (
+          shownListings.length === 0 ? (
             <p className="feed-empty">{t('noListings')}</p>
           ) : (
             <div className="market-grid profile-listings">
-              {userListings.map(l => {
+              {shownListings.map(l => {
                 const img = l.media.find(m => m.type === 'image' && m.src);
+                // An ad the console took down leaves the market and stays here, wearing
+                // the sentence that took it down. Only its seller has this shelf.
+                const held = own && (l.status === 'removed' || l.status === 'hidden');
                 return (
-                  <Link href={`/marketplace/${l.id}`} key={l.id} className="market-card">
+                  <Link href={`/marketplace/${l.id}`} id={`listing-${l.id}`} key={l.id} className={`market-card${held ? ' listing-held' : ''}`}>
                     <span className="market-card-media">
                       {img ? <img src={img.src} alt={l.title} loading="lazy" /> : <span className="market-card-noimg">{IC.store}</span>}
                       {l.status === 'sold' && <span className="market-sold">{t('sold')}</span>}
+                      {held && <span className="listing-held-flag">{IC.flag}{t('suspended')}</span>}
                       {l.promoted && l.status === 'active' && (
                         <span className="market-promoted">{IC.chart}{t('promoted')}</span>
                       )}

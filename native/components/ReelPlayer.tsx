@@ -1,0 +1,377 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Icon from './Icon';
+
+/**
+ * The clip inside a reel, ported from components/AutoVideo.tsx at the phone sizes:
+ * the slide on screen plays and every other one waits, a tap is the pause, a double
+ * tap in the same half is ten seconds back or forward, a hold opens the menu, and the
+ * bar along the foot is the scrub.
+ *
+ * The browser's half of the original is gone on purpose. A web page may only start a
+ * clip with the sound off until it is handed a gesture, which is why AutoVideo carries
+ * a `needGesture` fallback; a phone's own player answers for itself, so the clip here
+ * starts as it was written to be heard.
+ *
+ * The picture is never cropped or zoomed to fill the slide: a clip plays at the shape
+ * it was uploaded in and the slide's own black stands as the bands above and below it.
+ */
+
+interface Props {
+  src: string;
+  /** The length the upload recorded, so the bar has a span before the clip speaks. */
+  duration?: number;
+  /** Whether this is the slide the reader is looking at. */
+  active: boolean;
+  /** Playback speed. Absent means 1x, and a change lands on a clip already running. */
+  rate?: number;
+  /** A hold on the surface, used for the reel menu. Suppresses the play toggle. */
+  onLongPress?: () => void;
+  /**
+   * A tap on the picture, told to the page as well as used for the play toggle. The
+   * site watches `document` for this and drops the reel menu on any press that is not
+   * inside it; a phone only presses what is under its finger, so the slide says so.
+   */
+  onSurfaceTap?: () => void;
+  /** True while the decoder has run dry, so the page can cover it with a skeleton. */
+  onBuffering?: (waiting: boolean) => void;
+}
+
+type Zone = 'left' | 'right';
+
+export default function ReelPlayer({
+  src, duration, active, rate = 1, onLongPress, onSurfaceTap, onBuffering,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const player = useVideoPlayer(src, p => {
+    p.loop = true;
+    p.timeUpdateEventInterval = 0.25;
+  });
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [total, setTotal] = useState(duration || 0);
+  const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
+  const [badge, setBadge] = useState<Zone | null>(null);
+  const box = useRef({ w: 0, h: 0 });
+  const userPaused = useRef(false);
+  const held = useRef(false);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef<{ t: number; zone: Zone } | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reveal = useRef(new Animated.Value(0)).current;
+  const badgeRise = useRef(new Animated.Value(0)).current;
+  // The page hands one handler per slide, but a re-render of the page must not
+  // tear the listener down and put it back on the wire mid-playback.
+  const buffering = useRef(onBuffering);
+  buffering.current = onBuffering;
+
+  // The reel on screen is the reel being watched. A clip the reader stopped themselves
+  // stays stopped when they scroll back to it, as it does on the site.
+  useEffect(() => {
+    if (active && !userPaused.current) player.play();
+    else player.pause();
+  }, [active, player]);
+
+  // A rate chosen on one reel is the shelf's rate, so it lands on a clip that is
+  // already running rather than only on the next one to start.
+  useEffect(() => {
+    player.playbackRate = rate || 1;
+  }, [rate, player]);
+
+  useEffect(() => { player.muted = muted; }, [muted, player]);
+
+  useEffect(() => {
+    const status = player.addListener('statusChange', e => {
+      buffering.current?.(e.status === 'loading');
+    });
+    const load = player.addListener('sourceLoad', e => {
+      setTotal(e.duration || duration || 0);
+      setCurrent(0);
+    });
+    const playingChange = player.addListener('playingChange', e => setPlaying(e.isPlaying));
+    const time = player.addListener('timeUpdate', e => setCurrent(e.currentTime));
+    return () => {
+      status.remove();
+      load.remove();
+      playingChange.remove();
+      time.remove();
+    };
+  }, [player, duration]);
+
+  useEffect(() => () => {
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    if (badgeTimer.current) clearTimeout(badgeTimer.current);
+  }, []);
+
+  const showFlash = useCallback((kind: 'play' | 'pause') => {
+    setFlash(kind);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    reveal.setValue(0);
+    Animated.sequence([
+      Animated.timing(reveal, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(reveal, { toValue: 0, duration: 480, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    ]).start();
+    flashTimer.current = setTimeout(() => setFlash(null), 620);
+  }, [reveal]);
+
+  const togglePlay = useCallback(() => {
+    if (player.playing) {
+      userPaused.current = true;
+      player.pause();
+      showFlash('pause');
+    } else {
+      userPaused.current = false;
+      player.play();
+      showFlash('play');
+    }
+  }, [player, showFlash]);
+
+  const doSeek = useCallback((zone: Zone) => {
+    const span = player.duration || total || 0;
+    const next = Math.max(0, Math.min(span, player.currentTime + (zone === 'left' ? -10 : 10)));
+    player.currentTime = next;
+    setCurrent(next);
+    setBadge(zone);
+    if (badgeTimer.current) clearTimeout(badgeTimer.current);
+    badgeRise.setValue(0);
+    Animated.sequence([
+      Animated.timing(badgeRise, { toValue: 1, duration: 120, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(badgeRise, { toValue: 0, duration: 240, delay: 400, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    ]).start();
+    badgeTimer.current = setTimeout(() => setBadge(null), 760);
+  }, [player, total, badgeRise]);
+
+  /**
+   * One tap waits 280ms to see whether a second lands in the same half of the
+   * picture; if it does, the clip jumps ten seconds instead of pausing.
+   */
+  const onTap = useCallback((event: { nativeEvent: { locationX: number } }) => {
+    if (held.current) { held.current = false; return; }
+    const width = box.current.w;
+    if (!width) return;
+    onSurfaceTap?.();
+    const zone: Zone = event.nativeEvent.locationX < width / 2 ? 'left' : 'right';
+    const now = Date.now();
+    if (lastTap.current && now - lastTap.current.t < 320 && lastTap.current.zone === zone) {
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      lastTap.current = null;
+      doSeek(zone);
+      return;
+    }
+    lastTap.current = { t: now, zone };
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(() => {
+      lastTap.current = null;
+      togglePlay();
+    }, 280);
+  }, [doSeek, togglePlay, onSurfaceTap]);
+
+  const scrub = useCallback((event: { nativeEvent: { locationX: number } }) => {
+    const width = box.current.w;
+    const span = player.duration || total || 0;
+    if (!width || !span) return;
+    const at = Math.max(0, Math.min(1, event.nativeEvent.locationX / width)) * span;
+    player.currentTime = at;
+    setCurrent(at);
+  }, [player, total]);
+
+  const progress = total > 0 ? Math.min(100, (current / total) * 100) : 0;
+
+  return (
+    <View
+      style={s.wrap}
+      onLayout={e => {
+        box.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
+      }}
+    >
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel="Reel"
+        onPress={onTap}
+        onPressIn={() => { held.current = false; }}
+        onLongPress={() => {
+          if (!onLongPress) return;
+          held.current = true;
+          onLongPress();
+        }}
+        delayLongPress={500}
+        style={StyleSheet.absoluteFill}
+      >
+        <VideoView
+          player={player}
+          nativeControls={false}
+          contentFit="contain"
+          surfaceType="textureView"
+          fullscreenOptions={{ enable: false }}
+          onFirstFrameRender={() => buffering.current?.(false)}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        {flash && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              s.flash,
+              {
+                opacity: reveal,
+                transform: [{ scale: reveal.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1] }) }],
+              },
+            ]}
+          >
+            <Icon name={flash === 'play' ? 'reelPlay' : 'pause'} size={flash === 'play' ? 28 : 26} color="#FFFFFF" />
+          </Animated.View>
+        )}
+
+        {badge && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              badge === 'left' ? s.badgeLeft : s.badgeRight,
+              { opacity: badgeRise },
+            ]}
+          >
+            <Icon name={badge === 'left' ? 'seekBack' : 'seekFwd'} size={20} color="#FFFFFF" />
+            <Text allowFontScaling={false} style={s.badgeText}>10s</Text>
+          </Animated.View>
+        )}
+
+        {!playing && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Play video"
+            onPress={() => { onSurfaceTap?.(); togglePlay(); }}
+            style={s.play}
+          >
+            <Icon name="reelPlay" size={28} color="#FFFFFF" />
+          </Pressable>
+        )}
+
+        <View style={[s.hud, { top: 58 + insets.top }]} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+            onPress={() => { onSurfaceTap?.(); setMuted(m => !m); }}
+            hitSlop={6}
+            style={s.mute}
+          >
+            <Icon name={muted ? 'soundOff' : 'sound'} size={16} color="#FFFFFF" />
+          </Pressable>
+        </View>
+
+        <Pressable
+          accessibilityRole="adjustable"
+          accessibilityLabel="Seek"
+          onPress={e => { onSurfaceTap?.(); scrub(e); }}
+          hitSlop={{ top: 14, bottom: 4, left: 0, right: 0 }}
+          style={s.progress}
+        >
+          <View style={[s.fill, { width: `${progress}%` }]} />
+        </Pressable>
+      </Pressable>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  // `.auto-video`: the slide's whole box, black behind the bands a clip takes.
+  wrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000000' },
+
+  // `.av-flash`
+  flash: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: 74,
+    height: 74,
+    marginLeft: -37,
+    marginTop: -37,
+    borderRadius: 37,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,12,16,.6)',
+  },
+
+  // `.video-play`
+  play: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: 64,
+    height: 64,
+    marginLeft: -32,
+    marginTop: -32,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15,20,25,.72)',
+  },
+
+  // `.reel-slide .video-hud`: the row is pushed up under the reel's own header, and
+  // the timecode is dropped, so only the sound button is left to place.
+  hud: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  mute: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,.55)',
+  },
+
+  // `.av-seek`
+  badgeLeft: {
+    position: 'absolute',
+    top: '50%',
+    left: '8%',
+    marginTop: -21,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(10,12,16,.66)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,.2)',
+  },
+  badgeRight: {
+    position: 'absolute',
+    top: '50%',
+    right: '8%',
+    marginTop: -21,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(10,12,16,.66)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,.2)',
+  },
+  badgeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+
+  // `.video-progress`
+  progress: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: 'rgba(255,255,255,.25)',
+  },
+  fill: { height: 3, backgroundColor: '#FFFFFF' },
+});

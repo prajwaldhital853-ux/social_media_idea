@@ -1,203 +1,498 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
+  Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent,
+  Pressable, RefreshControl, StyleSheet, Text, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { api, ApiError, mediaUrl, type Page } from '../lib/api';
+import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  BOTTOM_BAR, BottomNav, PostFab, Toast, TopBar,
+} from '../components/Chrome';
+import FeedSkeleton, { ShimmerClock } from '../components/FeedSkeleton';
+import MenuSheet from '../components/MenuSheet';
+import PostCard from '../components/PostCard';
 import { useApp } from '../lib/AppContext';
-import { pullBadge, useChatStore } from '../lib/chatStore';
+import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
+import { mapPost, type Post } from '../lib/feed';
+import { readSaves } from '../lib/graph';
+import { pullBadge, startChat, useChatStore } from '../lib/chatStore';
+import useAppWake from '../lib/useAppWake';
 
-interface MediaRow {
-  id: number;
-  kind?: string;
-  url?: string;
-  file?: string;
-  width?: number;
-  height?: number;
+/**
+ * Home, ported from the site's own phone screen: the bar, the two tabs under it,
+ * the column of cards, the round Post button and the five-tab menu along the foot.
+ * The list pages the way the site pages it — ten rows on screen at a time out of a
+ * keyset cursor, and page one re-read every time the reader comes back to this screen.
+ */
+
+type Tab = 'foryou' | 'following';
+
+const PAGE = 10;
+
+interface List {
+  rows: Post[];
+  cursor: string | null;
+  done: boolean;
+  /** How many rows the newest page-one answer laid down. */
+  head: number;
+  /** Past page one has been pulled, so a top-up must not rewind the reader. */
+  deep: boolean;
 }
 
-export interface Post {
-  id: number;
-  author_username: string;
-  author_name?: string;
-  author_avatar_url?: string;
-  author_verified?: boolean;
-  text?: string;
-  created_at: string;
-  like_count?: number;
-  comment_count?: number;
-  media: MediaRow[];
-}
+const EMPTY: List = { rows: [], cursor: null, done: false, head: 0, deep: false };
 
-function timeAgo(iso: string): string {
-  const secs = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (secs < 60) return `${secs}s`;
-  if (secs < 3600) return `${Math.floor(secs / 60)}m`;
-  if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
-  return `${Math.floor(secs / 86400)}d`;
-}
+/** Moderation can take a row down after the page carrying it was written. */
+const live = (row: Record<string, unknown>): boolean =>
+  row.status !== 'hidden' && row.status !== 'removed';
 
-function Row({ post }: { post: Post }) {
+const query = (tab: Tab, cursor: string | null): Query => ({
+  following: tab === 'following' ? 1 : undefined,
+  cursor: cursor || undefined,
+});
+
+/** The band the feed shows in place of rows: one line of muted copy and one door. */
+function Notice({
+  message, action, onAction, button,
+}: {
+  message: string;
+  action: string;
+  onAction: () => void;
+  /** The retry sits in a pill; the doors to a page stay plain links. */
+  button?: boolean;
+}) {
   const { theme } = useApp();
-  const photo = post.media?.find((m) => (m.kind || '').startsWith('image'));
-  const src = mediaUrl(photo?.url || photo?.file);
-  const ratio = photo?.width && photo?.height ? photo.width / photo.height : undefined;
   return (
-    <View style={[s.row, { backgroundColor: theme.card, borderColor: theme.line }]}>
-      <View style={s.head}>
-        {post.author_avatar_url ? (
-          <Image source={{ uri: mediaUrl(post.author_avatar_url) || undefined }} style={s.avatar} />
-        ) : (
-          <View style={[s.avatar, { backgroundColor: theme.surface }]} />
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={[s.name, { color: theme.ink }]}>
-            {post.author_name || post.author_username}
-            {post.author_verified ? ' \u2713' : ''}
-          </Text>
-          <Text style={[s.sub, { color: theme.muted }]}>@{post.author_username} · {timeAgo(post.created_at)}</Text>
-        </View>
-      </View>
-      {post.text ? <Text style={[s.text, { color: theme.ink }]}>{post.text}</Text> : null}
-      {src ? (
-        <Image
-          source={{ uri: src }}
-          style={[s.photo, ratio ? { aspectRatio: ratio } : { height: 260 }]}
-          resizeMode="cover"
-        />
-      ) : null}
-      <View style={s.counts}>
-        <Text style={[s.count, { color: theme.muted }]}>{'\u2661'} {post.like_count ?? 0}{'   '}{'\u{1F4AC}'} {post.comment_count ?? 0}</Text>
-      </View>
+    <View style={s.notice}>
+      <Text style={[s.noticeText, { color: theme.muted }]}>{message}</Text>
+      <Pressable
+        accessibilityRole={button ? 'button' : 'link'}
+        onPress={onAction}
+        hitSlop={8}
+        style={button ? [s.ghost, { borderColor: theme.line, backgroundColor: theme.paper }] : s.link}
+      >
+        <Text
+          allowFontScaling={false}
+          style={button ? [s.ghostText, { color: theme.ink }] : [s.linkText, { color: theme.brand }]}
+        >
+          {action}
+        </Text>
+      </Pressable>
     </View>
   );
 }
 
-export default function Feed() {
+/**
+ * The page-two wait: the same grey rows the site shows while the next page is on the
+ * wire. The band that crosses them travels a fixed distance and is clipped by the row,
+ * so nothing measures itself and re-lays out mid-sweep, which is what used to shatter
+ * the list when the row that landed was taller than the one it replaced.
+ */
+function MoreRows() {
+  return (
+    <ShimmerClock>
+      <FeedSkeleton />
+    </ShimmerClock>
+  );
+}
+
+export default function FeedScreen() {
+  const { me, mode, theme, t } = useApp();
   const router = useRouter();
-  const { me, signOut } = useApp();
-  const chat = useChatStore();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<Tab>('foryou');
+  const [list, setList] = useState<List>(EMPTY);
+  const [filling, setFilling] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  const [windowPending, setWindowPending] = useState(false);
+  const [lifted, setLifted] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [toast, setToast] = useState('');
+  /** The Following tab answered empty, and this seat does follow people. */
+  const [quiet, setQuiet] = useState(false);
 
-  const load = useCallback(async (next: boolean, current: string | null) => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const page = await api.get<Page<Post>>('/api/feed/', next && current ? { cursor: current } : undefined);
-      setPosts((rows) => (next ? [...rows, ...page.results] : page.results));
-      setCursor(page.next_cursor);
-      setHasMore(page.has_more);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Could not load the feed.');
-    } finally {
-      setBusy(false);
-    }
-  }, [busy]);
+  const listRef = useRef(list);
+  listRef.current = list;
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const busy = useRef(false);
+  const gen = useRef(0);
+  const pulledAt = useRef(0);
+  const lastY = useRef(0);
+  const thin = useRef(new Animated.Value(0)).current;
+  const flat = useRef<FlatList<Post>>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const windowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => { void load(false, null); }, []);
+  const showToast = useCallback((message: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(''), 2600);
+  }, []);
 
-  // The unread count on the messages door, on the same beat the site's top bar asks.
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (windowTimer.current) clearTimeout(windowTimer.current);
+  }, []);
+
+  // The app has no live wire for the messenger, so the tab's count is asked for on a
+  // beat, the way the site's own bell reads it. A fresh seat owns a fresh count.
+  const chat = useChatStore();
   useEffect(() => {
     if (!me) return undefined;
+    startChat(String(me.id));
     void pullBadge();
-    const id = setInterval(() => void pullBadge(), 20000);
+    const id = setInterval(() => void pullBadge(), 15000);
     return () => clearInterval(id);
-  }, [me]);
+  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function refresh() {
-    setRefreshing(true);
+  const openWeb = useCallback((path: string) => {
+    showToast(t('opensWeb'));
+    Linking.openURL(`${API_BASE}${path}`).catch(() => { /* the toast already said it */ });
+  }, [showToast, t]);
+
+  /**
+   * Page one. A rewrite trades the rows for the skeleton, which is what releasing a
+   * pull reads as; anything else is the quiet re-read on arrival, which lays the newest
+   * rows on top and leaves the deeper pages the reader pulled underneath them.
+   */
+  const pull = useCallback(async (rewrite: boolean) => {
+    const mine = ++gen.current;
+    const want = tabRef.current;
+    pulledAt.current = Date.now();
+    busy.current = true;
+    if (rewrite) { setFilling(true); setError(''); } else setRefreshing(true);
     try {
-      const page = await api.get<Page<Post>>('/api/feed/');
-      setPosts(page.results);
-      setCursor(page.next_cursor);
-      setHasMore(page.has_more);
-    } catch { /* the list stays as it was */ } finally {
-      setRefreshing(false);
+      const page = await api.get<Page<Record<string, unknown>>>('/api/feed/', query(want, null));
+      if (mine !== gen.current || want !== tabRef.current) return;
+      const fresh = (page.results || []).filter(live).map(mapPost);
+      const before = listRef.current;
+      const topped = !rewrite && before.deep;
+      const kept = topped
+        ? before.rows.slice(before.head).filter(p => !fresh.some(f => f.id === p.id))
+        : [];
+      setList({
+        rows: [...fresh, ...kept],
+        cursor: topped ? before.cursor : (page.next_cursor || null),
+        done: topped ? before.done : page.has_more === false,
+        head: fresh.length,
+        deep: rewrite ? false : before.deep,
+      });
+      setError('');
+      if (want === 'following' && !fresh.length && me?.username) {
+        api.get<Record<string, unknown>>(`/api/profiles/${me.username}/`)
+          .then(row => setQuiet(Number((row || {}).following as number) > 0))
+          .catch(() => setQuiet(false));
+      }
+    } catch (err) {
+      if (mine !== gen.current) return;
+      setError(err instanceof ApiError ? err.detail : t('listFailed'));
+    } finally {
+      if (mine === gen.current) {
+        setFilling(false);
+        setRefreshing(false);
+      }
+      busy.current = false;
     }
-  }
+  }, [me, t]);
+
+  /** The next keyset page, laid underneath what the reader already has. */
+  const more = useCallback(async () => {
+    const before = listRef.current;
+    if (busy.current || before.done || !before.cursor) return;
+    const mine = gen.current;
+    const want = tabRef.current;
+    busy.current = true;
+    setLoadingMore(true);
+    try {
+      const page = await api.get<Page<Record<string, unknown>>>('/api/feed/', query(want, before.cursor));
+      if (mine !== gen.current || want !== tabRef.current) return;
+      const seen = new Set(before.rows.map(p => p.id));
+      const fresh = (page.results || []).filter(live).filter(p => !seen.has(Number(p.id)));
+      setList({
+        rows: [...before.rows, ...fresh.map(mapPost)],
+        cursor: page.next_cursor || null,
+        done: page.has_more === false,
+        head: before.head,
+        deep: true,
+      });
+    } catch { /* a page that will not land leaves the rows the reader is on */ } finally {
+      busy.current = false;
+      setLoadingMore(false);
+    }
+  }, []);
+
+  // A new reading from the top: what a tab switch means, and what releasing a pull
+  // means. The saved shelf rides along, because a card's bookmark has no flag of its own.
+  useEffect(() => {
+    setList(EMPTY);
+    listRef.current = EMPTY;
+    setLimit(PAGE);
+    setError('');
+    setQuiet(false);
+    setFilling(true);
+    if (me) readSaves();
+    void pull(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, !!me]);
+
+  // Every arrival at Home is a fresh reading rather than a replay of the ids the last
+  // visit left behind. A cold open has already asked, so only a return re-pulls.
+  useFocusEffect(useCallback(() => {
+    if (Date.now() - pulledAt.current < 1500) return;
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
+    void pull(false);
+  }, [pull]));
+
+  // Coming back to the app from another one is the site's tab wake, and it gets the
+  // same answer: page one is re-read, so a like or a comment that landed while the app
+  // sat in the background arrives as a number on the card rather than only as a row in
+  // a thread somebody has to open. The reader is carried up with it, because the point
+  // of waking on the newest rows is to be looking at them.
+  const wokeAt = useAppWake();
+  useEffect(() => {
+    if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
+    void pull(false);
+  }, [wokeAt, pull]);
+
+  // Once the reader is past the first card the tabs thin out, and every point they
+  // save is a point of post.
+  useEffect(() => {
+    Animated.timing(thin, {
+      toValue: lifted ? 1 : 0,
+      duration: 180,
+      easing: Easing.ease,
+      useNativeDriver: false,
+    }).start();
+  }, [lifted, thin]);
+
+  const pad = thin.interpolate({ inputRange: [0, 1], outputRange: [10, 8] });
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    setLifted(y > 24);
+    // The Post button thins going down and opens again going up, and it only ever
+    // answers a real move of six points or more.
+    if (y < 24) setCompact(false);
+    else if (Math.abs(y - lastY.current) >= 6) {
+      setCompact(y > lastY.current);
+      lastY.current = y;
+    }
+  };
+
+  // The window opens ten rows at a time as the reader reaches the seam, and only when
+  // it runs past the rows the server has sent does the cursor get asked for more.
+  const onEndReached = () => {
+    const before = listRef.current;
+    if (limit < before.rows.length) {
+      if (windowTimer.current) clearTimeout(windowTimer.current);
+      setWindowPending(true);
+      windowTimer.current = setTimeout(() => {
+        setLimit(l => Math.min(before.rows.length, l + PAGE));
+        setWindowPending(false);
+      }, 180);
+      return;
+    }
+    if (!before.done) void more();
+  };
+
+  const refresh = () => {
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
+    setLimit(PAGE);
+    void pull(true);
+  };
+
+  const signIn = useCallback(() => router.push('/'), [router]);
+  const dropAuthor = useCallback((authorId: number) => {
+    setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.authorId !== authorId) }));
+  }, []);
+  // The card is memoised, so the row builder itself has to hold still while the
+  // list scrolls; otherwise every frame re-renders every card on screen.
+  const rowFor = useCallback(({ item }: { item: Post }) => (
+    <PostCard post={item} onToast={showToast} onNeedSignIn={signIn} onBlock={dropAuthor} />
+  ), [showToast, signIn, dropAuthor]);
+  const rows = list.rows.slice(0, limit);
+  const fillingList = filling && rows.length === 0;
+  const hasMore = limit < list.rows.length || !list.done;
+
+  const empty = () => {
+    if (tab === 'following' && !me) {
+      return <Notice message={t('followingSignIn')} action={t('signIn')} onAction={signIn} />;
+    }
+    if (error) {
+      return <Notice message={error} action={t('retry')} onAction={() => void pull(true)} button />;
+    }
+    if (fillingList) {
+      return (
+        <ShimmerClock>
+          <FeedSkeleton />
+          <FeedSkeleton />
+        </ShimmerClock>
+      );
+    }
+    return (
+      <Notice
+        message={tab === 'following' && quiet ? t('followingQuiet') : t('followingEmpty')}
+        action={t('findPeople')}
+        onAction={() => openWeb('/explore')}
+      />
+    );
+  };
+
+  const footer = () => {
+    if (fillingList) return undefined;
+    if ((windowPending || loadingMore) && hasMore) return <MoreRows />;
+    if (!me && list.done && rows.length && !error) {
+      return <Notice message={t('keepReading')} action={t('signIn')} onAction={signIn} />;
+    }
+    return rows.length ? <View style={s.sentinel} /> : undefined;
+  };
 
   return (
-    <SafeAreaView style={s.screen}>
-      <View style={s.top}>
-        <Text style={s.word}>Exposing</Text>
-        <View style={s.topActions}>
-          <Pressable onPress={() => router.push('/messages')} hitSlop={10} style={s.messages}>
-            <Ionicons name="chatbubbles-outline" size={23} color="#101114" />
-            {chat.unread > 0 && (
-              <View style={s.dot}>
-                <Text style={s.dotText}>{chat.unread > 9 ? '9+' : chat.unread}</Text>
-              </View>
-            )}
-          </Pressable>
-          <Pressable onPress={signOut} hitSlop={12}>
-            <Text style={s.out}>{me?.username ?? ''} · Sign out</Text>
-          </Pressable>
-        </View>
-      </View>
-      {error ? <Text style={s.error}>{error}</Text> : null}
-      <FlatList
-        data={posts}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => <Row post={item} />}
-        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-        contentContainerStyle={s.list}
-        onEndReachedThreshold={0.4}
-        onEndReached={() => { if (hasMore) void load(true, cursor); }}
-        ListFooterComponent={hasMore && busy ? <ActivityIndicator style={{ padding: 18 }} /> : undefined}
-        ListEmptyComponent={!busy ? <Text style={s.empty}>Nothing here yet.</Text> : undefined}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#8A9099" />}
+    <View style={[s.screen, { backgroundColor: theme.paper }]}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <TopBar
+        onDrawer={() => setDrawer(true)}
+        onSearch={() => openWeb('/explore')}
+        onBell={() => openWeb('/notifications')}
+        unread={0}
       />
-    </SafeAreaView>
+
+      {/* The tabs belong under the bar and stay there while the column scrolls beneath. */}
+      <View style={[s.tabs, { borderBottomColor: theme.line }]}>
+        {(['foryou', 'following'] as Tab[]).map(key => {
+          const on = tab === key;
+          return (
+            <Animated.View key={key} style={[s.tab, { paddingTop: pad, paddingBottom: pad }]}>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setTab(key)}
+                style={({ pressed }) => [s.tabHit, pressed ? { backgroundColor: theme.tint } : undefined]}
+              >
+                <Text
+                  allowFontScaling={false}
+                  style={[s.tabText, { color: on ? theme.ink : theme.muted }, on ? s.tabOn : null]}
+                >
+                  {key === 'foryou' ? t('forYou') : t('following')}
+                </Text>
+              </Pressable>
+              {on && <View style={[s.tabLine, { backgroundColor: theme.brand }]} />}
+            </Animated.View>
+          );
+        })}
+      </View>
+
+      <FlatList
+        ref={flat}
+        data={rows}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={rowFor}
+        contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }]}
+        // A modal above this list is still a React child of it, so Android's default
+        // tap-to-dismiss had this scroller eating the first tap in a comment sheet and
+        // dropping the keyboard. The site's sheets sit outside the feed's scroller.
+        keyboardShouldPersistTaps="always"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={0.5}
+        // Scrolling back up pulled every row leaving the band off the tree, and the
+        // card that came back replayed its own mount: image boxes re-measured, captions
+        // re-wrapped. A wider band plus a slower recycle batch keeps the rows that were
+        // just on screen where they are.
+        initialNumToRender={5}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={120}
+        windowSize={15}
+        removeClippedSubviews={false}
+        ListEmptyComponent={empty()}
+        ListFooterComponent={footer()}
+        refreshControl={(
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={theme.muted}
+            colors={[theme.brand]}
+          />
+        )}
+      />
+
+      <PostFab compact={compact} onPress={() => (me ? openWeb('/create') : signIn())} />
+      <BottomNav
+        active="/"
+        onTab={(key) => {
+          if (key === '/video') { router.push('/video'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
+          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
+          if (key !== '/') openWeb(key);
+        }}
+        unreadMsg={chat.unread}
+        feedNew={0}
+      />
+      <MenuSheet
+        open={drawer}
+        onClose={() => setDrawer(false)}
+        onToast={showToast}
+        onSignedOut={() => void pull(true)}
+      />
+      <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F2F4F7' },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  messages: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
-  dot: {
-    position: 'absolute',
-    top: -3,
-    right: -7,
-    minWidth: 17,
-    height: 17,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    backgroundColor: '#B63740',
-    borderWidth: 2,
-    borderColor: '#F2F4F7',
+  screen: { flex: 1 },
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+  },
+  tab: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  dotText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  word: { fontSize: 22, fontWeight: '800', color: '#101114', letterSpacing: 0.5 },
-  out: { fontSize: 13, color: '#5A6470' },
-  error: { paddingHorizontal: 16, paddingVertical: 8, color: '#B63740', fontSize: 13 },
-  list: { paddingHorizontal: 10, paddingBottom: 32 },
-  row: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 10, paddingHorizontal: 12 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  avatar: { width: 38, height: 38, borderRadius: 19 },
-  name: { fontSize: 15, fontWeight: '700' },
-  sub: { fontSize: 12, marginTop: 1 },
-  text: { fontSize: 15, lineHeight: 21, marginBottom: 8 },
-  photo: { width: '100%', borderRadius: 12, marginBottom: 8 },
-  counts: { flexDirection: 'row' },
-  count: { fontSize: 13 },
-  empty: { textAlign: 'center', color: '#5A6470', paddingVertical: 40 },
+  // No flex here: the tab column sizes itself to its content, and a child told to
+  // fill an auto-height parent resolves to nothing, which is why the strip was blank.
+  tabHit: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+  tabText: { fontSize: 14, fontWeight: '500' },
+  tabOn: { fontWeight: '700' },
+  tabLine: {
+    position: 'absolute',
+    bottom: 0,
+    alignSelf: 'center',
+    width: 56,
+    height: 4,
+    borderRadius: 2,
+  },
+  list: { flexGrow: 1 },
+  notice: {
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    gap: 12,
+  },
+  noticeText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  link: { paddingVertical: 4 },
+  linkText: { fontSize: 14, fontWeight: '600' },
+  ghost: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 9999,
+    borderWidth: 1,
+  },
+  ghostText: { fontSize: 13, fontWeight: '600' },
+  sentinel: { height: 2 },
 });

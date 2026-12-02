@@ -116,6 +116,9 @@ def _auto_hide_if_piled_on(report):
     posted = '' if kind == Report.Target.LISTING else \
         f', posted {timezone.localtime(row.created_at):%d %b %Y at %H:%M},'
     pile = f'{distinct} {"person" if distinct == 1 else "people"}'
+    # The pile pulled it down without a seat typing a sentence, so the row gets the
+    # standing one: the author reads why on their own copy of it, and nobody else.
+    review.reminder(kind, row, None, f'{pile} reported it')
     notify(getattr(row, owner_field), None, 'warning',
            f'Your {kind}{posted} was taken down automatically: {pile} '
            f'reported it ({report.reason}). Our team will review it.',
@@ -159,6 +162,10 @@ def _remove_target(report, actor):
         posted = f', posted {timezone.localtime(content.created_at):%d %b %Y at %H:%M},' if kind != 'listing' else ','
         notify(owner, actor, 'warning',
                f'Your {kind}{posted} was suspended due to: {report.reason}.', kind, tid)
+        # Same rule as the console's Decide card: the row stays readable to the person
+        # who wrote it, with the standing sentence over it, and to nobody else.
+        from apps.adminpanel import review
+        review.reminder(kind, content, actor, report.reason)
 
 
 @api_view(['POST'])

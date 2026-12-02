@@ -1,4 +1,6 @@
 // The same tokens app/globals.css paints the site with, one object per theme.
+// Dark carries the phone reading pass at the end of that file, where a charcoal
+// page was dropped to true black so the cards have ground under them.
 export const light = {
   paper: '#FFFFFF',
   ink: '#101114',
@@ -16,25 +18,39 @@ export const light = {
   amber: '#FDA041',
   red: '#E40104',
   green: '#00A36C',
+  actionInk: '#3E4348',
+  titleLink: '#1877F2',
+  onBrand: '#FFFFFF',
+  amberInk: '#A85E00',
+  brandRing: 'rgba(182,55,64,0.28)',
+  likeTint: 'rgba(24,119,242,0.12)',
+  likeRing: 'rgba(24,119,242,0.42)',
 } as const;
 
 export const dark = {
-  paper: '#17191C',
+  paper: '#000000',
   ink: '#F2F3F4',
   muted: '#8A9099',
-  line: '#2A2C30',
+  line: '#26282D',
   brand: '#C34B55',
   brandD: '#A63A44',
   brandTint: 'rgba(195,75,85,0.14)',
   tint: 'rgba(242,243,244,0.09)',
-  surface: '#24272C',
-  canvas: '#101114',
-  card: '#181A1E',
-  calm: '#0C0E11',
+  surface: '#1E2126',
+  canvas: '#000000',
+  card: '#0B0C0E',
+  calm: '#000000',
   like: '#5B9BFF',
   amber: '#FDA041',
   red: '#FF3B3B',
   green: '#00BA7C',
+  actionInk: '#D8DDE3',
+  titleLink: '#5B9BFF',
+  onBrand: '#FFFFFF',
+  amberInk: '#FDA041',
+  brandRing: 'rgba(195,75,85,0.35)',
+  likeTint: 'rgba(91,155,255,0.16)',
+  likeRing: 'rgba(91,155,255,0.45)',
 } as const;
 
 export type Theme = Record<keyof typeof light, string>;

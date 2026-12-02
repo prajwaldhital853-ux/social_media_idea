@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { useApp } from '@/lib/AppContext';
+import { useApp, type FeatureLock } from '@/lib/AppContext';
 import { REACTIONS, compact } from '@/lib/utils';
 import { ReactionKind } from '@/lib/types';
 import { IC } from '@/lib/icons';
 import ReactionIcon from './ReactionIcon';
 
-export default function ReactionButton({ targetType, targetId, small, kinds, extraCount = 0, openOnClick, emptyLabel = '', showMix = false, likeOnly = false }: { targetType: 'post' | 'comment' | 'media'; targetId: string; small?: boolean; kinds?: ReactionKind[]; extraCount?: number; openOnClick?: boolean; emptyLabel?: string; showMix?: boolean; likeOnly?: boolean }) {
-  const { me, react, myReaction, reactionCount, reactionMix, t } = useApp();
+export default function ReactionButton({ targetType, targetId, small, kinds, extraCount = 0, openOnClick, emptyLabel = '', showMix = false, likeOnly = false, lock = null }: { targetType: 'post' | 'comment' | 'media'; targetId: string; small?: boolean; kinds?: ReactionKind[]; extraCount?: number; openOnClick?: boolean; emptyLabel?: string; showMix?: boolean; likeOnly?: boolean; lock?: FeatureLock | null }) {
+  const { me, react, myReaction, reactionCount, reactionMix, t, showToast } = useApp();
   const list = likeOnly ? REACTIONS.filter(r => r.kind === 'like')
     : kinds?.length ? REACTIONS.filter(r => kinds.includes(r.kind)) : REACTIONS;
   const trayWidth = list.length * 53 + 14;
@@ -53,6 +53,7 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
   const open = () => {
     // A like-only control has no tray to raise, on any pointer or key.
     if (!me || likeOnly || !button.current) return;
+    if (lock) { showToast(lock.msg); return; }
     const rect = button.current.getBoundingClientRect();
     const rawTop = rect.top > 100 ? rect.top - 86 : rect.bottom + 8;
     setPosition({ left: Math.max(8, Math.min(rect.left - 8, window.innerWidth - trayWidth - 8)), top: Math.max(8, Math.min(rawTop, window.innerHeight - 88)) });
@@ -81,7 +82,7 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close); };
   }, [position]);
   return <div className={`react-wrap ${small ? 'small' : ''}`}>
-    <button ref={button} type="button" className={`action-btn reaction-trigger ${mine ? 'reacted' : ''} ${mine === 'like' ? 'is-like' : ''} ${pop ? 'pop' : ''}`} aria-label={likeOnly ? t('like') : (openOnClick ? 'Choose reaction' : t(mine || 'like'))} aria-pressed={!!mine} aria-haspopup={likeOnly ? false : 'dialog'} aria-expanded={!!position} title={likeOnly ? (mine ? 'Tap to remove your like' : 'Tap to like') : (openOnClick ? 'Tap to choose a reaction' : 'Press and hold for reactions')} onPointerEnter={e => { if (e.pointerType === 'mouse') hoverIn(); }} onPointerDown={e => {
+    <button ref={button} type="button" className={`action-btn reaction-trigger ${mine ? 'reacted' : ''} ${mine === 'like' ? 'is-like' : ''} ${pop ? 'pop' : ''}${lock ? ' f-off' : ''}`} aria-label={likeOnly ? t('like') : (openOnClick ? 'Choose reaction' : t(mine || 'like'))} aria-pressed={!!mine} aria-haspopup={likeOnly ? false : 'dialog'} aria-expanded={!!position} title={likeOnly ? (mine ? 'Tap to remove your like' : 'Tap to like') : (openOnClick ? 'Tap to choose a reaction' : 'Press and hold for reactions')} onPointerEnter={e => { if (e.pointerType === 'mouse') hoverIn(); }} onPointerDown={e => {
       if (likeOnly || e.button !== 0) return;
       cancel(); clearHover(); held.current = false; origin.current = { x: e.clientX, y: e.clientY };
       // A press that began here may end on an emoji the tray offers, and the
@@ -100,7 +101,7 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
       if (likeOnly) { react(targetType, targetId, 'like'); return; }
       if (openOnClick) { if (position) setPosition(null); else open(); return; }
       react(targetType, targetId, mine || list[0].kind); setPosition(null);
-    }}>
+    }} {...(lock ? lock.props : {})}>
       {showMix && mix.length ? <span className="reaction-mix">{mix.slice(0, 3).map(m => <ReactionIcon key={m.kind} kind={m.kind} />)}</span> : mine && mine !== 'like' && !likeOnly ? <ReactionIcon kind={mine} /> : IC.thumb}
       <span>{count > 0 ? compact(count) : emptyLabel}</span>
     </button>

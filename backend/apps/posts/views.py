@@ -72,8 +72,36 @@ class IsAuthorOrReadOnly(BasePermission):
         return request.method in SAFE_METHODS or obj.author_id == request.user.id
 
 
-def visible_posts(user):
-    qs = Post.objects.select_related('author__profile').prefetch_related('media').filter(status=Post.Status.LIVE)
+SUSPENDED_HOLD = (
+    'That post is suspended. It stays on your profile as a reminder and cannot be changed.'
+)
+
+
+def suspended_hold(post):
+    """A row the console took down answers its author, and answers them read-only.
+
+    Until now invisibility was the rule: nothing could touch a row nobody could find.
+    The author can find theirs, so every write door has to say it out loud instead.
+    """
+    if post.status == Post.Status.LIVE:
+        return None
+    return Response({'detail': SUSPENDED_HOLD}, status=status.HTTP_403_FORBIDDEN)
+
+
+def visible_posts(user, own_taken_down=False):
+    """Which posts this reader is allowed to read.
+
+    `own_taken_down` widens the reading and nothing else, for exactly one person: the
+    author of a row the console took down. A suspended post leaves the feed, the search,
+    the reels shelf, every thread and every stranger's page, and stays where the writer
+    can read the sentence standing over it. No send, tally or paid door passes the flag,
+    so nothing can be liked, answered, saved, shared, promoted or changed through it.
+    """
+    qs = Post.objects.select_related('author__profile').prefetch_related('media')
+    if own_taken_down and user.is_authenticated:
+        qs = qs.filter(Q(status=Post.Status.LIVE) | Q(author=user))
+    else:
+        qs = qs.filter(status=Post.Status.LIVE)
     # A block closes the door on both sides: you do not see what you blocked, and
     # you do not see what blocked you.
     if user.is_authenticated:
@@ -100,7 +128,7 @@ class PostViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
 
     def get_queryset(self):
-        qs = visible_posts(self.request.user)
+        qs = visible_posts(self.request.user, own_taken_down=self._own_shelf())
         author = self.request.query_params.get('author')
         if author:
             qs = qs.filter(author__username=author)
@@ -152,6 +180,30 @@ class PostViewSet(viewsets.ModelViewSet):
         mark_promoted([response.data], user=request.user)
         return response
 
+    def _own_shelf(self):
+        """Whether this read asks for one person's own rows rather than the public eye.
+
+        Two doors ask: the profile shelf, which names exactly one author and is the
+        place the reminder is supposed to sit, and one row opened by link. A search, a
+        media shelf or the feed never widens, so a taken-down row cannot be reached by
+        hunting for it, and a stranger is never handed a row `Q(author=user)` already
+        excluded. The write doors widen for the same reason as the link: not to let the
+        change through, but so the author hears the sentence about the suspension
+        instead of a load error. Ownership is still settled by the permission class,
+        and a stranger's view of this queryset holds only live rows.
+        """
+        user = self.request.user
+        if not user.is_authenticated:
+            return False
+        if self.action in ('retrieve', 'update', 'partial_update', 'destroy'):
+            return True
+        if self.action != 'list':
+            return False
+        params = self.request.query_params
+        author = (params.get('author') or '').strip().lower()
+        return bool(author) and author == (user.username or '').lower() and not (
+            params.get('q') or params.get('media'))
+
     def create(self, request, *args, **kwargs):
         """Blocked wording, the desk's ceilings and blocked links are all answered here.
 
@@ -178,9 +230,13 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         """So is an edit that puts the wording back in after the fact, or one that
-        re-commits more attachments than the limits desk allows."""
-        held = hold_on_target(self.get_object().pk)
-        if held:
+        re-commits more attachments than the limits desk allows. Neither one runs on a
+        row the console took down: the author reads it, and reads it as it stands."""
+        post = self.get_object()
+        locked = suspended_hold(post)
+        if locked:
+            return locked
+        if hold_on_target(post.pk):
             return Response({'detail': PROMO_EDIT_HOLD}, status=status.HTTP_409_CONFLICT)
         refused = blocked_wording(request, 'post')
         if refused:
@@ -222,6 +278,9 @@ class PostViewSet(viewsets.ModelViewSet):
         after that the delete door is theirs again.
         """
         post = self.get_object()
+        locked = suspended_hold(post)
+        if locked:
+            return locked
         if hold_on_target(post.pk):
             return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
         return super().destroy(request, *args, **kwargs)
@@ -268,6 +327,10 @@ def share_post(request, pk):
     no seat has no pair to keep, and their share counts as it always did — there is
     nothing here to call a repeat.
     """
+    # Asking is answered by the same eye as the record: a suspended row's share button
+    # is not told it may work, and the author's profile card hides the row anyway.
+    if not visible_posts(request.user).filter(pk=pk).exists():
+        return Response({'detail': 'No such post.'}, status=status.HTTP_404_NOT_FOUND)
     bucket = f'share:{seat(request)}'
     if request.method == 'GET':
         allowed = room(bucket, 'spam_share_per_minute', 60, 30)
@@ -275,8 +338,6 @@ def share_post(request, pk):
             return Response({'allowed': True})
         return Response({'allowed': False, 'detail': throttle_text(60), 'retry_in': 60})
     rate(bucket, 'spam_share_per_minute', 60, 30)
-    if not visible_posts(request.user).filter(pk=pk).exists():
-        return Response({'detail': 'No such post.'}, status=status.HTTP_404_NOT_FOUND)
     created = _shared_record(request, pk)
     if created:
         Post.objects.filter(pk=pk).update(share_count=F('share_count') + created)

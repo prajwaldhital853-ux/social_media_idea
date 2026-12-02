@@ -23,7 +23,7 @@ import type { Listing } from '@/lib/types';
 export default function ListingPage() {
   const params = useParams();
   const router = useRouter();
-  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, promoLock, pendingPromo, isListingSaved, toggleListingSave, trackPromo } = useApp();
+  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, promoLock, pendingPromo, suspensionLock, isListingSaved, toggleListingSave, trackPromo } = useApp();
   const lang = db.lang;
   const marketOff = featureLock('marketplace');
   const promoOff = featureLock('promotion');
@@ -44,6 +44,11 @@ export default function ListingPage() {
   const listing = db.listings.find(l => l.id === String(params.id || ''));
   // A listing opened from a link is not necessarily in any page of the market.
   const { remote, pull } = useRemoteRow('listing', String(params.id || ''), !!listing);
+  // A taken-down ad stays on its own page for exactly one reader: the seller who has
+  // to live with the reminder. Everyone else meets the "not available" card, which is
+  // what the server hands them anyway.
+  const suspended = !!listing && (listing.status === 'removed' || listing.status === 'hidden');
+  const ownHeld = suspended && !!me && me.id === listing?.uid;
 
   // Measured while the box is still clamped, so a short description never
   // grows a "See more" it does not need.
@@ -53,7 +58,7 @@ export default function ListingPage() {
     setDescTall(el.scrollHeight > el.clientHeight + 2);
   }, [listing?.desc, descOpen, db.lang]);
 
-  if (!listing || listing.status === 'removed') {
+  if (!listing || (suspended && !ownHeld)) {
     if (remote === 'loading') {
       return (
         <AppShell>
@@ -106,7 +111,11 @@ export default function ListingPage() {
   // the bought audience is looking at was approved a moment ago, so a rewrite, a
   // "sold" mark or a take-down waits until the run is over.
   const holdOff = held ? promoLock('listing', listing.id) : null;
-  const editOff = marketOff || holdOff;
+  // A suspended ad is a reminder, not an offer still on the table: the sentence over it
+  // is the only reason the page exists, so its doors close here exactly as the server
+  // closes them.
+  const suspOff = suspensionLock('listing', listing.status);
+  const editOff = marketOff || holdOff || suspOff;
   // One order with the desk at a time, so an earlier request on one of the seller's
   // own posts closes this door until the desk answers it.
   const queued = mine ? pendingPromo() : undefined;
@@ -171,13 +180,14 @@ export default function ListingPage() {
 
         <div className="listing-layout">
           <div className="listing-media">
-            <div className="listing-media-main">
+            <div className={`listing-media-main${suspended ? ' listing-held' : ''}`}>
               {current ? (
                 <img src={current.src} alt={listing.title} decoding="async" />
               ) : (
                 <span className="listing-photos-empty">{IC.store}</span>
               )}
               {listing.status === 'sold' && <span className="listing-sold-flag">{t('sold')}</span>}
+              {suspended && <span className="listing-held-flag">{IC.flag}{t('suspended')}</span>}
               {boosted && listing.status === 'active' && <span className="listing-promoted-flag">{IC.chart}{t('promoted')}</span>}
               {images.length > 1 && (
                 <div className="listing-photos-nav">
@@ -207,6 +217,9 @@ export default function ListingPage() {
 
           <div className="listing-info">
             <NoticeBanner notices={listing.notices} full/>
+            {ownHeld && !listing.notices?.length && (
+              <p className="listing-held-note">{IC.flag}{t('suspListing')}</p>
+            )}
             <div className="listing-price-row">
               <b className="listing-price">NPR {listing.price.toLocaleString('en-US')}</b>
               {listing.status === 'sold' && <span className="status-chip">{t('sold')}</span>}

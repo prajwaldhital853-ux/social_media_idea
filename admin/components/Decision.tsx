@@ -27,7 +27,9 @@ interface VerbSpec {
 const VERBS: Record<AsideVerb, VerbSpec> = {
   remove: {
     label: 'Take it down', tone: 'danger', icon: 'x', reason: 'must', notice: 'can',
-    help: 'The author is shown your reason and any campaign on it stops and is refunded.',
+    help: 'It leaves the feed, search and every other reader\'s view, and stays on the author\'s own '
+      + 'profile as a suspended reminder. You can name a reason, which only they read. Any campaign '
+      + 'on it stops and is refunded.',
   },
   warn: {
     label: 'Warning notice', tone: 'amber', icon: 'mega', notice: 'must', reason: 'can',
@@ -112,7 +114,10 @@ export default function DecisionBar({
     setBusy(true);
     setError(null);
     try {
-      const out = await run(verb, reasonText.trim(), noticeText.trim(), audience);
+      // A take-down is never a public statement, so the seat is not asked to choose:
+      // the server writes the author-only reminder whatever this field carries.
+      const out = await run(verb, reasonText.trim(), noticeText.trim(),
+        verb === 'remove' ? 'private' : audience);
       setDone(out);
       setOpen(null);
       setReason('');
@@ -177,20 +182,36 @@ export default function DecisionBar({
           {active.notice && (
             <>
               <label className="field">
-                <span>Warning sentence {active.notice === 'must' ? '' : '(optional, leave blank for no notice)'}</span>
+                <span>
+                  {open === 'remove'
+                    ? 'Reminder sentence (optional, blank writes the standard one)'
+                    : 'Warning sentence'}
+                </span>
                 <textarea
                   rows={2} name="notice" value={notice} maxLength={240} autoFocus={active.notice === 'must'}
-                  placeholder="e.g. This listing advertises something the marketplace does not allow."
+                  placeholder={open === 'remove'
+                    ? 'e.g. This post advertises a service the platform does not allow.'
+                    : 'e.g. This listing advertises something the marketplace does not allow.'}
                   onChange={event => setNotice(event.target.value)}
                 />
               </label>
-              <label className="field">
-                <span>Who can read this warning</span>
-                <select name="audience" value={audience} onChange={event => setAudience(event.target.value)}>
-                  <option value="public">Public, everyone who opens this content</option>
-                  <option value="private">Private, only the account it is about</option>
-                </select>
-              </label>
+              {open === 'remove' ? (
+                <p className="note row">
+                  {IC.lock}
+                  <span>
+                    A take-down is private by rule: the author reads it, nobody else does. To put a
+                    warning in front of everyone, warn on content that stays up from the notices desk.
+                  </span>
+                </p>
+              ) : (
+                <label className="field">
+                  <span>Who can read this warning</span>
+                  <select name="audience" value={audience} onChange={event => setAudience(event.target.value)}>
+                    <option value="public">Public, everyone who opens this content</option>
+                    <option value="private">Private, only the account it is about</option>
+                  </select>
+                </label>
+              )}
             </>
           )}
           <div className="ask-actions">

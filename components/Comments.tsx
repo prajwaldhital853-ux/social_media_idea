@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, ReactNode } from 'react';
+import { useEffect, useRef, useState, useMemo, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useApp } from '@/lib/AppContext';
@@ -41,24 +41,46 @@ function focusQuietly(el: HTMLElement) {
   document.addEventListener('pointerdown', clear, true);
 }
 
-function CommentText({ text, replyToName }: { text: string; replyToName?: string }) {
+/**
+ * The name a reply opens with is one mention, not two words.
+ *
+ * `names` is every display name this page knows, because the sentence answers whoever
+ * the reader tapped — which is not always the person whose thread it sits in. The
+ * longest name the text opens with wins, so "@Prajwal Dhital" goes blue end to end
+ * while "@sushila" keeps the plain handle rule the composer has always had.
+ */
+function CommentText({ text, names = [] }: { text: string; names?: string[] }) {
   const nodes: ReactNode[] = [];
   let rest = text;
-  if (replyToName && rest.startsWith(`@${replyToName}`)) {
-    nodes.push(<span className="comment-mention" key="lead">@{replyToName}</span>);
-    rest = rest.slice(replyToName.length + 1);
+  const lead = names
+    .filter(Boolean)
+    .map(name => `@${name}`)
+    .filter(head => rest.slice(0, head.length).toLowerCase() === head.toLowerCase())
+    .sort((a, b) => b.length - a.length)[0];
+  if (lead) {
+    nodes.push(<span className="comment-mention" key="lead">{lead}</span>);
+    rest = rest.slice(lead.length);
   }
   rest.split(/(@[\w]+)/g).forEach((part, i) => {
-    if (part.startsWith('@')) nodes.push(<span className="comment-mention" key={i}>{part}</span>);
-    else if (part) nodes.push(<span key={i}>{part}</span>);
+    if (part.startsWith('@')) nodes.push(<span className="comment-mention" key={`m${i}`}>{part}</span>);
+    else if (part) nodes.push(<span key={`t${i}`}>{part}</span>);
   });
   return <>{nodes}</>;
 }
 
 export default function Comments({ postId, onClose, mediaIndex }: { postId: string; onClose?: () => void; mediaIndex?: number }) {
-  const { db, setDb, merge, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast } = useApp();
+  const { db, setDb, merge, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast, suspensionLock } = useApp();
   const dbRef = useRef(db);
   dbRef.current = db;
+  /**
+   * Every name this page can put a face to. A reply opens with the whole display name
+   * of whoever it answers, and that is not always the person whose thread it sits in,
+   * so the blue run is measured against all of them rather than one guess.
+   */
+  const mentionNames = useMemo(
+    () => Array.from(new Set(db.users.map(u => u.name).filter(Boolean))),
+    [db.users],
+  );
   const [text, setText] = useState('');
   const [blocked, setBlocked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -238,7 +260,9 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
 
   // A word left on one picture of a multi-picture post is a comment on the post
   // as well, so the post's own list carries it and the picture repeats it.
-  const allComments = db.comments.filter(c => c.pid === postId && c.status === 'live' && (!isMedia || c.mediaIndex === mediaIndex));
+  // A suspended word stays in the thread for the only person who may still read
+  // it — the one who wrote it — so the reminder has somewhere to be written on.
+  const allComments = db.comments.filter(c => c.pid === postId && (c.status === 'live' || c.uid === me?.id) && (!isMedia || c.mediaIndex === mediaIndex));
   const byId = new Map(allComments.map(c => [c.id, c] as [string, Comment]));
   // The server's rows in the server's order; replies join them from the cache
   // once their own thread has been opened.
@@ -254,6 +278,10 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   // its replies are paged in. The cached count stands in for a build with no
   // server behind it, and for a post read before the tallies were carried.
   const own = db.posts.find(p => p.id === postId);
+  // A thread under a suspended post has nowhere to write: the post is kept for its
+  // author as a reminder, and the server answers a word on it with a refusal. The box
+  // says so rather than offering a send that only fails.
+  const heldPost = suspensionLock('post', own?.status);
   const counted = isMedia ? own?.media?.[mediaIndex as number]?.comments : own?.comments;
   const shownTotal = serverMode ? counted ?? threaded : threaded;
   const { limit: commentLimit, pending: commentsPending, sentinel: commentsSentinel, hasMore: moreComments } = useWindowed(
@@ -450,14 +478,18 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     const threadOpen = !!openThreads[comment.id];
     const limit = threadLimit[comment.id] || PAGE;
     const shownReplies = replies.slice(0, limit);
-    const parent = isReply ? allComments.find(c => c.id === comment.parentId) : undefined;
-    const replyToName = parent ? db.users.find(u => u.id === parent.uid)?.name : undefined;
     // A reply inherits the flag: an author answering under their own post is
     // still the author, and the server already worked that out per row.
     const isAuthor = comment.isPostAuthor ?? (postAuthorId !== undefined ? comment.uid === postAuthorId : false);
+    // A suspended word is a reminder, not a thread to keep working: the sentence is
+    // the whole reason it is still on screen, so every control on it answers with
+    // the toast instead of the request the server would refuse anyway.
+    const suspOff = suspensionLock('comment', comment.status);
+    // A word under a suspended post is read-only for the same reason the post is.
+    const rowOff = suspOff || heldPost;
 
     return (
-      <div key={comment.id} data-comment={comment.id} className={`comments-row ${isReply ? 'reply' : ''}`}>
+      <div key={comment.id} data-comment={comment.id} className={`comments-row ${isReply ? 'reply' : ''}${suspOff ? ' comment-held' : ''}`}>
         <Link href={`/u/${author.username}`} className="comment-author-avatar" onClick={e => e.stopPropagation()}>
           <Avatar user={author} size={isReply ? 26 : 30} />
         </Link>
@@ -477,17 +509,23 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
                   </span>
                 )}
               </div>
-              <p><CommentText text={comment.text} replyToName={replyToName} /></p>
+              <p><CommentText text={comment.text} names={mentionNames} /></p>
             </div>
           </div>
           <div className="comment-meta">
             <time>{ago(comment.ts, db.lang)}</time>
-            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly />
-            <button type="button" className="comment-action-btn" onPointerDown={e => e.preventDefault()} onClick={() => handleReply(comment, author.name, isReply)}>
+            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly lock={rowOff} />
+            <button
+              type="button"
+              className={`comment-action-btn${rowOff ? ' f-off' : ''}`}
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleReply(comment, author.name, isReply)}
+              {...(rowOff ? rowOff.props : {})}
+            >
               Reply
             </button>
             {me?.id === comment.uid && (
-              <button type="button" className="delete-comment-btn" onClick={() => deleteComment(comment.id)}>
+              <button type="button" className={`delete-comment-btn${suspOff ? ' f-off' : ''}`} onClick={() => deleteComment(comment.id)} {...(suspOff ? suspOff.props : {})}>
                 Delete
               </button>
             )}
@@ -495,10 +533,11 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
               <div className="post-menu-wrap comment-menu-wrap">
                 <button
                   type="button"
-                  className="icon-btn post-menu-btn"
+                  className={`icon-btn post-menu-btn${suspOff ? ' f-off' : ''}`}
                   aria-label={t('report')}
                   aria-expanded={menu?.id === comment.id}
                   onClick={e => toggleMenu(comment.id, e.currentTarget)}
+                  {...(suspOff ? suspOff.props : {})}
                 >
                   {IC.dots}
                 </button>
@@ -618,7 +657,12 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
         )}
         {moreComments && <div ref={commentsSentinel} className="feed-sentinel" aria-hidden="true" />}
       </div>
-      {me ? (
+      {heldPost ? (
+        <div className="comments-compose comments-held-note">
+          {IC.lock}
+          <span>{heldPost.msg}</span>
+        </div>
+      ) : me ? (
         <form className="comments-compose" autoComplete="off" onSubmit={handleSubmit}>
           {sheet && (
             <div className="comments-suggestions" role="group" aria-label="Quick suggestions">

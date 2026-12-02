@@ -1,11 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ApiError, api, loadIdentity } from './api';
+import { ApiError, api, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
+const MODE_KEY = 'exposing.native.theme';
 
 export interface Me {
   id: number;
@@ -88,9 +88,34 @@ const rowOf = (value: unknown): Record<string, unknown> =>
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 
+/**
+ * The challenge is the server's own row id. It comes back as a number, and a
+ * screen that only reads a string throws the whole code step away: the letter
+ * arrives, the box never does. Same widening the site's dto.idOf does.
+ */
+const idOf = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+
+const challengeOf = (row: Record<string, unknown>): string => idOf(row.challenge);
+
+/**
+ * The doors the Admin can shut, and what the reader is told when one is shut. The
+ * same five switches the console's features desk writes, read from the same
+ * `GET /api/meta/` row the member site reads.
+ */
+const OFF_KEYS = {
+  marketplace: 'off_marketplace',
+  video: 'off_video',
+  wallet: 'off_wallet',
+  messages: 'off_messages',
+  promotion: 'off_promotion',
+} as const;
+
+export type FeatureName = keyof typeof OFF_KEYS;
+
 function authFromData(row: Record<string, unknown>, status: number): AuthResult {
   const out: AuthResult = { ok: status < 400, detail: typeof row.detail === 'string' ? row.detail : undefined };
-  if (typeof row.challenge === 'string') out.challenge = row.challenge;
+  const challenge = challengeOf(row);
+  if (challenge) out.challenge = challenge;
   const expiresIn = num(row.expires_in);
   if (expiresIn !== undefined) out.expiresIn = expiresIn;
   if (typeof row.email_hint === 'string') out.emailHint = row.email_hint;
@@ -115,7 +140,21 @@ interface AppCtx {
   mode: Mode;
   theme: Theme;
   setLang(lang: 'en' | 'ne'): void;
+  setMode(mode: Mode): void;
   t(key: TranslationKey, vars?: Record<string, unknown>): string;
+  /**
+   * The doors the Admin closes, in the words the site uses. A closed door keeps its
+   * place on the screen and answers a touch with the sentence rather than a write the
+   * server has already refused, which is the site's own `aria-disabled` + toast pair.
+   */
+  featureLock(key: FeatureName): { msg: string } | null;
+  /**
+   * The doors a suspended row closes, in the words the site uses. A row the console
+   * took down stays readable for its author as a reminder and the server refuses
+   * every change through it, so the card names the refusal instead of sending a
+   * request that only comes back as an error.
+   */
+  suspensionLock(kind: 'post' | 'listing' | 'comment', status?: string): { msg: string } | null;
   signIn(email: string, password: string): Promise<AuthResult>;
   confirmOtp(challenge: string, code: string): Promise<AuthResult>;
   resendOtp(challenge: string): Promise<OtpResend>;
@@ -138,7 +177,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [booted, setBooted] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [lang, setLangState] = useState<'en' | 'ne'>('en');
-  const mode: Mode = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+  const [mode, setModeState] = useState<Mode>('light');
+  const [features, setFeatures] = useState<Record<string, boolean>>({});
   const theme = mode === 'dark' ? dark : light;
 
   useEffect(() => {
@@ -147,7 +187,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const stored = await AsyncStorage.getItem(LANG_KEY);
         if (stored === 'ne' || stored === 'en') setLangState(stored);
-      } catch { /* no language kept yet */ }
+        // The site picks dark for a desk and light for a phone. This is always a
+        // phone, so light is the starting answer and only an explicit choice
+        // from the toggle in the bar moves it.
+        const saved = await AsyncStorage.getItem(MODE_KEY);
+        if (saved === 'dark' || saved === 'light') setModeState(saved);
+      } catch { /* nothing kept yet */ }
+      try {
+        const row = await api.get<{ features?: Record<string, unknown> }>('/api/meta/');
+        const table = row?.features;
+        if (table && typeof table === 'object') {
+          const next: Record<string, boolean> = {};
+          for (const [key, value] of Object.entries(table)) next[key] = value !== false;
+          setFeatures(next);
+        }
+      } catch { /* a meta read that failed leaves every door open, as on the site */ }
       try {
         const row = await api.get<Me>('/api/auth/me/');
         if (row && typeof row.id === 'number') setMe(row);
@@ -159,6 +213,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setLang = useCallback((next: 'en' | 'ne') => {
     setLangState(next);
     void AsyncStorage.setItem(LANG_KEY, next);
+  }, []);
+
+  const setMode = useCallback((next: Mode) => {
+    setModeState(next);
+    void AsyncStorage.setItem(MODE_KEY, next);
   }, []);
 
   const t = useCallback((key: TranslationKey, vars?: Record<string, unknown>) => {
@@ -178,42 +237,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+  /**
+   * A door that names the person who got in has already opened. The profile read
+   * afterwards only buys a nicer display name, so a seat the phone failed to keep
+   * cannot turn a right password into a sentence about missing credentials.
+   */
+  const withSeat = useCallback(async (row: Record<string, unknown>, status: number): Promise<AuthResult> => {
+    const res = authFromData(row, status);
+    if (!res.user) return res;
+    const named = res.user;
     try {
-      const data = await api.post<unknown>('/api/auth/login/', {
-        email, password, device_id: api.deviceId(),
-      });
-      const row = rowOf(data);
-      if (typeof row.challenge === 'string') return authFromData(row, 200);
-      const user = await readSession();
-      return user ? { ok: true, user } : { ok: true };
-    } catch (err) {
-      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
-      throw err;
+      const me = await readSession();
+      return { ...res, user: me || named };
+    } catch {
+      return { ...res, user: named };
     }
   }, [readSession]);
 
-  const confirmOtp = useCallback(async (challenge: string, code: string): Promise<AuthResult> => {
+  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     try {
-      const data = await api.post<unknown>('/api/auth/otp/', {
-        challenge, code, device_id: api.deviceId(),
-      });
-      const row = rowOf(data);
-      if (typeof row.challenge === 'string') return authFromData(row, 200);
-      const user = await readSession();
-      return user ? { ok: true, user } : { ok: true };
+      const row = rowOf(await api.post<unknown>('/api/auth/login/', {
+        email, password, device_id: api.deviceId(),
+      }));
+      if (challengeOf(row)) return authFromData(row, 200);
+      return await withSeat(row, 200);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
       throw err;
     }
-  }, [readSession]);
+  }, [withSeat]);
+
+  const confirmOtp = useCallback(async (challenge: string, code: string): Promise<AuthResult> => {
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/otp/', {
+        challenge, code, device_id: api.deviceId(),
+      }));
+      if (challengeOf(row)) return authFromData(row, 200);
+      return await withSeat(row, 200);
+    } catch (err) {
+      if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
+      throw err;
+    }
+  }, [withSeat]);
 
   const resendOtp = useCallback(async (challenge: string): Promise<OtpResend> => {
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/otp/resend/', {
         challenge, device_id: api.deviceId(),
       }));
-      return { challenge: typeof row.challenge === 'string' ? row.challenge : undefined, expiresIn: num(row.expires_in) };
+      return { challenge: challengeOf(row) || undefined, expiresIn: num(row.expires_in), resendIn: num(row.resend_in) };
     } catch (err) {
       if (err instanceof ApiError) {
         const row = rowOf(err.data);
@@ -225,24 +297,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback(async (payload: SignupPayload): Promise<AuthResult> => {
     try {
-      const data = await api.post<unknown>('/api/auth/signup/', {
+      const row = rowOf(await api.post<unknown>('/api/auth/signup/', {
         ...payload, device_id: api.deviceId(),
-      });
-      const row = rowOf(data);
-      if (typeof row.challenge === 'string') return authFromData(row, 201);
-      const user = await readSession();
-      return user ? { ok: true, user } : { ok: true };
+      }));
+      if (challengeOf(row)) return authFromData(row, 201);
+      return await withSeat(row, 201);
     } catch (err) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
       throw err;
     }
-  }, [readSession]);
+  }, [withSeat]);
 
   const requestReset = useCallback(async (email: string): Promise<ResetAsk> => {
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/reset/', { email, device_id: api.deviceId() }));
       return {
-        challenge: typeof row.challenge === 'string' ? row.challenge : undefined,
+        challenge: challengeOf(row) || undefined,
         expiresIn: num(row.expires_in),
         resendIn: num(row.resend_in),
         detail: typeof row.detail === 'string' ? row.detail : undefined,
@@ -288,13 +358,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try { await api.post('/api/auth/logout/'); } catch { /* the seat ends locally regardless */ }
+    await forgetSession();
     setMe(null);
   }, []);
 
+  const featureLock = useCallback((key: FeatureName) => {
+    // Only an explicit `false` closes a door. A meta read that never happened must
+    // not grey a feature out, because the server would still take the write.
+    if (features[key] !== false) return null;
+    return { msg: t(OFF_KEYS[key]) };
+  }, [features, t]);
+
+  const suspensionLock = useCallback((kind: 'post' | 'listing' | 'comment', status?: string) => {
+    if (status !== 'hidden' && status !== 'removed') return null;
+    const what = t(kind === 'listing' ? 'dlisting' : kind === 'comment' ? 'dcomment' : 'dpost');
+    return { msg: t('suspHold', { what }) };
+  }, [t]);
+
   const value = useMemo(() => ({
-    booted, me, lang, mode, theme, setLang, t,
+    booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock,
     signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut,
-  }), [booted, me, lang, mode, theme, setLang, t, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

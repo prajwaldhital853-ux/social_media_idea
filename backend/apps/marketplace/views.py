@@ -21,6 +21,19 @@ PROMO_HOLD = ('This listing is under a promotion, or its promotion request is st
               'approval. Changing it would alter what people are being shown without a fresh '
               'review. End the promotion first, then edit or take down the listing.')
 
+# The same sentence the post and comment doors answer with: a suspended ad is readable
+# by the seller and readable only, so the refusal has to be said out loud now that the
+# row is no longer invisible.
+SUSPENDED_HOLD = (
+    'That listing is suspended. It stays on your profile as a reminder and cannot be changed.'
+)
+
+
+def suspended_hold(listing):
+    if listing.status not in (Listing.Status.REMOVED, Listing.Status.HIDDEN):
+        return None
+    return Response({'detail': SUSPENDED_HOLD}, status=status.HTTP_403_FORBIDDEN)
+
 
 class ListingImageSerializer(serializers.ModelSerializer):
     class Meta:
@@ -141,11 +154,16 @@ class ListingViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
-        """So is an edit that puts the wording back in afterwards."""
+        """So is an edit that puts the wording back in afterwards. Neither one runs on
+        an ad the console took down: the seller reads it, and reads it as it stands."""
         refused = feature_notice('marketplace')
         if refused:
             return refused
-        if hold_on_target(self.get_object().pk, Promotion.Target.LISTING):
+        listing = self.get_object()
+        locked = suspended_hold(listing)
+        if locked:
+            return locked
+        if hold_on_target(listing.pk, Promotion.Target.LISTING):
             return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
         refused = blocked_wording(request, 'listing')
         if refused:
@@ -157,7 +175,11 @@ class ListingViewSet(viewsets.ModelViewSet):
         refused = feature_notice('marketplace')
         if refused:
             return refused
-        if hold_on_target(self.get_object().pk, Promotion.Target.LISTING):
+        listing = self.get_object()
+        locked = suspended_hold(listing)
+        if locked:
+            return locked
+        if hold_on_target(listing.pk, Promotion.Target.LISTING):
             return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
         return super().destroy(request, *args, **kwargs)
 
@@ -178,7 +200,16 @@ class ListingViewSet(viewsets.ModelViewSet):
             # The grid is a page of live offers for everyone: the seller who
             # deleted an ad and the staff who moderates it both reach the archive
             # on purpose, and nobody gets a hidden row padding an ordinary page.
-            qs = qs.exclude(taken_down)
+            # The one exception is the seller's own shelf, where a taken-down ad
+            # stays as the reminder that it was taken down. Other people's rows do
+            # not come back for anybody. The write doors widen the same way, so the
+            # seller hears the sentence about the suspension instead of a load error.
+            own = user.is_authenticated and (
+                params.get('mine')
+                or (params.get('seller') or '').lower() == (user.username or '').lower()
+                or getattr(self, 'action', None) in ('update', 'partial_update', 'destroy'))
+            gone = taken_down if not own else (taken_down & ~Q(seller=user))
+            qs = qs.exclude(gone)
             # A sold offer has nothing left to buy, so it walks out of the browse
             # grid the moment it is marked. It stays on the seller's own shelf and
             # on the page that names a seller, where "sold" is the answer a reader
@@ -295,6 +326,9 @@ def set_status(request, pk, action):
     listing = Listing.objects.filter(pk=pk, seller=request.user).first()
     if not listing:
         return Response({'detail': 'Not your listing.'}, status=404)
+    locked = suspended_hold(listing)
+    if locked:
+        return locked
     if hold_on_target(listing.pk, Promotion.Target.LISTING):
         return Response({'detail': PROMO_HOLD}, status=status.HTTP_409_CONFLICT)
     if action == 'sold' and listing.status == 'active':

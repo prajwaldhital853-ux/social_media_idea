@@ -55,10 +55,17 @@ def warning_target(kind, target_id):
         row = Post.objects.filter(pk=pk).select_related('author').first()
         if row is None:
             return None
+        # A suspended post has no page any more, not even for its author, so the
+        # only place this link can land is the author's own shelf, where the row
+        # stays as the reminder. The query param is what the profile needs to
+        # reach a row a plain scroll would never load. A warning on content that
+        # stayed up keeps its normal link.
         return {
             'kind': kind, 'id': row.pk, 'status': row.status,
             'created_at': row.created_at, 'text': row.text[:600],
-            'author': person(row.author), 'href': f'/post/{row.pk}',
+            'author': person(row.author),
+            'href': (f'/post/{row.pk}' if row.status == Post.Status.LIVE
+                     else f'/u/{row.author.username}?post={row.pk}#post-{row.pk}'),
         }
     if kind == 'comment':
         row = Comment.objects.filter(pk=pk).select_related('author', 'post').first()
@@ -76,7 +83,10 @@ def warning_target(kind, target_id):
         return {
             'kind': kind, 'id': row.pk, 'status': row.status,
             'created_at': row.created_at, 'text': (f'{row.title}\n{row.description}')[:600],
-            'author': person(row.seller), 'href': f'/marketplace/{row.pk}',
+            'author': person(row.seller),
+            'href': (f'/marketplace/{row.pk}' if row.status not in
+                     (Listing.Status.REMOVED, Listing.Status.HIDDEN)
+                     else f'/u/{row.seller.username}?listing={row.pk}#listing-{row.pk}'),
         }
     if kind == 'user':
         row = User.objects.filter(pk=pk).first()
