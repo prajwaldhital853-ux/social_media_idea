@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { API_BASE } from '../../lib/api';
 import { loadShareCard, type ShareTarget } from '../../lib/chat';
 import { useApp } from '../../lib/AppContext';
@@ -24,6 +25,7 @@ interface Props {
 
 export default function ChatShareCard({ target, preview, mine }: Props) {
   const { theme } = useApp();
+  const router = useRouter();
   const key = keyOf(target);
   const [data, setData] = useState<ShareCardData | null | undefined>(
     cards.has(key) ? cards.get(key) : undefined,
@@ -67,8 +69,14 @@ export default function ChatShareCard({ target, preview, mine }: Props) {
     </View>
   );
   if (preview) return body;
+  // A post has a page of its own in the app; a reel shelf and an advert do not
+  // yet, so those two still open the page the card was copied from.
+  const open = () => {
+    if (target.kind === 'post' && /^\d+$/.test(target.postId)) router.push(`/post/${target.postId}`);
+    else void Linking.openURL(`${API_BASE}${target.path}`);
+  };
   return (
-    <Pressable onPress={() => void Linking.openURL(`${API_BASE}${target.path}`)}>
+    <Pressable accessibilityRole="link" onPress={open}>
       {body}
     </Pressable>
   );

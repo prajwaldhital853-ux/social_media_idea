@@ -170,7 +170,11 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
                 key={item.key}
                 accessibilityRole="link"
                 accessibilityLabel={item.label}
-                onPress={() => openWeb(item.path)}
+                onPress={() => {
+                  // The messenger has a screen of its own now; the rest still live on the site.
+                  if (item.path === '/messages') { onClose(); router.push('/messages'); return; }
+                  openWeb(item.path);
+                }}
                 style={({ pressed }) => row(pressed)}
               >
                 <Icon name={GLYPHS[item.icon]} size={22} color={theme.ink} />

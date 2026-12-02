@@ -88,7 +88,7 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu }: Props)
               onPress={() => onMenu(row, mark.current)}
               style={styles.markBtn}
             >
-              <Ionicons name="chevron-forward" size={12} color={theme.muted} />
+              <Ionicons name="chevron-back" size={14} color={theme.muted} />
             </Pressable>
           </View>
         )}
