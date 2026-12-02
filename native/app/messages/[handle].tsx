@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, AppState, Dimensions, Easing, Keyboard, KeyboardAvoidingView, Platform,
+  Animated, AppState, Easing, KeyboardAvoidingView, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { API_BASE } from '../../lib/api';
 import { chat as doors } from '../../lib/chat';
+import useKeyboardBand from '../../lib/useKeyboardBand';
 import {
   capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
@@ -61,14 +62,16 @@ export default function ChatScreen() {
   const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [kb, setKb] = useState(0);
-  const [lift, setLift] = useState(0);
   const [screen, setScreen] = useState({ width: 0, height: 0 });
   const [asked, setAsked] = useState(false);
 
+  // The same reading every other surface in the app takes of the keys: what the
+  // window already gave up, and what is left to lift.
+  const band = useKeyboardBand();
+  const kb = band.keyboard;
+
   const list = useRef<ScrollView | null>(null);
   const field = useRef<TextInput | null>(null);
-  const full = useRef(Dimensions.get('window').height);
   const atFoot = useRef(true);
   const paged = useRef(false);
   const wire = useRef<WebSocket | null>(null);
@@ -173,33 +176,13 @@ export default function ChatScreen() {
     return () => clearInterval(id);
   }, [meId, person?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The keyboard takes the band the thread is drawn in, so the composer, the toast
-  // and the tray all ride on top of it rather than under it.
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', ev => {
-      setKb(ev.endCoordinates.height);
-      if (Platform.OS === 'ios') return;
-      // iOS hands the same height to KeyboardAvoidingView; Android has to ask, and
-      // edge-to-edge is not the only answer in the field. A build that already shrank
-      // the window under the keys shows it here as a shorter window, and then needs no
-      // lift of its own. That is the difference between the composer meeting the keys
-      // and flying past them.
-      const win = Dimensions.get('window').height;
-      full.current = Math.max(full.current, win);
-      setLift(Math.max(0, ev.endCoordinates.height - Math.max(0, full.current - win)));
-    });
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
-      setKb(0);
-      setLift(0);
-    });
-    return () => { show.remove(); hide.remove(); };
-  }, []);
-
   // How far the keys reach up the band the thread is drawn in, and the seat the
   // composer keeps while they are away. iOS takes its lift from
-  // KeyboardAvoidingView and Android from the strip under the composer, so `lift`
-  // is only ever set on Android.
-  const keys = Platform.OS === 'ios' ? Math.max(0, kb - insets.bottom) : lift;
+  // KeyboardAvoidingView, which measures the same overlap itself and glides
+  // through it, so the strip under the composer is only ever drawn on Android.
+  // Two lifts at once is what sends a field flying past the keys.
+  const pad = Platform.OS === 'ios' ? 0 : band.pad;
+  const keys = Platform.OS === 'ios' ? Math.max(0, kb - insets.bottom) : pad;
   const seat = kb ? 0 : insets.bottom;
 
   // The keys shrink the column the thread is drawn in, so a reader standing at its
@@ -295,10 +278,14 @@ export default function ChatScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}
     >
-      <SafeAreaView style={styles.view} edges={['top']} onLayout={e => setScreen({
-        width: e.nativeEvent.layout.width,
-        height: e.nativeEvent.layout.height,
-      })}>
+      <SafeAreaView style={styles.view} edges={['top']} onLayout={e => {
+        const box = e.nativeEvent.layout;
+        band.onLayout(e);
+        setScreen({
+          width: box.width,
+          height: box.height,
+        });
+      }}>
         <View style={[styles.header, { borderBottomColor: theme.line }]}>
           <Pressable
             hitSlop={8}
@@ -510,9 +497,9 @@ export default function ChatScreen() {
         {/* A thread carries no tab strip, the way the site drops its own rail once a
             conversation is open: the back arrow at the head is the way out. What sits
             under the composer instead is its seat, the home indicator while the keys
-            are away and, on Android, the height the keys take when they arrive. */}
-        {(lift > 0 || seat > 0) && (
-          <View style={{ height: lift + seat, backgroundColor: theme.paper }} />
+            are away and, on Android, the strip of keys the window did not give up. */}
+        {(pad > 0 || seat > 0) && (
+          <View style={{ height: pad + seat, backgroundColor: theme.paper }} />
         )}
       </SafeAreaView>
 
