@@ -332,12 +332,12 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
 
   const openTag = (token: string) => {
     if (token.startsWith('#')) openWeb(`/explore?q=${encodeURIComponent(token)}`);
-    else openWeb(`/u/${token.slice(1)}`);
+    else router.push(`/u/${token.slice(1)}`);
   };
 
   const openProfile = () => {
     track('profile');
-    openWeb(`/u/${post.username}`);
+    router.push(`/u/${post.username}`);
   };
 
   const askText = post.text.trim() ? t('promoAsk', { text: post.text.trim().slice(0, 80) }) : t('promoAskBare');

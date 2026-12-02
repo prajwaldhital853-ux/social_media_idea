@@ -414,7 +414,10 @@ export default function FeedScreen() {
       <PostFab compact={compact} onPress={() => (me ? openWeb('/create') : signIn())} />
       <BottomNav
         active="/"
-        onTab={(key) => { if (key !== '/') openWeb(key); }}
+        onTab={(key) => {
+          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
+          if (key !== '/') openWeb(key);
+        }}
         unreadMsg={0}
         feedNew={0}
       />

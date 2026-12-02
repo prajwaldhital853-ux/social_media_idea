@@ -13,6 +13,8 @@ import { ApiError, api } from './api';
 export interface GraphCell {
   follow: 'none' | 'pending' | 'following';
   blocked: boolean;
+  /** Whether they already follow this seat: the profile's button reads "Follow back". */
+  follows_me?: boolean;
 }
 
 const cells = new Map<string, GraphCell>();
@@ -46,12 +48,13 @@ export const cellFor = (username: string): GraphCell | undefined => cells.get(us
 export function askGraph(username: string): void {
   if (!username || cells.has(username) || asked.has(username)) return;
   asked.add(username);
-  api.get<{ state?: string; blocked?: boolean }>(`/api/follows/state/${username}/`)
+  api.get<{ state?: string; blocked?: boolean; follows_me?: boolean }>(`/api/follows/state/${username}/`)
     .then((row) => {
       const state = row?.state;
       cells.set(username, {
         follow: state === 'accepted' ? 'following' : state === 'pending' ? 'pending' : 'none',
         blocked: row?.blocked === true,
+        follows_me: row?.follows_me === true,
       });
       wake();
     })
@@ -61,6 +64,29 @@ export function askGraph(username: string): void {
 export function setGraph(username: string, next: GraphCell): void {
   cells.set(username, next);
   wake();
+}
+
+/**
+ * The button's other half: an unfollow, or a request taken back. The pill drops
+ * the moment the tap lands and comes back if the server says no.
+ */
+export async function tapUnfollow(
+  username: string,
+  onRefused: (message: string) => void,
+): Promise<void> {
+  const before = cells.get(username);
+  cells.set(username, {
+    follow: 'none',
+    blocked: before?.blocked === true,
+    follows_me: before?.follows_me,
+  });
+  wake();
+  try {
+    await api.del(`/api/follows/${username}/`);
+  } catch (err) {
+    if (before) { cells.set(username, before); wake(); }
+    onRefused(err instanceof ApiError ? err.detail : 'Could not update follow.');
+  }
 }
 
 /**

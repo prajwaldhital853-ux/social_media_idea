@@ -155,6 +155,8 @@ export interface Post {
   likeCount: number;
   commentCount: number;
   shareCount: number;
+  /** The reel shelf prints this on its tiles, the way the site's cell does. */
+  views: number;
   reactionKinds: Partial<Record<ReactionKind, number>>;
   mediaKinds: Record<number, Partial<Record<ReactionKind, number>>>;
   people: Reactor[];
@@ -254,6 +256,7 @@ export function mapPost(row: Record<string, unknown>): Post {
     likeCount: int(row.like_count),
     commentCount: int(row.comment_count),
     shareCount: int(row.share_count),
+    views: int(row.views),
     reactionKinds: kindMap(row.reaction_kinds),
     mediaKinds: mediaMap(row.media_reaction_kinds),
     people: ((row.reaction_people || []) as Record<string, unknown>[]).map(p => ({
@@ -299,6 +302,8 @@ export interface Person {
   username: string;
   avatar?: string;
   verified: boolean;
+  /** A private seat's follow button asks instead of following. */
+  private?: boolean;
 }
 
 export function mapPerson(row: Record<string, unknown>): Person {
@@ -308,6 +313,7 @@ export function mapPerson(row: Record<string, unknown>): Person {
     username: str(row.username),
     avatar: mediaUrl(str(row.avatar_url || row.avatar)) || undefined,
     verified: row.verified === true,
+    private: row.is_private === true,
   };
 }
 

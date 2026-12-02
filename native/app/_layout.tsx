@@ -49,6 +49,9 @@ function Screens() {
           <Stack.Screen name="forgot" />
           <Stack.Screen name="feed" />
           <Stack.Screen name="post/[id]" />
+          <Stack.Screen name="u/[username]/index" />
+          <Stack.Screen name="u/[username]/followers" />
+          <Stack.Screen name="u/[username]/following" />
         </Stack>
       )}
       {!!shade && (
