@@ -80,13 +80,13 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
     Linking.openURL(`${API_BASE}${path}`).catch(() => { /* the toast already said it */ });
   };
 
-  const links: { key: string; label: string; icon: Glyph; path: string }[] = [
-    ...(me ? [{ key: 'profile', label: t('profile'), icon: 'person' as Glyph, path: `/u/${me.username}` }] : []),
+  const links: { key: string; label: string; icon: Glyph; path: string; native?: boolean }[] = [
+    ...(me ? [{ key: 'profile', label: t('profile'), icon: 'person' as Glyph, path: `/u/${me.username}`, native: true }] : []),
     { key: 'messages', label: t('messages'), icon: 'chat' as Glyph, path: '/messages' },
     { key: 'saved', label: t('saved'), icon: 'bookmark' as Glyph, path: '/saved' },
     { key: 'wallet', label: t('wallet'), icon: 'wallet' as Glyph, path: '/wallet' },
-    { key: 'video', label: t('video'), icon: 'video' as Glyph, path: '/video' },
-    { key: 'market', label: t('marketplace'), icon: 'store' as Glyph, path: '/marketplace' },
+    { key: 'video', label: t('video'), icon: 'video' as Glyph, path: '/video', native: true },
+    { key: 'market', label: t('marketplace'), icon: 'store' as Glyph, path: '/marketplace', native: true },
     { key: 'settings', label: t('settings'), icon: 'gear' as Glyph, path: '/settings' },
   ];
 
@@ -146,7 +146,7 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
           {me && (
             <Pressable
               accessibilityRole="link"
-              onPress={() => openWeb(`/u/${me.username}`)}
+              onPress={() => { onClose(); router.push(`/u/${me.username}`); }}
               style={({ pressed }) => [s.profile, { backgroundColor: theme.surface }, pressed ? s.dim : null]}
             >
               <Avatar
@@ -171,8 +171,10 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
                 accessibilityRole="link"
                 accessibilityLabel={item.label}
                 onPress={() => {
-                  // The messenger has a screen of its own now; the rest still live on the site.
-                  if (item.path === '/messages') { onClose(); router.push('/messages'); return; }
+                  // A door the app has its own screen for opens in the app; the rest
+                  // still live on the site.
+                  const native = item.native || item.path === '/messages';
+                  if (native) { onClose(); router.push(item.path); return; }
                   openWeb(item.path);
                 }}
                 style={({ pressed }) => row(pressed)}

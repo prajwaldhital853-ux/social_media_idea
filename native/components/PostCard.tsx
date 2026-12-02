@@ -331,7 +331,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   };
 
   const openTag = (token: string) => {
-    if (token.startsWith('#')) openWeb(`/explore?q=${encodeURIComponent(token)}`);
+    if (token.startsWith('#')) router.push(`/search?q=${encodeURIComponent(token)}`);
     else router.push(`/u/${token.slice(1)}`);
   };
 
@@ -421,7 +421,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
               {(!!post.place || !!post.mood) && (
                 <Text allowFontScaling={false} numberOfLines={1} style={[s.context, { color: theme.muted }]}>
                   {post.place ? (
-                    <Text onPress={() => openWeb(`/explore?q=${encodeURIComponent(post.place || '')}`)}>
+                    <Text onPress={() => router.push(`/search?q=${encodeURIComponent(post.place || '')}`)}>
                       {`at ${post.place}`}
                     </Text>
                   ) : null}

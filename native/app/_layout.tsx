@@ -51,9 +51,15 @@ function Screens() {
           {/* `.reels-frame` is the black the shelf sits in, so the route behind it is too. */}
           <Stack.Screen name="video" options={{ contentStyle: { backgroundColor: '#000000' } }} />
           <Stack.Screen name="post/[id]" />
+          {/* Search is a focused page like /explore: no bars over it, the keyboard up. */}
+          <Stack.Screen name="search" />
+          <Stack.Screen name="marketplace/index" />
+          <Stack.Screen name="marketplace/[id]" />
           <Stack.Screen name="u/[username]/index" />
+          <Stack.Screen name="u/[username]/edit" />
           <Stack.Screen name="u/[username]/followers" />
           <Stack.Screen name="u/[username]/following" />
+          <Stack.Screen name="create" />
           <Stack.Screen name="messages/index" options={{ animation: 'fade' }} />
           <Stack.Screen name="messages/[handle]" options={{ animation: 'slide_from_right' }} />
         </Stack>

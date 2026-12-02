@@ -20,6 +20,13 @@ interface Kit {
 const NoKit: Kit = { lift: () => undefined };
 const KitCtx = createContext<Kit>(NoKit);
 
+/**
+ * A form page that is not one of the sign-in screens can still hand the fields their
+ * scroll-away-from-the-keys answer, which is what the city list and the pickers ask
+ * for. The provider is the same kit, so those components stay unchanged.
+ */
+export const LiftProvider = KitCtx.Provider;
+
 export function useLift(): Kit['lift'] {
   return useContext(KitCtx).lift;
 }
