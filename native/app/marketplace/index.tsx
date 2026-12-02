@@ -238,7 +238,7 @@ export default function MarketplaceScreen() {
     rememberListings([row]);
     setCreating(false);
     setShelf('mine');
-    router.push(`/marketplace/${row.id}`);
+    router.push({ pathname: '/marketplace/[id]', params: { id: String(row.id), flashed: t('listingCreated') } });
   };
 
   const open = (l: Listing) => {
