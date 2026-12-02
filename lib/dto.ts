@@ -590,6 +590,7 @@ export function toProfilePayload(patch: Record<string, any>): Record<string, any
     ['province', 'province'], ['private', 'is_private'], ['twoStep', 'two_step'],
     ['notifyEmail', 'notify_email'], ['notifyFollowEmail', 'notify_follow_email'],
     ['notifyLoginEmail', 'notify_login_email'],
+    ['notifyMessagePreview', 'notify_message_preview'],
     ['dob', 'dob'], ['country', 'country'], ['city', 'city'], ['website', 'website'],
     ['phone', 'phone'], ['links', 'links'],
   ];
