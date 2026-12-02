@@ -18,6 +18,9 @@ export const POST_EDGE = 2560;
 /** The tile the chooser allows before the composer's own limits are read. */
 export const MAX_CLIP = 3;
 
+/** `MAX_PHOTO_MB`, which is what a profile picture is weighed against. */
+export const MAX_STILL_MB = 10;
+
 export interface Attachment {
   uri: string;
   url: string;
@@ -114,14 +117,15 @@ async function uploadClip(
   };
 }
 
-/** A picture chosen from the library, resized and uploaded. Returns null when the
- * reader closes the picker without choosing. */
-export async function pickPicture(
-  edge: number,
-  name: string,
-  maxMb = 10,
-  onProgress?: (pct: number) => void,
-): Promise<{ uri: string; url: string } | null> {
+/** A picture the library handed over, before any framing. */
+export interface Still {
+  uri: string;
+  width: number;
+  height: number;
+}
+
+/** The file box the site's own input opens: one picture, checked the site's way. */
+export async function chooseStill(maxMb = MAX_STILL_MB): Promise<Still | null> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: false,
@@ -132,9 +136,22 @@ export async function pickPicture(
   if (!asset || !asset.uri) throw new Error(PICK_LINES.empty);
   if (asset.mimeType && !/image\/(jpeg|png|webp)/.test(asset.mimeType)) throw new Error(PICK_LINES.notImage);
   if (asset.fileSize && asset.fileSize > maxMb * 1048576) throw new Error(tooBig('Photo', maxMb, asset.fileSize));
-  const resize = fit(asset.width || edge, asset.height || edge, edge);
+  return { uri: asset.uri, width: Math.round(asset.width || 0), height: Math.round(asset.height || 0) };
+}
+
+/** The framing step a screen with a crop sheet runs the picked picture through. */
+export type FrameStep = (still: Still) => Promise<Still | null>;
+
+/** What `profileImage(file, max)` leaves on the site: the edge, then the upload. */
+export async function uploadStill(
+  still: Still,
+  edge: number,
+  name: string,
+  onProgress?: (pct: number) => void,
+): Promise<{ uri: string; url: string }> {
+  const resize = fit(still.width || edge, still.height || edge, edge);
   const sized = await ImageManipulator.manipulateAsync(
-    asset.uri,
+    still.uri,
     resize ? [{ resize }] : [],
     { compress: 0.86, format: ImageManipulator.SaveFormat.JPEG },
   );
@@ -143,6 +160,22 @@ export async function pickPicture(
     (pct) => onProgress?.(Math.min(99, pct)),
   );
   return { uri: sized.uri, url: up.url };
+}
+
+/** A picture chosen from the library, framed, resized and uploaded. Returns null when
+ * the reader closes the picker or the crop sheet without choosing. */
+export async function pickPicture(
+  edge: number,
+  name: string,
+  maxMb = MAX_STILL_MB,
+  onProgress?: (pct: number) => void,
+  frame?: FrameStep,
+): Promise<{ uri: string; url: string } | null> {
+  const chosen = await chooseStill(maxMb);
+  if (!chosen) return null;
+  const framed = frame ? await frame(chosen) : chosen;
+  if (!framed) return null;
+  return uploadStill(framed, edge, name, onProgress);
 }
 
 /** The doors `mediaFromFile` is asked to open, in the composer's own words. */
