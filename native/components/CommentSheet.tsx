@@ -354,7 +354,10 @@ export default function CommentSheet({
 
   const append = (token: string) => {
     setText(prev => (prev && !prev.endsWith(' ') ? `${prev} ${token}` : prev + token));
-    box.current?.focus();
+    // The site's `appendToken`/`insertEmoji` hand the caret back on the frame after the
+    // draft changes, and that beat is what keeps the keys up here too: a chip is allowed
+    // to add a word without taking the field's focus with it.
+    requestAnimationFrame(() => box.current?.focus());
   };
 
   const win = Dimensions.get('window');
@@ -587,7 +590,12 @@ export default function CommentSheet({
 
   const composer = me ? (
     <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
+      {/* `keyboardShouldPersistTaps="handled"` is this app's spelling of the site's
+          `onPointerDown={e => e.preventDefault()}` on the same two rows: a tap on an emoji
+          chip belongs to the chip and to nothing else, so it must not be read as "the
+          reader tapped away from the field, put the keyboard away". Without it the first
+          emoji takes the keys with it, and the next tap has to win them back. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow} keyboardShouldPersistTaps="handled">
         {shown.map(kind => (
           <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={s.suggestEmojiText} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
@@ -606,7 +614,7 @@ export default function CommentSheet({
             <Text style={{ color: theme.ink, fontWeight: '700' }}>{replyingTo.name}</Text>
           </Text>
           <Pressable
-            onPress={() => { setReplyingTo(null); setText(''); }}
+            onPress={() => { setReplyingTo(null); setText(''); box.current?.focus(); }}
             accessibilityRole="button"
             accessibilityLabel={t('cancel')}
           >
@@ -616,7 +624,7 @@ export default function CommentSheet({
       ) : null}
       {emojiOpen ? (
         <View style={[s.emojiPicker, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-          <ScrollView style={s.emojiScroll}>
+          <ScrollView style={s.emojiScroll} keyboardShouldPersistTaps="handled">
             <View style={s.emojiGrid}>
               {EMOJIS.map(em => (
                 <Pressable key={em} onPress={() => append(em)} style={s.emojiCell}>
@@ -647,7 +655,7 @@ export default function CommentSheet({
           ]}
         />
         <Pressable
-          onPress={() => setEmojiOpen(v => !v)}
+          onPress={() => { setEmojiOpen(v => !v); box.current?.focus(); }}
           style={[s.iconAction, emojiOpen ? { backgroundColor: theme.brandTint } : null]}
           accessibilityRole="button"
           accessibilityLabel="Emoji"
