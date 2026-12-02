@@ -87,7 +87,7 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
     { key: 'wallet', label: t('wallet'), icon: 'wallet' as Glyph, path: '/wallet' },
     { key: 'video', label: t('video'), icon: 'video' as Glyph, path: '/video', native: true },
     { key: 'market', label: t('marketplace'), icon: 'store' as Glyph, path: '/marketplace', native: true },
-    { key: 'settings', label: t('settings'), icon: 'gear' as Glyph, path: '/settings' },
+    { key: 'settings', label: t('settings'), icon: 'gear' as Glyph, path: '/settings', native: true },
   ];
 
   const leave = async () => {
