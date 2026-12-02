@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import Icon from '../../components/Icon';
 import MenuSheet from '../../components/MenuSheet';
 import NoticeBanner from '../../components/NoticeBanner';
 import ReportSheet from '../../components/ReportSheet';
+import ShotViewer from '../../components/ShotViewer';
 import VerifiedBadge from '../../components/VerifiedBadge';
 import { useApp } from '../../lib/AppContext';
 import { API_BASE, ApiError, api } from '../../lib/api';
@@ -756,15 +756,11 @@ export default function ListingDetailScreen() {
       )}
 
       {zoom && row && (
-        <Modal visible transparent onRequestClose={() => setZoom(null)} statusBarTranslucent>
-          <View style={st.lightbox}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => setZoom(null)} style={st.lightboxClose} hitSlop={6}>
-              <Icon name="x" size={22} color="#FFFFFF" />
-            </Pressable>
-            <Image source={{ uri: zoom }} style={st.lightboxImg} resizeMode="contain" />
-            <Text style={st.lightboxCaption}>{row.title}</Text>
-          </View>
-        </Modal>
+        <ShotViewer
+          shots={images.map(m => ({ src: m.src, caption: row.title }))}
+          start={shown}
+          onClose={() => setZoom(null)}
+        />
       )}
     </View>
   );
@@ -813,21 +809,6 @@ const st = StyleSheet.create({
   heldShot: { opacity: 0.72 },
   heldScrim: { opacity: 0.16 },
   noShot: { alignItems: 'center', justifyContent: 'center', opacity: 0.6 },
-  // The same full-screen plate the profile's own picture opens into.
-  lightbox: { flex: 1, backgroundColor: 'rgba(8, 10, 12, 0.92)', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  lightboxClose: {
-    position: 'absolute',
-    top: 54,
-    right: 18,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxImg: { width: '100%', height: '78%' },
-  lightboxCaption: { color: 'rgba(255, 255, 255, 0.82)', fontSize: 13.5, textAlign: 'center' },
   soldFlag: {
     position: 'absolute',
     top: 10,

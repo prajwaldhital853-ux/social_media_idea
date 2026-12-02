@@ -6671,6 +6671,21 @@ textarea {
   border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); object-fit: contain;
 }
 .lightbox figcaption { font-size: 13.5px; color: rgba(255, 255, 255, .82); text-align: center; }
+/* The same pill of arrows the listing page carries under its picture, so walking
+   through an ad's five photos in the full view works the way it does on the page. */
+.lightbox-nav {
+  position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-radius: 9999px;
+  background: rgba(0, 0, 0, .55); color: #fff; backdrop-filter: blur(4px);
+}
+.lightbox-nav button {
+  width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .15);
+  color: #fff; display: grid; place-items: center; cursor: pointer;
+}
+.lightbox-nav button svg { width: 14px; height: 14px; }
+.lightbox-nav button:last-child svg { transform: rotate(180deg); }
+.lightbox-nav button:disabled { opacity: .35; cursor: default; }
+.lightbox-nav span { font-size: 12px; font-weight: 700; min-width: 36px; text-align: center; }
 .profile-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; padding-bottom: 6px; flex-wrap: wrap; }
 /* The shape of the button that is about to arrive, so the head does not jump
    while the session is still being restored on a hard load. */

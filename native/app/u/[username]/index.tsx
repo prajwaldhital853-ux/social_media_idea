@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Dimensions, Image, Linking, Modal, Pressable, RefreshControl,
+  Dimensions, Image, Linking, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -16,6 +16,7 @@ import MenuSheet from '../../../components/MenuSheet';
 import NoticeBanner from '../../../components/NoticeBanner';
 import Popover, { type Anchor } from '../../../components/Popover';
 import PostCard from '../../../components/PostCard';
+import ShotViewer from '../../../components/ShotViewer';
 import SiteFooter from '../../../components/SiteFooter';
 import VerifiedBadge from '../../../components/VerifiedBadge';
 import { useApp } from '../../../lib/AppContext';
@@ -142,7 +143,7 @@ export default function ProfileScreen() {
   const [follows, setFollows] = useState<Person[]>([]);
   const [limit, setLimit] = useState(POST_PAGE);
   const [paging, setPaging] = useState(false);
-  const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
+  const [zoom, setZoom] = useState<{ src: string; caption: string; shots?: string[] } | null>(null);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -756,10 +757,17 @@ export default function ProfileScreen() {
           ) : (
             <View style={s.market}>
               {shownListings.map(l => {
-                const img = (l.images || []).slice().sort((a, b) => a.position - b.position)[0];
+                const ordered = (l.images || []).slice().sort((a, b) => a.position - b.position);
+                const img = ordered[0];
                 const held = own && (l.status === 'removed' || l.status === 'hidden');
                 const made = new Date(l.created_at);
                 const shot = img ? mediaUrl(img.url) : null;
+                // The ad's whole shelf, so opening one picture walks to the next the way the
+                // listing page's own viewer does.
+                const shots = ordered
+                  .map(i => mediaUrl(i.url))
+                  .filter((u): u is string => !!u)
+                  .map(src => ({ src, caption: l.title }));
                 return (
                   <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push(`/marketplace/${l.id}`)} style={[s.marketCard, { borderColor: theme.line, backgroundColor: theme.paper }]}>
                     <View style={[s.marketMedia, { backgroundColor: theme.surface }]}>
@@ -767,7 +775,7 @@ export default function ProfileScreen() {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={t('viewFull')}
-                          onPress={() => setZoom({ src: shot, caption: l.title })}
+                          onPress={() => setZoom({ src: shot, caption: l.title, shots })}
                           style={StyleSheet.absoluteFill}
                         >
                           <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -1055,15 +1063,10 @@ export default function ProfileScreen() {
       )}
 
       {zoom && (
-        <Modal visible transparent onRequestClose={() => setZoom(null)} statusBarTranslucent>
-          <View style={s.lightbox}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => setZoom(null)} style={s.lightboxClose} hitSlop={6}>
-              <Icon name="x" size={22} color="#FFFFFF" />
-            </Pressable>
-            <Image source={{ uri: zoom.src }} style={s.lightboxImg} resizeMode="contain" />
-            <Text style={s.lightboxCaption}>{zoom.caption}</Text>
-          </View>
-        </Modal>
+        <ShotViewer
+          shots={zoom.shots?.length ? zoom.shots : [{ src: zoom.src, caption: zoom.caption }]}
+          onClose={() => setZoom(null)}
+        />
       )}
     </View>
   );
@@ -1294,18 +1297,4 @@ const s = StyleSheet.create({
   },
   menuItem: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 7 },
   menuItemText: { fontSize: 13 },
-  lightbox: { flex: 1, backgroundColor: 'rgba(8, 10, 12, 0.92)', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  lightboxClose: {
-    position: 'absolute',
-    top: 54,
-    right: 18,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxImg: { width: '100%', height: '78%' },
-  lightboxCaption: { color: 'rgba(255, 255, 255, 0.82)', fontSize: 13.5, textAlign: 'center' },
 });

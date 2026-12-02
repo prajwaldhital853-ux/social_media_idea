@@ -311,7 +311,7 @@ export default function ListingPage() {
       </div>
 
       {editing && mine && <ListingForm listingId={listing.id} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
-      {zoom && <Lightbox src={zoom} caption={listing.title} onClose={() => setZoom(null)} />}
+      {zoom && <Lightbox src={zoom} caption={listing.title} items={images.map(m => ({ src: m.src ?? '', caption: listing.title }))} onClose={() => setZoom(null)} />}
       {promote && <PromoteModal targetType="listing" targetId={listing.id} defaultCategory={listing.category} onClose={() => setPromote(false)} />}
       {report && <ReportModal type="listing" targetId={listing.id} onClose={() => setReport(false)} />}
       <ShareDialog
