@@ -7586,19 +7586,16 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .market-clear svg { width: 13px; height: 13px; }
 .market-clear:hover { background: var(--brand-tint); }
-.market-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; padding: 14px 16px 28px; align-items: start; }
+.market-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; padding: 14px 16px 28px; }
 .market-card {
   display: flex; flex-direction: column; text-align: left; border: 1px solid var(--line);
   border-radius: 14px; overflow: hidden; background: var(--paper); padding: 0; font: inherit;
   color: var(--ink); cursor: pointer; transition: transform .18s ease, box-shadow .18s ease;
 }
 .market-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
-.market-card-media { position: relative; display: block; background: var(--surface); overflow: hidden; }
-/* The frame grows to the picture, the way a post card's does, so no band of card
-   colour ever stands beside an ad — a square frame around a tall photo only cut it
-   into strips. An ad with no picture keeps the old square, so its icon has a floor. */
-.market-card-media img { width: 100%; height: auto; display: block; }
-.market-card-media:has(.market-card-noimg) { aspect-ratio: 4 / 3; }
+.market-card-media { position: relative; display: block; aspect-ratio: 4 / 3; background: var(--surface); overflow: hidden; }
+.market-card-media img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s ease; }
+.market-card:hover .market-card-media img { transform: scale(1.04); }
 .market-card-noimg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 .market-card-noimg svg { width: 40px; height: 40px; opacity: .5; }
 .market-sold {
@@ -8137,13 +8134,13 @@ a.market-card { text-decoration: none; }
 .listing-media { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 74px; }
 .listing-media-main {
   position: relative; border-radius: 16px; overflow: hidden; background: #0C0E11;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line); aspect-ratio: 4 / 3;
 }
-/* A post card lets the picture own its shape, so the ad does too: the frame is the
-   photo, edge to edge, at any height. A cap here would show the dark plate beside a
-   tall picture, and that band reads as a black bar the seller never uploaded. */
-.listing-media-zoom { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
-.listing-media-main img { width: 100%; height: auto; display: block; }
+/* The frame keeps the size it always had and the picture keeps its middle: no plate
+   of dark beside a tall shot, because the whole shot is one tap away instead. */
+.listing-media-zoom { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.listing-media-main img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.listing-media-main .listing-photos-empty { height: 100%; }
 .listing-promoted-flag {
   position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 10px; border-radius: 9999px; background: rgba(12, 14, 17, .72); color: var(--amber);
@@ -8212,7 +8209,6 @@ a.market-card { text-decoration: none; }
   .about-follows { grid-template-columns: repeat(3, 1fr); }
   .listing-layout { grid-template-columns: 1fr; gap: 14px; padding: 12px 12px 0; }
   .listing-media { position: static; }
-  .listing-media-main img { max-height: 66svh; object-fit: contain; }
   .listing-info .listing-title { font-size: 18px; }
   .listing-info .listing-price { font-size: 22px; }
   .people-page-owner { margin: 10px 12px 2px; }

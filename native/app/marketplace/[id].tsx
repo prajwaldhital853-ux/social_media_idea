@@ -80,9 +80,6 @@ export default function ListingDetailScreen() {
   const [seller, setSeller] = useState<Seller | null>(null);
   const [photo, setPhoto] = useState(0);
   const [zoom, setZoom] = useState<string | null>(null);
-  // Each shot's own shape, measured once as it decodes, so the frame grows to the
-  // picture instead of leaving a strip of the dark plate beside a tall one.
-  const [shots, setShots] = useState<Record<string, number>>({});
   const [descOpen, setDescOpen] = useState(false);
   const [descTall, setDescTall] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -284,7 +281,7 @@ export default function ListingDetailScreen() {
       >
         {/* ---------- the pictures ---------- */}
         <View style={st.media}>
-          <View style={[st.mediaMain, { aspectRatio: (current && shots[current.src]) || 4 / 3, borderColor: theme.line }]}>
+          <View style={[st.mediaMain, { borderColor: theme.line }]}>
             {current ? (
               <Pressable
                 accessibilityRole="button"
@@ -295,14 +292,8 @@ export default function ListingDetailScreen() {
                 <Image
                   source={{ uri: current.src }}
                   accessibilityLabel={row.title}
-                  resizeMode="contain"
+                  resizeMode="cover"
                   style={[StyleSheet.absoluteFill, suspended ? st.heldShot : null]}
-                  onLoad={e => {
-                    const box = e.nativeEvent.source;
-                    if (!box.width || !box.height) return;
-                    const next = box.width / box.height;
-                    setShots(prev => (Math.abs((prev[current.src] ?? 0) - next) < 0.002 ? prev : { ...prev, [current.src]: next }));
-                  }}
                 />
               </Pressable>
             ) : (
@@ -809,9 +800,7 @@ const st = StyleSheet.create({
   layout: { flexGrow: 1, gap: 14, padding: 12 },
 
   media: { gap: 10 },
-  // .listing-media-main: 16 of corner, the plate dark under the picture. The frame
-  // takes each shot's own shape, so no strip of plate shows beside a tall picture;
-  // 4/3 only stands in until the shot decodes.
+  // .listing-media-main: 4/3, 16 of corner, the plate dark under the picture.
   mediaMain: {
     position: 'relative',
     width: '100%',

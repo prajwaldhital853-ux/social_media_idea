@@ -143,9 +143,6 @@ export default function ProfileScreen() {
   const [limit, setLimit] = useState(POST_PAGE);
   const [paging, setPaging] = useState(false);
   const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
-  // Each ad's own shape, measured once as its picture decodes, so the frame grows to
-  // the photo instead of leaving a strip of card beside a tall one.
-  const [shots, setShots] = useState<Record<string, number>>({});
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -763,10 +760,9 @@ export default function ProfileScreen() {
                 const held = own && (l.status === 'removed' || l.status === 'hidden');
                 const made = new Date(l.created_at);
                 const shot = img ? mediaUrl(img.url) : null;
-                const ratio = shot ? shots[shot] : undefined;
                 return (
                   <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push(`/marketplace/${l.id}`)} style={[s.marketCard, { borderColor: theme.line, backgroundColor: theme.paper }]}>
-                    <View style={[s.marketMedia, { aspectRatio: ratio ?? 4 / 3, backgroundColor: theme.surface }]}>
+                    <View style={[s.marketMedia, { backgroundColor: theme.surface }]}>
                       {img && shot ? (
                         <Pressable
                           accessibilityRole="button"
@@ -774,17 +770,7 @@ export default function ProfileScreen() {
                           onPress={() => setZoom({ src: shot, caption: l.title })}
                           style={StyleSheet.absoluteFill}
                         >
-                          <Image
-                            source={{ uri: shot }}
-                            style={StyleSheet.absoluteFill}
-                            resizeMode="contain"
-                            onLoad={e => {
-                              const box = e.nativeEvent.source;
-                              if (!box.width || !box.height) return;
-                              const next = box.width / box.height;
-                              setShots(prev => (Math.abs((prev[shot] ?? 0) - next) < 0.002 ? prev : { ...prev, [shot]: next }));
-                            }}
-                          />
+                          <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                         </Pressable>
                       ) : (
                         <View style={[StyleSheet.absoluteFill, s.marketNoImg]}>

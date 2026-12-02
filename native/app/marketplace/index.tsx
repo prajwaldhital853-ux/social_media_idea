@@ -83,9 +83,6 @@ export default function MarketplaceScreen() {
   const [paging, setPaging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState('');
-  // Each ad's own shape, measured once as its picture decodes, so a tall shot is never
-  // cut down to the frame the row started with.
-  const [shots, setShots] = useState<Record<string, number>>({});
 
   const gen = useRef(0);
   const atRef = useRef('');
@@ -238,7 +235,6 @@ export default function MarketplaceScreen() {
 
   const card = ({ item }: { item: Listing }) => {
     const img = item.media.find(m => m.src);
-    const ratio = img ? shots[img.src] : undefined;
     const boosted = item.promoted;
     const seller = item.sellerName || item.sellerUsername;
     return (
@@ -248,19 +244,9 @@ export default function MarketplaceScreen() {
         onPress={() => open(item)}
         style={({ pressed }) => [st.card, { borderColor: theme.line, backgroundColor: theme.paper }, pressed ? { opacity: 0.85 } : null]}
       >
-        <View style={[st.media, { aspectRatio: ratio || 4 / 3, backgroundColor: theme.surface }]}>
+        <View style={[st.media, { backgroundColor: theme.surface }]}>
           {img ? (
-            <Image
-              source={{ uri: img.src }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="contain"
-              onLoad={e => {
-                const box = e.nativeEvent.source;
-                if (!box.width || !box.height) return;
-                const next = box.width / box.height;
-                setShots(prev => (Math.abs((prev[img.src] ?? 0) - next) < 0.002 ? prev : { ...prev, [img.src]: next }));
-              }}
-            />
+            <Image source={{ uri: img.src }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           ) : (
             <View style={[StyleSheet.absoluteFill, st.noImg]}>
               <Icon name="store" size={40} color={theme.muted} />
@@ -685,7 +671,7 @@ const st = StyleSheet.create({
   clearText: { fontSize: 12.5, fontWeight: '700' },
 
   grid: { flexGrow: 1 },
-  columns: { gap: GAP, paddingHorizontal: SIDE, alignItems: 'flex-start' },
+  columns: { gap: GAP, paddingHorizontal: SIDE },
   card: {
     width: CARD_W,
     borderWidth: 1,
