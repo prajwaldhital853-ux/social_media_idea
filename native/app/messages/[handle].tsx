@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, AppState, Easing, Keyboard, KeyboardAvoidingView, Platform,
+  Animated, AppState, Dimensions, Easing, Keyboard, KeyboardAvoidingView, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BOTTOM_BAR, BottomNav } from '../../components/Chrome';
 import ChatAvatar from '../../components/chat/Avatar';
 import ChatBubble from '../../components/chat/Bubble';
 import ChatBubbleMenu from '../../components/chat/BubbleMenu';
@@ -35,6 +34,9 @@ try {
   clipboard = null;
 }
 
+// The composer row, so the toast is read above the words being typed and not over them.
+const COMPOSE = 60;
+
 /**
  * One thread, addressed by the other person's handle. The screen is the site's
  * `.chat-view` at phone width: the header that names them, the column that holds
@@ -60,11 +62,13 @@ export default function ChatScreen() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [typing, setTyping] = useState(false);
   const [kb, setKb] = useState(0);
+  const [lift, setLift] = useState(0);
   const [screen, setScreen] = useState({ width: 0, height: 0 });
   const [asked, setAsked] = useState(false);
 
   const list = useRef<ScrollView | null>(null);
   const field = useRef<TextInput | null>(null);
+  const full = useRef(Dimensions.get('window').height);
   const atFoot = useRef(true);
   const paged = useRef(false);
   const wire = useRef<WebSocket | null>(null);
@@ -174,10 +178,41 @@ export default function ChatScreen() {
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', ev => {
       setKb(ev.endCoordinates.height);
+      if (Platform.OS === 'ios') return;
+      // iOS hands the same height to KeyboardAvoidingView; Android has to ask, and
+      // edge-to-edge is not the only answer in the field. A build that already shrank
+      // the window under the keys shows it here as a shorter window, and then needs no
+      // lift of its own. That is the difference between the composer meeting the keys
+      // and flying past them.
+      const win = Dimensions.get('window').height;
+      full.current = Math.max(full.current, win);
+      setLift(Math.max(0, ev.endCoordinates.height - Math.max(0, full.current - win)));
     });
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(0));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
+      setKb(0);
+      setLift(0);
+    });
     return () => { show.remove(); hide.remove(); };
   }, []);
+
+  // How far the keys reach up the band the thread is drawn in, and the seat the
+  // composer keeps while they are away. iOS takes its lift from
+  // KeyboardAvoidingView and Android from the strip under the composer, so `lift`
+  // is only ever set on Android.
+  const keys = Platform.OS === 'ios' ? Math.max(0, kb - insets.bottom) : lift;
+  const seat = kb ? 0 : insets.bottom;
+
+  // The keys shrink the column the thread is drawn in, so a reader standing at its
+  // foot is re-pinned once the move settles. Held, not glided: an animated follow
+  // reads as the page throwing itself up the screen.
+  useEffect(() => {
+    if (!atFoot.current) return undefined;
+    const id = setTimeout(
+      () => list.current?.scrollToEnd({ animated: false }),
+      Platform.OS === 'ios' ? 260 : 0,
+    );
+    return () => clearTimeout(id);
+  }, [keys, seat]);
 
   // The column is held by the distance between the reader and its foot, not by the
   // row that happens to be newest: inside FOOT_PIN the thread follows new messages
@@ -472,20 +507,13 @@ export default function ChatScreen() {
           </View>
         )}
 
-        {/* The tab strip under the composer, so leaving a thread is a tap and not a
-            hunt for the back arrow. The composer keeps its own row above it. */}
-        <BottomNav
-          active="/messages"
-          onTab={(key) => {
-            if (key === '/messages') { router.replace('/messages'); return; }
-            if (key === '/') { router.push('/feed'); return; }
-            if (key === '/video') { router.push('/video'); return; }
-            if (key === '/marketplace') { router.push('/marketplace'); return; }
-            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); }
-          }}
-          unreadMsg={store.unread}
-          feedNew={0}
-        />
+        {/* A thread carries no tab strip, the way the site drops its own rail once a
+            conversation is open: the back arrow at the head is the way out. What sits
+            under the composer instead is its seat, the home indicator while the keys
+            are away and, on Android, the height the keys take when they arrive. */}
+        {(lift > 0 || seat > 0) && (
+          <View style={{ height: lift + seat, backgroundColor: theme.paper }} />
+        )}
       </SafeAreaView>
 
       {menuRow && menu && screen.width > 0 && (
@@ -513,7 +541,7 @@ export default function ChatScreen() {
           }}
         />
       )}
-      <ChatToast offset={BOTTOM_BAR + Math.max(0, kb - insets.bottom)} />
+      <ChatToast offset={keys + COMPOSE} />
       {asked && !person && (
         <View style={styles.missing}>
           <Text allowFontScaling={false} style={{ color: theme.ink, fontSize: 14 }}>{t('noUser')}</Text>
