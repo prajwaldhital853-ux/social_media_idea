@@ -13,7 +13,7 @@ from apps.accounts.models import User
 from apps.common.api import person
 from apps.common.features import notice as feature_notice
 from apps.common.pagination import KeysetPagination, decode_cursor
-from apps.common.rules import word_limit_error
+from apps.common.rules import word_limit_error, write_gate
 from apps.follows.models import Block, Follow
 from apps.notifications.models import Notification
 from apps.notifications.services import notify_latest
@@ -205,6 +205,13 @@ def thread(request, username):
             # A block is a closed door in both directions: an open thread window
             # does not keep it ajar.
             return Response({'detail': 'You cannot message this account.'}, status=403)
+        # Nothing is written and no bell is rung past the ceiling the spam desk
+        # holds for one account's messages, so a flood costs the sender a minute
+        # rather than costing the reader their inbox. It is asked after the block,
+        # so a message that could never have been sent spends none of that minute.
+        refused = write_gate(request, 'message')
+        if refused:
+            return refused
         conversation = _get_or_create_conversation(request.user, other)
         reply = None
         quoted = request.data.get('reply')

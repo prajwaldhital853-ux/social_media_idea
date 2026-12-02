@@ -100,6 +100,11 @@ DEFAULTS = {
     'spam_follow_per_hour': (30, 'int', 'Accounts one account may follow in an hour',
                              'How many people one account may follow in an hour. Follow-and-drop accounts hit '
                              'this first.', 'safety'),
+    'spam_message_per_minute': (20, 'int', 'Messages one account may send in a minute',
+                                'How many private messages one account may send in a minute, to anyone. Past '
+                                'that the thread answers "too many requests" until the minute is up. This is '
+                                'the one that stops somebody pouring twenty lines at a person in one second. '
+                                'Zero puts no ceiling on it.', 'safety'),
     # How much one person may read. The first two are the doors DRF itself counts
     # -- every API request one signed-in account, or one visitor address, may make
     # in a minute -- and they were hard-coded in settings.py until the Client asked

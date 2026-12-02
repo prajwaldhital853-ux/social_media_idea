@@ -29,6 +29,7 @@ BLOCKS = (
     ('rate', 'How often one person may act', (
         'spam_signup_per_hour', 'spam_login_per_minute', 'spam_share_per_minute', 'spam_view_per_minute',
         'spam_post_per_hour', 'spam_post_per_day', 'spam_comment_per_hour', 'spam_follow_per_hour',
+        'spam_message_per_minute',
     )),
     ('reads', 'How much one person may read', (
         'spam_read_per_minute', 'spam_guest_read_per_minute', 'spam_guest_feed_rows', 'spam_guest_feed_cache_seconds',
