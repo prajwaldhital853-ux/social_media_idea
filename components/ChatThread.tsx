@@ -570,9 +570,14 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     const from = el?.selectionStart ?? text.length;
     const to = el?.selectionEnd ?? from;
     setText(text.slice(0, from) + em + text.slice(to));
+    // iOS will not raise the keyboard for a focus that arrives after the tap is over, so
+    // the field is held here, in the same gesture, before the browser has a chance to
+    // carry it away to the button. A frame later the caret is put back where the words
+    // ended up, once the new draft is drawn: keeping the focus is what stops the keys
+    // going down and coming back, and the caret can wait.
+    el?.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       if (!el) return;
-      el.focus({ preventScroll: true });
       el.setSelectionRange(from + em.length, from + em.length);
     });
   };
@@ -817,6 +822,8 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
               type="button"
               className="chat-reply-cancel"
               aria-label={t('cancelReply')}
+              onPointerDown={e => e.preventDefault()}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => { setReplyTo(null); inputRef.current?.focus({ preventScroll: true }); }}
             >{IC.x}</button>
           </div>
@@ -828,7 +835,12 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                 key={em}
                 type="button"
                 aria-label={em}
+                // Two guards, because the engines move the focus at different moments:
+                // Android off the pointer, iOS off the mouse event its tap synthesises.
+                // Either one alone leaves the other free to carry the field's focus away,
+                // and on iOS keys once dropped cannot be asked back.
                 onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()}
                 onClick={() => insertEmoji(em)}
               >{em}</button>
             ))}
@@ -872,6 +884,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
               aria-label={t('emojiPicker')}
               aria-expanded={emojiOpen}
               onPointerDown={e => e.preventDefault()}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => { setEmojiOpen(v => !v); inputRef.current?.focus({ preventScroll: true }); }}
             >{IC.smile}</button>
           )}
@@ -887,7 +900,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
             // viewport pans up to reveal it, and pans back once the thread shrinks to the
             // height that is really there. The field is the only thing this screen types
             // into, so the tap is told not to steal it. Submit rides on the click, which
-            // this leaves alone.
+            // this leaves alone. Both moments are covered: Android moves the focus off the
+            // pointer and iOS off the mouse event its tap synthesises.
+            onPointerDown={e => e.preventDefault()}
             onMouseDown={e => e.preventDefault()}
             {...(chatOff ? chatOff.props : {})}
           >{IC.send}</button>
