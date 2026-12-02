@@ -143,7 +143,7 @@ function usePop(from = 0.92) {
 }
 
 function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread }: Props) {
-  const { theme, me, lang, t } = useApp();
+  const { theme, me, lang, t, suspensionLock } = useApp();
   const router = useRouter();
   const share = useShare();
   useGraph();
@@ -192,6 +192,15 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   }, [me]);
 
   const own = !!me && me.id === post.authorId;
+  // A suspended post leaves every reader's view and stays for its author as the
+  // reminder of why. The server closes every door through it, so the card names the
+  // refusal at the touch instead of sending a write that only comes back as an error.
+  const suspOff = suspensionLock('post', post.status);
+  const held = () => {
+    if (!suspOff) return false;
+    onToast(suspOff.msg);
+    return true;
+  };
   const promo = post.promo;
   const promoId = post.promoId;
   const paid = !!promo || post.promoted;
@@ -459,7 +468,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
               </View>
             </View>
 
-            {post.status !== 'live' && (
+            {!post.notices.length && post.status !== 'live' && (
               <View style={[s.stateNote, { backgroundColor: theme.brandTint, borderLeftColor: theme.brand }]}>
                 <Text style={[s.stateText, { color: theme.ink }]}>{t(post.status === 'removed' ? 'removed' : 'hidden')}</Text>
               </View>
@@ -477,11 +486,13 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
       </Pressable>
 
       {!!media.length && (
-        <MediaMosaic
-          media={media}
-          onOpen={(i) => { track('click'); setViewer(i); }}
-          onOpenClip={(i) => { track('click'); onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
-        />
+        <View style={suspOff ? s.heldMedia : null}>
+          <MediaMosaic
+            media={media}
+            onOpen={(i) => { track('click'); setViewer(i); }}
+            onOpenClip={(i) => { track('click'); onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
+          />
+        </View>
       )}
 
       <Pressable onPress={onBody} style={s.body}>
@@ -510,29 +521,32 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
             kind={cellOf('p').kind}
             count={total}
             signedIn={!!me}
+            lock={suspOff}
+            onToast={onToast}
             onReact={kind => applyReact('p', kind)}
             onNeedSignIn={onNeedSignIn}
           />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Comments"
-            onPress={toggleThread}
+            onPress={() => { if (held()) return; toggleThread(); }}
             style={({ pressed }) => [
               s.action,
               pressed ? s.soft : null,
-              thread ? { backgroundColor: theme.brandTint } : null,
+              suspOff ? s.heldAction : null,
+              thread && !suspOff ? { backgroundColor: theme.brandTint } : null,
             ]}
           >
-            <Icon name="comment" size={22} color={thread ? theme.brand : theme.actionInk} />
-            <Text allowFontScaling={false} style={[s.actionText, { color: thread ? theme.brand : theme.actionInk }]}>
+            <Icon name="comment" size={22} color={thread && !suspOff ? theme.brand : theme.actionInk} />
+            <Text allowFontScaling={false} style={[s.actionText, { color: thread && !suspOff ? theme.brand : theme.actionInk }]}>
               {commentCount > 0 ? compact(commentCount) : ''}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Share post"
-            onPress={() => void doShare()}
-            style={({ pressed }) => [s.action, pressed ? s.pressed : null]}
+            onPress={() => { if (held()) return; void doShare(); }}
+            style={({ pressed }) => [s.action, pressed ? s.pressed : null, suspOff ? s.heldAction : null]}
           >
             <Icon name="share" size={22} color={theme.actionInk} />
             <Text allowFontScaling={false} style={[s.actionText, { color: theme.actionInk }]}>
@@ -545,6 +559,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
               accessibilityLabel={saved ? t('unsave') : t('savePost')}
               accessibilityState={{ selected: saved }}
               onPress={() => {
+                if (held()) return;
                 if (!me) { onNeedSignIn(); return; }
                 const was = isSaved(post.id);
                 // The word lands with the touch rather than after the write: the bookmark
@@ -554,9 +569,9 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
                 void flipSave(post.id, onToast);
               }}
               onPressIn={savePop.press}
-              style={({ pressed }) => [s.action, pressed ? s.soft : null]}
+              style={({ pressed }) => [s.action, pressed ? s.soft : null, suspOff ? s.heldAction : null]}
             >
-              <Icon name={saved ? 'bookmarkFill' : 'bookmark'} size={22} color={saved ? theme.brand : theme.actionInk} />
+              <Icon name={saved ? 'bookmarkFill' : 'bookmark'} size={22} color={saved && !suspOff ? theme.brand : theme.actionInk} />
             </Pressable>
           </Animated.View>
         </View>
@@ -618,6 +633,7 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
       {thread && (
         <CommentSheet
           postId={post.id}
+          hold={suspOff?.msg ?? null}
           total={commentCount}
           mix={mix}
           reactionCount={total}
@@ -785,6 +801,10 @@ const s = StyleSheet.create({
   // The buttons that squeeze under a thumb carry their own transform, so their pressed
   // state is only ever the fade: two transforms in one style list, and the last wins.
   soft: { opacity: 0.72 },
+  // A suspended row keeps its place on its author's screen and goes quiet: the
+  // pictures lose their reach, the buttons dim, and the sentence over them says why.
+  heldMedia: { opacity: 0.55 },
+  heldAction: { opacity: 0.45 },
   firstLike: { paddingLeft: 6, marginTop: -5, marginBottom: 3, fontSize: 10, lineHeight: 14 },
 });
 

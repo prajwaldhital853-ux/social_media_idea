@@ -26,7 +26,7 @@ import useAppWake from '../../lib/useAppWake';
  * thumb already is.
  */
 export default function PostScreen() {
-  const { me, mode, theme, t } = useApp();
+  const { me, mode, theme, t, suspensionLock } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id: string }>();
@@ -85,6 +85,10 @@ export default function PostScreen() {
   /** The card's Comment button has no panel to open here, so it hands over the caret. */
   const openThread = () => setFocus(n => n + 1);
 
+  // The thread under a suspended post has nowhere to write, and the sentence stands in
+  // for the box, exactly as it does on the site's post page.
+  const hold = post ? (suspensionLock('post', post.status)?.msg ?? null) : null;
+
   return (
     <View style={[s.screen, { backgroundColor: theme.paper }]}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
@@ -113,6 +117,7 @@ export default function PostScreen() {
           myReaction={post.myReaction}
           onToast={showToast}
           focusSignal={focus}
+          hold={hold}
           threadHeader={(
             <PostCard
               post={post}

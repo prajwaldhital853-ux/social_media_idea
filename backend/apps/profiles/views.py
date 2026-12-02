@@ -100,8 +100,9 @@ def _counts(user, viewer):
         # get the same answer: what this visitor is allowed to read. Counting
         # every live row advertised a post that the shelf below refused to
         # show — a follower-only post to a stranger, or a private account's
-        # whole shelf to somebody still waiting.
-        'posts': visible_posts(viewer).filter(author=user).count(),
+        # whole shelf to somebody still waiting. `own_taken_down` keeps that
+        # promise for the one reader whose grid also carries the reminder.
+        'posts': visible_posts(viewer, own_taken_down=True).filter(author=user).count(),
         'followers': Follow.objects.filter(followee=user, status='accepted').count(),
         'following': Follow.objects.filter(follower=user, status='accepted').count(),
     }

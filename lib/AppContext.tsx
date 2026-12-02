@@ -107,6 +107,7 @@ interface AppContextType {
   activePromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
   openPromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
   promoLock: (targetType: 'post' | 'listing', targetId: string) => FeatureLock | null;
+  suspensionLock: (kind: 'post' | 'listing' | 'comment', status?: string) => FeatureLock | null;
   pendingPromo: () => Promotion | undefined;
   promoEligible: (promo: Promotion) => boolean;
   trackPromo: (promoId: string, kind: 'click' | 'profile') => void;
@@ -2480,6 +2481,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   /**
+   * The same grey-with-a-reason for a row the console took down.
+   *
+   * The author is the one reader left holding it, and they hold it as a reminder: the
+   * sentence standing over it says why it left the feed. Every door that would change
+   * it, or speak through it, is closed behind them on the server, so this is what keeps
+   * the card from offering a button that only answers with an error.
+   */
+  const suspensionLock = (kind: 'post' | 'listing' | 'comment', status?: string): FeatureLock | null => {
+    if (status !== 'hidden' && status !== 'removed') return null;
+    const msg = t('suspHold', { what: t(kind === 'listing' ? 'dlisting' : kind === 'comment' ? 'dcomment' : 'dpost') });
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
+
+  /**
    * The order this account still has with the desk, on any post or advert. Coins
    * only leave the wallet when a seat approves, so 300 coins could otherwise carry
    * two 200 coin orders and pay for both; one order at a time is what keeps a
@@ -2696,7 +2722,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
         notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead, addReport, logAudit,
-        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, pendingPromo, promoEligible, trackPromo,
+        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, suspensionLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
         saved, refreshSaved, switchAccount, removeSaved,

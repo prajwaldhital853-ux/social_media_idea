@@ -127,6 +127,13 @@ interface AppCtx {
   setLang(lang: 'en' | 'ne'): void;
   setMode(mode: Mode): void;
   t(key: TranslationKey, vars?: Record<string, unknown>): string;
+  /**
+   * The doors a suspended row closes, in the words the site uses. A row the console
+   * took down stays readable for its author as a reminder and the server refuses
+   * every change through it, so the card names the refusal instead of sending a
+   * request that only comes back as an error.
+   */
+  suspensionLock(kind: 'post' | 'listing' | 'comment', status?: string): { msg: string } | null;
   signIn(email: string, password: string): Promise<AuthResult>;
   confirmOtp(challenge: string, code: string): Promise<AuthResult>;
   resendOtp(challenge: string): Promise<OtpResend>;
@@ -324,10 +331,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMe(null);
   }, []);
 
+  const suspensionLock = useCallback((kind: 'post' | 'listing' | 'comment', status?: string) => {
+    if (status !== 'hidden' && status !== 'removed') return null;
+    const what = t(kind === 'listing' ? 'dlisting' : kind === 'comment' ? 'dcomment' : 'dpost');
+    return { msg: t('suspHold', { what }) };
+  }, [t]);
+
   const value = useMemo(() => ({
-    booted, me, lang, mode, theme, setLang, setMode, t,
+    booted, me, lang, mode, theme, setLang, setMode, t, suspensionLock,
     signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut,
-  }), [booted, me, lang, mode, theme, setLang, setMode, t, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

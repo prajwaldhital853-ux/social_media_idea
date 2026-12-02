@@ -301,8 +301,10 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
             />
             <p className="fineprint">
               The reason you type goes to the author, and the audit row keeps it with your name
-              beside it. Choose whether a warning is public or private, and withdraw takes that
-              sentence back down again. Restore and Release put the thing back exactly as it was.
+              beside it. A take-down always speaks to the author alone: the row leaves every other
+              reader&apos;s view and stays on their own profile as a suspended reminder. Only the
+              warning notice on content that stayed up can be public, and that choice lives on the
+              notices desk. Restore and Release put the thing back exactly as it was.
             </p>
           </aside>
         </div>

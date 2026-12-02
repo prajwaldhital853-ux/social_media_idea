@@ -115,6 +115,12 @@ interface Props {
   threadHeader?: React.ReactNode;
   /** Bumped by the card's Comment button: the page focuses the box instead of opening a panel. */
   focusSignal?: number;
+  /**
+   * The sentence for a post that was taken down. Its thread has nowhere to write: the
+   * post stays for its author as a reminder and the server refuses a word on it, so the
+   * box is replaced by the line rather than offering a send that only fails.
+   */
+  hold?: string | null;
 }
 
 /**
@@ -126,9 +132,9 @@ interface Props {
  */
 export default function CommentSheet({
   postId, mediaIndex, total, mix = [], reactionCount = 0, myReaction, onReact, onCount, onClose,
-  onToast, presentation = 'sheet', threadHeader, focusSignal = 0,
+  onToast, presentation = 'sheet', threadHeader, focusSignal = 0, hold = null,
 }: Props) {
-  const { theme, me, lang, mode, t } = useApp();
+  const { theme, me, lang, mode, t, suspensionLock } = useApp();
   const sheet = presentation === 'sheet';
   const [rows, setRows] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -381,6 +387,10 @@ export default function CommentSheet({
     const replyTotal = isReply ? 0 : Math.max(0, c.replyCount - cut, (threads[c.id] || []).length);
     const thread = threads[c.id] || [];
     const open = !!openThread[c.id];
+    // A suspended word is a reminder, not a thread to keep working, and a live word
+    // under a suspended post has the same answer: the server refuses both.
+    const suspOff = suspensionLock('comment', c.status);
+    const off = suspOff || (hold ? { msg: hold } : null);
     return (
       <View key={c.id} style={[s.row, isReply ? s.replyRow : null]}>
         <Avatar person={{ id: c.authorId, name: c.name, username: c.username, avatar: c.avatar }} size={isReply ? 26 : 30} />
@@ -409,8 +419,11 @@ export default function CommentSheet({
           <View style={s.meta}>
             <Text style={[s.time, { color: theme.muted }]}>{ago(c.ts, lang)}</Text>
             <Pressable
-              onPress={() => void toggleLike(c)}
-              style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
+              onPress={() => {
+                if (off) { onToast(off.msg); return; }
+                void toggleLike(c);
+              }}
+              style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null, off ? s.dim : null]}
               accessibilityRole="button"
               accessibilityLabel={t('like')}
             >
@@ -420,8 +433,11 @@ export default function CommentSheet({
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => startReply(c)}
-              style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
+              onPress={() => {
+                if (off) { onToast(off.msg); return; }
+                startReply(c);
+              }}
+              style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null, off ? s.dim : null]}
               accessibilityRole="button"
               accessibilityLabel={t('reply')}
             >
@@ -429,8 +445,11 @@ export default function CommentSheet({
             </Pressable>
             {c.mine ? (
               <Pressable
-                onPress={() => void remove(c)}
-                style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null]}
+                onPress={() => {
+                  if (suspOff) { onToast(suspOff.msg); return; }
+                  void remove(c);
+                }}
+                style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null, suspOff ? s.dim : null]}
                 accessibilityRole="button"
                 accessibilityLabel={t('delete')}
               >
@@ -440,6 +459,7 @@ export default function CommentSheet({
               <View ref={node => { dots.current[c.id] = node; }} style={s.dotWrap}>
                 <Pressable
                   onPress={() => {
+                    if (suspOff) { setMenu(null); onToast(suspOff.msg); return; }
                     if (menu?.id === c.id) { setMenu(null); return; }
                     const node = dots.current[c.id];
                     if (!node) { setMenu({ id: c.id, at: { x: win.width - 190, y: 120, w: 180, h: 20 } }); return; }
@@ -588,7 +608,14 @@ export default function CommentSheet({
     </>
   );
 
-  const composer = me ? (
+  const composer = hold ? (
+    <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
+      <View style={s.composeRow}>
+        <Icon name="lock" size={15} color={theme.brand} />
+        <Text style={[s.signIn, { color: theme.muted, padding: 0 }]} numberOfLines={2}>{hold}</Text>
+      </View>
+    </View>
+  ) : me ? (
     <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow} keyboardShouldPersistTaps="always">
         {shown.map(kind => (

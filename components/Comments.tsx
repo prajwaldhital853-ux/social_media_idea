@@ -69,7 +69,7 @@ function CommentText({ text, names = [] }: { text: string; names?: string[] }) {
 }
 
 export default function Comments({ postId, onClose, mediaIndex }: { postId: string; onClose?: () => void; mediaIndex?: number }) {
-  const { db, setDb, merge, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast } = useApp();
+  const { db, setDb, merge, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast, suspensionLock } = useApp();
   const dbRef = useRef(db);
   dbRef.current = db;
   /**
@@ -260,7 +260,9 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
 
   // A word left on one picture of a multi-picture post is a comment on the post
   // as well, so the post's own list carries it and the picture repeats it.
-  const allComments = db.comments.filter(c => c.pid === postId && c.status === 'live' && (!isMedia || c.mediaIndex === mediaIndex));
+  // A suspended word stays in the thread for the only person who may still read
+  // it — the one who wrote it — so the reminder has somewhere to be written on.
+  const allComments = db.comments.filter(c => c.pid === postId && (c.status === 'live' || c.uid === me?.id) && (!isMedia || c.mediaIndex === mediaIndex));
   const byId = new Map(allComments.map(c => [c.id, c] as [string, Comment]));
   // The server's rows in the server's order; replies join them from the cache
   // once their own thread has been opened.
@@ -276,6 +278,10 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   // its replies are paged in. The cached count stands in for a build with no
   // server behind it, and for a post read before the tallies were carried.
   const own = db.posts.find(p => p.id === postId);
+  // A thread under a suspended post has nowhere to write: the post is kept for its
+  // author as a reminder, and the server answers a word on it with a refusal. The box
+  // says so rather than offering a send that only fails.
+  const heldPost = suspensionLock('post', own?.status);
   const counted = isMedia ? own?.media?.[mediaIndex as number]?.comments : own?.comments;
   const shownTotal = serverMode ? counted ?? threaded : threaded;
   const { limit: commentLimit, pending: commentsPending, sentinel: commentsSentinel, hasMore: moreComments } = useWindowed(
@@ -475,9 +481,15 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     // A reply inherits the flag: an author answering under their own post is
     // still the author, and the server already worked that out per row.
     const isAuthor = comment.isPostAuthor ?? (postAuthorId !== undefined ? comment.uid === postAuthorId : false);
+    // A suspended word is a reminder, not a thread to keep working: the sentence is
+    // the whole reason it is still on screen, so every control on it answers with
+    // the toast instead of the request the server would refuse anyway.
+    const suspOff = suspensionLock('comment', comment.status);
+    // A word under a suspended post is read-only for the same reason the post is.
+    const rowOff = suspOff || heldPost;
 
     return (
-      <div key={comment.id} data-comment={comment.id} className={`comments-row ${isReply ? 'reply' : ''}`}>
+      <div key={comment.id} data-comment={comment.id} className={`comments-row ${isReply ? 'reply' : ''}${suspOff ? ' comment-held' : ''}`}>
         <Link href={`/u/${author.username}`} className="comment-author-avatar" onClick={e => e.stopPropagation()}>
           <Avatar user={author} size={isReply ? 26 : 30} />
         </Link>
@@ -502,12 +514,18 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
           </div>
           <div className="comment-meta">
             <time>{ago(comment.ts, db.lang)}</time>
-            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly />
-            <button type="button" className="comment-action-btn" onPointerDown={e => e.preventDefault()} onClick={() => handleReply(comment, author.name, isReply)}>
+            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly lock={rowOff} />
+            <button
+              type="button"
+              className={`comment-action-btn${rowOff ? ' f-off' : ''}`}
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleReply(comment, author.name, isReply)}
+              {...(rowOff ? rowOff.props : {})}
+            >
               Reply
             </button>
             {me?.id === comment.uid && (
-              <button type="button" className="delete-comment-btn" onClick={() => deleteComment(comment.id)}>
+              <button type="button" className={`delete-comment-btn${suspOff ? ' f-off' : ''}`} onClick={() => deleteComment(comment.id)} {...(suspOff ? suspOff.props : {})}>
                 Delete
               </button>
             )}
@@ -515,10 +533,11 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
               <div className="post-menu-wrap comment-menu-wrap">
                 <button
                   type="button"
-                  className="icon-btn post-menu-btn"
+                  className={`icon-btn post-menu-btn${suspOff ? ' f-off' : ''}`}
                   aria-label={t('report')}
                   aria-expanded={menu?.id === comment.id}
                   onClick={e => toggleMenu(comment.id, e.currentTarget)}
+                  {...(suspOff ? suspOff.props : {})}
                 >
                   {IC.dots}
                 </button>
@@ -638,7 +657,12 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
         )}
         {moreComments && <div ref={commentsSentinel} className="feed-sentinel" aria-hidden="true" />}
       </div>
-      {me ? (
+      {heldPost ? (
+        <div className="comments-compose comments-held-note">
+          {IC.lock}
+          <span>{heldPost.msg}</span>
+        </div>
+      ) : me ? (
         <form className="comments-compose" autoComplete="off" onSubmit={handleSubmit}>
           {sheet && (
             <div className="comments-suggestions" role="group" aria-label="Quick suggestions">

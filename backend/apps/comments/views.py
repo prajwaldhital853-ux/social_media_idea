@@ -1,6 +1,8 @@
 from django.db import transaction
-from rest_framework import viewsets
+from django.db.models import Q
+from rest_framework import status, viewsets
 from rest_framework.permissions import BasePermission, IsAuthenticatedOrReadOnly, SAFE_METHODS
+from rest_framework.response import Response
 
 from apps.common.rules import blocked_wording, write_gate
 from apps.notifications.services import notify
@@ -15,6 +17,21 @@ from .serializers import CommentSerializer
 class IsAuthorOrReadOnly(BasePermission):
     def has_object_permission(self, request, view, obj):
         return request.method in SAFE_METHODS or obj.author_id == request.user.id
+
+
+HOLD = ('That comment is suspended. It stays where it was written as a reminder and '
+        'cannot be changed.')
+
+
+def suspended_hold(comment):
+    """The author reads their own taken-down comment; nobody writes over it.
+
+    The thread hid the row from everyone, including the person who wrote it, which left
+    them holding a warning about words that appeared nowhere on the platform.
+    """
+    if comment.status == Comment.Status.LIVE:
+        return None
+    return Response({'detail': HOLD}, status=status.HTTP_403_FORBIDDEN)
 
 
 def _pulse_comments(post, *, row=None, deleted_ids=None, parent_id=None, author_id=None):
@@ -71,9 +88,16 @@ class CommentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
 
     def get_queryset(self):
+        user = self.request.user
+        # A row the console took down keeps answering the person who wrote it: their own
+        # comment stays in the thread, carrying the sentence put over it, instead of
+        # vanishing on them. `visible_posts` is the public eye and never widens, so a
+        # stranger still loses the whole thread the moment the post itself comes down.
+        seen = Q(status=Comment.Status.LIVE)
+        if user.is_authenticated:
+            seen |= Q(author=user)
         qs = Comment.objects.filter(
-            status=Comment.Status.LIVE,
-            post__in=visible_posts(self.request.user),
+            seen, post__in=visible_posts(user),
         ).select_related('author', 'author__profile', 'post')
         post_id = self.request.query_params.get('post')
         if post_id:
@@ -105,11 +129,22 @@ class CommentViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
-        """So is an edit that puts them back in afterwards."""
+        """So is an edit that puts them back in afterwards, and no edit at all runs on
+        a row that is already under a sentence."""
         refused = blocked_wording(request, 'comment')
         if refused:
             return refused
+        held = suspended_hold(self.get_object())
+        if held:
+            return held
         return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        """Neither is an erasure: the reminder is the point of leaving the row up."""
+        held = suspended_hold(self.get_object())
+        if held:
+            return held
+        return super().destroy(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         with transaction.atomic():

@@ -60,7 +60,9 @@ def saved_listings(request):
         refused = feature_notice('marketplace')
         if refused:
             return refused
-        listing = get_object_or_404(Listing, pk=request.data.get('listing'))
+        listing = get_object_or_404(
+            Listing.objects.exclude(status__in=[Listing.Status.REMOVED, Listing.Status.HIDDEN]),
+            pk=request.data.get('listing'))
         try:
             with transaction.atomic():
                 SavedListing.objects.create(user=request.user, listing=listing)
@@ -68,7 +70,9 @@ def saved_listings(request):
             return Response({'detail': 'Already saved.'}, status=400)
         return Response({'saved': True}, status=status.HTTP_201_CREATED)
     qs = (SavedListing.objects.filter(user=request.user)
-          .exclude(listing__status='removed')
+          # Both halves of "taken down" leave the shelf, not just the one the seller
+          # picked: a bookmark of a held offer opens a page nobody can buy from.
+          .exclude(listing__status__in=[Listing.Status.REMOVED, Listing.Status.HIDDEN])
           .select_related('listing__seller__profile')
           .prefetch_related('listing__images'))
     paginator = KeysetPagination()

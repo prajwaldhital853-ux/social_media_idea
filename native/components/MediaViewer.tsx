@@ -46,9 +46,18 @@ const FOOT = 100;
 export default function MediaViewer({
   post, index: startAt, tally, media, onReact, onComment, signedIn, onNeedSignIn, onShare, onOpenClip, onClose, onToast,
 }: Props) {
-  const { theme, t } = useApp();
+  const { theme, t, suspensionLock } = useApp();
   const insets = useSafeAreaInsets();
   const screen = Dimensions.get('window');
+  // The plate is the same row the card holds: a person reading their own suspended
+  // post sees the picture but reaches nothing on it.
+  const suspOff = suspensionLock('post', post.status);
+  const hold = suspOff?.msg ?? null;
+  const held = () => {
+    if (!suspOff) return false;
+    onToast(suspOff.msg);
+    return true;
+  };
   const [index, setIndex] = useState(Math.max(0, Math.min(startAt, media.length - 1)));
   const [thread, setThread] = useState<number | null>(null);
   const [added, setAdded] = useState<Record<number, number>>({});
@@ -155,14 +164,16 @@ export default function MediaViewer({
             kind={now.mine}
             count={now.count}
             mix={now.mix}
+            lock={suspOff}
+            onToast={onToast}
             onReact={kind => onReact(index, kind)}
             onNeedSignIn={onNeedSignIn}
           />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Comment on ${media[index]?.kind === 'video' ? 'video' : 'photo'} ${index + 1}`}
-            onPress={() => setThread(index)}
-            style={({ pressed }) => [s.tab, { opacity: pressed ? 0.7 : 1 }]}
+            onPress={() => { if (held()) return; setThread(index); }}
+            style={({ pressed }) => [s.tab, { opacity: suspOff ? 0.45 : pressed ? 0.7 : 1 }]}
           >
             <Icon name="comment" size={24} color="#FFFFFF" />
             {commentTotal(index) > 0 && (
@@ -172,8 +183,8 @@ export default function MediaViewer({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('share')}
-            onPress={() => onShare(index)}
-            style={({ pressed }) => [s.tab, { opacity: pressed ? 0.7 : 1 }]}
+            onPress={() => { if (held()) return; onShare(index); }}
+            style={({ pressed }) => [s.tab, { opacity: suspOff ? 0.45 : pressed ? 0.7 : 1 }]}
           >
             <Icon name="share" size={24} color="#FFFFFF" />
           </Pressable>
@@ -183,6 +194,7 @@ export default function MediaViewer({
           <CommentSheet
             postId={post.id}
             mediaIndex={thread}
+            hold={hold}
             total={commentTotal(thread)}
             mix={tally(thread).mix}
             reactionCount={tally(thread).count}

@@ -408,6 +408,45 @@ def suspension_notice(kind, row, actor, reason):
     return f'Your {kind}{when} was suspended due to: {reason}'
 
 
+def suspension_reminder(kind):
+    """The standing sentence a take-down leaves on the row, for its author alone."""
+    return f'Your {kind} was suspended due to a violation of website policy.'
+
+
+def reminder(kind, row, actor, reason=''):
+    """Put that sentence on a row that came down without a seat typing one.
+
+    The report pile hides content on its own, and the legacy remove door takes it down
+    on its own, and neither of them asks anybody for wording. A row that leaves the
+    platform still owes its author the reason it left, so both paths end on the same
+    private notice the Decide card writes. One stands at a time: a pile can hide a row
+    a seat then removes for good, and two reminders read as a broken page.
+    """
+    standing = PublicNotice.objects.filter(
+        target_type=kind, target_id=str(row.pk), is_live=True,
+        audience=PublicNotice.Audience.PRIVATE,
+    ).exists()
+    if standing:
+        return None
+    return _notice(kind, row, actor, reason, suspension_reminder(kind), PublicNotice.Audience.PRIVATE)
+
+
+def drop_reminders(kind, row, actor):
+    """Take the suspension reminders off a row that is going back up.
+
+    A row that is back in the feed must not keep promising its author it is suspended.
+    Only the private ones go: a public notice is a separate decision about wording, and
+    a release answers the report pile, not a seat that wrote a sentence for everybody.
+    """
+    gone = 0
+    for standing in PublicNotice.objects.filter(
+            target_type=kind, target_id=str(row.pk), is_live=True,
+            audience=PublicNotice.Audience.PRIVATE):
+        withdraw(standing, actor, tell=False)
+        gone += 1
+    return gone
+
+
 def act(kind, target_id, actor, action, reason='', notice_text='', audience=PublicNotice.Audience.PUBLIC):
     """Apply one action to one target. Raises ValueError with the sentence to show.
 
@@ -415,10 +454,10 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
     directly, because restoring a post three weeks after the reports closed has
     no live report to hang the decision on.
 
-    `audience` only ever applies to the notice this action may write: taking a
-    post down is public whatever the seat chose, and a private notice is the
-    option for the sentence that stays over content nobody else is being warned
-    about.
+    `audience` only ever applies to a notice the action may write over content that
+    stays up. A take-down ignores it and writes a private one every time: the row is
+    already invisible to everyone but its author, so there is nobody else to warn, and
+    the seat that wants a public sentence puts it from the notices desk.
     """
     if action not in ACTIONS:
         raise ValueError('Choose dismiss, remove, warn, release or restore.')
@@ -457,22 +496,26 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
         out['reports_closed'] = close_reports(kind, row.pk, Report.Status.RESOLVED, now)
         campaigns, refunded = cancel_campaigns(kind, row.pk, now, actor=actor)
         out['campaigns'], out['refunded'] = campaigns, str(refunded)
-        _say(kind, row, actor, suspension_notice(kind, row, actor, reason))
+        # A take-down is always a private warning: the row is already out of everybody
+        # else's sight, so the sentence standing over it is for the one person who wrote
+        # it. Who reads a notice when the content stays up is the other decision, and the
+        # notices desk keeps that one.
+        notice = _notice(kind, row, actor, reason,
+                         notice_text or suspension_reminder(kind), PublicNotice.Audience.PRIVATE)
+        out['notice'] = notice_row(notice)
+        out['audience'] = PublicNotice.Audience.PRIVATE
+        _say(kind, row, actor, suspension_notice(kind, row, actor, reason), notice=notice)
         owner_mail = (f'Your Exposing {kind} was suspended',
                       suspension_notice(kind, row, actor, reason)
                       + '\n\nIt is out of the feed and cannot be seen by anyone else while it is '
-                        'suspended. Reason: ' + reason, False)
-        if notice_text:
-            notice = _notice(kind, row, actor, reason, notice_text, audience)
-            out['notice'] = notice_row(notice)
+                        'suspended. It stays on your own profile as a reminder, with a note saying '
+                        'why. Reason: ' + reason, False)
         out['content']['state'] = row.status
         out['detail'] = (
             f'Taken down. {out["reports_closed"]} report(s) closed'
             + (f', {len(campaigns)} campaign(s) cancelled' if campaigns else '')
             + (f', {refunded} coins refunded' if refunded else '')
-            + (' + a notice only they read' if audience == PublicNotice.Audience.PRIVATE and out['notice']
-               else ' + a public notice' if out['notice'] else '')
-            + '.'
+            + ' + a notice only they read.'
         )
 
     elif action == 'warn':
@@ -500,6 +543,7 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
             # row was held was invisible before and readable now, so one is not
             # necessarily the amount that returns.
             tallies.reconcile([row.post_id])
+        drop_reminders(kind, row, actor)
         out['reports_closed'] = close_reports(kind, row.pk, Report.Status.DISMISSED, now)
         _say(kind, row, actor, f'Your {kind} was reviewed and is back in the feed.')
         owner_mail = (f'Your Exposing {kind} is back in the feed',
@@ -518,6 +562,7 @@ def act(kind, target_id, actor, action, reason='', notice_text='', audience=Publ
         row.save(update_fields=['status'])
         if kind == 'comment':
             tallies.reconcile([row.post_id])
+        drop_reminders(kind, row, actor)
         _say(kind, row, actor, f'Your {kind} was restored by moderation.')
         owner_mail = (f'Your Exposing {kind} was restored',
                       f'Your {kind} was restored by moderation. It is back in the feed.', False)

@@ -61,6 +61,14 @@ interface Props {
   onDark?: boolean;
   /** False while the reader has no seat: a tap then asks for one. */
   signedIn: boolean;
+  /**
+   * The sentence for a row that is suspended. The control stays where it always was,
+   * goes quiet, and answers a touch with the line instead of a write the server has
+   * already refused, which is what the site's `f-off` + toast pair does.
+   */
+  lock?: { msg: string } | null;
+  /** Where the lock's sentence is spoken. */
+  onToast?: (message: string) => void;
   onReact: (kind: ReactionKind) => void;
   onNeedSignIn: () => void;
 }
@@ -78,6 +86,8 @@ export default function ReactionBar({
   emptyLabel = '',
   onDark = false,
   signedIn,
+  lock = null,
+  onToast,
   onReact,
   onNeedSignIn,
 }: Props) {
@@ -113,6 +123,7 @@ export default function ReactionBar({
   }, [kind, punch]);
 
   const open = useCallback(() => {
+    if (lock) { onToast?.(lock.msg); return; }
     if (!signedIn || likeOnly || !box.current) return;
     const screen = Dimensions.get('window');
     box.current.measureInWindow((x, y, _w, h) => {
@@ -123,7 +134,7 @@ export default function ReactionBar({
       const top = Math.max(8, Math.min(rawTop, screen.height - 88));
       setTray({ left, top });
     });
-  }, [signedIn, likeOnly, trayWidth]);
+  }, [signedIn, likeOnly, trayWidth, lock, onToast]);
 
   const close = () => setTray(null);
 
@@ -161,6 +172,7 @@ export default function ReactionBar({
         onPressIn={() => { held.current = false; }}
         onPress={() => {
           if (held.current) { held.current = false; return; }
+          if (lock) { onToast?.(lock.msg); return; }
           if (!signedIn) { onNeedSignIn(); return; }
           // One tap, one like: whatever was left on this row becomes a like
           // rather than clearing, so the first tap always means the same thing.
@@ -169,7 +181,10 @@ export default function ReactionBar({
         style={({ pressed }) => [
           s.trigger,
           small ? s.triggerSmall : null,
-          { opacity: pressed ? 0.95 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] },
+          {
+            opacity: lock ? 0.45 : pressed ? 0.95 : 1,
+            transform: [{ scale: pressed && !lock ? 0.95 : 1 }],
+          },
         ]}
       >
         <Animated.View style={{ transform: [{ scale: punch }] }}>

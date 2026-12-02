@@ -121,8 +121,14 @@ def promotion_list(request):
         target_type, target_id = data['target_type'], str(data['target_id'])
         if target_type == 'post':
             target = Post.objects.filter(pk=target_id, author=request.user).first() if target_id.isdigit() else None
+            if target and target.status != Post.Status.LIVE:
+                # Coins buy reach for a row the platform is willing to show. A suspended
+                # one answers its author alone, so there is nothing to place it into.
+                return Response({'detail': 'A suspended post cannot be promoted.'}, status=400)
         else:
             target = Listing.objects.filter(pk=target_id, seller=request.user).first() if target_id.isdigit() else None
+            if target and target.status in (Listing.Status.REMOVED, Listing.Status.HIDDEN):
+                return Response({'detail': 'A suspended listing cannot be promoted.'}, status=400)
         if not target:
             return Response({'detail': 'You can only promote your own content.'}, status=400)
         # One order with the desk at a time, across every post and advert the account

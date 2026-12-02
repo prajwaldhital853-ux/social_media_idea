@@ -22,6 +22,9 @@ interface PostCardProps {
   post: PostType;
   author: User;
   featured?: boolean;
+  /** The name a link from the bell or an email lands on, so the shelf can be scrolled
+   *  straight to the row the sentence is about. */
+  anchor?: string;
 }
 
 function mosaicClass(count: number) {
@@ -95,10 +98,10 @@ function FeedFollow({ author }: { author: User }) {
   return <button type="button" className="feed-follow" onClick={run}>{t('follow')}</button>;
 }
 
-export default function PostCard({ post, author, featured }: PostCardProps) {
+export default function PostCard({ post, author, featured, anchor }: PostCardProps) {
   const router = useRouter();
   const { db, me, t, deletePost, toggleSave, isSaved, sharePost, mayShare, openComposer, activePromo, openPromo,
-    pendingPromo, promoEligible, trackPromo, showToast, showConfirm, reactionCount, serverMode, blockUser, unblockUser, isBlocked, featureLock, promoLock } = useApp();
+    pendingPromo, promoEligible, trackPromo, showToast, showConfirm, reactionCount, serverMode, blockUser, unblockUser, isBlocked, featureLock, promoLock, suspensionLock } = useApp();
   const promoOff = featureLock('promotion');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showComments, setShowComments] = useState(false);
@@ -124,6 +127,10 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
   // outright; a waiting one stays on the menu only long enough to say what it waits on.
   const held = own ? openPromo('post', post.id) : undefined;
   const editOff = own ? promoLock('post', post.id) : null;
+  // A row the console took down is left on the author's own shelf as the reminder that
+  // it was taken down. Every door that would move it, or speak through it, answers them
+  // with the sentence instead — and the server closes each one behind this card.
+  const suspOff = suspensionLock('post', post.status);
   const waiting = held?.status === 'pending' ? held : undefined;
   // One order with the desk at a time, so a card with nothing on it still has no
   // door while an earlier order on another post is unread.
@@ -231,7 +238,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
   );
 
   return (
-    <article className={`post ${featured ? 'post-featured' : ''}`} onClick={onArticleClick} onPointerEnter={warmRoutes} onTouchStart={warmRoutes}>
+    <article id={anchor} className={`post ${featured ? 'post-featured' : ''}${suspOff ? ' post-held' : ''}`} onClick={onArticleClick} onPointerEnter={warmRoutes} onTouchStart={warmRoutes}>
       {paid && (
         <div className="promoted-row">
           <span className="promoted-chip">{IC.chart}{t('promoted')}</span>
@@ -293,6 +300,7 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
                   {own && !me?.private && (!held || waiting) && menuItem(
                     t('promote'),
                     () => {
+                      if (suspOff) { showToast(suspOff.msg); return; }
                       if (promoOff) { showToast(promoOff.msg); return; }
                       // The account's queue answers before this card does: an order on
                       // another post buys this card nothing until the desk reads it.
@@ -301,10 +309,10 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
                       setPromoting(true);
                     },
                     false,
-                    promoOff,
+                    promoOff || suspOff,
                   )}
-                  {own && menuItem(t('edit'), () => openComposer(post.id), false, editOff)}
-                  {own && menuItem(t('del'), () => showConfirm(t('confirmDelete'), () => deletePost(post.id)), true)}
+                  {own && menuItem(t('edit'), () => openComposer(post.id), false, editOff || suspOff)}
+                  {own && menuItem(t('del'), () => showConfirm(t('confirmDelete'), () => deletePost(post.id)), true, suspOff)}
                   {!own && me && menuItem(t('report'), () => setReporting(true))}
                   {!own && !me && menuItem(t('report'), () => router.push('/login'))}
                   {!own && me && !isBlocked(author.id) && menuItem(t('block'), () => void blockUser(author.id), true)}
@@ -314,8 +322,10 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
             </div>
           </div>
 
-          {post.status === 'hidden' && <p className="post-state-note">{t('hidden')}</p>}
-          {post.status === 'removed' && <p className="post-state-note">{t('removed')}</p>}
+          {/* The sentence the desk wrote is the one the reader needs; this note is only
+              what is left when a row was pulled without one. */}
+          {!post.notices?.length && post.status === 'hidden' && <p className="post-state-note">{t('hidden')}</p>}
+          {!post.notices?.length && post.status === 'removed' && <p className="post-state-note">{t('removed')}</p>}
 
           {post.text && <Caption text={post.text} full={featured} />}
         </div>
@@ -371,31 +381,33 @@ export default function PostCard({ post, author, featured }: PostCardProps) {
       )}
 
       <div className="post-actions" onClick={e => e.stopPropagation()}>
-        <ReactionButton targetType="post" targetId={post.id} extraCount={mediaLikes} />
+        <ReactionButton targetType="post" targetId={post.id} extraCount={mediaLikes} lock={suspOff} />
         <button
           type="button"
-          className={`action-btn ${showComments ? 'on' : ''}`}
+          className={`action-btn ${showComments ? 'on' : ''}${suspOff ? ' f-off' : ''}`}
           aria-label="Comments"
           onClick={e => { e.preventDefault(); if (featured) document.querySelector<HTMLInputElement>('.comments-inline input')?.focus(); else setShowComments(v => !v); }}
+          {...(suspOff ? suspOff.props : {})}
         >
           {IC.comment}
           <span>{commentCount > 0 ? compact(commentCount) : ''}</span>
         </button>
 
-        <button type="button" className="action-btn" aria-label="Share post" onClick={handleShare}>
+        <button type="button" className={`action-btn${suspOff ? ' f-off' : ''}`} aria-label="Share post" onClick={handleShare} {...(suspOff ? suspOff.props : {})}>
           {IC.share}
           <span>{(post.shares ?? 0) > 0 ? compact(post.shares ?? 0) : ''}</span>
         </button>
 
         <button
           type="button"
-          className={`action-btn save-action ${saved ? 'on' : ''}`}
+          className={`action-btn save-action ${saved ? 'on' : ''}${suspOff ? ' f-off' : ''}`}
           aria-label={saved ? t('unsave') : t('savePost')}
           onClick={e => {
             e.preventDefault();
             if (!me) { router.push('/login'); return; }
             toggleSave(post.id);
           }}
+          {...(suspOff ? suspOff.props : {})}
         >
           {saved ? IC.bookmarkFill : IC.bookmark}
         </button>
