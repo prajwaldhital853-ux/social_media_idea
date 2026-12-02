@@ -664,7 +664,7 @@ export default function CreatePost() {
                 return (
                   <Pressable
                     key={option}
-                    accessibilityRole="menu-item"
+                    accessibilityRole="menuitem"
                     onPress={() => { setAudience(option); setAudienceAt(null); }}
                     style={({ pressed }) => [st.menuRow, (on || pressed) ? { backgroundColor: on ? theme.brandTint : theme.surface } : null]}
                   >

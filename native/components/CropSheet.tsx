@@ -48,11 +48,16 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
   const touch = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
   const drag = useRef({ x: 0, y: 0, view: FLAT });
+  // The gesture reads where the picture stands right now, not what the last render
+  // said: a run of moves lands before the sheet repaints.
+  const live = useRef<View3>(FLAT);
+  const put = (next: View3) => { live.current = next; setView(next); };
 
   const settle = (still: Still | null) => {
     const done = resolver.current;
     resolver.current = null;
     setAsk(null);
+    live.current = FLAT;
     setView(FLAT);
     setBusy(false);
     setFailed('');
@@ -62,6 +67,7 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
   useImperativeHandle(ref, () => ({
     crop: (next: CropAsk) => new Promise<Still | null>((resolve) => {
       resolver.current = resolve;
+      live.current = FLAT;
       setView(FLAT);
       setBusy(false);
       setFailed('');
@@ -100,32 +106,39 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
   const zoomTo = (next: number) => {
     const z = clamp(next, 1, MAX_ZOOM);
     // Whatever sits under the middle of the frame stays there while the picture grows.
-    setView((cur) => {
-      if (z === cur.zoom) return cur;
-      const g = geom(cur);
-      const k = z / cur.zoom;
-      return { zoom: z, x: clamp(g.px * k, -g.limit.x * k, g.limit.x * k), y: clamp(g.py * k, -g.limit.y * k, g.limit.y * k) };
-    });
+    const cur = live.current;
+    if (z === cur.zoom) return;
+    const g = geom(cur);
+    const k = z / cur.zoom;
+    put({ zoom: z, x: clamp(g.px * k, -g.limit.x * k, g.limit.x * k), y: clamp(g.py * k, -g.limit.y * k, g.limit.y * k) });
   };
-
-  // A pinch is a run of moves that all land before the sheet gets re-rendered, so
-  // the zoom it grows from is read through a ref.
-  const touchZoom = useRef(1);
-  touchZoom.current = view.zoom;
 
   const spread = () => {
     const pts = Array.from(touch.current.values());
     return pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
   };
 
-  type Touch = { identity: number; locationX: number; locationY: number };
+  // The screen's own numbers, the way the site reads clientX: one origin for every
+  // finger and every move, so a picture that shifts under the finger cannot drag its
+  // own coordinates along with it.
+  type Touch = { identifier: number; pageX: number; pageY: number };
   const touchesOf = (e: { nativeEvent: { touches: readonly unknown[] } }): Touch[] =>
-    (e.nativeEvent.touches as Touch[]).map(x => ({ identity: x.identity, locationX: x.locationX, locationY: x.locationY }));
+    (e.nativeEvent.touches as Touch[]).map(x => ({ identifier: x.identifier, pageX: x.pageX, pageY: x.pageY }));
+
+  const remember = (list: Touch[]) => {
+    touch.current = new Map(list.map(p => [p.identifier, { x: p.pageX, y: p.pageY }]));
+  };
+
+  /** The drag starts from the picture's clamped seat, so a pull off a wall answers at once. */
+  const anchor = (p: Touch) => {
+    const g = geom(live.current);
+    drag.current = { x: p.pageX, y: p.pageY, view: { ...live.current, x: g.px, y: g.py } };
+  };
 
   const onGrant = (e: { nativeEvent: { touches: readonly unknown[] } }) => {
     const list = touchesOf(e);
-    touch.current = new Map(list.map(p => [p.identity, { x: p.locationX, y: p.locationY }]));
-    if (list.length === 1) setView((cur) => { drag.current = { x: list[0].locationX, y: list[0].locationY, view: cur }; return cur; });
+    remember(list);
+    if (list.length === 1) anchor(list[0]);
     else pinch.current = spread();
     setFailed('');
   };
@@ -133,31 +146,32 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
   const onMove = (e: { nativeEvent: { touches: readonly unknown[] } }) => {
     const list = touchesOf(e);
     if (!list.length) return;
-    touch.current = new Map(list.map(p => [p.identity, { x: p.locationX, y: p.locationY }]));
+    remember(list);
     if (list.length >= 2) {
       const d = spread();
-      if (pinch.current > 0 && d > 0) {
-        const k = d / pinch.current;
+      // A second finger does not always get its own grant, so the first two-finger
+      // move is the one that measures the spread the pinch grows from.
+      if (pinch.current <= 0) { pinch.current = d; return; }
+      if (d > 0) {
+        zoomTo(live.current.zoom * (d / pinch.current));
         pinch.current = d;
-        zoomTo((touchZoom.current) * k);
       }
       return;
     }
     const g0 = drag.current;
-    setView((cur) => {
-      const g = geom(cur);
-      return { ...cur, x: clamp(g0.view.x + list[0].locationX - g0.x, -g.limit.x, g.limit.x), y: clamp(g0.view.y + list[0].locationY - g0.y, -g.limit.y, g.limit.y) };
+    const g = geom(live.current);
+    put({
+      ...live.current,
+      x: clamp(g0.view.x + list[0].pageX - g0.x, -g.limit.x, g.limit.x),
+      y: clamp(g0.view.y + list[0].pageY - g0.y, -g.limit.y, g.limit.y),
     });
   };
 
   const onEnd = (e: { nativeEvent: { touches: readonly unknown[] } }) => {
     const left = touchesOf(e);
-    touch.current = new Map(left.map(p => [p.identity, { x: p.locationX, y: p.locationY }]));
+    remember(left);
     pinch.current = 0;
-    if (left.length === 1) {
-      const only = left[0];
-      setView((cur) => { drag.current = { x: only.locationX, y: only.locationY, view: cur }; return cur; });
-    }
+    if (left.length === 1) anchor(left[0]);
   };
 
   const apply = async () => {

@@ -255,6 +255,7 @@ export function PostFab({
       <Animated.Text
         allowFontScaling={false}
         numberOfLines={1}
+        pointerEvents="none"
         style={[
           s.fabLabel,
           { color: theme.onBrand, opacity: labelOn, transform: [{ scale: labelScale }] },
@@ -262,7 +263,7 @@ export function PostFab({
       >
         Post
       </Animated.Text>
-      <Animated.View style={{ opacity: plusOn, transform: [{ rotate: plusTurn }, { scale: plusScale }] }}>
+      <Animated.View pointerEvents="none" style={{ opacity: plusOn, transform: [{ rotate: plusTurn }, { scale: plusScale }] }}>
         <Icon name="plus" size={25} color={theme.onBrand} />
       </Animated.View>
     </Animated.View>
