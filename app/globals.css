@@ -7594,8 +7594,11 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .market-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 .market-card-media { position: relative; display: block; aspect-ratio: 4 / 3; background: var(--surface); overflow: hidden; }
-.market-card-media img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s ease; }
-.market-card:hover .market-card-media img { transform: scale(1.04); }
+/* The row keeps its even frame and the picture keeps all of itself: a tall ad lands
+   whole inside the box with the card's own surface beside it, instead of losing its
+   ends to a crop. A zoom on hover would push it past the frame, so the lift alone
+   carries the hover. */
+.market-card-media img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .market-card-noimg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 .market-card-noimg svg { width: 40px; height: 40px; opacity: .5; }
 .market-sold {
@@ -8134,10 +8137,13 @@ a.market-card { text-decoration: none; }
 .listing-media { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 74px; }
 .listing-media-main {
   position: relative; border-radius: 16px; overflow: hidden; background: #0C0E11;
-  border: 1px solid var(--line); aspect-ratio: 4 / 3;
+  border: 1px solid var(--line);
 }
-.listing-media-main img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.listing-media-main .listing-photos-empty { height: 100%; }
+/* A post card lets the picture own its shape, so the ad does too: the frame grows to
+   the photo instead of sawing its top and bottom off, and only a picture taller than
+   the screen is band-ended by the dark plate. Tapping it opens the whole thing. */
+.listing-media-zoom { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.listing-media-main img { width: 100%; height: auto; max-height: 74vh; object-fit: contain; display: block; }
 .listing-promoted-flag {
   position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 10px; border-radius: 9999px; background: rgba(12, 14, 17, .72); color: var(--amber);
@@ -8206,6 +8212,7 @@ a.market-card { text-decoration: none; }
   .about-follows { grid-template-columns: repeat(3, 1fr); }
   .listing-layout { grid-template-columns: 1fr; gap: 14px; padding: 12px 12px 0; }
   .listing-media { position: static; }
+  .listing-media-main img { max-height: 66svh; }
   .listing-info .listing-title { font-size: 18px; }
   .listing-info .listing-price { font-size: 22px; }
   .people-page-owner { margin: 10px 12px 2px; }

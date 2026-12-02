@@ -4,7 +4,7 @@ import Icon from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { useLift } from './AuthScreen';
-import type { Theme } from '../lib/theme';
+import { dark as theme } from '../lib/theme';
 
 interface Props {
   /** What the box is named, and what the sheet is titled. */
@@ -13,17 +13,14 @@ interface Props {
   value: string;
   onPick: (next: string) => void;
   invalid?: boolean;
-  /** The sign-in pages are dark whatever the phone is set to, so they name their palette. */
-  palette?: Theme;
 }
 
 /**
  * The site's country select. A phone has no `<select>`, so the box opens a list
  * with the same one choice in it and the same word already standing on it.
  */
-export default function SelectField({ label, options, value, onPick, invalid, palette }: Props) {
-  const { t, theme: current } = useApp();
-  const theme = palette ?? current;
+export default function SelectField({ label, options, value, onPick, invalid }: Props) {
+  const { t } = useApp();
   const insets = useSafeAreaInsets();
   const lift = useLift();
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
@@ -44,18 +41,12 @@ export default function SelectField({ label, options, value, onPick, invalid, pa
   return (
     <View ref={box}>
       <Pressable
-        style={[
-          s.box,
-          { borderColor: theme.line, backgroundColor: theme.paper },
-          invalid && { borderColor: theme.red },
-        ]}
+        style={[s.box, invalid ? s.boxBad : null]}
         onPress={enter}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        <Text style={[s.text, { color: value ? theme.ink : theme.muted }] } numberOfLines={1}>
-          {value || label}
-        </Text>
+        <Text style={[s.text, value ? null : s.textOff]} numberOfLines={1}>{value || label}</Text>
         <Icon name="down" size={17} color={theme.muted} />
       </Pressable>
 
@@ -64,33 +55,22 @@ export default function SelectField({ label, options, value, onPick, invalid, pa
           style={[s.backdrop, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => setOpen(false)}
         >
-          <Pressable
-            style={[s.sheet, { backgroundColor: theme.surface, borderColor: theme.line }]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            <Text style={[s.head, { color: theme.muted }]}>{label}</Text>
+          <Pressable style={s.sheet} onPress={(e) => e.stopPropagation()}>
+            <Text style={s.head}>{label}</Text>
             <ScrollView style={s.list} keyboardShouldPersistTaps="handled">
               {options.map((option) => (
                 <Pressable
                   key={option}
-                  style={[s.row, option === value && { backgroundColor: theme.brandTint }]}
+                  style={[s.row, option === value ? s.rowOn : null]}
                   onPress={() => { onPick(option); setOpen(false); }}
                 >
-                  <Text
-                    style={[
-                      s.rowText,
-                      { color: theme.ink },
-                      option === value && { fontWeight: '700' },
-                    ]}
-                  >
-                    {option}
-                  </Text>
+                  <Text style={[s.rowText, option === value ? s.rowTextOn : null]}>{option}</Text>
                   {option === value ? <Icon name="check" size={17} color={theme.brand} /> : null}
                 </Pressable>
               ))}
             </ScrollView>
-            <Pressable style={[s.cancel, { borderTopColor: theme.line }]} onPress={() => setOpen(false)}>
-              <Text style={[s.cancelText, { color: theme.muted }]}>{t('close')}</Text>
+            <Pressable style={s.cancel} onPress={() => setOpen(false)}>
+              <Text style={s.cancelText}>{t('close')}</Text>
             </Pressable>
           </Pressable>
         </Pressable>
@@ -102,20 +82,22 @@ export default function SelectField({ label, options, value, onPick, invalid, pa
 const s = StyleSheet.create({
   box: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-    width: '100%', borderWidth: 1, borderRadius: 4,
-    paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12,
+    width: '100%', borderWidth: 1, borderColor: theme.line, borderRadius: 4,
+    backgroundColor: theme.paper, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12,
   },
-  text: { fontSize: 15, flex: 1 },
+  boxBad: { borderColor: theme.red },
+  text: { fontSize: 15, color: theme.ink, flex: 1 },
+  textOff: { color: theme.muted },
   backdrop: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end', paddingBottom: 40, paddingHorizontal: 20,
   },
   sheet: {
-    width: '100%', maxWidth: 420, alignSelf: 'center',
-    borderWidth: 1, borderRadius: 16, paddingVertical: 10,
+    width: '100%', maxWidth: 420, alignSelf: 'center', backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.line, borderRadius: 16, paddingVertical: 10,
   },
   head: {
-    fontSize: 13, fontWeight: '700',
+    fontSize: 13, fontWeight: '700', color: theme.muted,
     paddingHorizontal: 16, paddingBottom: 8, paddingTop: 4,
   },
   list: { maxHeight: 180 },
@@ -123,7 +105,9 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingVertical: 13, gap: 10,
   },
-  rowText: { fontSize: 15, flex: 1 },
-  cancel: { paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
-  cancelText: { fontSize: 15, textAlign: 'center' },
+  rowOn: { backgroundColor: theme.brandTint },
+  rowText: { fontSize: 15, color: theme.ink, flex: 1 },
+  rowTextOn: { fontWeight: '700' },
+  cancel: { paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: theme.line },
+  cancelText: { fontSize: 15, color: theme.muted, textAlign: 'center' },
 });

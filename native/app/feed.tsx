@@ -4,19 +4,19 @@ import {
   Pressable, RefreshControl, StyleSheet, Text, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BOTTOM_BAR, BottomNav, PostFab, Toast, TopBar,
 } from '../components/Chrome';
 import FeedSkeleton, { ShimmerClock } from '../components/FeedSkeleton';
-import CreateChooser from '../components/CreateChooser';
 import MenuSheet from '../components/MenuSheet';
 import PostCard from '../components/PostCard';
 import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
 import { mapPost, type Post } from '../lib/feed';
 import { readSaves } from '../lib/graph';
+import { pullBadge, startChat, useChatStore } from '../lib/chatStore';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -111,10 +111,7 @@ export default function FeedScreen() {
   const [lifted, setLifted] = useState(false);
   const [compact, setCompact] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState('');
-  /** The composer publishes from its own screen and sends the words along. */
-  const params = useLocalSearchParams<{ flashed?: string }>();
   /** The Following tab answered empty, and this seat does follow people. */
   const [quiet, setQuiet] = useState(false);
 
@@ -142,9 +139,16 @@ export default function FeedScreen() {
     if (windowTimer.current) clearTimeout(windowTimer.current);
   }, []);
 
+  // The app has no live wire for the messenger, so the tab's count is asked for on a
+  // beat, the way the site's own bell reads it. A fresh seat owns a fresh count.
+  const chat = useChatStore();
   useEffect(() => {
-    if (params.flashed) showToast(String(params.flashed));
-  }, [params.flashed, showToast]);
+    if (!me) return undefined;
+    startChat(String(me.id));
+    void pullBadge();
+    const id = setInterval(() => void pullBadge(), 15000);
+    return () => clearInterval(id);
+  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openWeb = useCallback((path: string) => {
     showToast(t('opensWeb'));
@@ -419,16 +423,17 @@ export default function FeedScreen() {
         )}
       />
 
-      <PostFab compact={compact} onPress={() => (me ? setCreating(true) : signIn())} />
+      <PostFab compact={compact} onPress={() => (me ? openWeb('/create') : signIn())} />
       <BottomNav
         active="/"
         onTab={(key) => {
           if (key === '/video') { router.push('/video'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
           if (key !== '/') openWeb(key);
         }}
-        unreadMsg={0}
+        unreadMsg={chat.unread}
         feedNew={0}
       />
       <MenuSheet
@@ -437,7 +442,6 @@ export default function FeedScreen() {
         onToast={showToast}
         onSignedOut={() => void pull(true)}
       />
-      <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
     </View>
   );

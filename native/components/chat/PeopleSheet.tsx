@@ -1,0 +1,141 @@
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import ChatAvatar from './Avatar';
+import { useApp } from '../../lib/AppContext';
+import { searchPeople } from '../../lib/chatStore';
+import type { ChatPerson } from '../../lib/chat';
+
+interface Props {
+  exclude?: string[];
+  onSelect: (person: ChatPerson) => void;
+  onClose: () => void;
+}
+
+/**
+ * The door the site opens with its pencil: a search box and a name list, so a
+ * chat can start with somebody the inbox has never seen. The site filters a
+ * directory it already holds in its cache; this one asks the same `/api/users/`
+ * door the search page uses, a beat after the typing stops.
+ */
+export default function ChatPeopleSheet({ exclude = [], onSelect, onClose }: Props) {
+  const { t, theme } = useApp();
+  const [q, setQ] = useState('');
+  const [people, setPeople] = useState<ChatPerson[]>([]);
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+    setBusy(true);
+    const id = setTimeout(() => {
+      void searchPeople(q.trim()).then(rows => {
+        if (!live) return;
+        setPeople(rows.filter(p => !exclude.includes(p.id)));
+        setBusy(false);
+      });
+    }, q ? 250 : 0);
+    return () => { live = false; clearTimeout(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose}>
+        <Pressable
+          accessibilityRole="dialog"
+          onPress={e => e.stopPropagation()}
+          style={[styles.card, { backgroundColor: theme.paper, borderColor: theme.line }]}
+        >
+          <View style={[styles.head, { borderColor: theme.line }]}>
+            <Text allowFontScaling={false} style={[styles.headTitle, { color: theme.ink }]}>{t('newMessage')}</Text>
+            <Pressable hitSlop={10} accessibilityLabel={t('close')} onPress={onClose} style={styles.close}>
+              <Ionicons name="close" size={20} color={theme.ink} />
+            </Pressable>
+          </View>
+          <View style={[styles.search, { backgroundColor: theme.surface }]}>
+            <Ionicons name="search" size={15} color={theme.muted} />
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              placeholder={t('searchPeople')}
+              placeholderTextColor={theme.muted}
+              style={[styles.searchInput, { color: theme.ink }]}
+            />
+          </View>
+          <FlatList
+            data={people}
+            keyExtractor={p => p.id}
+            style={styles.list}
+            ListEmptyComponent={(
+              <Text allowFontScaling={false} style={[styles.empty, { color: theme.muted }]}>
+                {busy ? '' : t('noUser')}
+              </Text>
+            )}
+            renderItem={({ item }) => (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => onSelect(item)}
+                style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.tint }]}
+              >
+                <ChatAvatar person={item} size={44} />
+                <View style={styles.meta}>
+                  <Text allowFontScaling={false} numberOfLines={1} style={[styles.rowName, { color: theme.ink }]}>
+                    {item.name}
+                    {item.verified ? ' ✓' : ''}
+                  </Text>
+                  <Text allowFontScaling={false} numberOfLines={1} style={[styles.rowHandle, { color: theme.muted }]}>
+                    @{item.username}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={theme.muted} />
+              </Pressable>
+            )}
+          />
+          {busy && <ActivityIndicator style={styles.busy} color={theme.brand} />}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(91,112,131,0.4)', alignItems: 'center', justifyContent: 'center' },
+  card: {
+    width: '90%',
+    maxWidth: 440,
+    maxHeight: '78%',
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 10,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headTitle: { fontSize: 16, fontWeight: '700', flex: 1 },
+  close: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 38,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 4,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+  },
+  searchInput: { flex: 1, minWidth: 0, fontSize: 14, padding: 0 },
+  list: { maxHeight: 380, paddingHorizontal: 8, paddingTop: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 },
+  meta: { flex: 1, minWidth: 0, gap: 1 },
+  rowName: { fontSize: 14, fontWeight: '700' },
+  rowHandle: { fontSize: 12 },
+  empty: { textAlign: 'center', paddingVertical: 28, fontSize: 13 },
+  busy: { paddingVertical: 8 },
+});
