@@ -864,7 +864,7 @@ export default function ProfileScreen() {
                           onPress={() => setZoom({ src: shot, caption: l.title, shots })}
                           style={StyleSheet.absoluteFill}
                         >
-                          <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                          <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                         </Pressable>
                       ) : (
                         <View style={[StyleSheet.absoluteFill, s.marketNoImg]}>
