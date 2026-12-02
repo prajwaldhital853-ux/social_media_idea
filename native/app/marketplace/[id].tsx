@@ -18,6 +18,7 @@ import Icon from '../../components/Icon';
 import MenuSheet from '../../components/MenuSheet';
 import NoticeBanner from '../../components/NoticeBanner';
 import ReportSheet from '../../components/ReportSheet';
+import ShotViewer from '../../components/ShotViewer';
 import VerifiedBadge from '../../components/VerifiedBadge';
 import { useApp } from '../../lib/AppContext';
 import { API_BASE, ApiError, api } from '../../lib/api';
@@ -59,7 +60,7 @@ export default function ListingDetailScreen() {
   const { me, lang, mode, theme, t, featureLock, suspensionLock } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; flashed?: string }>();
   const id = Number(params.id || 0);
   const share = useShare();
 
@@ -78,6 +79,7 @@ export default function ListingDetailScreen() {
   );
   const [seller, setSeller] = useState<Seller | null>(null);
   const [photo, setPhoto] = useState(0);
+  const [zoom, setZoom] = useState<string | null>(null);
   const [descOpen, setDescOpen] = useState(false);
   const [descTall, setDescTall] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -87,7 +89,8 @@ export default function ListingDetailScreen() {
   const [writing, setWriting] = useState(false);
   const [toast, setToast] = useState('');
 
-  const gen = useRef(0);
+  const rowGen = useRef(0);
+  const profileGen = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -98,6 +101,12 @@ export default function ListingDetailScreen() {
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
+  // The card that wrote this row hands the line over on the way in, since the toast
+  // belongs to whichever screen is left on top.
+  useEffect(() => {
+    if (params.flashed) showToast(String(params.flashed));
+  }, [params.flashed, showToast]);
+
   const openWeb = useCallback((path: string) => {
     showToast(t('opensWeb'));
     Linking.openURL(`${API_BASE}${path}`).catch(() => { /* the toast already said it */ });
@@ -105,11 +114,14 @@ export default function ListingDetailScreen() {
 
   const pull = useCallback(() => {
     if (!id) { setState('missing'); return; }
-    const mine = ++gen.current;
-    setState('loading');
+    const mine = ++rowGen.current;
+    // A row already in hand keeps painting while its fresh copy is on the wire; only a
+    // page with nothing to show falls back to the shimmer. The site paints its cache and
+    // re-reads quietly, and the shimmer was never meant to answer a row it already has.
+    setState(prev => (prev === 'ready' ? prev : 'loading'));
     api.get<Record<string, unknown>>(`/api/marketplace/${id}/`)
       .then((raw) => {
-        if (mine !== gen.current) return;
+        if (mine !== rowGen.current) return;
         const next = mapListing(raw);
         // The seller's count is read off the rows this session has seen.
         rememberListings([next]);
@@ -117,7 +129,7 @@ export default function ListingDetailScreen() {
         setState('ready');
       })
       .catch((err) => {
-        if (mine !== gen.current) return;
+        if (mine !== rowGen.current) return;
         setState(err instanceof ApiError && err.status === 404 ? 'missing' : 'error');
       });
   }, [id]);
@@ -136,13 +148,15 @@ export default function ListingDetailScreen() {
   }, [me, id]);
 
   // The row names the seller but carries no picture, so the card is read on its own.
+  // It gets its own counter: this answer arrives after the row's and must not be read
+  // as the row going stale.
   const sellerHandle = row?.sellerUsername || '';
   useEffect(() => {
     if (!sellerHandle) { setSeller(null); return; }
-    const mine = ++gen.current;
+    const mine = ++profileGen.current;
     api.get<Record<string, unknown>>(`/api/profiles/${sellerHandle}/`)
       .then((p) => {
-        if (mine !== gen.current) return;
+        if (mine !== profileGen.current) return;
         setSeller({
           id: Number(p.id) || 0,
           username: String(p.username || sellerHandle),
@@ -222,7 +236,8 @@ export default function ListingDetailScreen() {
     // credited to that listing's own run.
     const link = `${API_BASE}/marketplace/${row.id}`;
     const asked = `${t('listingAsk', { title: row.title })} ${link}`;
-    openWeb(`/messages/${seller?.username || row.sellerUsername || row.sellerId}?text=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
+    const handle = seller?.username || row.sellerUsername || String(row.sellerId);
+    router.push(`/messages/${handle}?seed=${encodeURIComponent(asked)}${promoId ? `&promo=${promoId}` : ''}`);
   };
 
   /** Reading the seller's own page off a paid listing is the answer the payer bought. */
@@ -274,6 +289,7 @@ export default function ListingDetailScreen() {
     }
     return (
       <ScrollView
+        style={st.fill}
         contentContainerStyle={[st.layout, { paddingBottom: BOTTOM_BAR + insets.bottom + 36 }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -281,12 +297,19 @@ export default function ListingDetailScreen() {
         <View style={st.media}>
           <View style={[st.mediaMain, { borderColor: theme.line }]}>
             {current ? (
-              <Image
-                source={{ uri: current.src }}
-                accessibilityLabel={row.title}
-                resizeMode="cover"
-                style={[StyleSheet.absoluteFill, suspended ? st.heldShot : null]}
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('viewFull')}
+                onPress={() => setZoom(current.src)}
+                style={StyleSheet.absoluteFill}
+              >
+                <Image
+                  source={{ uri: current.src }}
+                  accessibilityLabel={row.title}
+                  resizeMode="cover"
+                  style={[StyleSheet.absoluteFill, suspended ? st.heldShot : null]}
+                />
+              </Pressable>
             ) : (
               <View style={[StyleSheet.absoluteFill, st.noShot]}>
                 <Icon name="store" size={48} color={theme.muted} />
@@ -298,18 +321,18 @@ export default function ListingDetailScreen() {
               <View style={[StyleSheet.absoluteFill, st.heldScrim, { backgroundColor: theme.paper }]} pointerEvents="none" />
             )}
             {row.status === 'sold' && (
-              <View style={st.soldFlag}>
+              <View style={st.soldFlag} pointerEvents="none">
                 <Text allowFontScaling={false} style={st.soldText}>{t('sold')}</Text>
               </View>
             )}
             {suspended && (
-              <View style={[st.heldFlag, { backgroundColor: theme.brand }]}>
+              <View style={[st.heldFlag, { backgroundColor: theme.brand }]} pointerEvents="none">
                 <Icon name="flag" size={12} color={theme.onBrand} />
                 <Text allowFontScaling={false} style={[st.heldText, { color: theme.onBrand }]}>{t('suspended')}</Text>
               </View>
             )}
             {boosted && row.status === 'active' && (
-              <View style={st.promotedFlag}>
+              <View style={st.promotedFlag} pointerEvents="none">
                 <Icon name="chart" size={12} color={theme.amber} />
                 <Text allowFontScaling={false} style={[st.promotedText, { color: theme.amber }]}>{t('promoted')}</Text>
               </View>
@@ -694,6 +717,7 @@ export default function ListingDetailScreen() {
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/marketplace') { router.replace('/marketplace'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}
@@ -745,12 +769,23 @@ export default function ListingDetailScreen() {
       ) : (
         <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
       )}
+
+      {zoom && row && (
+        <ShotViewer
+          shots={images.map(m => ({ src: m.src, caption: row.title }))}
+          start={shown}
+          onClose={() => setZoom(null)}
+        />
+      )}
     </View>
   );
 }
 
 const st = StyleSheet.create({
   screen: { flex: 1 },
+  // The tab strip follows the body in the flow, so whatever holds the gap has to be
+  // told to fill it: a short listing otherwise parks the bar in the middle of the screen.
+  fill: { flex: 1 },
 
   // .detail-header: 6px over the row, 10 to the sides, 10 between the parts, 56 tall.
   head: {
@@ -773,7 +808,7 @@ const st = StyleSheet.create({
   headTitle: { flex: 1, textAlign: 'center', fontSize: 15, fontWeight: '700' },
   headSpacer: { width: 36 },
 
-  skeleton: { paddingTop: 8 },
+  skeleton: { flex: 1, paddingTop: 8 },
 
   // .listing-layout on a phone: one column, 14 between the halves, 12 to the sides.
   layout: { flexGrow: 1, gap: 14, padding: 12 },
@@ -949,8 +984,8 @@ const st = StyleSheet.create({
   safetyIcon: { marginTop: 1 },
   safetyText: { flex: 1, fontSize: 12.5, lineHeight: 19 },
 
-  // .empty-state: 64 of air, a 76 disc, then the brand pill.
-  empty: { alignItems: 'center', gap: 14, paddingVertical: 64, paddingHorizontal: 24 },
+  // .empty-state: 64 of air, a 76 disc, then the brand pill — centered in the pane it fills.
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingVertical: 64, paddingHorizontal: 24 },
   emptyIcon: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontSize: 16, fontWeight: '700', textAlign: 'center', maxWidth: 340, lineHeight: 22 },
   cta: {

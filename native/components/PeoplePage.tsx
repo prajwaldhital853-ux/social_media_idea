@@ -437,6 +437,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
         unreadMsg={0}

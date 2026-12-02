@@ -44,7 +44,7 @@ export default function ChatPeopleSheet({ exclude = [], onSelect, onClose }: Pro
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose}>
         <Pressable
-          accessibilityRole="dialog"
+          accessibilityRole="menu"
           onPress={e => e.stopPropagation()}
           style={[styles.card, { backgroundColor: theme.paper, borderColor: theme.line }]}
         >

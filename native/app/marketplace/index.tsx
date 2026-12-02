@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../components/Chrome';
 import Avatar from '../../components/Avatar';
 import Icon from '../../components/Icon';
+import ListingForm from '../../components/ListingForm';
 import MenuSheet from '../../components/MenuSheet';
 import { ShimmerClock, SkeletonBar } from '../../components/FeedSkeleton';
 import { useApp } from '../../lib/AppContext';
@@ -77,6 +78,7 @@ export default function MarketplaceScreen() {
   const [max, setMax] = useState('');
   const [cats, setCats] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [grid, setGrid] = useState<Grid>(EMPTY);
   const [filling, setFilling] = useState(true);
@@ -119,6 +121,10 @@ export default function MarketplaceScreen() {
   const ask = useCallback(async (stamp: string, f: Filters, next: string | null) => {
     const mine = gen.current;
     busy.current = true;
+    // Stamped when the wire is touched, not when it answers: arriving on this screen
+    // fires the effect and the focus beat together, and two identical pulls of page
+    // one is one pull too many.
+    pulledAt.current = Date.now();
     if (next) setPaging(true); else setFilling(true);
     const q: Query = {};
     if (f.mine) q.mine = f.mine;
@@ -145,14 +151,15 @@ export default function MarketplaceScreen() {
           failed: false,
         };
       });
-      pulledAt.current = Date.now();
     } catch {
       if (mine !== gen.current || stamp !== atRef.current) return;
       setGrid(prev => ({ ...prev, loaded: true, failed: true }));
     } finally {
       busy.current = false;
       if (next) setPaging(false);
-      else if (stamp === atRef.current) {
+      // Only the newest pull owns the spinner. A request that was overtaken leaves it
+      // to the one that overtook it, which clears it on its own way out.
+      if (mine === gen.current) {
         setFilling(false);
         setRefreshing(false);
       }
@@ -220,7 +227,18 @@ export default function MarketplaceScreen() {
   const create = () => {
     if (off) { showToast(off.msg); return; }
     if (!me) { router.push('/'); return; }
-    openWeb('/marketplace');
+    setCreating(true);
+  };
+
+  /**
+   * The site's own answer to a saved offer: the card closes, the shelf turns to the
+   * seller's side, and the reader lands on the row they just wrote.
+   */
+  const created = (row: Listing) => {
+    rememberListings([row]);
+    setCreating(false);
+    setShelf('mine');
+    router.push({ pathname: '/marketplace/[id]', params: { id: String(row.id), flashed: t('listingCreated') } });
   };
 
   const open = (l: Listing) => {
@@ -487,6 +505,7 @@ export default function MarketplaceScreen() {
 
       <FlatList
         ref={flat}
+        style={st.fill}
         numColumns={2}
         data={shown}
         keyExtractor={(item) => String(item.id)}
@@ -534,6 +553,7 @@ export default function MarketplaceScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           if (key !== '/marketplace') openWeb(key);
         }}
         unreadMsg={0}
@@ -541,6 +561,10 @@ export default function MarketplaceScreen() {
       />
 
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => { gen.current += 1; void ask(atRef.current, split(atRef.current, false), null); }} />
+
+      {creating && (
+        <ListingForm categories={cats} onClose={() => setCreating(false)} onSaved={created} />
+      )}
 
       <Modal visible={picking} transparent animationType="fade" onRequestClose={() => setPicking(false)}>
         <Pressable style={[st.sheetBack, { paddingBottom: insets.bottom + 12 }]} onPress={() => setPicking(false)}>
@@ -593,6 +617,9 @@ function split(stamp: string, signed: boolean): Filters {
 
 const st = StyleSheet.create({
   screen: { flex: 1 },
+  // The tab strip follows the list in the flow, so the list has to be told to hold the
+  // whole gap: a short shelf otherwise parks the bar in the middle of the screen.
+  fill: { flex: 1 },
   // .market-view .home-header-row: 8px over the row, 12 to the sides, 4 under.
   header: {
     flexDirection: 'row',

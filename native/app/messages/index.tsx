@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
-  StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Dimensions, FlatList, Keyboard, KeyboardAvoidingView, Platform,
+  Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { BOTTOM_BAR, BottomNav } from '../../components/Chrome';
 import ChatInboxRow from '../../components/chat/InboxRow';
 import ChatPeopleSheet from '../../components/chat/PeopleSheet';
 import ChatToast from '../../components/chat/Toast';
@@ -29,7 +30,23 @@ export default function MessagesInbox() {
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
   const [fresh, setFresh] = useState(false);
+  const [lift, setLift] = useState(0);
+  const full = useRef(Dimensions.get('window').height);
   const meId = me ? String(me.id) : '';
+
+  // Edge-to-edge Android paints the keys over the list instead of shrinking it, and
+  // older builds shrink it on their own. The window tells which one happened, so the
+  // strip is lifted once and not twice. iOS is handed the same lift by the avoider.
+  useEffect(() => {
+    if (Platform.OS === 'ios') return undefined;
+    const show = Keyboard.addListener('keyboardDidShow', ev => {
+      const win = Dimensions.get('window').height;
+      full.current = Math.max(full.current, win);
+      setLift(Math.max(0, ev.endCoordinates.height - Math.max(0, full.current - win)));
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setLift(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   useEffect(() => {
     if (!meId) return;
@@ -97,7 +114,7 @@ export default function MessagesInbox() {
         )}
 
         {!meId ? (
-          <View style={styles.empty}>
+          <View style={[styles.empty, styles.grow]}>
             <View style={[styles.emptyIcon, { backgroundColor: theme.brandTint }]}>
               <Ionicons name="chatbubbles" size={34} color={theme.brand} />
             </View>
@@ -136,6 +153,7 @@ export default function MessagesInbox() {
             <FlatList
               data={threads}
               keyExtractor={row => row.person.id}
+              style={styles.scroll}
               contentContainerStyle={styles.list}
               renderItem={({ item }) => (
                 <ChatInboxRow
@@ -224,6 +242,24 @@ export default function MessagesInbox() {
             />
           </>
         )}
+
+        {/* The site keeps the tab strip on the inbox and drops it only inside a thread,
+            so the bar belongs here: the reader leaves by a tab, not by hunting a back. */}
+        <BottomNav
+          active="/messages"
+          onTab={(key) => {
+            if (key === '/messages') return;
+            if (key === '/') { router.push('/feed'); return; }
+            if (key === '/video') { router.push('/video'); return; }
+            if (key === '/marketplace') { router.push('/marketplace'); return; }
+            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); }
+          }}
+          unreadMsg={store.unread}
+          feedNew={0}
+        />
+        {/* The keys take the strip with them on Android, so the search box and the
+            row being typed stay above both. */}
+        {lift > 0 && <View style={{ height: lift, backgroundColor: theme.paper }} />}
       </SafeAreaView>
 
       {picker && me && (
@@ -233,7 +269,8 @@ export default function MessagesInbox() {
           onSelect={(person) => { setPicker(false); openThread(person.username); }}
         />
       )}
-      <ChatToast />
+      {/* The pill clears the tab strip it sits over, and the keys when they are up. */}
+      <ChatToast offset={BOTTOM_BAR + lift} />
     </KeyboardAvoidingView>
   );
 }
@@ -277,6 +314,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   list: { paddingBottom: 8 },
+  // The bar is in-flow, so the list has to swallow the leftover height or a short
+  // inbox leaves it stranded in the middle of the screen.
+  scroll: { flex: 1 },
+  grow: { flex: 1, justifyContent: 'center' },
   band: { borderTopWidth: 6, paddingBottom: 8 },
   bandLabel: {
     paddingTop: 12,
