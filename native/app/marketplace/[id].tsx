@@ -60,7 +60,7 @@ export default function ListingDetailScreen() {
   const { me, lang, mode, theme, t, featureLock, suspensionLock } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; flashed?: string }>();
   const id = Number(params.id || 0);
   const share = useShare();
 
@@ -100,6 +100,12 @@ export default function ListingDetailScreen() {
   }, []);
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // The card that wrote this row hands the line over on the way in, since the toast
+  // belongs to whichever screen is left on top.
+  useEffect(() => {
+    if (params.flashed) showToast(String(params.flashed));
+  }, [params.flashed, showToast]);
 
   const openWeb = useCallback((path: string) => {
     showToast(t('opensWeb'));
