@@ -161,6 +161,14 @@ def write_gate(request, kind):
     if kind == 'comment':
         rate(f'comment-hour:{request.user.pk}', 'spam_comment_per_hour', 3600, 20, values)
         return None
+    if kind == 'message':
+        # A private message is the cheapest row on the platform to write and the most
+        # annoying one to receive: one insert, and then a bell, a wire frame and an
+        # inbox re-read at the other end. The ceiling is a minute rather than an hour
+        # because two people in a real conversation trade lines that fast, and nobody
+        # in a conversation writes twenty in sixty seconds.
+        rate(f'message-minute:{request.user.pk}', 'spam_message_per_minute', 60, 20, values)
+        return None
     if kind != 'post':
         return None
     refused = _new_account(request, values)
