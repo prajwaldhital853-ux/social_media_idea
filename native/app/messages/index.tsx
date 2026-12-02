@@ -98,7 +98,7 @@ export default function MessagesInbox() {
         )}
 
         {!meId ? (
-          <View style={styles.empty}>
+          <View style={[styles.empty, styles.grow]}>
             <View style={[styles.emptyIcon, { backgroundColor: theme.brandTint }]}>
               <Ionicons name="chatbubbles" size={34} color={theme.brand} />
             </View>
@@ -137,6 +137,7 @@ export default function MessagesInbox() {
             <FlatList
               data={threads}
               keyExtractor={row => row.person.id}
+              style={styles.scroll}
               contentContainerStyle={styles.list}
               renderItem={({ item }) => (
                 <ChatInboxRow
@@ -294,6 +295,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   list: { paddingBottom: 8 },
+  // The bar is in-flow, so the list has to swallow the leftover height or a short
+  // inbox leaves it stranded in the middle of the screen.
+  scroll: { flex: 1 },
+  grow: { flex: 1, justifyContent: 'center' },
   band: { borderTopWidth: 6, paddingBottom: 8 },
   bandLabel: {
     paddingTop: 12,
