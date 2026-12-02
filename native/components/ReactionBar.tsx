@@ -80,6 +80,8 @@ interface Props {
 
 const TRAY_ITEM = 51;
 const TRAY_GAP = 2;
+/** The tray's own height: 9+7+2 of padding and border, the 40px face, its 13px label. */
+const TRAY_HEIGHT = 74;
 
 export default function ReactionBar({
   kind,
@@ -133,11 +135,13 @@ export default function ReactionBar({
     if (!signedIn || likeOnly || !box.current) return;
     const screen = Dimensions.get('window');
     box.current.measureInWindow((x, y, _w, h) => {
-      // The tray sits above the button when there is room there and below it when
-      // the card has scrolled near the top of the window, then is clamped inside.
-      const rawTop = y > 100 ? y - 86 : y + h + 8;
+      // The tray rides directly above the button it came from, and falls below it only
+      // when the card has scrolled near the top of the window. The site measures the
+      // same 86px band; the app sits on the tray's own height so its foot nearly
+      // touches the thumb instead of floating a hand's width over it.
+      const rawTop = y > 100 ? y - TRAY_HEIGHT - 4 : y + h + 8;
       const left = Math.max(8, Math.min(x - 8, screen.width - trayWidth - 8));
-      const top = Math.max(8, Math.min(rawTop, screen.height - 88));
+      const top = Math.max(8, Math.min(rawTop, screen.height - TRAY_HEIGHT - 14));
       setTray({ left, top });
     });
   }, [signedIn, likeOnly, trayWidth, lock, onToast]);
