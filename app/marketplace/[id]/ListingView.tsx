@@ -184,7 +184,7 @@ export default function ListingPage() {
           <div className="listing-media">
             <div className={`listing-media-main${suspended ? ' listing-held' : ''}`}>
               {current ? (
-                <button type="button" className="listing-media-zoom" aria-label={t('viewFull')} onClick={() => setZoom(current.src)}>
+                <button type="button" className="listing-media-zoom" aria-label={t('viewFull')} onClick={() => setZoom(current.src ?? null)}>
                   <img src={current.src} alt={listing.title} decoding="async" />
                 </button>
               ) : (
