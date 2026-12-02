@@ -15,6 +15,7 @@ import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../components/Chrome';
 import Avatar from '../../components/Avatar';
 import FeedSkeleton, { ShimmerClock } from '../../components/FeedSkeleton';
 import Icon from '../../components/Icon';
+import ListingForm from '../../components/ListingForm';
 import MenuSheet from '../../components/MenuSheet';
 import NoticeBanner from '../../components/NoticeBanner';
 import ReportSheet from '../../components/ReportSheet';
@@ -28,6 +29,7 @@ import {
   flipListingSave,
   isListingSaved,
   mapListing,
+  readCategories,
   readListingSaves,
   rememberListings,
   sellerShelfCount,
@@ -87,6 +89,8 @@ export default function ListingDetailScreen() {
   const [report, setReport] = useState(false);
   const [ask, setAsk] = useState<{ text: string; onYes: () => void } | null>(null);
   const [writing, setWriting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [cats, setCats] = useState<string[]>([]);
   const [toast, setToast] = useState('');
 
   const rowGen = useRef(0);
@@ -184,6 +188,27 @@ export default function ListingDetailScreen() {
   const holdOff = held ? { msg: t('promoEditHold', { what: t('dlisting') }) } : null;
   const suspOff = row ? suspensionLock('listing', row.status) : null;
   const editOff = marketOff || holdOff || suspOff;
+
+  // The card's dropdown is the desk's own list, so the page that can open the card
+  // keeps a copy of it. Only a seller needs the answer.
+  useEffect(() => {
+    if (!mine || cats.length) return;
+    let alive = true;
+    void readCategories().then((list) => { if (alive) setCats(list); });
+    return () => { alive = false; };
+  }, [mine, cats.length]);
+
+  /**
+   * The site's answer to a rewritten offer: the row on screen is the row the server
+   * sent back, and the card closes under it.
+   */
+  const edited = (next: Listing) => {
+    rememberListings([next]);
+    setRow(next);
+    setState('ready');
+    setEditing(false);
+    showToast(t('listingUpdated'));
+  };
 
   const images = row ? row.media.filter(m => m.src) : [];
   const shown = Math.min(photo, Math.max(0, images.length - 1));
@@ -470,7 +495,7 @@ export default function ListingDetailScreen() {
                   accessibilityState={{ disabled: !!editOff }}
                   onPress={() => {
                     if (editOff) { showToast(editOff.msg); return; }
-                    openWeb(`/marketplace/${row.id}`);
+                    setEditing(true);
                   }}
                   style={({ pressed }) => [
                     st.primary,
@@ -725,6 +750,14 @@ export default function ListingDetailScreen() {
       />
 
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => pull()} />
+      {editing && row && (
+        <ListingForm
+          categories={cats.length ? cats : [row.category]}
+          existing={row}
+          onClose={() => setEditing(false)}
+          onSaved={edited}
+        />
+      )}
       {report && row && (
         <ReportSheet
           targetType="listing"
