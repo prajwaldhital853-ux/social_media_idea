@@ -130,6 +130,14 @@ export async function readListingSaves(): Promise<void> {
 
 export const isListingSaved = (id: number): boolean => saves.has(id);
 
+const lefts = new Set<(id: number) => void>();
+
+/** The saved shelf keeps its own rows, so it asks to hear when one is unsaved. */
+export function onListingUnsave(fn: (id: number) => void): () => void {
+  lefts.add(fn);
+  return () => { lefts.delete(fn); };
+}
+
 /** The bookmark, flipped on the spot and handed back if the server says no. */
 export async function flipListingSave(
   id: number,
@@ -138,8 +146,12 @@ export async function flipListingSave(
   const was = saves.has(id);
   if (was) saves.delete(id); else saves.add(id);
   try {
-    if (was) await api.del(`/api/saved/listings/${id}/`);
-    else await api.post('/api/saved/listings/', { listing: String(id) });
+    if (was) {
+      await api.del(`/api/saved/listings/${id}/`);
+      for (const fn of [...lefts]) fn(id);
+    } else {
+      await api.post('/api/saved/listings/', { listing: String(id) });
+    }
   } catch (err) {
     if (was) saves.add(id); else saves.delete(id);
     onRefused(err instanceof ApiError ? err.detail : 'Could not save.');

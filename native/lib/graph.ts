@@ -146,6 +146,29 @@ export function clearSaves(): void {
   wake();
 }
 
+/**
+ * The shelf's first page is all it seeds itself with, so a list that walked past it
+ * hands the rest over: a bookmark on row fourteen of the saved page has to read as
+ * filled, and its tap has to have something to take away.
+ */
+export function rememberSaves(ids: number[]): void {
+  let moved = false;
+  for (const id of ids) {
+    if (saves.has(id)) continue;
+    saves.add(id);
+    moved = true;
+  }
+  if (moved) wake();
+}
+
+const lefts = new Set<(postId: number) => void>();
+
+/** The saved page keeps its own rows, so it asks to hear when one is unsaved. */
+export function onPostUnsave(fn: (postId: number) => void): () => void {
+  lefts.add(fn);
+  return () => { lefts.delete(fn); };
+}
+
 /** The bookmark, flipped on the spot and handed back if the server says no. */
 export async function flipSave(
   postId: number,
@@ -155,8 +178,13 @@ export async function flipSave(
   if (was) saves.delete(postId); else saves.add(postId);
   wake();
   try {
-    if (was) await api.del(`/api/saved/posts/${postId}/`);
-    else await api.post('/api/saved/posts/', { post: String(postId) });
+    if (was) {
+      await api.del(`/api/saved/posts/${postId}/`);
+      // The shelf this seat is reading loses the row, not just the mark on the card.
+      for (const fn of [...lefts]) fn(postId);
+    } else {
+      await api.post('/api/saved/posts/', { post: String(postId) });
+    }
   } catch (err) {
     if (was) saves.add(postId); else saves.delete(postId);
     wake();
