@@ -590,7 +590,7 @@ export default function CommentSheet({
 
   const composer = me ? (
     <View style={[s.compose, !sheet && s.pinShadow, { borderTopColor: theme.line, backgroundColor: theme.paper, paddingBottom: 10 + foot }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggests} contentContainerStyle={s.suggestRow} keyboardShouldPersistTaps="always">
         {shown.map(kind => (
           <Pressable key={kind} onPress={() => append(reactionEmoji(kind))} style={[s.suggestEmoji, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={s.suggestEmojiText} allowFontScaling={false}>{reactionEmoji(kind)}</Text>
@@ -619,7 +619,7 @@ export default function CommentSheet({
       ) : null}
       {emojiOpen ? (
         <View style={[s.emojiPicker, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-          <ScrollView style={s.emojiScroll}>
+          <ScrollView style={s.emojiScroll} keyboardShouldPersistTaps="always">
             <View style={s.emojiGrid}>
               {EMOJIS.map(em => (
                 <Pressable key={em} onPress={() => append(em)} style={s.emojiCell}>

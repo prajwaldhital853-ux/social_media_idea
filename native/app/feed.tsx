@@ -382,6 +382,10 @@ export default function FeedScreen() {
         keyExtractor={(item) => String(item.id)}
         renderItem={rowFor}
         contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }]}
+        // A modal above this list is still a React child of it, so Android's default
+        // tap-to-dismiss had this scroller eating the first tap in a comment sheet and
+        // dropping the keyboard. The site's sheets sit outside the feed's scroller.
+        keyboardShouldPersistTaps="always"
         onScroll={onScroll}
         scrollEventThrottle={16}
         onEndReached={onEndReached}
