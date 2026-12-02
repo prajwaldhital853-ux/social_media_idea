@@ -6,6 +6,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { BOTTOM_BAR, BottomNav } from '../../components/Chrome';
 import ChatAvatar from '../../components/chat/Avatar';
 import ChatBubble from '../../components/chat/Bubble';
 import ChatBubbleMenu from '../../components/chat/BubbleMenu';
@@ -470,6 +471,21 @@ export default function ChatScreen() {
             <Text allowFontScaling={false} style={[styles.typingText, { color: theme.muted }]}>{t('typing')}</Text>
           </View>
         )}
+
+        {/* The tab strip under the composer, so leaving a thread is a tap and not a
+            hunt for the back arrow. The composer keeps its own row above it. */}
+        <BottomNav
+          active="/messages"
+          onTab={(key) => {
+            if (key === '/messages') { router.replace('/messages'); return; }
+            if (key === '/') { router.push('/feed'); return; }
+            if (key === '/video') { router.push('/video'); return; }
+            if (key === '/marketplace') { router.push('/marketplace'); return; }
+            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); }
+          }}
+          unreadMsg={store.unread}
+          feedNew={0}
+        />
       </SafeAreaView>
 
       {menuRow && menu && screen.width > 0 && (
@@ -497,7 +513,7 @@ export default function ChatScreen() {
           }}
         />
       )}
-      <ChatToast offset={Math.max(0, kb - insets.bottom)} />
+      <ChatToast offset={BOTTOM_BAR + Math.max(0, kb - insets.bottom)} />
       {asked && !person && (
         <View style={styles.missing}>
           <Text allowFontScaling={false} style={{ color: theme.ink, fontSize: 14 }}>{t('noUser')}</Text>
