@@ -461,6 +461,20 @@ if MEDIA_STORE == 'r2' and not (
 # Off only when something in front of Django (a CDN, an nginx) owns /media.
 SERVE_MEDIA = (os.environ.get('DJANGO_SERVE_MEDIA') or '1') == '1'
 
+# Error reporting. Read here, installed from apps/common/apps.py's ready(): settings.py
+# is still executing at this line, and a SDK configured from inside it inherits a
+# settings object that is only half built. No DSN means no reporting, so an
+# environment that never sets this row - a laptop, a CI run - sends nothing.
+SENTRY_DSN = (os.environ.get('SENTRY_DSN') or '').strip()
+# Render hands out the commit sha of what it deployed for free, which is what makes a
+# report say "the build from this push" instead of "some build". Without it every
+# traceback lands against a release nobody can point at a deploy with.
+SENTRY_RELEASE = (os.environ.get('SENTRY_RELEASE') or os.environ.get('RENDER_GIT_COMMIT') or '').strip()
+SENTRY_ENVIRONMENT = (
+    os.environ.get('SENTRY_ENVIRONMENT')
+    or ('render' if os.environ.get('RENDER_GIT_COMMIT') else 'local')
+).strip()
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # See apps/common/hashing.py: Django's own default work factor costs 3.4s per
 # sign-in on this CPU, and sign-in is the first thing every visitor does. The
