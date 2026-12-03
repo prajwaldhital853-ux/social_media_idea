@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/lib/AppContext';
 import type { FeatureName } from '@/lib/AppContext';
-import { useNewCount } from '@/lib/newCount';
 import { IC } from '@/lib/icons';
 import ThemeToggle from './ThemeToggle';
 import BrandLogo from './BrandLogo';
@@ -28,8 +27,6 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
   // The chat tab counts the same rows the desktop rail counts, so a message that
   // arrived while this screen was open does not hide behind the bell it also raised.
   const unreadMsg = db.unread ? db.unread.messages : (me ? db.messages.filter(m => m.to === me.id && !m.read).length : 0);
-  const feedNew = useNewCount('feed');
-  const reelsNew = useNewCount('reels');
 
   useEffect(() => {
     const onFocus = (e: FocusEvent) => {
@@ -78,9 +75,7 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
 
   // The +N counters ride the Home and Video icons: red while new work exists,
   // zeroed by opening the page it counts.
-  const badgeFor = (href: string) => (
-    href === '/' && feedNew > 0 ? feedNew : href === '/video' && reelsNew > 0 ? reelsNew : 0
-  );
+  const badgeFor = (_href: string) => 0;
 
   if (focusedPage || inChat) return null;
 
