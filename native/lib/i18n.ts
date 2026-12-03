@@ -211,6 +211,9 @@ export const I18N = {
     promoAskBare: 'I saw your promoted post. Tell me more',
     // The few doors the app has no page behind yet: a clip, a profile, the chat.
     opensWeb: 'Opening that on the website, which the app does not carry yet.',
+    // A clip whose bytes never arrived. Said plainly, because a black slide says nothing.
+    clipGone: 'This clip is not available.',
+    clipRetry: 'Tap to try it again.',
     reactorsTitle: 'Reactions',
     noReactions: 'No reactions yet.',
     like: 'Like',
@@ -959,6 +962,8 @@ export const I18N = {
     promoAsk: 'तपाईंको "{text}" पोस्ट मैले देखें। अझै भन्नुहोस्',
     promoAskBare: 'तपाईंको प्रोमोट गरिएको पोस्ट मैले देखें। अझै भन्नुहोस्',
     opensWeb: 'यो वेबसाइटमा खुल्दैछ, जुन अहिले एपमा छैन।',
+    clipGone: 'यो क्लिप उपलब्ध छैन।',
+    clipRetry: 'फेरि प्रयास गर्न ट्याप गर्नुहोस्।',
     reactorsTitle: 'प्रतिक्रियाहरू',
     noReactions: 'अहिलेसम्म प्रतिक्रिया छैन।',
     like: 'लाइक',

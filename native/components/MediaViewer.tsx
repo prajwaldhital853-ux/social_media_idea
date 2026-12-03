@@ -5,7 +5,8 @@ import {
 import Icon from './Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
-import { fmtDur, type MediaCell, type Post, type ReactionKind } from '../lib/feed';
+import { type MediaCell, type Post, type ReactionKind } from '../lib/feed';
+import ClipTile from './ClipTile';
 import ReactionBar from './ReactionBar';
 import CommentSheet from './CommentSheet';
 
@@ -15,6 +16,10 @@ import CommentSheet from './CommentSheet';
  * and the pill under it carries the same three answers the card does. The arrows
  * the desk gets are hidden on a phone by the site's own stylesheet, so a swipe is
  * the only way along here too.
+ *
+ * A clip is played here rather than handed away: the site's media page runs the same
+ * `AutoVideo` with the double tap and the scrub, so this stage does too, and only the
+ * slide the reader landed on is running.
  */
 
 interface Tally {
@@ -34,7 +39,6 @@ interface Props {
   signedIn: boolean;
   onNeedSignIn: () => void;
   onShare: (index: number) => void;
-  onOpenClip: (index: number) => void;
   onClose: () => void;
   onToast: (message: string) => void;
 }
@@ -44,7 +48,7 @@ const TOP = 56;
 const FOOT = 100;
 
 export default function MediaViewer({
-  post, index: startAt, tally, media, onReact, onComment, signedIn, onNeedSignIn, onShare, onOpenClip, onClose, onToast,
+  post, index: startAt, tally, media, onReact, onComment, signedIn, onNeedSignIn, onShare, onClose, onToast,
 }: Props) {
   const { theme, t, suspensionLock } = useApp();
   const insets = useSafeAreaInsets();
@@ -104,21 +108,18 @@ export default function MediaViewer({
           renderItem={({ item, index: i }) => (
             <View style={[s.slide, { paddingTop: TOP + insets.top, paddingBottom: FOOT + insets.bottom, width: screen.width }]}>
               {item.kind === 'video' ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Play this clip"
-                  onPress={() => onOpenClip(i)}
-                  style={[s.clip, { backgroundColor: '#000000' }]}
-                >
-                  <View style={s.play}>
-                    <Icon name="play" size={30} color="#FFFFFF" />
-                  </View>
-                  {!!item.duration && (
-                    <View style={s.hud}>
-                      <Text allowFontScaling={false} style={s.duration}>{fmtDur(item.duration)}</Text>
-                    </View>
+                <View style={s.stage}>
+                  {item.src ? (
+                    <ClipTile
+                      src={item.src}
+                      duration={item.duration}
+                      active={i === index}
+                      seek
+                    />
+                  ) : (
+                    <Text allowFontScaling={false} style={s.gone}>{t('clipGone')}</Text>
                   )}
-                </Pressable>
+                </View>
               ) : item.src ? (
                 <Animated.View style={[s.frame, { transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) }] }]}>
                   <Image source={{ uri: item.src }} style={s.photo} resizeMode="contain" accessibilityLabel={`Photo ${i + 1} of ${media.length}`} />
@@ -239,25 +240,9 @@ const s = StyleSheet.create({
   slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   frame: { width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' },
   photo: { width: '100%', height: '100%' },
-  clip: { width: '100%', flex: 1, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  play: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(15,20,25,0.72)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hud: { position: 'absolute', left: 12, bottom: 14 },
-  duration: {
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    color: '#FFFFFF',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 4,
-    fontSize: 12,
-    fontWeight: '500',
-  },
+  // `.media-page-slide .auto-video`: the clip takes the plate between the bar and the pill.
+  stage: { width: '100%', flex: 1, backgroundColor: '#000000', overflow: 'hidden' },
+  gone: { color: 'rgba(255,255,255,.72)', fontSize: 13, fontWeight: '600', textAlign: 'center' },
   bar: {
     position: 'absolute',
     top: 0,

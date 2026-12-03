@@ -1,0 +1,423 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import Icon from './Icon';
+import { useApp } from '../lib/AppContext';
+import { fmtDur } from '../lib/feed';
+
+/**
+ * The clip a card plays for itself, ported from components/AutoVideo.tsx at the sizes
+ * app/globals.css gives `.auto-video` inside `.media-mosaic.single`: the picture whole
+ * with the card's own black standing as the bands, looping, and quiet until the reader
+ * asks for sound.
+ *
+ * Quiet on purpose. A browser refuses an audible clip until it is handed a gesture, so
+ * the site's card reaches the reader muted anyway; the phone has no such rule, and a
+ * feed that starts shouting at somebody holding it at arm's length is worse than the
+ * rule. The same button unmutes it here as there.
+ *
+ * `active` is the page's answer for the surfaces that know which row is on screen. A
+ * card in a feed does not: the feed's list keeps its rows mounted for many screens, so
+ * the tile asks the screen itself how much of it is showing, on the slow beat the site's
+ * IntersectionObserver would have used.
+ */
+
+const SCREEN = Dimensions.get('window').height;
+/** The share of the tile that has to be showing for the clip to run: the site's 0.55. */
+const IN_VIEW = 0.55;
+
+type Watch = () => void;
+
+let watches: Watch[] = [];
+let beat: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * The feed's sound is one choice, not one per card. Turning it on in any clip turns it
+ * on for every clip the reader scrolls into, and quieting one quiets the whole shelf,
+ * which is what the site's AutoVideo does with the same list of listeners. The reel
+ * page keeps its own slider: a reel is watched with sound unless the reader says so.
+ */
+const soundRoom = new Set<(quiet: boolean) => void>();
+let feedQuiet = true;
+
+function setFeedQuiet(next: boolean): void {
+  if (feedQuiet === next) return;
+  feedQuiet = next;
+  for (const fn of soundRoom) fn(next);
+}
+
+/**
+ * One ticker for every clip on the shelf. A tile that is watching measures itself,
+ * and the last one out stops the clock, so an idle feed asks the UI thread nothing.
+ */
+type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
+
+function follow(box: Box, on: (seen: boolean) => void): () => void {
+  const check: Watch = () => {
+    box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+      if (!(h > 0)) return;
+      const shown = Math.min(y + h, SCREEN) - Math.max(y, 0);
+      on(shown / h >= IN_VIEW);
+    });
+  };
+  watches.push(check);
+  if (!beat) beat = setInterval(() => { for (const fn of watches) fn(); }, 600);
+  check();
+  return () => {
+    watches = watches.filter(fn => fn !== check);
+    if (!watches.length && beat) {
+      clearInterval(beat);
+      beat = null;
+    }
+  };
+}
+
+interface Props {
+  src: string;
+  /** The length the upload recorded, so the bar has a span before the clip speaks. */
+  duration?: number;
+  /** Whether this is the clip the page is showing. Absent means the tile decides. */
+  active?: boolean;
+  /** A tap that means "open it" rather than "play it", which is what the card does. */
+  onOpen?: () => void;
+  /** The double tap that walks the clip ten seconds, which the big stage has. */
+  seek?: boolean;
+  /** The card prints where it is; a poster cell prints only the run time. */
+  timecode?: boolean;
+  /** The page's own "the tap went somewhere" signal, so an overlay can close with it. */
+  onTap?: () => void;
+  onBuffering?: (waiting: boolean) => void;
+}
+
+type Zone = 'left' | 'right';
+
+export default function ClipTile({
+  src, duration, active, onOpen, seek = false, timecode = true, onTap, onBuffering,
+}: Props) {
+  const { t } = useApp();
+  const box = useRef<React.ComponentRef<typeof View> | null>(null);
+  const player = useVideoPlayer(src, p => {
+    p.loop = true;
+    p.muted = feedQuiet;
+    p.timeUpdateEventInterval = 0.25;
+  });
+  const [shown, setShown] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(feedQuiet);
+  const [current, setCurrent] = useState(0);
+  const [total, setTotal] = useState(duration || 0);
+  const [failed, setFailed] = useState(false);
+  const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
+  const [badge, setBadge] = useState<Zone | null>(null);
+  const frame = useRef({ w: 0 });
+  const userPaused = useRef(false);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef<{ t: number; zone: Zone } | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reveal = useRef(new Animated.Value(0)).current;
+
+  // The page that knows which row is up answers for itself; a card in a feed watches
+  // its own box. Both have to agree before the decoder runs.
+  useEffect(() => {
+    if (active !== undefined && !active) return undefined;
+    return follow(box, setShown);
+  }, [active]);
+
+  const live = (active === undefined || active) && shown;
+
+  useEffect(() => {
+    if (live && !failed && !userPaused.current) player.play();
+    else player.pause();
+  }, [live, failed, player]);
+
+  useEffect(() => { player.muted = muted; }, [muted, player]);
+
+  // Every tile on the shelf listens to the one choice the reader made somewhere on it.
+  useEffect(() => {
+    const follow = (quiet: boolean) => setMuted(quiet);
+    soundRoom.add(follow);
+    return () => { soundRoom.delete(follow); };
+  }, []);
+
+  useEffect(() => {
+    const status = player.addListener('statusChange', e => {
+      setFailed(e.status === 'error');
+      onBuffering?.(e.status === 'loading');
+    });
+    const load = player.addListener('sourceLoad', e => {
+      setTotal(e.duration || duration || 0);
+      setCurrent(0);
+      setFailed(false);
+    });
+    const playingChange = player.addListener('playingChange', e => setPlaying(e.isPlaying));
+    const time = player.addListener('timeUpdate', e => setCurrent(e.currentTime));
+    return () => {
+      status.remove();
+      load.remove();
+      playingChange.remove();
+      time.remove();
+    };
+  }, [player, duration, onBuffering]);
+
+  useEffect(() => () => {
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    if (badgeTimer.current) clearTimeout(badgeTimer.current);
+  }, []);
+
+  const showFlash = useCallback((kind: 'play' | 'pause') => {
+    setFlash(kind);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    reveal.setValue(0);
+    Animated.sequence([
+      Animated.timing(reveal, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(reveal, { toValue: 0, duration: 480, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    ]).start();
+    flashTimer.current = setTimeout(() => setFlash(null), 620);
+  }, [reveal]);
+
+  const togglePlay = useCallback(() => {
+    if (player.playing) {
+      userPaused.current = true;
+      player.pause();
+      showFlash('pause');
+    } else {
+      userPaused.current = false;
+      setFailed(false);
+      player.play();
+      showFlash('play');
+    }
+  }, [player, showFlash]);
+
+  const doSeek = useCallback((zone: Zone) => {
+    const span = player.duration || total || 0;
+    const at = Math.max(0, Math.min(span, player.currentTime + (zone === 'left' ? -10 : 10)));
+    player.currentTime = at;
+    setCurrent(at);
+    setBadge(zone);
+    if (badgeTimer.current) clearTimeout(badgeTimer.current);
+    badgeTimer.current = setTimeout(() => setBadge(null), 760);
+  }, [player, total]);
+
+  /**
+   * A tap that goes somewhere wins. Otherwise the second tap in the same half of a
+   * seekable clip jumps ten seconds and a lone tap is the pause.
+   */
+  const onTapPress = useCallback((event: { nativeEvent: { locationX: number } }) => {
+    onTap?.();
+    if (onOpen) { onOpen(); return; }
+    if (!seek) { togglePlay(); return; }
+    const width = frame.current.w;
+    if (!width) return;
+    const zone: Zone = event.nativeEvent.locationX < width / 2 ? 'left' : 'right';
+    const now = Date.now();
+    if (lastTap.current && now - lastTap.current.t < 320 && lastTap.current.zone === zone) {
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      lastTap.current = null;
+      doSeek(zone);
+      return;
+    }
+    lastTap.current = { t: now, zone };
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(() => {
+      lastTap.current = null;
+      togglePlay();
+    }, 280);
+  }, [doSeek, onOpen, onTap, seek, togglePlay]);
+
+  const scrub = useCallback((event: { nativeEvent: { locationX: number } }) => {
+    const width = frame.current.w;
+    const span = player.duration || total || 0;
+    if (!width || !span) return;
+    const at = Math.max(0, Math.min(1, event.nativeEvent.locationX / width)) * span;
+    player.currentTime = at;
+    setCurrent(at);
+  }, [player, total]);
+
+  const progress = total > 0 ? Math.min(100, (current / total) * 100) : 0;
+
+  return (
+    <View
+      ref={box}
+      collapsable={false}
+      onLayout={e => { frame.current = { w: e.nativeEvent.layout.width }; }}
+      style={styles.wrap}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={onOpen ? 'Open video' : 'Play video'}
+        onPress={onTapPress}
+        style={StyleSheet.absoluteFill}
+      >
+        {!failed && (
+          <VideoView
+            player={player}
+            nativeControls={false}
+            contentFit="contain"
+            fullscreenOptions={{ enable: false }}
+            onFirstFrameRender={() => onBuffering?.(false)}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        )}
+
+        {failed && (
+          <View style={styles.unavailable}>
+            <Text allowFontScaling={false} style={styles.unavailableText}>
+              {t('clipGone')}
+            </Text>
+          </View>
+        )}
+
+        {flash && !failed && (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.flash, { opacity: reveal }]}
+          >
+            <Icon name={flash === 'play' ? 'reelPlay' : 'pause'} size={flash === 'play' ? 28 : 26} color="#FFFFFF" />
+          </Animated.View>
+        )}
+
+        {badge && !failed && (
+          <View pointerEvents="none" style={[styles.badge, badge === 'left' ? styles.badgeLeft : styles.badgeRight]}>
+            <Icon name={badge === 'left' ? 'seekBack' : 'seekFwd'} size={20} color="#FFFFFF" />
+            <Text allowFontScaling={false} style={styles.badgeText}>10s</Text>
+          </View>
+        )}
+
+        {!playing && !failed && (
+          <View pointerEvents="none" style={styles.play}>
+            <Icon name="reelPlay" size={28} color="#FFFFFF" />
+          </View>
+        )}
+
+        {!failed && (
+          <View style={styles.hud} pointerEvents="box-none">
+            <View style={styles.duration}>
+              <Text allowFontScaling={false} style={styles.durationText}>
+                {timecode ? `${fmtDur(current)} / ${fmtDur(total || duration || 0)}` : fmtDur(duration || total)}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+              onPress={() => { onTap?.(); setFeedQuiet(!muted); }}
+              hitSlop={6}
+              style={styles.mute}
+            >
+              <Icon name={muted ? 'soundOff' : 'sound'} size={15} color="#FFFFFF" />
+            </Pressable>
+          </View>
+        )}
+
+        {!failed && seek && (
+          <Pressable
+            accessibilityRole="adjustable"
+            accessibilityLabel="Seek"
+            onPress={e => { onTap?.(); scrub(e); }}
+            hitSlop={{ top: 14, bottom: 4, left: 0, right: 0 }}
+            style={styles.progress}
+          >
+            <View style={[styles.fill, { width: `${progress}%` }]} />
+          </Pressable>
+        )}
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // `.auto-video`: black behind the bands a clip takes.
+  wrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000000', overflow: 'hidden' },
+
+  // `.video-play`
+  play: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: 64,
+    height: 64,
+    marginLeft: -32,
+    marginTop: -32,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15,20,25,.72)',
+  },
+
+  // `.av-flash`
+  flash: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: 74,
+    height: 74,
+    marginLeft: -37,
+    marginTop: -37,
+    borderRadius: 37,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,12,16,.6)',
+  },
+
+  // `.auto-video .video-hud`: the timecode at one foot, the sound button at the other.
+  hud: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  duration: {
+    backgroundColor: 'rgba(0,0,0,.75)',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+  },
+  durationText: { color: '#FFFFFF', fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  mute: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,.75)',
+  },
+
+  // `.av-seek`
+  badge: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -21,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(10,12,16,.66)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,.2)',
+  },
+  badgeLeft: { left: '8%' },
+  badgeRight: { right: '8%' },
+  badgeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+
+  // `.video-progress`
+  progress: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: 'rgba(255,255,255,.25)',
+  },
+  fill: { height: 3, backgroundColor: '#FFFFFF' },
+
+  // A clip the shelf no longer has: the site leaves the frame black, and this names it.
+  unavailable: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  unavailableText: { color: 'rgba(255,255,255,.72)', fontSize: 13, fontWeight: '600', textAlign: 'center' },
+});

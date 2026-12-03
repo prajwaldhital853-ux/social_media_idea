@@ -224,6 +224,57 @@ export async function markRead(id: number): Promise<void> {
   }
 }
 
+/**
+ * The route a bell opens, in the shape `usePathname` reports it. An empty string means
+ * no route in this app does: the notice is either the browser's page or its own row.
+ */
+export function landingPath(to?: Landing): string {
+  if (!to) return '';
+  if ('web' in to) return '';
+  if (to.app === 'thread') return `/messages/${to.handle}`;
+  if (to.app === 'inbox') return '/messages';
+  if (to.app === 'post') return `/post/${to.id}`;
+  if (to.app === 'listing') return `/marketplace/${to.id}`;
+  if (to.app === 'profile') return `/u/${to.handle}`;
+  if (to.app === 'wallet') return '/wallet';
+  if (to.app === 'walletProof') return `/wallet/proof/${to.id}`;
+  if (to.app === 'walletPromotions') return '/wallet/promotions';
+  return '';
+}
+
+/**
+ * A bell is only read once the thing it rang about has been looked at. Every unread row
+ * that opens the page the reader is now standing on gets its read stamp, which is also
+ * what makes walking into a profile on purpose clear the follow bells about it.
+ */
+export function readLandedOn(path: string): void {
+  if (!path || !snap.rows.length) return;
+  const here = (path.replace(/\/+$/, '') || '/').toLowerCase();
+  const ids = snap.rows
+    .filter(r => !r.read && landingPath(r.to) !== '' && landingPath(r.to).toLowerCase() === here)
+    .map(r => r.id);
+  if (!ids.length) return;
+  void markIdsRead(ids);
+}
+
+/** A run of rows cleared by one arrival, paid for with a single write. */
+async function markIdsRead(ids: number[]): Promise<void> {
+  const before = snap.rows;
+  const wasUnread = snap.unread;
+  quietUntil = Date.now() + 4000;
+  const hit = new Set(ids);
+  emit({
+    rows: snap.rows.map(r => (hit.has(r.id) && !r.read ? { ...r, read: true } : r)),
+    unread: Math.max(0, snap.unread - ids.length),
+  });
+  try {
+    await api.post('/api/notifications/read/', { ids });
+  } catch {
+    quietUntil = 0;
+    emit({ rows: before, unread: wasUnread });
+  }
+}
+
 /** The bar's number. A count that grew while the phone was open is worth a buzz. */
 export async function pullNotesBadge(): Promise<void> {
   if (Date.now() < quietUntil) return;

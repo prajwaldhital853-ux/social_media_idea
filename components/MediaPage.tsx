@@ -126,7 +126,7 @@ export default function MediaPage({ postId, initialIndex }: MediaPageProps) {
             {media.map((item, i) => (
               <div className="media-page-slide" key={`${item.type}-${item.src || item.gen || ''}-${i}`}>
                 {item.type === 'video' ? (
-                  <AutoVideo src={item.src || ''} dur={item.dur} active={i === index} seek loop />
+                  <AutoVideo src={item.src || ''} dur={item.dur} active={i === index} seek loop shared />
                 ) : (
                   <img src={item.src || item.gen} alt={`Photo ${i + 1} of ${media.length}`} loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'} decoding="async" />
                 )}

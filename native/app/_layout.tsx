@@ -1,9 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { AppProvider, useApp } from '../lib/AppContext';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ShareProvider } from '../lib/ShareHost';
+import { readLandedOn } from '../lib/notifications';
+
+/**
+ * A bell is read by the page it opened, not by the list that showed it. Each arrival
+ * hands its route to the notification store, which stamps every unread row whose
+ * landing that route is, so walking into a profile on purpose clears the follow bells
+ * about it just as tapping one does.
+ */
+function NoteReader() {
+  const path = usePathname();
+  useEffect(() => {
+    readLandedOn(path);
+  }, [path]);
+  return null;
+}
 
 /**
  * The palette veil, kept in its own component on purpose. A cross-fade used to live
@@ -103,6 +118,7 @@ function Screens() {
           <Stack.Screen name="wallet/proof/[id]" />
         </Stack>
       )}
+      <NoteReader />
       <PaletteVeil />
     </View>
   );

@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Icon from './Icon';
+import ClipTile from './ClipTile';
 import { fmtDur, mosaicShape, type MediaCell } from '../lib/feed';
 
 /**
  * The shelf a post's media sits on, at the sizes the phone site gives it: one
  * picture shown whole at its own shape, two side by side, up to a five-cell
  * stack, with the count of anything past the fifth painted over the last cell.
+ *
+ * A lone clip is the one cell that plays: the site's card runs it in place, muted,
+ * from the moment it is on screen, and hands the tap to the reel. Cells inside a
+ * multi-media shelf stay the poster tile the site's `.post-video.preview` is, and
+ * their tap opens the gallery.
  */
 
 const GAP = 2;
@@ -26,8 +32,7 @@ let shelf = 0;
 interface Props {
   media: MediaCell[];
   onOpen: (index: number) => void;
-  /** A clip has no playable frame in the app yet, so its cell still draws the
-   *  play button and the run time the site prints, and the tap says what is missing. */
+  /** A tap on a clip: the lone one goes to the reel, a tiled one to the gallery. */
   onOpenClip: (index: number) => void;
 }
 
@@ -118,12 +123,20 @@ function SingleCell({
   }
   const known = (item.width && item.height ? item.width / item.height : nat) || 0;
   const ratio = known || (item.kind === 'video' ? 4 / 3 : 16 / 10);
+  const height = Math.round(width / ratio);
+  if (item.kind === 'video' && item.src) {
+    return (
+      <View style={{ width, height, backgroundColor: '#000000' }}>
+        <ClipTile src={item.src} duration={item.duration} onOpen={() => onOpenClip(0)} />
+      </View>
+    );
+  }
   return (
     <Cell
       item={item}
       index={0}
       width={width}
-      height={Math.round(width / ratio)}
+      height={height}
       cover={item.kind === 'video'}
       onNat={item.width && item.height ? undefined : setNat}
       onOpen={onOpen}

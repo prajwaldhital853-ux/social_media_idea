@@ -20,6 +20,27 @@ interface AutoVideoProps {
   onLongPress?: () => void;
   /** True while the decoder has run dry, so the page can cover it with a skeleton. */
   onBuffering?: (waiting: boolean) => void;
+  /**
+   * Join the page's one sound choice instead of keeping a choice of this clip's own.
+   * The feed sets it: the reader turns the site's sound on or off once and every clip
+   * they scroll into follows. The reel shelf leaves it off, because a reel is watched
+   * with sound unless the reader says otherwise.
+   */
+  shared?: boolean;
+}
+
+/**
+ * The feed's shared sound. One boolean for every clip on the page, with the tiles
+ * themselves as listeners, so a card mounted two screens down takes the choice the
+ * reader already made rather than starting quiet again behind them.
+ */
+const soundRoom = new Set<(muted: boolean) => void>();
+let feedQuiet = true;
+
+function setFeedQuiet(next: boolean): void {
+  if (feedQuiet === next) return;
+  feedQuiet = next;
+  soundRoom.forEach(fn => fn(next));
 }
 
 function formatTime(seconds: number) {
@@ -34,11 +55,11 @@ const PAUSE_SVG = <svg viewBox="0 0 24 24" width="26" height="26" fill="currentC
 const SOUND_SVG = <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm11.5 3c0-1.77-1-3.29-2.5-4.03v8.06c1.5-.74 2.5-2.26 2.5-4.03zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" /></svg>;
 const MUTED_SVG = <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3l2.1-2.1 1.4 1.4L18 13.4l2 2-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2-2.1-2.1 1.4-1.4 2.1 2.1z" /></svg>;
 
-export default function AutoVideo({ src, dur, ratio, active = true, observe = false, loop = false, seek = false, cover = false, preload = 'metadata', onOpen, rate, onLongPress, onBuffering }: AutoVideoProps) {
+export default function AutoVideo({ src, dur, ratio, active = true, observe = false, loop = false, seek = false, cover = false, preload = 'metadata', onOpen, rate, onLongPress, onBuffering, shared = false }: AutoVideoProps) {
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(shared ? feedQuiet : false);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(dur || 0);
   const [inView, setInView] = useState(!observe);
@@ -46,7 +67,7 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
   const [badge, setBadge] = useState<{ dir: 'left' | 'right'; id: number } | null>(null);
   const [needGesture, setNeedGesture] = useState(false);
   const [shape, setShape] = useState<{ fit: 'wide' | 'tall'; ratio: number } | null>(null);
-  const mutedRef = useRef(false);
+  const mutedRef = useRef(shared ? feedQuiet : false);
   const userPaused = useRef(false);
   const wantPlay = useRef(false);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -117,6 +138,25 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
       window.removeEventListener('keydown', unmute);
     };
   }, [needGesture]);
+
+  /**
+   * The page's sound is one choice. A card the reader turns on makes every clip they
+   * scroll into loud, and a card they mute quiets the whole feed, so the tiles listen
+   * to one another rather than each keeping a setting nobody asked for twice.
+   */
+  useEffect(() => {
+    if (!shared) return undefined;
+    const follow = (quiet: boolean) => {
+      mutedRef.current = quiet;
+      setMuted(quiet);
+      setNeedGesture(false);
+      const el = video.current;
+      if (el) el.muted = quiet;
+      if (!quiet && wantPlay.current) attemptPlay();
+    };
+    soundRoom.add(follow);
+    return () => { soundRoom.delete(follow); };
+  }, [shared, attemptPlay]);
 
   useEffect(() => {
     if (!observe) return;
@@ -243,6 +283,8 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
     e.stopPropagation();
     const el = video.current;
     if (!el) return;
+    // A feed card speaks for the whole feed; the shelf's slide speaks only for itself.
+    if (shared) { setFeedQuiet(!mutedRef.current); return; }
     mutedRef.current = !mutedRef.current;
     el.muted = mutedRef.current;
     setMuted(mutedRef.current);
