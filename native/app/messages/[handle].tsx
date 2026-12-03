@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, AppState, Easing, KeyboardAvoidingView, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -21,6 +21,7 @@ import {
   capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
+import type { ReactionKind } from '../../lib/feed';
 import {
   applyReaction, applyReceipt, editText, findPerson, ingest, loadFeatureLock, loadOlder, loadThread,
   markThreadRead, reactMessage, retractText, sendText, showToast, startChat, useChatStore,
@@ -59,6 +60,8 @@ export default function ChatScreen() {
   const [text, setText] = useState(params.seed || '');
   const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; bottom: number; top: number } | null>(null);
+  /** The open menu's row, read through a ref so the bubbles' handlers never change. */
+  const menuId = useRef<string | null>(null);
   const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -74,6 +77,8 @@ export default function ChatScreen() {
   const list = useRef<ScrollView | null>(null);
   const field = useRef<TextInput | null>(null);
   const atFoot = useRef(true);
+  /** How far the column's foot sits below the visible band, as the list last reported it. */
+  const gap = useRef(0);
   const beat = useRef<ReturnType<typeof setInterval> | null>(null);
   const flying = useRef(false);
   const paged = useRef(false);
@@ -213,10 +218,14 @@ export default function ChatScreen() {
    */
   const pin = () => {
     atFoot.current = true;
+    // The foot is unknown until the column reports it, so the first tick always walks and a
+    // later one stops the moment the list says it arrived. Walking past that is the thread
+    // jumping under the keys for no reason, which is what read as the keypad flickering.
+    gap.current = Number.POSITIVE_INFINITY;
     if (beat.current) clearInterval(beat.current);
     let n = 0;
     beat.current = setInterval(() => {
-      if (!atFoot.current || ++n > 6) {
+      if (!atFoot.current || gap.current <= 1 || ++n > 6) {
         if (beat.current) clearInterval(beat.current);
         beat.current = null;
         return;
@@ -297,11 +306,38 @@ export default function ChatScreen() {
     field.current?.focus();
   };
 
-  const openMenu = (row: ChatMsg, node: { measure: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void } | null) => {
-    if (menu?.id === row.id) { setMenu(null); return; }
-    if (!node) { setMenu({ id: row.id, x: 12, y: 120, bottom: 136, top: 120 }); return; }
+  // Held in a ref rather than in the closure: a handler that reads `menu` is a new function
+  // on every render, which hands every bubble a new prop and asks them all to re-draw. The
+  // one that got tapped is the only one whose face changed.
+  const openMenu = useCallback((
+    row: ChatMsg,
+    node: { measure: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void } | null,
+  ) => {
+    if (menuId.current === row.id) {
+      menuId.current = null;
+      setMenu(null);
+      return;
+    }
+    menuId.current = row.id;
+    if (!node) {
+      setMenu({ id: row.id, x: 12, y: 120, bottom: 136, top: 120 });
+      return;
+    }
     node.measure((_x, _y, _w, h, px, py) => setMenu({ id: row.id, x: px, y: py, bottom: py + h, top: py }));
-  };
+  }, []);
+
+  const answerRow = useCallback((row: ChatMsg) => {
+    if (!row.deleted) setReplyTo(row);
+  }, []);
+
+  const reactRow = useCallback((row: ChatMsg, kind: ReactionKind) => {
+    if (person) void reactMessage(person.id, row.id, kind);
+  }, [person]);
+
+  const closeMenu = useCallback(() => {
+    menuId.current = null;
+    setMenu(null);
+  }, []);
 
   const menuRow = menu ? rows.find(m => m.id === menu.id) : null;
   const draftTarget = useMemo(() => {
@@ -377,7 +413,8 @@ export default function ChatScreen() {
           onContentSizeChange={() => hold()}
           onScroll={e => {
             const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-            atFoot.current = contentSize.height - contentOffset.y - layoutMeasurement.height <= 44;
+            gap.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
+            atFoot.current = gap.current <= 44;
           }}
           scrollEventThrottle={16}
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
@@ -456,9 +493,9 @@ export default function ChatScreen() {
                     row={turn.row as ChatMsg}
                     meId={meId}
                     other={person as ChatPerson}
-                    onReply={row => { if (!row.deleted) setReplyTo(row); }}
+                    onReply={answerRow}
                     onMenu={openMenu}
-                    onReact={(row, kind) => { if (person) void reactMessage(person.id, row.id, kind); }}
+                    onReact={reactRow}
                   />
                 )
             ))
@@ -574,7 +611,7 @@ export default function ChatScreen() {
           meId={meId}
           box={{ x: menu.x, y: menu.y, bottom: menu.bottom, top: menu.top }}
           screen={screen}
-          onClose={() => setMenu(null)}
+          onClose={closeMenu}
           onReply={() => { if (!menuRow.deleted) setReplyTo(menuRow); }}
           onCopy={() => void copy(menuRow)}
           onEdit={() => setEditing(menuRow)}
