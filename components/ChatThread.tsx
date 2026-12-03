@@ -536,9 +536,19 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
    * menu think it had no room, flip upward, and land it on the header of a thread
    * that had plenty of space underneath its bubble.
    */
+  // The mark the menu hangs from, its node, and whether the field was being typed in.
+  // A menu that forgets its mark cannot follow it, and a phone's keypad going down is
+  // a resize — so a menu measured once died on the way to the emoji it opened with.
+  const menuMark = useRef<HTMLElement | null>(null);
+  const menuBox = useRef<HTMLDivElement | null>(null);
+  const wasWriting = useRef(false);
   const openMenu = (row: Message, button: HTMLElement) => {
     if (menu?.id === row.id) { setMenu(null); return; }
     const rect = button.getBoundingClientRect();
+    menuMark.current = button;
+    // Whether the compose field held the seat when the press began. Picking an emoji
+    // hands it back in the same gesture, which is the only moment a phone will take.
+    wasWriting.current = document.activeElement === inputRef.current;
     setMenu({ id: row.id, left: rect.left, top: rect.top, bottom: rect.bottom });
   };
 
@@ -552,6 +562,14 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     if (event.pointerType === 'mouse' || event.button !== 0) return;
     holdOff();
     if (row.deleted) return;
+    // Read before anything can move the seat: the hold is asked for while the field is
+    // still being typed in, and a blur that follows would hide that from the menu.
+    wasWriting.current = document.activeElement === inputRef.current;
+    // The hold belongs to the message, so it stays off the focus. A press that takes
+    // the seat from the compose field puts the keypad down, and the keys going down
+    // move every bubble in the thread — including the one under the thumb. A tap that
+    // began on a link or a card is left to that control, which answers for itself.
+    if (!(event.target as HTMLElement).closest('a, button')) event.preventDefault();
     hold.current = {
       at: setTimeout(() => {
         hold.current.at = null;
@@ -576,19 +594,36 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault();
   };
 
-  // Called while the portal is being committed, so the first painted frame already
-  // carries the position the menu's real height was worked out from.
-  const placeMenu = (node: HTMLDivElement | null) => {
-    if (!node || !menu) return;
+  /**
+   * The menu's place, read off its mark as the mark stands now rather than as it was
+   * when the press began, which is what lets the menu ride the thread instead of
+   * being left behind by it. False is the menu's way of saying its mark has no room
+   * left in the page, and a menu with nothing to hang from is a menu to let go of.
+   */
+  const positionMenu = () => {
+    const node = menuBox.current;
+    const mark = menuMark.current;
+    if (!node || !mark) return false;
+    const rect = mark.getBoundingClientRect();
+    if (!rect.width || rect.bottom < 0 || rect.top > window.innerHeight) return false;
     const width = node.offsetWidth;
     const height = node.offsetHeight;
-    node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth - width - 8))}px`;
-    const below = menu.bottom + 6;
+    node.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+    const below = rect.bottom + 6;
     node.style.top = `${
       below + height <= window.innerHeight - 8
         ? below
-        : Math.max(8, Math.min(menu.top - height - 6, window.innerHeight - height - 8))
+        : Math.max(8, Math.min(rect.top - height - 6, window.innerHeight - height - 8))
     }px`;
+    return true;
+  };
+
+  // Called while the portal is being committed, so the first painted frame already
+  // carries the position the menu's real height was worked out from.
+  const placeMenu = (node: HTMLDivElement | null) => {
+    if (!node) { menuBox.current = null; return; }
+    menuBox.current = node;
+    positionMenu();
   };
 
   const startReply = (row: Message) => {
@@ -659,16 +694,27 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
       setMenu(null);
     };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(null); };
-    const moved = () => setMenu(null);
+    // A phone's keypad is a resize as far as the page can tell: it takes the height
+    // away and hands it back while the bubble under the thumb has not moved an inch.
+    // A menu that fell over there was never reachable from the words it opened on, so
+    // it follows its mark instead. A width change is the device turning round, and
+    // then the thread really has been laid out again somewhere else.
+    let width = window.innerWidth;
+    const moved = () => { if (!positionMenu()) setMenu(null); };
+    const turned = () => {
+      if (window.innerWidth === width) { moved(); return; }
+      width = window.innerWidth;
+      setMenu(null);
+    };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key);
     window.addEventListener('scroll', moved, true);
-    window.addEventListener('resize', moved);
+    window.addEventListener('resize', turned);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', key);
       window.removeEventListener('scroll', moved, true);
-      window.removeEventListener('resize', moved);
+      window.removeEventListener('resize', turned);
     };
   }, [menu]);
 
@@ -1034,7 +1080,15 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                     // The hold that opened this menu is still under the finger on a
                     // phone, and the focus a tap would move is the compose field's.
                     onPointerDown={e => e.preventDefault()}
-                    onClick={() => { react('message', row.id, r.kind); setMenu(null); }}
+                    onClick={() => {
+                      react('message', row.id, r.kind);
+                      setMenu(null);
+                      // The seat goes back to the words in the same gesture that picked the
+                      // emoji, which is the only moment a phone will hold a keypad up for a
+                      // field. Only when the reader was writing: nobody asks for a keyboard
+                      // they never had.
+                      if (wasWriting.current) inputRef.current?.focus({ preventScroll: true });
+                    }}
                   >
                     <ReactionIcon kind={r.kind} />
                   </button>
