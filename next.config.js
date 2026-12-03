@@ -1,4 +1,6 @@
-/** @type {import('next').NextConfig} */
+/**
+ * @type {import('next').NextConfig}
+ */
 const API_ORIGIN = process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001';
 
 const nextConfig = {
@@ -21,4 +23,65 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+// Error reporting is a separate decision from the config above, and it is only ever
+// taken when the deploy says so. Without both rows the exported object is the plain
+// one above: same bundle, same build steps, nothing Sentry-adjacent loaded.
+//
+// NEXT_PUBLIC_SENTRY_DSN turns reporting on (sentry.client.config.ts reads it, and a
+// browser bundle can only ever read a NEXT_PUBLIC_ name). SENTRY_AUTH_TOKEN turns the
+// build-time source-map upload on, which is the half that can fail a deploy - so an
+// environment that has a DSN but no token still reports, with minified frames, rather
+// than refusing to build.
+const reportingOn = Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN);
+const uploadToken = process.env.SENTRY_AUTH_TOKEN || '';
+const commit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.SENTRY_RELEASE || '';
+const stage = process.env.VERCEL_ENV || process.env.EXPOSING_ENV || '';
+
+if (!reportingOn || !uploadToken) {
+  module.exports = nextConfig;
+} else {
+  // Both halves have to agree on which release they are: the SDK stamps events with
+  // this string and the uploader files the maps under it. Vercel only guarantees the
+  // sha at build, so it is inlined into the bundle rather than read at runtime.
+  const inlined = {
+    ...(commit ? { NEXT_PUBLIC_SENTRY_RELEASE: commit, SENTRY_RELEASE: commit } : {}),
+    ...(stage ? { NEXT_PUBLIC_EXPOSING_ENV: stage, EXPOSING_ENV: stage } : {}),
+  };
+  const { withSentryConfig } = require('@sentry/nextjs');
+
+  module.exports = withSentryConfig(
+    { ...nextConfig, env: { ...nextConfig.env, ...inlined } },
+    {
+      org: process.env.SENTRY_ORG || 'exposing',
+      project: process.env.SENTRY_PROJECT || 'exposing-frontend',
+      authToken: uploadToken,
+      release: commit ? { name: commit } : undefined,
+      // A build log that reads like a stack trace scares whoever is watching the
+      // deploy, and the outcome is the same either way.
+      // The per-file dump is 120 lines a runtime, which buries the two lines in a
+      // deploy log worth reading. The SDK's own messages stay on: a muted build is how
+      // an upload that never ran looks identical to one that did.
+      silent: true,
+      disableLogger: false,
+      telemetry: false,
+      sourcemaps: {
+        // The maps belong in Sentry, not on a static host where any visitor can
+        // read the source Next just compiled.
+        deleteSourcemapsAfterUpload: true,
+      },
+      // What this wiring reports is an error and the trace behind it. Tracing, replay
+      // and the SDK's own debug code are cut at the loader rather than left in and
+      // switched off at runtime, because they are otherwise ~60 kB of gzipped
+      // download on every member's first page - on a Nepali phone connection that is
+      // seconds, paid for a dashboard nobody reads a span in.
+      bundleSizeOptimizations: {
+        excludeTracing: true,
+        excludeDebugStatements: true,
+        excludeReplayIframe: true,
+        excludeReplayShadowDom: true,
+        excludeReplayWorker: true,
+      },
+    },
+  );
+}
+
