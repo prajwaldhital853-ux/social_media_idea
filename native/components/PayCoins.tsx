@@ -19,7 +19,7 @@ export default function PayCoins({ onToast }: { onToast: (message: string) => vo
 
   const buy = () => {
     onToast(t('opensWeb'));
-    Linking.openURL(`${API_BASE}/wallet/qr`).catch(() => { /* the toast already said it */ });
+    Linking.openURL(`${API_BASE}/wallet/pay`).catch(() => { /* the toast already said it */ });
   };
 
   return (

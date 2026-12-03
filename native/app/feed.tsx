@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent,
-  Pressable, RefreshControl, StyleSheet, Text, View,
+  PanResponder, Pressable, RefreshControl, StyleSheet, Text, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -32,6 +32,8 @@ import useAppWake from '../lib/useAppWake';
 type Tab = 'foryou' | 'following';
 
 const PAGE = 10;
+
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList) as unknown as <T>(props: React.ComponentProps<typeof FlatList<T>> & { ref?: React.Ref<FlatList<T>> }) => React.ReactElement;
 
 interface List {
   rows: Post[];
@@ -288,34 +290,51 @@ export default function FeedScreen() {
   }, [wokeAt, pull]);
 
   // Once the reader is past the first card the tabs thin out, and every point they
-  // save is a point of post.
+  // save is a point of post. The animation uses the native driver so it runs on the
+  // UI thread instead of competing with the JS thread during scroll.
   useEffect(() => {
     Animated.timing(thin, {
       toValue: lifted ? 1 : 0,
       duration: 180,
       easing: Easing.ease,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }, [lifted, thin]);
 
-  const pad = thin.interpolate({ inputRange: [0, 1], outputRange: [10, 8] });
-
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const y = e.nativeEvent.contentOffset.y;
-    setLifted(y > 24);
-    // The Post button thins going down and opens again going up, and it only ever
-    // answers a real move of six points or more.
-    if (y < 24) {
-      setCompact(false);
-      // At the top the newest rows are on screen, so the tally is spent — and the
-      // recorded position has to say so, or the next re-read calls them news.
-      lastY.current = y;
-      clearNew('feed');
-    } else if (Math.abs(y - lastY.current) >= 6) {
-      setCompact(y > lastY.current);
-      lastY.current = y;
-    }
-  };
+  // The scroll handler fires up to 60 times a second. Updating React state on every
+  // frame re-renders the whole screen. The refs track the last value we committed so
+  // we only call setState when the answer actually changes.
+  const liftedRef = useRef(false);
+  const compactRef = useRef(false);
+  const onScroll = Animated.event(
+    [{ nativeEvent: { contentOffset: { y: thin } } }],
+    {
+      useNativeDriver: true,
+      listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const y = e.nativeEvent.contentOffset.y;
+        const nowLifted = y > 24;
+        if (nowLifted !== liftedRef.current) {
+          liftedRef.current = nowLifted;
+          setLifted(nowLifted);
+        }
+        if (y < 24) {
+          if (compactRef.current) {
+            compactRef.current = false;
+            setCompact(false);
+          }
+          lastY.current = y;
+          clearNew('feed');
+        } else if (Math.abs(y - lastY.current) >= 6) {
+          const nowCompact = y > lastY.current;
+          if (nowCompact !== compactRef.current) {
+            compactRef.current = nowCompact;
+            setCompact(nowCompact);
+          }
+          lastY.current = y;
+        }
+      },
+    },
+  );
 
   // The window opens ten rows at a time as the reader reaches the seam, and only when
   // it runs past the rows the server has sent does the cursor get asked for more.
@@ -356,6 +375,19 @@ export default function FeedScreen() {
   const rows = useMemo(() => list.rows.slice(0, limit), [list.rows, limit]);
   const fillingList = filling && rows.length === 0;
   const hasMore = limit < list.rows.length || !list.done;
+
+  // A horizontal swipe on the tab bar switches between For You and Following.
+  // The FlatList owns vertical scroll, so the responder lives on the tabs row
+  // instead and only fires when the horizontal distance is clearly dominant.
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) < 50) return;
+      if (g.dx < 0 && tabRef.current === 'foryou') setTab('following');
+      else if (g.dx > 0 && tabRef.current === 'following') setTab('foryou');
+    },
+  }), []);
 
   const empty = () => {
     if (tab === 'following' && !me) {
@@ -400,11 +432,11 @@ export default function FeedScreen() {
       />
 
       {/* The tabs belong under the bar and stay there while the column scrolls beneath. */}
-      <View style={[s.tabs, { borderBottomColor: theme.line }]}>
+      <View style={[s.tabs, { borderBottomColor: theme.line }]} {...swipe.panHandlers}>
         {(['foryou', 'following'] as Tab[]).map(key => {
           const on = tab === key;
           return (
-            <Animated.View key={key} style={[s.tab, { paddingTop: pad, paddingBottom: pad }]}>
+            <View key={key} style={[s.tab, { paddingTop: 10, paddingBottom: 10 }]}>
               <Pressable
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
@@ -419,12 +451,12 @@ export default function FeedScreen() {
                 </Text>
               </Pressable>
               {on && <View style={[s.tabLine, { backgroundColor: theme.brand }]} />}
-            </Animated.View>
+            </View>
           );
         })}
       </View>
 
-      <FlatList
+      <AnimatedFlatList
         ref={flat}
         data={rows}
         keyExtractor={rowKey}

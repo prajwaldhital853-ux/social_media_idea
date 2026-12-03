@@ -461,12 +461,27 @@ const BADGE_BEAT = 15000;
  * The one heartbeat the badges run on. Every screen wears the chrome, so the beat
  * belongs to the chrome rather than to the two pages that used to keep their own.
  */
+// The badge poll runs on a single interval no matter how many components call this.
+// TopBar and BottomNav both ask, and two intervals at 15s each was polling the door
+// every 7.5s, which is what the reader felt as a regular background hitch.
+let beatId: ReturnType<typeof setInterval> | null = null;
+let beatRefs = 0;
+
 export function useBadgeBeat(): void {
   const owner = useChatStore().owner;
   useEffect(() => {
     if (!owner) return undefined;
-    const id = setInterval(() => void pullBadge(), BADGE_BEAT);
-    return () => clearInterval(id);
+    beatRefs++;
+    if (!beatId) {
+      beatId = setInterval(() => void pullBadge(), BADGE_BEAT);
+    }
+    return () => {
+      beatRefs--;
+      if (beatRefs <= 0) {
+        beatRefs = 0;
+        if (beatId) { clearInterval(beatId); beatId = null; }
+      }
+    };
   }, [owner]);
 }
 

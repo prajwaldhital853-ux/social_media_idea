@@ -231,9 +231,12 @@ export default function WalletShell({
   }, [read]));
 
   const go = useCallback((key: string) => {
+    // The bottom bar's home key is `/`, but the feed lives at `/feed`; pushing `/`
+    // lands on the login screen, which reads as a logout to the reader.
+    if (key === '/') { router.push('/feed'); return; }
     if (key === '/video') { router.push('/video'); return; }
-    if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
-    if (key === '/me') { if (me?.username) router.push(`/u/${me.username}`); else router.push('/'); return; }
+    if (key === '/messages') { if (me) router.push('/messages'); else router.push('/feed'); return; }
+    if (key === '/me') { if (me?.username) router.push(`/u/${me.username}`); else router.push('/feed'); return; }
     router.push(key as never);
   }, [me, router]);
 
