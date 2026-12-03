@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import SelectField from './SelectField';
 import CityField from './CityField';
 import ConfirmBar from './ConfirmBar';
 import { useApp } from '../lib/AppContext';
-import { API_BASE, ApiError, api } from '../lib/api';
+import { ApiError, api } from '../lib/api';
 import { findCity } from '../lib/cities';
 import { SHIPPED_PACKAGES, fetchPackages, type PromoPackage } from '../lib/limits';
 import { addPromo, type PromoRow } from '../lib/promos';
@@ -58,6 +59,7 @@ function Check({ label, on, onToggle }: { label: string; on: boolean; onToggle: 
 
 export default function PromoteSheet({ postId, onClose, onToast }: Props) {
   const { me, theme, t } = useApp();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { pad, onLayout } = useKeyboardBand();
   // The shipped three stand on the form until the desk answers, as they do on the site:
@@ -285,8 +287,10 @@ export default function PromoteSheet({ postId, onClose, onToast }: Props) {
                 <Text
                   style={{ color: theme.brand, textDecorationLine: 'underline' }}
                   onPress={() => {
-                    Linking.openURL(`${API_BASE}/wallet`).catch(() => onToast(t('opensWeb')));
-                    onToast(t('opensWeb'));
+                    // The site's "add coins" leaves the sheet with the page: the wallet
+                    // is a route here too, so the card goes and the reader arrives.
+                    onClose();
+                    router.push('/wallet');
                   }}
                 >
                   {t('buyCoins')}

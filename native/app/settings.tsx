@@ -14,6 +14,7 @@ import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { mapPerson, type Person } from '../lib/feed';
 import { clearGraph, clearSaves } from '../lib/graph';
+import { clearWallet } from '../lib/wallet';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -155,6 +156,7 @@ export default function SettingsScreen() {
     } catch { /* the seat ends locally either way */ }
     clearGraph();
     clearSaves();
+    clearWallet();
     router.replace('/');
   };
 
@@ -578,6 +580,7 @@ function DeleteSheet({ email, onClose, onToast }: {
       } catch { /* nothing left to sign out of */ }
       clearGraph();
       clearSaves();
+      clearWallet();
       onClose();
       router.replace({ pathname: '/', params: { flashed: t('accountDeleted') } });
     } catch (err) {

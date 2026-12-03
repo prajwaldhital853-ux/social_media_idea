@@ -66,6 +66,14 @@ function Screens() {
           <Stack.Screen name="create" />
           <Stack.Screen name="messages/index" options={{ animation: 'fade' }} />
           <Stack.Screen name="messages/[handle]" options={{ animation: 'slide_from_right' }} />
+          {/* The six wallet pages and the proof page, one plate each under the same shell. */}
+          <Stack.Screen name="wallet/index" />
+          <Stack.Screen name="wallet/history" />
+          <Stack.Screen name="wallet/requests" />
+          <Stack.Screen name="wallet/bank" />
+          <Stack.Screen name="wallet/qr" />
+          <Stack.Screen name="wallet/promotions" />
+          <Stack.Screen name="wallet/proof/[id]" />
         </Stack>
       )}
       {!!shade && (
