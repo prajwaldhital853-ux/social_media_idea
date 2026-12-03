@@ -142,6 +142,8 @@ export interface Comment {
   notices?: Notice[];
   likes?: number;
   replies?: number;
+  /** {kind: count} in API mode; undefined in demo mode (count the reaction rows instead). */
+  reactionKinds?: Record<string, number>;
   /** The reaction this seat itself has on the comment, as the server answered it. */
   myReaction?: ReactionKind;
   /** True when the commenter owns the post — the server decides it, replies included. */
@@ -159,7 +161,7 @@ export interface Follow {
 
 export interface Reaction {
   id: string;
-  targetType: 'post' | 'comment' | 'media';
+  targetType: 'post' | 'comment' | 'media' | 'message';
   targetId: string;
   uid: string;
   kind: ReactionKind;
@@ -218,6 +220,10 @@ export interface Message {
   deleted?: boolean;
   /** The row this message quotes, drawn as a chip above its own text. */
   reply?: ChatQuote | null;
+  /** {kind: count} the pair cast on this row, as the server answered it. */
+  reactionKinds?: Record<string, number>;
+  /** This seat's own emoji on the row, so a reload keeps the chip it painted. */
+  myReaction?: ReactionKind;
 }
 
 export interface Listing {

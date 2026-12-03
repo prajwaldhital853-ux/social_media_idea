@@ -1,9 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError } from './api';
 import {
-  BAND_ROWS, chat, mapMessage, mapPerson, mergePerson, uid,
+  BAND_ROWS, chat, mapMessage, mapPerson, mergePerson, shiftKinds, uid,
   type ChatMsg, type ChatPerson, type Receipt,
 } from './chat';
+import type { ReactionKind } from './feed';
 
 export interface InboxRow {
   person: ChatPerson;
@@ -396,6 +397,50 @@ export async function retractText(otherId: string, id: string): Promise<boolean>
   } catch (err) {
     setThread(otherId, { rows: threadOf(otherId).rows.map(m => (m.id === id ? before : m)) });
     showToast(errText(err, 'The message could not be deleted.'));
+    return false;
+  }
+}
+
+/**
+ * A frame off the wire carries the row's whole mix rather than one vote, so it is
+ * written rather than merged: a face somebody else lifted off has to disappear, and
+ * the same frame read twice must not count the emoji twice. The seat's own chip stays
+ * where the reader left it, since the server sends no `my_reaction` on a pushed frame.
+ */
+export function applyReaction(otherId: string, id: string, kinds: Record<string, unknown>): void {
+  const rows = threadOf(otherId).rows;
+  if (!rows.some(m => m.id === id)) return;
+  const mix: Partial<Record<ReactionKind, number>> = {};
+  for (const [kind, value] of Object.entries(kinds || {})) {
+    const n = Number(value) || 0;
+    if (n > 0) mix[kind as ReactionKind] = n;
+  }
+  setThread(otherId, { rows: rows.map(m => (m.id === id ? { ...m, reactions: mix } : m)) });
+}
+
+/**
+ * Optimistic reaction: the chip lands under the bubble the moment the face is tapped,
+ * and the same face tapped again lifts it off. Only this seat's own answer moves; the
+ * other half of the pair hears about it over their own wire.
+ */
+export async function reactMessage(otherId: string, id: string, kind: ReactionKind): Promise<boolean> {
+  const rows = threadOf(otherId).rows;
+  const before = rows.find(m => m.id === id);
+  if (!before) return false;
+  const off = before.mine === kind;
+  const nextKind = off ? undefined : kind;
+  setThread(otherId, {
+    rows: rows.map(m => (m.id === id
+      ? { ...m, mine: nextKind, reactions: shiftKinds(m.reactions, m.mine, nextKind) }
+      : m)),
+  });
+  try {
+    if (off) await chat.unreact(id);
+    else await chat.react(id, kind);
+    return true;
+  } catch (err) {
+    setThread(otherId, { rows: threadOf(otherId).rows.map(m => (m.id === id ? before : m)) });
+    showToast(errText(err, 'Could not react to that.'));
     return false;
   }
 }

@@ -7569,6 +7569,41 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
    was measured with are the ones it is placed by, and above the compose sheet. */
 .chat-menu { position: fixed; top: auto; right: auto; z-index: 1700; }
 .chat-menu .post-menu-item { cursor: pointer; background: none; border: 0; font: inherit; }
+/* The emoji a bubble earned, printed under it rather than inside it: the words keep
+   their width, and the chip is the thing the reader taps to take their own back. */
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 1px; }
+.chat-reaction {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px 2px 2px;
+  border: 1px solid var(--line); border-radius: 9999px; background: var(--paper);
+  color: var(--muted); font-size: 10.5px; font-weight: 700; line-height: 1;
+  animation: reactionPop .22s cubic-bezier(.2, .8, .3, 1.3) both;
+}
+.chat-reaction .reaction-art { width: 17px; height: 17px; }
+.chat-reaction:disabled { cursor: default; }
+/* Only the seat that cast an emoji may lift it, and the ring is what says so. */
+.chat-reaction.own { border-color: var(--brand); background: var(--brand-tint); cursor: pointer; }
+/* The picker rides the bubble's own menu instead of a second popover, so one sheet
+   answers the hold and emoji sits first: what a reader wants before "Copy" is what
+   they think of the sentence. */
+.chat-menu-react {
+  display: flex; justify-content: space-between; gap: 2px;
+  padding: 2px 0 7px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.chat-menu-react button {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; cursor: pointer;
+  animation: reactionPop .28s cubic-bezier(.2, .8, .3, 1.3) both;
+}
+.chat-menu-react .reaction-art { width: 24px; height: 24px; filter: drop-shadow(0 1px 1px #0002); transition: transform .16s ease; }
+.chat-menu-react button:hover { background: var(--tint); }
+.chat-menu-react button:hover .reaction-art, .chat-menu-react button:focus-visible .reaction-art { transform: translateY(-3px) scale(1.12); }
+.chat-menu-react button.on { background: var(--brand-tint); }
+/* A phone's hold belongs to the message and not to the browser: no selection handles
+   and no callout over a bubble. Desktop keeps both, where dragging across the words is
+   how a reader copies them, and the mouse never starts this gesture. */
+@media (pointer: coarse) {
+  .chat-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
 /* The answer the composer is carrying, shown before anything is sent. It rides in
    the composer's own band so the words being written point back at them. */
 .chat-reply-bar {

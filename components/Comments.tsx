@@ -514,7 +514,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
           </div>
           <div className="comment-meta">
             <time>{ago(comment.ts, db.lang)}</time>
-            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly lock={rowOff} />
+            <ReactionButton targetType="comment" targetId={comment.id} small lock={rowOff} />
             <button
               type="button"
               className={`comment-action-btn${rowOff ? ' f-off' : ''}`}

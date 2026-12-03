@@ -118,6 +118,12 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         if event['by'] != self.user.pk:
             await self.send_json({'kind': 'read', 'read': event['read']})
 
+    async def chat_reaction(self, event):
+        # No "skip the actor" guard here, unlike typing and read: the frame holds
+        # the whole mix, so the tab that caused it simply re-reads its own answer,
+        # and a second tab of the same person gets told too.
+        await self.send_json({'kind': 'reaction', **event['frame']})
+
 
 def broadcast_message(message, participant_ids):
     """The REST send pushes the row to whoever holds the thread open.
@@ -163,6 +169,47 @@ def broadcast_read(reader_id, participant_ids, count):
             async_to_sync(get_channel_layer().group_send)(
                 group, {'type': 'chat.read', 'by': reader_id, 'read': count})
         except Exception:  # noqa: BLE001 - a receipt nobody got is worth nothing
+            pass
+
+    transaction.on_commit(deliver)
+
+
+def broadcast_reaction(message_id, kinds, by=None, reaction=None):
+    """An emoji cast on a row rides the thread's open wire to both readers.
+
+    The whole mix travels rather than the delta: a socket that missed a beat, or
+    a client that toggled twice before an answer came back, still lands on the
+    true count instead of stacking one.
+    """
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
+    from django.db import transaction
+
+    from .models import Conversation, Message
+
+    conversation_id = Message.objects.filter(pk=message_id).values_list('conversation_id', flat=True).first()
+    if conversation_id is None:
+        return
+    pair = list(Conversation.participants.through.objects.filter(
+        conversation_id=conversation_id,
+    ).values_list('user_id', flat=True))
+    if len(pair) < 2:
+        return
+    lo, hi = sorted(pair)
+    group = f'chat.{lo}.{hi}'
+    frame = {
+        'target': 'message',
+        'message': str(message_id),
+        'kinds': kinds,
+        'by': by,
+        'reaction': reaction,
+    }
+
+    def deliver():
+        try:
+            async_to_sync(get_channel_layer().group_send)(
+                group, {'type': 'chat.reaction', 'frame': frame})
+        except Exception:  # noqa: BLE001 - the row is stored, the wire is a courtesy
             pass
 
     transaction.on_commit(deliver)

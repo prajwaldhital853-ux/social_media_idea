@@ -22,8 +22,8 @@ import {
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
 import {
-  applyReceipt, editText, findPerson, ingest, loadFeatureLock, loadOlder, loadThread,
-  markThreadRead, retractText, sendText, showToast, startChat, useChatStore,
+  applyReaction, applyReceipt, editText, findPerson, ingest, loadFeatureLock, loadOlder, loadThread,
+  markThreadRead, reactMessage, retractText, sendText, showToast, startChat, useChatStore,
 } from '../../lib/chatStore';
 
 // Expo Go carries this; a tree that has not installed it yet falls back to the
@@ -135,7 +135,7 @@ export default function ChatScreen() {
       socket = ws;
       wire.current = ws;
       ws.onmessage = ev => {
-        let data: { kind?: string; message?: unknown; state?: 'delivered' | 'read' };
+        let data: { kind?: string; message?: unknown; state?: 'delivered' | 'read'; kinds?: Record<string, unknown> };
         try {
           data = JSON.parse(String(ev.data));
         } catch { return; }
@@ -143,6 +143,7 @@ export default function ChatScreen() {
         else if (data.kind === 'typing') showTyping();
         else if (data.kind === 'read') applyReceipt(person.id, 'read');
         else if (data.kind === 'delivered') applyReceipt(person.id, 'delivered');
+        else if (data.kind === 'reaction') applyReaction(person.id, String(data.message ?? ''), data.kinds || {});
       };
       ws.onclose = () => {
         if (socket === ws) { socket = null; wire.current = null; }
@@ -404,6 +405,7 @@ export default function ChatScreen() {
                     other={person as ChatPerson}
                     onReply={row => { if (!row.deleted) setReplyTo(row); }}
                     onMenu={openMenu}
+                    onReact={(row, kind) => { if (person) void reactMessage(person.id, row.id, kind); }}
                   />
                 )
             ))
@@ -518,6 +520,7 @@ export default function ChatScreen() {
           onCopy={() => void copy(menuRow)}
           onEdit={() => setEditing(menuRow)}
           onRetract={() => { if (person) void retractText(person.id, menuRow.id).then(ok => { if (ok) showToast(t('messageDeletedToast')); }); }}
+          onReact={kind => { if (person) void reactMessage(person.id, menuRow.id, kind); }}
         />
       )}
 

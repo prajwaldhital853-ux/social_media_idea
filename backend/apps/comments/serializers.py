@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.common.api import notice_map, user_reaction_map
+from apps.common.api import kind_counts, notice_map, user_reaction_map
 from apps.common.rules import word_limit_error
 from apps.posts.views import visible_posts
 
@@ -10,10 +10,12 @@ from .models import Comment
 class CommentListSerializer(serializers.ListSerializer):
     def to_representation(self, data):
         comments = list(data.all() if hasattr(data, 'all') else data)
+        ids = [c.pk for c in comments]
         self.context['_comment_reactions'] = user_reaction_map(
-            self.context.get('request'), 'comment', [c.pk for c in comments]
+            self.context.get('request'), 'comment', ids
         )
-        self.context['_comment_notices'] = notice_map('comment', [c.pk for c in comments], self.context.get('request'))
+        self.context['_comment_kinds'] = kind_counts('comment', ids)
+        self.context['_comment_notices'] = notice_map('comment', ids, self.context.get('request'))
         return [self.child.to_representation(comment) for comment in comments]
 
 
@@ -23,6 +25,7 @@ class CommentSerializer(serializers.ModelSerializer):
     author_avatar_url = serializers.CharField(source='author.profile.avatar_url', read_only=True)
     author_verified = serializers.BooleanField(source='author.profile.verified', read_only=True)
     my_reaction = serializers.SerializerMethodField()
+    reaction_kinds = serializers.SerializerMethodField()
     is_post_author = serializers.SerializerMethodField()
     notices = serializers.SerializerMethodField()
 
@@ -31,7 +34,7 @@ class CommentSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'post', 'author', 'author_username', 'author_name', 'author_avatar_url', 'author_verified',
             'parent', 'media_index', 'text', 'status', 'like_count', 'reply_count', 'my_reaction',
-            'is_post_author', 'notices', 'created_at',
+            'reaction_kinds', 'is_post_author', 'notices', 'created_at',
         ]
         read_only_fields = ['id', 'author', 'status', 'like_count', 'created_at']
         list_serializer_class = CommentListSerializer
@@ -44,6 +47,15 @@ class CommentSerializer(serializers.ModelSerializer):
     def get_reply_count(self, obj):
         value = getattr(obj, 'annotated_reply_count', None)
         return value if value is not None else obj.replies.filter(status=Comment.Status.LIVE).count()
+
+    def get_reaction_kinds(self, obj):
+        # How the room answered, in emoji rather than a single number: the row
+        # prints the mix under itself and the sheet behind it walks the same mix.
+        if self.context.get('_comment_pulse'):
+            return {}
+        if '_comment_kinds' not in self.context:
+            self.context['_comment_kinds'] = kind_counts('comment', [obj.pk])
+        return self.context['_comment_kinds'].get(str(obj.pk), {})
 
     def get_my_reaction(self, obj):
         if self.context.get('_comment_pulse'):

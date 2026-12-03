@@ -5,11 +5,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import ChatAvatar from './Avatar';
 import ChatShareCard from './ShareCard';
+import { ReactionArt } from '../Icon';
 import { useApp } from '../../lib/AppContext';
 import {
-  ago, linkOf, shareTarget, textParts, TICK_READ,
+  ago, linkOf, mixOf, shareTarget, textParts, TICK_READ,
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
+import type { ReactionKind } from '../../lib/feed';
 
 /** The RN stand-in for `getBoundingClientRect()`, which is what the menu is placed from. */
 export type Measurable = {
@@ -22,14 +24,17 @@ interface Props {
   other: ChatPerson;
   onReply: (row: ChatMsg) => void;
   onMenu: (row: ChatMsg, node: Measurable | null) => void;
+  onReact: (row: ChatMsg, kind: ReactionKind) => void;
 }
 
 /**
- * One bubble, with the thumb's own shortcut attached: a sideways drag replies to it,
- * the same gesture the site reads. A drag that turns vertical gives it up at once,
- * because a scroll must not shove a message sideways on its way past.
+ * One bubble, with the thumb's own shortcuts attached: a sideways drag replies to it,
+ * a hold on the words opens its menu, and the faces people left under it answer a tap
+ * back. All three are the site's gestures, and none of them is the other: a drag that
+ * turns vertical gives up at once, since a scroll must not shove a message sideways on
+ * its way past.
  */
-export default function ChatBubble({ row, meId, other, onReply, onMenu }: Props) {
+export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact }: Props) {
   const { theme, lang, t } = useApp();
   const mine = row.from === meId;
   const shift = useRef(new Animated.Value(0)).current;
@@ -71,6 +76,7 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu }: Props)
   const link = row.deleted ? null : linkOf(row.text);
   const shared = link ? shareTarget(link) : null;
   const on = mine ? '#FFFFFF' : theme.ink;
+  const chips = row.deleted ? [] : mixOf(row.reactions);
 
   return (
     <View style={styles.row}>
@@ -117,7 +123,11 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu }: Props)
               </Text>
             )
             : (
-              <Text allowFontScaling={false} style={[styles.text, { color: on }]}>
+              <Text
+                allowFontScaling={false}
+                onLongPress={() => onMenu(row, mark.current)}
+                style={[styles.text, { color: on }]}
+              >
                 {textParts(row.text).map((part, i) => (
                   part.url
                     ? (
@@ -149,6 +159,36 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu }: Props)
             )}
           </View>
         </View>
+        {!!chips.length && (
+          <View style={styles.reactions}>
+            {chips.map(chip => {
+              // Only the seat that left the face may take it back off, and the ring is
+              // what says so: the rest are there to be read, not pressed.
+              const own = row.mine === chip.kind;
+              return (
+                <Pressable
+                  key={chip.kind}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(chip.kind)}
+                  disabled={!own}
+                  onPress={() => { if (own) onReact(row, chip.kind); }}
+                  style={[
+                    styles.chip,
+                    { borderColor: theme.line, backgroundColor: theme.paper },
+                    own && { borderColor: theme.brand, backgroundColor: theme.brandTint },
+                  ]}
+                >
+                  <ReactionArt kind={chip.kind} size={17} />
+                  {chip.n > 1 && (
+                    <Text allowFontScaling={false} style={[styles.chipCount, { color: own ? theme.ink : theme.muted }]}>
+                      {chip.n}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </Animated.View>
     </View>
   );
@@ -181,4 +221,12 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 3, opacity: 0.75 },
   edited: { fontSize: 10.5, opacity: 0.8 },
   tick: { fontSize: 11, letterSpacing: -2 },
+  // `.chat-reactions`: the faces people left, hanging off the bubble's own edge.
+  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginTop: 1 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    paddingVertical: 2, paddingLeft: 2, paddingRight: 6,
+    borderWidth: 1, borderRadius: 9999,
+  },
+  chipCount: { fontSize: 10.5, fontWeight: '700', lineHeight: 12 },
 });

@@ -224,6 +224,7 @@ export function mapComment(row: any): Comment {
     notices: mapNotices(row.notices),
     likes: amount(row.like_count),
     replies: amount(row.reply_count),
+    reactionKinds: row.reaction_kinds || undefined,
     myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
     isPostAuthor: !!row.is_post_author,
   };
@@ -301,6 +302,8 @@ export function mapMessage(row: any, meId: string, otherId: string): Message {
     status: row.status || undefined,
     edited: row.edited_at ? at(row.edited_at) : undefined,
     deleted: !!row.deleted_at,
+    reactionKinds: row.reactions || undefined,
+    myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
     reply: quote
       ? {
         id: idOf(quote.id),

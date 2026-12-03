@@ -26,6 +26,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from apps.accounts.models import User
+from apps.common.api import kind_counts
 from apps.common.stream import acquire, release, stream_user
 
 from .models import Message
@@ -75,22 +76,70 @@ def _receipts(user, other):
     return row['reached'], row['seen']
 
 
-def _tick(user, other, since_ts, since_pk, reached, seen, typed_at, changed):
-    """One look at the thread: the rows, edits, receipts and typing beat to ship now."""
+def _reacted(user, other, since, limit=20):
+    """Emoji cast on this thread's rows since the last look, newest change each.
+
+    A reaction stamps its own row, never the message under it, so the edit
+    cursor above walks straight past it. Only the pair's own messages answer, and
+    a message whose emoji moved twice in one beat ships once.
+    """
+    from apps.reactions.models import Reaction
+
+    moved = list(
+        Reaction.objects.filter(target_type='message', updated_at__gt=since)
+        .order_by('updated_at', 'pk')
+        .values_list('target_id', 'kind', 'user_id')[:limit * 4]
+    )
+    if not moved:
+        return []
+    ids = [int(target_id) for target_id, _, _ in moved if str(target_id).isdigit()]
+    ours = set(Message.objects.filter(
+        pk__in=ids, conversation__participants=user,
+    ).filter(conversation__participants=other).values_list('pk', flat=True))
+    out, taken = [], set()
+    for target_id, kind, who in reversed(moved):
+        if not str(target_id).isdigit():
+            continue
+        pk = int(target_id)
+        if pk not in ours or pk in taken:
+            continue
+        taken.add(pk)
+        out.append((pk, kind, who))
+    return list(reversed(out))[:limit]
+
+
+def _tick(user, other, since_ts, since_pk, reached, seen, typed_at, changed, reacted):
+    """One look at the thread: the rows, edits, emoji, receipts and beat to ship now."""
     # Taken before the reads: a change that commits while this is running lands
     # after this stamp, so the next look finds it instead of losing it.
     now = timezone.now()
     events = []
-    for message in _messages(user, other, since_ts, since_pk):
-        since_ts, since_pk = message.created_at, message.pk
+    rows = _messages(user, other, since_ts, since_pk)
+    edits = _changed(user, other, changed)
+    moves = _reacted(user, other, reacted)
+    # Every row this beat ships goes through one serializer call: the emoji maps
+    # underneath them are per-page rather than per-row, and a beat that carries a
+    # page of backlog would otherwise ask for each row's own counts in turn.
+    since_ts, since_pk = (rows[-1].created_at, rows[-1].pk) if rows else (since_ts, since_pk)
+    shown = MessageSerializer(rows + edits, many=True, context={'user': user}).data
+    for index, message in enumerate(rows):
         events.append(('chat', {
             'event_id': f'{message.created_at.isoformat()}|{message.pk}',
-            'message': MessageSerializer(message).data,
+            'message': shown[index],
         }))
     # No event id on these: an edited row is older than the cursor, and a resume
     # from it would replay the whole thread to catch one changed word.
-    for message in _changed(user, other, changed):
-        events.append(('chat', {'message': MessageSerializer(message).data}))
+    for offset, message in enumerate(edits):
+        events.append(('chat', {'message': shown[len(rows) + offset]}))
+    mix = kind_counts('message', [pk for pk, _, _ in moves]) if moves else {}
+    for pk, kind, who in moves:
+        events.append(('reaction', {
+            'target': 'message',
+            'message': str(pk),
+            'kinds': mix.get(str(pk), {}),
+            'by': who,
+            'reaction': kind,
+        }))
     my_reached, my_seen = _receipts(user, other)
     # A jump from sent straight to seen is one tick with both stamps already on
     # the row; the stronger receipt is the only one worth telling the client.
@@ -102,7 +151,7 @@ def _tick(user, other, since_ts, since_pk, reached, seen, typed_at, changed):
     if beat and (not typed_at or beat > typed_at):
         typed_at = beat
         events.append(('typing', {'by': other.username}))
-    return events, since_ts, since_pk, my_reached or reached, my_seen or seen, typed_at, now
+    return events, since_ts, since_pk, my_reached or reached, my_seen or seen, typed_at, now, now
 
 
 async def _thread_events(user, other, since_ts, since_pk, interval, max_life, lease=''):
@@ -111,6 +160,7 @@ async def _thread_events(user, other, since_ts, since_pk, interval, max_life, le
     # Edits are read off their own cursor, which starts where the page cursor
     # starts: whatever the thread was handed a moment ago is already held.
     changed = since_ts
+    reacted = since_ts
     # The socket's group is also this stream's doorbell: whoever writes a row
     # rings it, and the tick that follows reads the database, not the frame. So
     # a message arrives as fast as the send that wrote it, and the interval is
@@ -124,15 +174,22 @@ async def _thread_events(user, other, since_ts, since_pk, interval, max_life, le
         await layer.group_add(group, channel)
         while time.monotonic() < deadline:
             try:
-                await asyncio.wait_for(layer.receive(channel), timeout=interval)
+                rung = await asyncio.wait_for(layer.receive(channel), timeout=interval)
             except asyncio.TimeoutError:
-                pass
+                rung = None
             # The proof of life is the loop itself: whoever holds a stream holds
             # the thread, and the flag lapses the moment this generator ends.
             mark_watching(user.pk, other.pk)
-            events, since_ts, since_pk, reached, seen, typed_at, changed = await sync_to_async(_tick)(
-                user, other, since_ts, since_pk, reached, seen, typed_at, changed,
+            events, since_ts, since_pk, reached, seen, typed_at, changed, reacted = await sync_to_async(_tick)(
+                user, other, since_ts, since_pk, reached, seen, typed_at, changed, reacted,
             )
+            # An emoji taken back leaves no row behind, so the third cursor above
+            # has nothing to find: the doorbell is the only thing that knows the mix
+            # shrank. The frame is relayed rather than answered here, and it carries
+            # the whole mix, so a beat that ships the same answer twice from both
+            # sources still leaves every reader on the server's number.
+            if isinstance(rung, dict) and rung.get('type') == 'chat.reaction':
+                events.insert(0, ('reaction', dict(rung['frame'])))
             for name, payload in events:
                 event_id = payload.pop('event_id', None)
                 frame = json.dumps(payload, cls=DjangoJSONEncoder, separators=(',', ':'))
