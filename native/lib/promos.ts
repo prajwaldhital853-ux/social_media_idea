@@ -26,6 +26,16 @@ let rows: PromoRow[] = [];
 let seat = '';
 let read = false;
 let reading = false;
+/** When the rows were last the desk's answer. A decision made in the console is not here. */
+let readAt = 0;
+/**
+ * How long an answer is worth trusting. A rejection or an approval lands on the desk's side
+ * between one look and the next, and the phone has no live wire to be told about it, so a
+ * card asks again rather than holding a post on a campaign that stopped existing. Twenty
+ * seconds is long enough that reading a shelf of cards costs one request, and short enough
+ * that a reader who goes and comes back is told the truth.
+ */
+const STALE = 20000;
 
 const wakes = new Set<() => void>();
 
@@ -42,19 +52,27 @@ export function usePromos(): void {
   }, [bump]);
 }
 
-export async function pullPromos(seatId: string | number): Promise<void> {
+/**
+ * The campaigns this seat holds, read again once the answer has gone stale. Every caller is
+ * a card that is about to build its menu off these rows, so a fresh card on the shelf costs
+ * nothing and an owner opening their own menu is never asked to leave the app to find out
+ * what the desk did.
+ */
+export async function pullPromos(seatId: string | number, force = false): Promise<void> {
   if (reading) return;
   if (seat !== String(seatId)) {
     seat = String(seatId);
     rows = [];
     read = false;
+    readAt = 0;
   }
-  if (read) return;
+  if (read && !force && Date.now() - readAt < STALE) return;
   reading = true;
   try {
     const page = await api.get<{ results?: PromoRow[] }>('/api/promotions/');
     rows = page?.results || [];
     read = true;
+    readAt = Date.now();
   } catch {
     // A door that will not answer leaves every door open rather than shutting them:
     // the server still refuses what it refuses, and a grey menu would be a lie.
@@ -63,6 +81,36 @@ export async function pullPromos(seatId: string | number): Promise<void> {
     wake();
   }
 }
+
+/**
+ * A campaign page the wallet already read, handed to the cards. One door answers both
+ * shelves, so opening the wallet is enough to turn a rejected campaign's menu back over.
+ * The wallet's page is the full serializer; only the fields the menu reads are kept.
+ */
+export const absorbPromos = (next: Record<string, any>[]): void => {
+  rows = next.map(row => ({
+    id: Number(row.id),
+    target_type: row.target_type === 'listing' ? 'listing' : 'post',
+    target_id: row.target_id,
+    status: row.status || 'pending',
+    ends_at: row.ends_at ?? null,
+    package: row.package || '',
+    budget: row.budget,
+  }));
+  read = true;
+  readAt = Date.now();
+  wake();
+};
+
+/**
+ * Forget that an answer was ever read. An order the desk refused, or a campaign the member
+ * just ended, is a fact about rows this cache may be holding the wrong side of, and the next
+ * look should be a real one rather than the number from before the act.
+ */
+export const invalidatePromos = (): void => {
+  read = false;
+  readAt = 0;
+};
 
 /** A campaign that still holds its target: waiting, running, or paused mid-run. */
 const held = (row: PromoRow): boolean => {
@@ -78,5 +126,19 @@ export const openPromo = (postId: number): PromoRow | undefined =>
 export const addPromo = (row: PromoRow): void => {
   rows = [row, ...rows.filter(p => p.id !== row.id)];
   read = true;
+  readAt = Date.now();
+  wake();
+};
+
+/**
+ * A campaign the member ended, cancelled or paused inside the app, written over the row the
+ * wallet already has. The stage goes in place rather than the shelf being forgotten, because
+ * the reader would otherwise watch their own menu change under their finger while a re-read
+ * was on its way.
+ */
+export const patchPromoRow = (id: string | number, status: string): void => {
+  const key = String(id);
+  if (!rows.some(p => String(p.id) === key)) return;
+  rows = rows.map(p => (String(p.id) === key ? { ...p, status } : p));
   wake();
 };

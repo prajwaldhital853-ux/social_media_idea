@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError } from './api';
 import {
   BAND_ROWS, chat, mapMessage, mapPerson, mergePerson, uid,
@@ -33,6 +33,8 @@ export interface ChatSnapshot {
   /** Whose threads this cache holds; a seat change empties every list under it. */
   owner: string;
   unread: number;
+  /** The bell's number, from the same door as `unread`; the chrome paints both. */
+  notices: number;
   /** Null until /api/meta/ answers, then whatever the admin's switch says. */
   messagesOff: boolean | null;
   toast: { text: string; id: number } | null;
@@ -48,6 +50,7 @@ let snapshot: ChatSnapshot = {
   inbox: { rows: [], paging: idle() },
   owner: '',
   unread: 0,
+  notices: 0,
   messagesOff: null,
   toast: null,
 };
@@ -115,6 +118,7 @@ export function startChat(meId: string): void {
     inbox: { rows: [], paging: idle() },
     owner: meId,
     unread: 0,
+    notices: 0,
     toast: null,
   });
 }
@@ -446,9 +450,24 @@ export async function pullBadge(): Promise<void> {
   const before = snapshot.unread;
   try {
     const next = await chat.badge();
-    emit({ unread: next });
-    if (before && next > before) void loadInbox(snapshot.owner, { refresh: true });
+    emit({ unread: next.messages, notices: next.notifications });
+    if (before && next.messages > before) void loadInbox(snapshot.owner, { refresh: true });
   } catch { /* a badge a beat behind is not worth interrupting anyone for */ }
+}
+
+const BADGE_BEAT = 15000;
+
+/**
+ * The one heartbeat the badges run on. Every screen wears the chrome, so the beat
+ * belongs to the chrome rather than to the two pages that used to keep their own.
+ */
+export function useBadgeBeat(): void {
+  const owner = useChatStore().owner;
+  useEffect(() => {
+    if (!owner) return undefined;
+    const id = setInterval(() => void pullBadge(), BADGE_BEAT);
+    return () => clearInterval(id);
+  }, [owner]);
 }
 
 /** A closed door answers before anything is read or written, so the composer says why. */

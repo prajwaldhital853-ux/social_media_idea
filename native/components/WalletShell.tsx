@@ -1,27 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated, Easing, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View,
+} from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
-import { Toast } from './Chrome';
+import { BOTTOM_BAR, BottomNav, Toast } from './Chrome';
 import { useApp } from '../lib/AppContext';
 import { ago } from '../lib/feed';
 import { coinConfig, group, readWallet, useWallet, type Ask } from '../lib/wallet';
 
 /**
  * One frame for every wallet screen, taken from `components/WalletShell.tsx`: the balance
- * always in sight, the six sections one tap apart, and the desk's own coin terms quoted
- * off `/api/meta/` the moment they arrive. Nothing here scrolls sideways but the tab
- * strip, which is the site's own overflow rule for the same six names.
+ * always in sight, the sections one tap apart, and the desk's own coin terms quoted
+ * off `/api/meta/` the moment they arrive. The page scrolls sideways as well as down: the
+ * site's tab strip is a link per section, and on a phone the same walk is a thumb swipe.
  */
 
-/** The site's order, at the site's labels. */
+/**
+ * The site's order at the site's labels, with the two payment doors traded for one: coins
+ * are bought on the website, so the app keeps the reading half of the wallet and hands the
+ * paying half over.
+ */
 export const WALLET_TABS = [
   { path: '/wallet', key: 'overview' },
   { path: '/wallet/history', key: 'history' },
   { path: '/wallet/requests', key: 'requests' },
-  { path: '/wallet/bank', key: 'bankTransfer' },
-  { path: '/wallet/qr', key: 'qrPay' },
+  { path: '/wallet/pay', key: 'payCoins' },
   { path: '/wallet/promotions', key: 'promotions' },
 ] as const;
 
@@ -119,15 +124,33 @@ export function Figures({ rows }: { rows: { value: string; label: string; tone?:
   );
 }
 
-/** The two hairline skeletons the wallet shows while a money list is on its way. */
+/**
+ * The hairline skeletons the wallet shows while a money list is on its way. `.wallet-skel`
+ * breathes rather than sits still: `walletPulse` runs .55 to 1 and back over 1.1s, and a
+ * list that looks finished while it is still unread reads as an empty wallet.
+ */
 export function Skels({ count = 2 }: { count?: number }) {
   const { theme } = useApp();
+  const beat = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(beat, { toValue: 1, duration: 550, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(beat, { toValue: 0, duration: 550, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [beat]);
+
   return (
-    <View>
+    <Animated.View
+      style={[st.skels, { opacity: beat.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }]}
+      accessibilityLabel="Loading"
+    >
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={[st.skel, { backgroundColor: theme.tint }]} />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -191,6 +214,9 @@ export default function WalletShell({
   const walletOff = featureLock('wallet');
   const [refreshing, setRefreshing] = useState(false);
   const pulledAt = useRef(0);
+  // The bar costs the page its own height, so the plates and the wallet's sentence both
+  // have to be laid above it rather than under it.
+  const navFloor = BOTTOM_BAR + insets.bottom;
 
   const read = useCallback((force: boolean) => {
     if (!me) return;
@@ -203,6 +229,42 @@ export default function WalletShell({
   useFocusEffect(useCallback(() => {
     read(false);
   }, [read]));
+
+  const go = useCallback((key: string) => {
+    if (key === '/video') { router.push('/video'); return; }
+    if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
+    if (key === '/me') { if (me?.username) router.push(`/u/${me.username}`); else router.push('/'); return; }
+    router.push(key as never);
+  }, [me, router]);
+
+  /**
+   * The sections are neighbours in one strip, so a thumb that sweeps across the page means
+   * the same thing it means on a tab: the next section or the previous one. The grab is
+   * offered only to a movement that is clearly sideways, which leaves every vertical pull,
+   * every row tap and the tab strip's own scroll to themselves.
+   */
+  const shift = (dir: number) => {
+    const here = WALLET_TABS.findIndex(tab => tab.key === active);
+    const next = WALLET_TABS[here + dir];
+    if (next) router.push(next.path as never);
+  };
+  const shiftRef = useRef(shift);
+  shiftRef.current = shift;
+  const gesture = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dx) > 26 && Math.abs(g.dx) > Math.abs(g.dy) * 2.2,
+    onPanResponderTerminationRequest: () => true,
+    onPanResponderRelease: (_e, g) => {
+      if (Math.abs(g.dx) < 64 || Math.abs(g.dx) < Math.abs(g.dy) * 2) return;
+      shiftRef.current(g.dx < 0 ? 1 : -1);
+    },
+  })).current;
+
+  const nav = (
+    <>
+      <BottomNav active="" onTab={go} />
+      <Toast message={toast || ''} floor={navFloor} onClose={onToastClose || NoClose} />
+    </>
+  );
 
   if (!me) {
     return (
@@ -222,6 +284,7 @@ export default function WalletShell({
             </Pressable>
           </View>
         )}
+        {nav}
       </View>
     );
   }
@@ -292,29 +355,31 @@ export default function WalletShell({
         )}
       </View>
 
-      <ScrollView
-        style={st.fill}
-        contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 40 }]}
-        keyboardShouldPersistTaps="handled"
-        onScroll={onScroll}
-        scrollEventThrottle={80}
-        refreshControl={(
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              read(true);
-              setTimeout(() => setRefreshing(false), 450);
-            }}
-            tintColor={theme.muted}
-            colors={[theme.brand]}
-          />
-        )}
-      >
-        {children}
-      </ScrollView>
+      <View style={st.fill} {...gesture.panHandlers}>
+        <ScrollView
+          style={st.fill}
+          contentContainerStyle={[st.body, { paddingBottom: navFloor + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          onScroll={onScroll}
+          scrollEventThrottle={80}
+          refreshControl={(
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                read(true);
+                setTimeout(() => setRefreshing(false), 450);
+              }}
+              tintColor={theme.muted}
+              colors={[theme.brand]}
+            />
+          )}
+        >
+          {children}
+        </ScrollView>
+      </View>
 
-      <Toast message={toast || ''} floor={0} onClose={onToastClose || NoClose} />
+      {nav}
     </View>
   );
 }
@@ -415,7 +480,9 @@ const st = StyleSheet.create({
   figureNum: { fontSize: 17, fontWeight: '700', lineHeight: 21 },
   figureLabel: { fontSize: 11.5, letterSpacing: 0.58 },
 
-  skel: { height: 15, borderRadius: 6, marginVertical: 12 },
+  // .wallet-skel: 15 tall over a 6 corner, 12 of air above, below and between the bars.
+  skels: { paddingVertical: 12, gap: 12 },
+  skel: { height: 15, borderRadius: 6 },
   empty: { fontSize: 13.5, lineHeight: 20 },
 
   // .wallet-entry at <=768px: the row is allowed to wrap, and the date keeps its own width.

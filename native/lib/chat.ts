@@ -260,6 +260,12 @@ export async function loadShareCard(target: ShareTarget): Promise<ShareCardData 
   };
 }
 
+/** Both halves of the badge door: the chat dot and the bell. */
+export interface BadgeCounts {
+  messages: number;
+  notifications: number;
+}
+
 export interface ChatDoors {
   messagesOff(): Promise<boolean>;
   inbox(meId: string, cursor?: string): Promise<{ rows: { person: ChatPerson; last: ChatMsg | null }[]; band: ChatPerson[]; next: string | null; hasMore: boolean }>;
@@ -272,7 +278,7 @@ export interface ChatDoors {
   hide(username: string): Promise<unknown>;
   people(q: string): Promise<ChatPerson[]>;
   person(username: string): Promise<ChatPerson | null>;
-  badge(): Promise<number>;
+  badge(): Promise<BadgeCounts>;
 }
 
 export const chat: ChatDoors = {
@@ -341,8 +347,9 @@ export const chat: ChatDoors = {
     return mapPerson(row);
   },
   async badge() {
+    // One door answers both counts, so the bell travels with the chat dot.
     const row = await api.get<Record<string, unknown>>('/api/notifications/unread/');
-    return Number(row?.messages) || 0;
+    return { messages: Number(row?.messages) || 0, notifications: Number(row?.unread) || 0 };
   },
 };
 

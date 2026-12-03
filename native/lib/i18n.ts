@@ -665,6 +665,12 @@ export const I18N = {
     chooseMethod: 'How you pay',
     payBankSub: 'Copy the account details, transfer from your bank app, then submit the reference.',
     payQrSub: 'Scan the QR with your banking app, then submit the reference.',
+    // Buying coins is the one part of the wallet the app hands to the website, so the door
+    // has to say where it goes and what it is for before anyone taps it.
+    payCoins: 'Pay for Coins',
+    payCoinsSub: 'Coins are bought on the Exposing website. Open it, pay by QR and upload the payment proof there.',
+    buyCoinsPromo: 'Buy Coins for Promotion',
+    payCoinsTrack: 'Every request filed on the website shows here with its status, and the coin history tracks what it bought.',
     noRequests: 'No coin requests yet.',
     viewAll: 'View all',
     ctr: 'Click rate',
@@ -1401,6 +1407,10 @@ export const I18N = {
     chooseMethod: 'भुक्तानी तरिका',
     payBankSub: 'खाता विवरण कपी गर्नुहोस्, आफ्नो बैंक एपबाट ट्रान्सफर गर्नुहोस्, त्यसपछि सन्दर्भ पठाउनुहोस्।',
     payQrSub: 'आफ्नो बैंकिङ एपले QR स्क्यान गर्नुहोस्, त्यसपछि सन्दर्भ पठाउनुहोस्।',
+    payCoins: 'Coins किन्न भुक्तानी',
+    payCoinsSub: 'Coins किन्ने काम Exposing वेबसाइटमा हुन्छ। त्यहाँ QR स्क्यान गरेर भुक्तानी गर्नुहोस् र प्रमाण अपलोड गर्नुहोस्।',
+    buyCoinsPromo: 'प्रोमोसनका लागि Coins किन्नुहोस्',
+    payCoinsTrack: 'वेबसाइटमा पठाएका हरेक अनुरोधको स्थिति यहाँ देखिन्छ, र किनेका Coin इतिहासमा ट्र्याक हुन्छन्।',
     noRequests: 'अहिलेसम्म कुनै Coin अनुरोध छैन।',
     viewAll: 'सबै हेर्नुहोस्',
     ctr: 'क्लिक दर',

@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { AppProvider, useApp } from '../lib/AppContext';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ShareProvider } from '../lib/ShareHost';
 
-function Screens() {
+/**
+ * The palette veil, kept in its own component on purpose. A cross-fade used to live
+ * beside the navigator and hold its own state, so every switch of theme handed the Stack
+ * three new renders of every mounted screen before the page had even changed colour.
+ * Here only this sheet re-renders, and the screens it covers are left alone.
+ */
+function PaletteVeil() {
   const { booted, theme } = useApp();
   const veil = useRef(new Animated.Value(0)).current;
   const [shade, setShade] = useState<string | null>(null);
@@ -38,13 +44,34 @@ function Screens() {
     return () => run.stop();
   }, [booted, theme.paper, veil]);
 
+  if (!shade) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { backgroundColor: shade, opacity: veil }]}
+    />
+  );
+}
+
+function Screens() {
+  const { booted, theme } = useApp();
+
+  // One options object per palette, and a screen that is not on screen stops rendering:
+  // the reels shelf, the marketplace grid and every feed card stay mounted behind the page
+  // the reader is on, and a theme or language switch used to walk all of them each time.
+  const options = useMemo(() => ({
+    headerShown: false,
+    freezeOnBlur: true,
+    contentStyle: { backgroundColor: theme.paper },
+  }), [theme.paper]);
+
   return (
     <View style={styles.root}>
       {/* The native splash holds the frame until the session has been read. */}
       {booted && (
         // The phone site paints its page in --paper, so the app does too: a black sheet
         // behind a light feed shows itself at the ends of the scroll and on every slide.
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.paper } }}>
+        <Stack screenOptions={options}>
           <Stack.Screen name="index" />
           <Stack.Screen name="signup" />
           <Stack.Screen name="forgot" />
@@ -66,22 +93,17 @@ function Screens() {
           <Stack.Screen name="create" />
           <Stack.Screen name="messages/index" options={{ animation: 'fade' }} />
           <Stack.Screen name="messages/[handle]" options={{ animation: 'slide_from_right' }} />
-          {/* The six wallet pages and the proof page, one plate each under the same shell. */}
+          {/* The wallet plates and the proof page. Coins are bought on the website, so the
+              two payment doors are gone and one door out takes their place. */}
           <Stack.Screen name="wallet/index" />
           <Stack.Screen name="wallet/history" />
           <Stack.Screen name="wallet/requests" />
-          <Stack.Screen name="wallet/bank" />
-          <Stack.Screen name="wallet/qr" />
+          <Stack.Screen name="wallet/pay" />
           <Stack.Screen name="wallet/promotions" />
           <Stack.Screen name="wallet/proof/[id]" />
         </Stack>
       )}
-      {!!shade && (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: shade, opacity: veil }]}
-        />
-      )}
+      <PaletteVeil />
     </View>
   );
 }

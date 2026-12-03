@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
@@ -156,6 +156,9 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   // The card's owner menu is built from the campaigns this seat ordered, so the rows are
   // read once and every card on the shelf answers from them.
   usePromos();
+  // The screen the popover has to stay inside. Read once per card as a subscription rather
+  // than asked of the layout module on every render of every card on the shelf.
+  const win = useWindowDimensions();
   const [live, setLive] = useState<Record<string, Cell>>({});
   const [added, setAdded] = useState(0);
   const [shares, setShares] = useState(post.shareCount);
@@ -455,7 +458,6 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   );
 
   if (promoHidden) return null;
-  const win = Dimensions.get('window');
   const still = media.find(m => m.kind === 'image');
   const clip = media.find(m => m.kind === 'video');
 
@@ -538,6 +540,11 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
                   onPress={() => {
                     if (menuAt) { setMenuAt(null); return; }
                     setWhyAt(null);
+                    // The owner's doors are written from the campaigns this seat holds, and a
+                    // decision the desk made is not on this phone until it is read again. The
+                    // ask is free while the answer is fresh, so opening the menu is the moment
+                    // to look rather than leaving a post held by a campaign that was refused.
+                    if (own && me) void pullPromos(String(me.id));
                     if (menuBtn.current) showAt(menuBtn.current, setMenuAt);
                   }}
                   style={s.menuBtn}

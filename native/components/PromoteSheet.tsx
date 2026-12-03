@@ -8,6 +8,7 @@ import Icon from './Icon';
 import SelectField from './SelectField';
 import CityField from './CityField';
 import ConfirmBar from './ConfirmBar';
+import { ModalToast, useModalToast } from './ModalToast';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
 import { findCity } from '../lib/cities';
@@ -61,7 +62,8 @@ export default function PromoteSheet({ postId, onClose, onToast }: Props) {
   const { me, theme, t } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { pad, onLayout } = useKeyboardBand();
+  const { pad, foot, onLayout } = useKeyboardBand();
+  const modal = useModalToast();
   // The shipped three stand on the form until the desk answers, as they do on the site:
   // a payer who opens the sheet in the first second still gets a campaign to buy.
   const [packages, setPackages] = useState<PromoPackage[]>(SHIPPED_PACKAGES);
@@ -141,8 +143,9 @@ export default function PromoteSheet({ postId, onClose, onToast }: Props) {
       onToast(t('promoRequested'));
       onClose();
     } catch (err) {
-      // The desk's own sentence, the way the site hands it to its toast.
-      onToast(err instanceof ApiError ? err.detail : t('listFailed'));
+      // The desk's own sentence, the way the site hands it to its toast. The sheet is still
+      // open, so the page's toast would sit under it and never be read.
+      modal.say(err instanceof ApiError ? err.detail : t('listFailed'));
     } finally {
       setSending(false);
     }
@@ -316,11 +319,12 @@ export default function PromoteSheet({ postId, onClose, onToast }: Props) {
         {!!ask && (
           <ConfirmBar
             text={ask}
-            floor={Math.max(pad, insets.bottom) + 12}
+            floor={pad + foot + 12}
             onCancel={() => setAsk(null)}
             onYes={() => void place()}
           />
         )}
+        <ModalToast message={modal.message} onClose={modal.close} />
       </Animated.View>
     </Modal>
   );
