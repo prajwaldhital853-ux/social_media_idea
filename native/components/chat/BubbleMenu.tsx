@@ -61,11 +61,14 @@ export default function ChatBubbleMenu({
   // keyboard down the moment it appears, so a reader answering a message had to raise the
   // keys again before the next word. The screen's own top layer answers the hold instead,
   // and the keys stay exactly where they were put.
+  //
+  // The box arrives the way the comment tray does: it rises the last few points and opens
+  // from three quarters of its own size, and the faces come in one behind the next.
   const rise = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(rise, {
       toValue: 1,
-      duration: 140,
+      duration: 180,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start();
@@ -85,33 +88,33 @@ export default function ChatBubbleMenu({
     <View pointerEvents="box-none" style={styles.layer}>
       <Pressable style={styles.shade} onPress={onClose} accessibilityLabel="Close" />
       <Animated.View
-        pointerEvents="box-none"
-        style={[styles.pop, { opacity: rise }]}
+        style={[
+          styles.menu,
+          {
+            left,
+            top,
+            width: MENU_W,
+            backgroundColor: theme.paper,
+            borderColor: theme.line,
+            opacity: rise,
+            transform: [
+              { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+              { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+            ],
+          },
+        ]}
       >
-        <Pressable
-          accessibilityRole="menu"
-          onPress={e => e.stopPropagation()}
-          style={[
-            styles.menu,
-            { left, top, width: MENU_W, backgroundColor: theme.paper, borderColor: theme.line },
-          ]}
-        >
+        <Pressable accessibilityRole="menu" onPress={e => e.stopPropagation()}>
           {!row.deleted && (
             <View style={[styles.react, { borderBottomColor: theme.line }]}>
-              {REACTIONS.map(r => (
-                <Pressable
+              {REACTIONS.map((r, i) => (
+                <MenuFace
                   key={r.kind}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(r.kind)}
-                  onPress={() => { onClose(); onReact(r.kind); }}
-                  style={({ pressed }) => [
-                    styles.face,
-                    row.mine === r.kind ? { backgroundColor: theme.brandTint } : null,
-                    pressed ? { opacity: 0.7 } : null,
-                  ]}
-                >
-                  <ReactionArt kind={r.kind} size={24} />
-                </Pressable>
+                  index={i}
+                  kind={r.kind}
+                  mine={row.mine === r.kind}
+                  onPick={() => { onClose(); onReact(r.kind); }}
+                />
               ))}
             </View>
           )}
@@ -137,12 +140,61 @@ export default function ChatBubbleMenu({
   );
 }
 
+/**
+ * One face of the picker. It arrives the way the comment tray's faces do, a few
+ * milliseconds behind the one to its left, and a reaction the reader already left rests
+ * lifted rather than ringed: the ring only ever covered the emoji it was there to show.
+ * The lift is the site's own `.chat-menu-react button:hover` transform.
+ */
+function MenuFace({
+  kind, index, mine, onPick,
+}: {
+  kind: ReactionKind;
+  index: number;
+  mine: boolean;
+  onPick: () => void;
+}) {
+  const { t } = useApp();
+  const rise = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      Animated.timing(rise, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.bezier(0.2, 0.8, 0.3, 1.3),
+        useNativeDriver: true,
+      }).start();
+    }, index * 35);
+    return () => clearTimeout(timer);
+  }, [index, rise]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t(kind)}
+      accessibilityState={{ selected: mine }}
+      onPress={onPick}
+      style={({ pressed }) => [styles.face, pressed ? { opacity: 0.7 } : null]}
+    >
+      <Animated.View
+        style={{
+          opacity: rise,
+          transform: [
+            { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, mine ? -3 : 0] }) },
+            { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [0.5, mine ? 1.12 : 1] }) },
+          ],
+        }}
+      >
+        <ReactionArt kind={kind} size={24} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   // The thread's own top layer: the same full-window surface the `Modal` used to get,
   // painted inside the screen so the phone has no reason to take the keys down.
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   shade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  pop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   menu: {
     position: 'absolute',
     padding: 5,
