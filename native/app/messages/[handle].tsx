@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, AppState, Easing, KeyboardAvoidingView, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -21,6 +21,7 @@ import {
   capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
+import type { ReactionKind } from '../../lib/feed';
 import {
   applyReaction, applyReceipt, editText, findPerson, ingest, loadFeatureLock, loadOlder, loadThread,
   markThreadRead, reactMessage, retractText, sendText, showToast, startChat, useChatStore,
@@ -59,6 +60,8 @@ export default function ChatScreen() {
   const [text, setText] = useState(params.seed || '');
   const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; bottom: number; top: number } | null>(null);
+  /** The open menu's row, read through a ref so the bubbles' handlers never change. */
+  const menuId = useRef<string | null>(null);
   const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -74,6 +77,10 @@ export default function ChatScreen() {
   const list = useRef<ScrollView | null>(null);
   const field = useRef<TextInput | null>(null);
   const atFoot = useRef(true);
+  /** How far the column's foot sits below the visible band, as the list last reported it. */
+  const gap = useRef(0);
+  const beat = useRef<ReturnType<typeof setInterval> | null>(null);
+  const flying = useRef(false);
   const paged = useRef(false);
   const wire = useRef<WebSocket | null>(null);
   const typed = useRef(0);
@@ -194,11 +201,52 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!atFoot.current) return undefined;
     const id = setTimeout(
-      () => list.current?.scrollToEnd({ animated: false }),
+      () => { if (atFoot.current) pin(); },
       Platform.OS === 'ios' ? 260 : 120,
     );
     return () => clearTimeout(id);
-  }, [keys, seat]);
+  }, [keys, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Walk the column back to its foot, and keep walking for a few frames. The phone
+   * answers with a content size before the new bubble is laid out inside it, and the
+   * anchor `maintainVisibleContentPosition` holds for older history pulls the offset
+   * back up behind that: one call is what lets a thread open in the middle of itself
+   * and leaves the line just sent standing under the composer. A reader who drags away
+   * mid-beat is left where they put themselves, because the beat reads the same foot
+   * the column does.
+   */
+  const pin = () => {
+    atFoot.current = true;
+    // The foot is unknown until the column reports it, so the first tick always walks and a
+    // later one stops the moment the list says it arrived. Walking past that is the thread
+    // jumping under the keys for no reason, which is what read as the keypad flickering.
+    gap.current = Number.POSITIVE_INFINITY;
+    if (beat.current) clearInterval(beat.current);
+    let n = 0;
+    beat.current = setInterval(() => {
+      if (!atFoot.current || gap.current <= 1 || ++n > 6) {
+        if (beat.current) clearInterval(beat.current);
+        beat.current = null;
+        return;
+      }
+      list.current?.scrollToEnd({ animated: false });
+    }, 70);
+  };
+
+  useEffect(() => () => {
+    if (beat.current) clearInterval(beat.current);
+  }, []);
+
+  // A thread is opened at its newest line, the way the site's column lands. The page
+  // arrives after the first paint, so the foot is chased once the rows are drawn rather
+  // than trusting the one content-size answer the column gives on the way in.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current || !paging?.loaded || !rows.length) return;
+    landed.current = true;
+    pin();
+  }, [paging?.loaded, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The column is held by the distance between the reader and its foot, not by the
   // row that happens to be newest: inside FOOT_PIN the thread follows new messages
@@ -207,21 +255,32 @@ export default function ChatScreen() {
     // A page of older history lands above the foot and must not drag the reader down
     // with it; `maintainVisibleContentPosition` keeps that row on screen instead.
     if (paged.current) { paged.current = false; return; }
-    if (atFoot.current) list.current?.scrollToEnd({ animated: false });
+    if (atFoot.current) pin();
   };
 
   const submit = async () => {
     const body = text.trim();
-    if (!body || !person) return;
-    if (await sendText(meId, person, body, { promo: params.promo, replyTo })) {
-      setText('');
-      setReplyTo(null);
-      setEmojiOpen(false);
-      atFoot.current = true;
-      // The field keeps the seat: a reader answering twice should not raise the
-      // keyboard a second time.
-      setTimeout(() => field.current?.focus(), 60);
+    if (!body || !person || flying.current) return;
+    // The words leave the field as they leave the phone. They used to wait for the
+    // answer, which read as a tap that did nothing: the line sat there a second or two,
+    // and a reader who tapped again sent the message twice. The bubble under the thumb is
+    // the answer now, and the field is free for the next line.
+    setText('');
+    setReplyTo(null);
+    setEmojiOpen(false);
+    flying.current = true;
+    const ok = await sendText(meId, person, body, { promo: params.promo, replyTo });
+    flying.current = false;
+    if (!ok) {
+      // A refused message gives its words back rather than costing the reader the sentence.
+      setText(prev => (prev.trim() ? `${body}\n${prev}` : body));
+      return;
     }
+    // The writer's own line belongs on the last row, above the keys that sent it.
+    pin();
+    // The field keeps the seat: a reader answering twice should not raise the
+    // keyboard a second time.
+    setTimeout(() => field.current?.focus(), 60);
   };
 
   const noteTyping = () => {
@@ -247,11 +306,38 @@ export default function ChatScreen() {
     field.current?.focus();
   };
 
-  const openMenu = (row: ChatMsg, node: { measure: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void } | null) => {
-    if (menu?.id === row.id) { setMenu(null); return; }
-    if (!node) { setMenu({ id: row.id, x: 12, y: 120, bottom: 136, top: 120 }); return; }
+  // Held in a ref rather than in the closure: a handler that reads `menu` is a new function
+  // on every render, which hands every bubble a new prop and asks them all to re-draw. The
+  // one that got tapped is the only one whose face changed.
+  const openMenu = useCallback((
+    row: ChatMsg,
+    node: { measure: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void } | null,
+  ) => {
+    if (menuId.current === row.id) {
+      menuId.current = null;
+      setMenu(null);
+      return;
+    }
+    menuId.current = row.id;
+    if (!node) {
+      setMenu({ id: row.id, x: 12, y: 120, bottom: 136, top: 120 });
+      return;
+    }
     node.measure((_x, _y, _w, h, px, py) => setMenu({ id: row.id, x: px, y: py, bottom: py + h, top: py }));
-  };
+  }, []);
+
+  const answerRow = useCallback((row: ChatMsg) => {
+    if (!row.deleted) setReplyTo(row);
+  }, []);
+
+  const reactRow = useCallback((row: ChatMsg, kind: ReactionKind) => {
+    if (person) void reactMessage(person.id, row.id, kind);
+  }, [person]);
+
+  const closeMenu = useCallback(() => {
+    menuId.current = null;
+    setMenu(null);
+  }, []);
 
   const menuRow = menu ? rows.find(m => m.id === menu.id) : null;
   const draftTarget = useMemo(() => {
@@ -327,7 +413,8 @@ export default function ChatScreen() {
           onContentSizeChange={() => hold()}
           onScroll={e => {
             const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-            atFoot.current = contentSize.height - contentOffset.y - layoutMeasurement.height <= 44;
+            gap.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
+            atFoot.current = gap.current <= 44;
           }}
           scrollEventThrottle={16}
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
@@ -406,9 +493,9 @@ export default function ChatScreen() {
                     row={turn.row as ChatMsg}
                     meId={meId}
                     other={person as ChatPerson}
-                    onReply={row => { if (!row.deleted) setReplyTo(row); }}
+                    onReply={answerRow}
                     onMenu={openMenu}
-                    onReact={(row, kind) => { if (person) void reactMessage(person.id, row.id, kind); }}
+                    onReact={reactRow}
                   />
                 )
             ))
@@ -461,7 +548,13 @@ export default function ChatScreen() {
               maxLength={WORD_CHARS}
               autoCapitalize="sentences"
               autoCorrect
-              submitBehavior="newline"
+              // The return key sends here. The site leaves that key as a line break on a
+              // touch screen and puts the sending in its arrow button; on the phone the
+              // key is the one already under the thumb at the end of a sentence, so it
+              // answers for the send and the arrow beside it does the same.
+              submitBehavior="submit"
+              returnKeyType="send"
+              onSubmitEditing={() => void submit()}
               style={[styles.input, { color: theme.ink, backgroundColor: theme.surface }]}
             />
             {!chatOff && (
@@ -518,7 +611,7 @@ export default function ChatScreen() {
           meId={meId}
           box={{ x: menu.x, y: menu.y, bottom: menu.bottom, top: menu.top }}
           screen={screen}
-          onClose={() => setMenu(null)}
+          onClose={closeMenu}
           onReply={() => { if (!menuRow.deleted) setReplyTo(menuRow); }}
           onCopy={() => void copy(menuRow)}
           onEdit={() => setEditing(menuRow)}

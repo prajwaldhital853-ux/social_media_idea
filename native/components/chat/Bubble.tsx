@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 import {
   Animated, Easing, Linking, PanResponder, Pressable, StyleSheet, Text, View,
 } from 'react-native';
@@ -33,8 +33,13 @@ interface Props {
  * back. All three are the site's gestures, and none of them is the other: a drag that
  * turns vertical gives up at once, since a scroll must not shove a message sideways on
  * its way past.
+ *
+ * Held against `memo`, because a thread re-draws on every beat of the store and a bubble
+ * whose row was not touched has nothing new to paint. Without it, the face a reader taps
+ * waits on twenty-odd pan responders being rebuilt, which is what makes a reaction feel
+ * slow to land rather than instant.
  */
-export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact }: Props) {
+function ChatBubble({ row, meId, other, onReply, onMenu, onReact }: Props) {
   const { theme, lang, t } = useApp();
   const mine = row.from === meId;
   const shift = useRef(new Animated.Value(0)).current;
@@ -204,6 +209,8 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact 
     </View>
   );
 }
+
+export default memo(ChatBubble);
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, marginBottom: 6 },

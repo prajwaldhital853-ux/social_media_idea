@@ -132,11 +132,50 @@ export function startChat(meId: string): void {
 const errText = (err: unknown, fallback: string): string =>
   (err instanceof ApiError && err.detail) || fallback;
 
+/**
+ * The reaction writes this seat made, and when. A page of the thread is read on its own
+ * clock, so an answer that began before the tap can land after it and hand back the row
+ * without the face on it: the chip lifts off a moment after it was put down, which is what
+ * reads as a reaction that never arrived. The seat's own write is held over the page until
+ * the server says the same thing.
+ */
+const written = new Map<string, number>();
+const WRITE_HOLD_MS = 8000;
+
+function holdWrite(id: string): void {
+  if (!id) return;
+  written.set(id, Date.now());
+  if (written.size < 60) return;
+  const cut = Date.now() - WRITE_HOLD_MS;
+  written.forEach((at, key) => { if (at < cut) written.delete(key); });
+}
+
+/** Two tallies saying the same thing, which is what spends a hold. */
+function sameKinds(
+  a: Partial<Record<ReactionKind, number>> | undefined,
+  b: Partial<Record<ReactionKind, number>> | undefined,
+): boolean {
+  const left = a || {};
+  const right = b || {};
+  const keys = Object.keys(left).concat(Object.keys(right));
+  return keys.every(k => {
+    const kind = k as ReactionKind;
+    return Number(left[kind] || 0) === Number(right[kind] || 0);
+  });
+}
+
 /** A row lands where its moment belongs, and a repeat of the same id is rewritten. */
 function placeRow(rows: ChatMsg[], row: ChatMsg): ChatMsg[] {
   const at = rows.findIndex(m => m.id === row.id);
   if (at >= 0) {
+    const was = rows[at];
     const next = rows.slice();
+    const held = written.get(row.id);
+    if (held && Date.now() - held < WRITE_HOLD_MS) {
+      if (row.mine === was.mine && sameKinds(row.reactions, was.reactions)) written.delete(row.id);
+      next[at] = { ...row, mine: was.mine, reactions: was.reactions };
+      return next;
+    }
     next[at] = row;
     return next;
   }
@@ -440,6 +479,9 @@ export function applyReaction(otherId: string, id: string, kinds: Record<string,
     const n = Number(value) || 0;
     if (n > 0) mix[kind as ReactionKind] = n;
   }
+  // The wire carries the server's own tally, which is the answer a held write was waiting
+  // for: from here the page and the pair agree, so the hold has nothing left to protect.
+  written.delete(id);
   setThread(otherId, { rows: rows.map(m => (m.id === id ? { ...m, reactions: mix } : m)) });
 }
 
@@ -459,11 +501,14 @@ export async function reactMessage(otherId: string, id: string, kind: ReactionKi
       ? { ...m, mine: nextKind, reactions: shiftKinds(m.reactions, m.mine, nextKind) }
       : m)),
   });
+  // The chip is on the bubble now, and a page still in flight must not take it off.
+  holdWrite(id);
   try {
     if (off) await chat.unreact(id);
     else await chat.react(id, kind);
     return true;
   } catch (err) {
+    written.delete(id);
     setThread(otherId, { rows: threadOf(otherId).rows.map(m => (m.id === id ? before : m)) });
     showToast(errText(err, 'Could not react to that.'));
     return false;
