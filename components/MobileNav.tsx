@@ -40,7 +40,7 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
       // The next focused element fires before this blur clears, so a microtask
       // check reads the real state rather than the in-between one.
       setTimeout(() => {
-        const active = document.activeElement;
+        const active = document.activeElement as HTMLElement | null;
         if (!active || (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA' && !active.isContentEditable)) setKeyboardUp(false);
       }, 50);
     };
