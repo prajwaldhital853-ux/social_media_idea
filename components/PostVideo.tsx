@@ -33,5 +33,5 @@ export default function PostVideo({ src, duration, ratio, onOpen, preview = fals
       </div>
     );
   }
-  return <AutoVideo src={src} dur={duration} ratio={ratio} observe loop cover={false} onOpen={onOpen} />;
+  return <AutoVideo src={src} dur={duration} ratio={ratio} observe loop cover={false} onOpen={onOpen} shared />;
 }

@@ -32,6 +32,21 @@ let watches: Watch[] = [];
 let beat: ReturnType<typeof setInterval> | null = null;
 
 /**
+ * The feed's sound is one choice, not one per card. Turning it on in any clip turns it
+ * on for every clip the reader scrolls into, and quieting one quiets the whole shelf,
+ * which is what the site's AutoVideo does with the same list of listeners. The reel
+ * page keeps its own slider: a reel is watched with sound unless the reader says so.
+ */
+const soundRoom = new Set<(quiet: boolean) => void>();
+let feedQuiet = true;
+
+function setFeedQuiet(next: boolean): void {
+  if (feedQuiet === next) return;
+  feedQuiet = next;
+  for (const fn of soundRoom) fn(next);
+}
+
+/**
  * One ticker for every clip on the shelf. A tile that is watching measures itself,
  * and the last one out stops the clock, so an idle feed asks the UI thread nothing.
  */
@@ -83,12 +98,12 @@ export default function ClipTile({
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const player = useVideoPlayer(src, p => {
     p.loop = true;
-    p.muted = true;
+    p.muted = feedQuiet;
     p.timeUpdateEventInterval = 0.25;
   });
   const [shown, setShown] = useState(true);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(feedQuiet);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(duration || 0);
   const [failed, setFailed] = useState(false);
@@ -117,6 +132,13 @@ export default function ClipTile({
   }, [live, failed, player]);
 
   useEffect(() => { player.muted = muted; }, [muted, player]);
+
+  // Every tile on the shelf listens to the one choice the reader made somewhere on it.
+  useEffect(() => {
+    const follow = (quiet: boolean) => setMuted(quiet);
+    soundRoom.add(follow);
+    return () => { soundRoom.delete(follow); };
+  }, []);
 
   useEffect(() => {
     const status = player.addListener('statusChange', e => {
@@ -280,7 +302,7 @@ export default function ClipTile({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={muted ? 'Unmute' : 'Mute'}
-              onPress={() => { onTap?.(); setMuted(m => !m); }}
+              onPress={() => { onTap?.(); setFeedQuiet(!muted); }}
               hitSlop={6}
               style={styles.mute}
             >
