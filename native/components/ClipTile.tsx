@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import { useNavigation } from 'expo-router';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
 import { fmtDur } from '../lib/feed';
+import { claimVoice, hushExcept, releaseVoice } from '../lib/mediaVoice';
 
 /**
  * The clip a card plays for itself, ported from components/AutoVideo.tsx at the sizes
@@ -126,9 +128,43 @@ export default function ClipTile({
 
   const live = (active === undefined || active) && shown;
 
+  /**
+   * Whether the tile would be running, read by the screen's own events. A stack leaves
+   * the screen it pushed past mounted and the row watcher measures a box that has not
+   * moved, so a card the reader walked away from is otherwise still on the air behind
+   * the page they landed on.
+   */
+  const want = useRef(false);
+  want.current = live && !failed && !userPaused.current;
+  const nav = useNavigation();
+
+  // The clip holds the shelf's voice only while it is mounted, and it loses it, paused,
+  // on the way out. One voice is what stops two clips talking over each other.
   useEffect(() => {
-    if (live && !failed && !userPaused.current) player.play();
-    else player.pause();
+    claimVoice(player);
+    return () => releaseVoice(player);
+  }, [player]);
+
+  useEffect(() => {
+    const away = nav.addListener('blur', () => player.pause());
+    const back = nav.addListener('focus', () => {
+      if (!want.current) return;
+      hushExcept(player);
+      player.play();
+    });
+    return () => {
+      away();
+      back();
+    };
+  }, [nav, player]);
+
+  useEffect(() => {
+    if (live && !failed && !userPaused.current) {
+      hushExcept(player);
+      player.play();
+    } else {
+      player.pause();
+    }
   }, [live, failed, player]);
 
   useEffect(() => { player.muted = muted; }, [muted, player]);
@@ -185,6 +221,7 @@ export default function ClipTile({
     } else {
       userPaused.current = false;
       setFailed(false);
+      hushExcept(player);
       player.play();
       showFlash('play');
     }
