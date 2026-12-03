@@ -2,21 +2,46 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode, Dispatch, SetStateAction } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Database, Follow, User, Post, Comment, ThemeMode, ReactionKind, NotificationKind, FeatureFlags, Promotion, Message } from './types';
+import { Database, Follow, User, Post, Comment, ThemeMode, ReactionKind, NotificationKind, FeatureFlags, Promotion, Message, CoinRequest, Notice } from './types';
 import { getDb, save, emptyDb } from './storage';
 import { hydrateVideoSrcs } from './videoStore';
-import { THEME_KEY, LANG_KEY, uid, ageFromDob, reactionRank } from './utils';
+import { THEME_KEY, LANG_KEY, SOUND_KEY, uid, ageFromDob, reactionRank } from './utils';
 import { I18N, TranslationKey } from './i18n';
-import { api, API_ENABLED, ApiError, onWakeChange } from './api';
+import { api, API_ENABLED, ApiError, onWakeChange, primeSession } from './api';
 import { merge as applyFragment, Fragment } from './store';
+import { noteRoute } from './navStack';
 import {
-  idOf, at, mapComment, mapFollow, mapMe, mapMessage, mapNotification, mapPerson, mapPost, mapPromotion,
+  idOf, at, mapComment, mapFollow, mapMe, mapMessage, mapNotices, mapNotification, mapPerson, mapPost, mapPromotion,
   mapReport, mapSettings, mediaPayload, profilePatch, reactionsOfPost, toPostPayload, toProfilePayload,
 } from './dto';
-import { bindListCache, forgetLists, inboxListDef, listingsFragment, notificationsFragment, postsFragment, pushListRow, refreshList } from './lists';
-import { rememberGoogleAccount } from './google';
+import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
+import { playChime } from './chime';
+import { emitLive, onLive } from './live';
+import { autoPush, disablePush, pushSupported } from './push';
+import { bumpNew } from './newCount';
 
 type Target = 'post' | 'comment' | 'media';
+
+/** The doors the Admin can shut, and what the member is told when one is shut. */
+const OFF_KEYS = {
+  marketplace: 'off_marketplace',
+  video: 'off_video',
+  wallet: 'off_wallet',
+  messages: 'off_messages',
+  promotion: 'off_promotion',
+} as const;
+
+export type FeatureName = keyof typeof OFF_KEYS;
+
+export interface FeatureLock {
+  msg: string;
+  /** Spread onto the control, last: it stays visible, stops working, and says why. */
+  props: {
+    'aria-disabled'?: true;
+    title?: string;
+    onClick?: (event: { preventDefault(): void; stopPropagation(): void }) => void;
+  };
+}
 
 interface AppContextType {
   db: Database;
@@ -26,6 +51,8 @@ interface AppContextType {
   isStaff: () => boolean;
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   feature: (key: keyof FeatureFlags) => boolean;
+  /** Null when the feature is open; a message and the props that grey the control when not. */
+  featureLock: (key: FeatureName) => FeatureLock | null;
   addPost: (post: Post) => Promise<Post>;
   updatePost: (id: string, updates: Partial<Post>) => Promise<void>;
   deletePost: (id: string) => Promise<void>;
@@ -42,6 +69,8 @@ interface AppContextType {
   /** Drop one accepted follower of mine, silently and without blocking. */
   removeFollower: (followerId: string) => Promise<void>;
   mutualIds: () => string[];
+  /** One-way inbox band: the accepted follows, minus blocks. */
+  followedIds: () => string[];
   react: (targetType: Target, targetId: string, kind: ReactionKind) => Promise<void>;
   myReaction: (targetType: Target, targetId: string) => ReactionKind | null;
   reactionCount: (targetType: Target, targetId: string) => number;
@@ -50,7 +79,9 @@ interface AppContextType {
   myPostReaction: (postId: string) => ReactionKind | null;
   toggleSave: (pid: string) => Promise<void>;
   isSaved: (pid: string) => boolean;
-  sharePost: (pid: string) => Promise<void>;
+  sharePost: (pid: string, people?: string[]) => Promise<void>;
+  /** The share button asks this before it opens. Null means go ahead; a string is what to say. */
+  mayShare: (pid: string) => Promise<string | null>;
   /** One reel watched. Fire-and-forget: a refused counter must never spoil playback. */
   countView: (pid: string) => Promise<void>;
   blockUser: (targetId: string) => Promise<void>;
@@ -62,7 +93,10 @@ interface AppContextType {
   notify: (uid: string, kind: NotificationKind, text: string, href?: string, actor?: string) => void;
   markAllRead: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
-  sendMessage: (to: string, text: string) => Promise<void>;
+  sendMessage: (to: string, text: string, promo?: string, replyTo?: string) => Promise<void>;
+  editMessage: (id: string, text: string) => Promise<boolean>;
+  deleteMessage: (id: string) => Promise<boolean>;
+  deleteConversation: (to: string) => Promise<boolean>;
   markThreadRead: (username: string, opts?: { force?: boolean }) => Promise<void>;
   addReport: (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => Promise<void>;
   logAudit: (action: string, target: string, reason: string) => void;
@@ -71,13 +105,29 @@ interface AppContextType {
   setPromotionStatus: (id: string, action: 'pause' | 'resume') => Promise<void>;
   updatePromotion: (id: string, patch: PromoTarget) => Promise<boolean>;
   activePromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
+  openPromo: (targetType: 'post' | 'listing', targetId: string) => Promotion | undefined;
+  promoLock: (targetType: 'post' | 'listing', targetId: string) => FeatureLock | null;
+  suspensionLock: (kind: 'post' | 'listing' | 'comment', status?: string) => FeatureLock | null;
+  pendingPromo: () => Promotion | undefined;
   promoEligible: (promo: Promotion) => boolean;
+  trackPromo: (promoId: string, kind: 'click' | 'profile') => void;
   updateLang: (lang: 'en' | 'ne') => void;
   login: (userId: string) => void;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
+  /** The accounts this browser alone may be switched back to without a password. */
+  saved: SavedAccount[];
+  /** Ask the server who is still switchable here. Runs when the switcher opens. */
+  refreshSaved: () => Promise<void>;
+  /** Stand up a saved seat: no password, only the session this browser already holds. */
+  switchAccount: (id: string) => Promise<AuthResult>;
+  /** Take one account off this browser's switcher. */
+  removeSaved: (id: string) => Promise<void>;
   theme: ThemeMode;
   toggleTheme: () => void;
+  /** Whether a comment that lands on an open page is allowed to make a sound. */
+  sound: boolean;
+  toggleSound: () => void;
   drawerOpen: boolean;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -112,7 +162,7 @@ interface AppContextType {
   signupAccount: (payload: SignupPayload) => Promise<AuthResult>;
   verifyCode: (challenge: string | number, code: string) => Promise<AuthResult>;
   resendCode: (challenge: string | number) => Promise<CodeResult>;
-  googleSignIn: (token: { id_token?: string; demo?: { email: string; name: string; sub: string } }) => Promise<AuthResult>;
+  googleSignIn: (token: { id_token: string }) => Promise<AuthResult>;
   /** Step one of a forgotten password: mail a code to the address. */
   requestPasswordReset: (email: string) => Promise<CodeResult>;
   /** Step two: the code alone, which buys the ticket the password is spent on. */
@@ -121,7 +171,7 @@ interface AppContextType {
   confirmPasswordReset: (challenge: string | number, password: string, ticket: string, email?: string) => Promise<AuthResult>;
   updateProfile: (patch: Record<string, any>) => Promise<void>;
   /** Step one: the typed word goes to the server, which mails the code. */
-  requestAccountDeletion: (confirm: string) => Promise<{ challenge?: number; dev_code?: string; detail?: string }>;
+  requestAccountDeletion: (confirm: string) => Promise<{ challenge?: number; detail?: string }>;
   /** Step two: the code deletes the account, its rows and its pictures. */
   confirmAccountDeletion: (challenge: number, code: string) => Promise<void>;
   loadPerson: (username: string) => Promise<PersonRead | null>;
@@ -162,7 +212,17 @@ export interface SignupPayload {
   country: string;
   province?: string;
   city?: string;
-  google?: { sub: string; email: string; name: string };
+  /** The server-signed hand-off from the Google door; the raw google block is gone. */
+  ticket?: string;
+}
+
+/** One account this browser may be handed back to without a password. */
+export interface SavedAccount {
+  id: string;
+  username: string;
+  name: string;
+  avatar: string;
+  is_current: boolean;
 }
 
 export interface AuthResult {
@@ -171,16 +231,17 @@ export interface AuthResult {
   user?: User;
   /** An email code must be confirmed before the session is usable. */
   challenge?: string;
-  devCode?: string;
   /** Seconds the challenge stays valid, so the UI can count it down. */
   expiresIn?: number;
+  /** Seconds the server holds this address before it will carry another code. */
+  resendIn?: number;
   emailHint?: string;
   newDevice?: boolean;
   /** Right password, address never confirmed: the code box is the way in. */
   emailNotVerified?: boolean;
   needsVerify?: boolean;
   needsSignup?: boolean;
-  prefill?: { email: string; name: string; google_sub: string };
+  prefill?: { email: string; name: string; google_sub: string; ticket?: string };
   locked?: boolean;
   lockedUntil?: number;
   /** Seconds of cooloff left, counted on the server clock. */
@@ -203,7 +264,6 @@ export interface AuthResult {
 
 export interface CodeResult {
   challenge?: string;
-  devCode?: string;
   expiresIn?: number;
   detail?: string;
   error?: string;
@@ -225,7 +285,74 @@ function readTheme(): ThemeMode {
   return window.matchMedia('(min-width: 1024px)').matches ? 'dark' : 'light';
 }
 
+/**
+ * Move the number a post wears and the number each picture of it wears by the
+ * rows that just arrived or left. A word written on one picture counts on the
+ * post once and on that picture once, so both numbers have to follow the same
+ * rows without the post tally doubling.
+ */
+function moveTally(post: Post, rows: Comment[], delta: 1 | -1): Post {
+  const photos = new Map<number, number>();
+  rows.forEach(row => {
+    if (row.mediaIndex === undefined || row.mediaIndex === null) return;
+    photos.set(row.mediaIndex, (photos.get(row.mediaIndex) ?? 0) + 1);
+  });
+  return {
+    ...post,
+    comments: Math.max(0, (post.comments ?? 0) + delta * rows.length),
+    media: (post.media ?? []).map((m, i) => {
+      const n = photos.get(i);
+      return n ? { ...m, comments: Math.max(0, (m.comments ?? 0) + delta * n) } : m;
+    }),
+  };
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+/**
+ * Take one withdrawn notice out of the cached rows it stood on.
+ *
+ * The console's retraction frame names the target and the notice and nothing else,
+ * so the drop is keyed on both: a post and a comment can share a number, and a row
+ * can carry two notices when only one of them was taken down. A row that ends with
+ * nothing to say goes back to no banner at all, which is the shape a card the server
+ * never spoke about arrives with.
+ */
+function dropNotice(db: Database, target: string, id: string, notice: string): Database {
+  const strip = <T extends { id: string; notices?: Notice[] }>(rows: T[]): T[] => {
+    if (!rows.some(row => row.id === id && row.notices?.some(n => n.id === notice))) return rows;
+    return rows.map(row => {
+      if (row.id !== id || !row.notices?.some(n => n.id === notice)) return row;
+      const left = row.notices.filter(n => n.id !== notice);
+      return { ...row, notices: left.length ? left : undefined };
+    });
+  };
+  if (target === 'comment') return { ...db, comments: strip(db.comments) };
+  if (target === 'listing') return { ...db, listings: strip(db.listings) };
+  if (target === 'user') return { ...db, users: strip(db.users) };
+  return { ...db, posts: strip(db.posts) };
+}
+
+/**
+ * Put one notice the desk has just written onto the cached row it stands on.
+ *
+ * The mirror of the drop above, and it follows the same reading order: the newest
+ * sentence is the one the banner shows first. A row that already carries it is left
+ * alone, so a frame delivered twice cannot double the warning it just wrote.
+ */
+function putNotice(db: Database, target: string, id: string, notice: Notice): Database {
+  const add = <T extends { id: string; notices?: Notice[] }>(rows: T[]): T[] => {
+    if (!rows.some(row => row.id === id)) return rows;
+    return rows.map(row => {
+      if (row.id !== id || row.notices?.some(n => n.id === notice.id)) return row;
+      return { ...row, notices: [notice, ...(row.notices || [])] };
+    });
+  };
+  if (target === 'comment') return { ...db, comments: add(db.comments) };
+  if (target === 'listing') return { ...db, listings: add(db.listings) };
+  if (target === 'user') return { ...db, users: add(db.users) };
+  return { ...db, posts: add(db.posts) };
+}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -236,16 +363,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [waking, setWaking] = useState(false);
   const [serverMode, setServerMode] = useState(API_ENABLED);
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [sound, setSound] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [composerPostId, setComposerPostId] = useState<string | null | undefined>(undefined);
   const [createChooserOpen, setCreateChooserOpen] = useState(false);
   const [feedTab, setFeedTab] = useState<'foryou' | 'following'>('foryou');
   const [toast, setToast] = useState<string | null>(null);
   const [confirmBox, setConfirmBox] = useState<{ text: string; onYes: () => void } | null>(null);
+  const [saved, setSaved] = useState<SavedAccount[]>([]);
 
   /** Async continuations read the cache through this ref, never a captured render. */
   const dbRef = useRef(db);
   dbRef.current = db;
+
+  /**
+   * Set the moment a sign-out starts and cleared only by a sign-in this person
+   * asked for. A live badge poll, a focus re-pull or a socket event can land
+   * while the logout request is still on the wire, and the server still holds
+   * the old cookies at that instant: without this the answered sync writes the
+   * session back and the login screen bounces to the feed a second later.
+   */
+  const signedOut = useRef(false);
 
   /** Stable identity: screens list it in an effect's deps to fetch once per subject. */
   const merge = useCallback((frag: Fragment) => setDb(cur => applyFragment(cur, frag)), []);
@@ -256,7 +394,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setDrawerOpen(false);
+    noteRoute(pathname);
   }, [pathname]);
+
+  useEffect(() => {
+    // The right belongs to the browser, not the seat, so a visitor is asked the
+    // moment the site opens instead of after they find a setting. A guest cannot
+    // file an address yet; the next effect does that once they have a session.
+    void autoPush();
+  }, []);
+
+  useEffect(() => {
+    // Whoever signs in owns this browser's address for as long as the seat
+    // lasts, and a browser that has never been asked is asked now rather than
+    // whenever the member finds the switch in Settings. Both calls do nothing at
+    // all to a member who has already said no.
+    if (!API_ENABLED || !db.meId) return;
+    void autoPush();
+  }, [db.meId]);
+
+  useEffect(() => {
+    // A tapped notification is steered through the open tab, and a worker
+    // cannot navigate a window it did not open — so the tab moves itself.
+    if (!pushSupported()) return;
+    const onMessage = (event: MessageEvent) => {
+      const url = (event.data as { url?: unknown } | null)?.url;
+      if (typeof url === 'string' && url.startsWith('/')) router.push(url);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [router]);
 
   useEffect(() => {
     setMounted(true);
@@ -265,6 +432,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute('data-theme', next);
     const storedLang = localStorage.getItem(LANG_KEY);
     if (storedLang === 'en' || storedLang === 'ne') setDb(prev => (prev.lang === storedLang ? prev : { ...prev, lang: storedLang }));
+    // Nobody is asked about the chime, so the only answer that survives is the one this
+    // browser was last told. Silence is the choice, never the accident: the default is
+    // on because a sound nobody heard would be a feature nobody has.
+    if (localStorage.getItem(SOUND_KEY) === 'off') setSound(false);
     if (API_ENABLED) {
       void bootstrap();
       return;
@@ -283,7 +454,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (API_ENABLED) return;
-    if (mounted && !save(db)) setToast('Device storage is full — the latest change may not persist.');
+    if (mounted && !save(db)) setToast('Device storage is full, the latest change may not persist.');
   }, [db, mounted]);
 
   useEffect(() => {
@@ -319,6 +490,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   /**
+   * A feature the Admin closed stays on the page. Removing it would leave a hole
+   * in the chrome and teach nothing; a greyed control that answers "the admin
+   * turned this off" is the same shape with the bite taken out. The server refuses
+   * the write too, so this is courtesy, not the lock. A console edit of
+   * `db.settings` gets a toast and a 409.
+   */
+  const featureLock = (key: FeatureName): FeatureLock | null => {
+    // Only an explicit `false` closes a door. A settings blob cached before a
+    // switch existed must not grey the feature out for the people holding it.
+    if (db.settings.features[key] !== false) return null;
+    const msg = t(OFF_KEYS[key]);
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
+
+  /**
    * A destructive action asks in the bar at the foot of the screen, not through
    * window.confirm: the browser's dialog is unstyled, blocks the whole page, and
    * on a phone names the origin instead of the thing being deleted.
@@ -343,6 +540,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Write the one round-trip that hydrates session, graph, saves, promotions and counters. */
   const pullSession = async (): Promise<User | null> => {
+    if (signedOut.current) return null;
     let payload: any;
     try {
       payload = await api.get<any>('/api/sync/');
@@ -353,7 +551,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return null;
     }
     const self = mapMe(payload.me);
-    rememberGoogleAccount(self.email);
     const serverNow = at(payload.server_time);
     setDb(prev => ({
       ...applyFragment(prev, {
@@ -367,6 +564,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }),
       meId: self.id,
       blocks: (payload.blocks || []).map(idOf),
+      hiddenConversations: (payload.hidden_chats || []).map(idOf),
       settings: mapSettings(payload.config || prev.settings),
       unread: payload.unread,
       serverTime: serverNow,
@@ -416,6 +614,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [serverMode, selfId, pathname, pullBadges]);
 
   /**
+   * The comment chime, and the rules about when a page is allowed to make a noise.
+   *
+   * Both the live line and the tray watch come through here, so the throttle, the mute
+   * and the visibility test are written once. `sound` is read from a ref because the
+   * stream is built one time per seat and never rebuilt when a preference changes —
+   * a listener that closed over the old value would keep chiming for somebody who had
+   * just asked for quiet.
+   */
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  /** When this tab stopped being watchable, and when it started again. */
+  const hiddenAt = useRef(0);
+  const wokeAt = useRef(0);
+  const lastChime = useRef(0);
+  useEffect(() => {
+    const fold = () => {
+      if (document.visibilityState === 'hidden') hiddenAt.current = Date.now();
+      else wokeAt.current = Date.now();
+    };
+    fold();
+    document.addEventListener('visibilitychange', fold);
+    return () => document.removeEventListener('visibilitychange', fold);
+  }, []);
+
+  const chimeNow = () => {
+    if (!soundRef.current || document.visibilityState !== 'visible') return;
+    // Two people answering at once is one event to the person reading it, and this is
+    // what keeps the live line and the tray watch from saying the same thing twice.
+    const now = Date.now();
+    if (now - lastChime.current < 1200) return;
+    lastChime.current = now;
+    playChime();
+  };
+
+  /**
    * The bell's live line. Server-Sent Events push every new notification row;
    * when the stream dies three times in a row the hook drops to HTTP polling
    * with a growing interval, and keeps trying the stream again every minute.
@@ -425,7 +658,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!serverMode || !selfId) return;
 
     const POLL_BASE = 15000;
-    const POLL_CAP = 300000;
+    // A polling seat is a seat whose live wire failed, and the poll carries the two
+    // lists a reader stares at while they wait: the tray and the inbox. Let its
+    // stride grow past a minute and a chat that arrived six minutes ago is still
+    // "nothing new" on a screen that was open the whole time, which reads as the
+    // site needing a manual refresh to tell the truth.
+    const POLL_CAP = 60000;
 
     let es: EventSource | null = null;
     let errors = 0;
@@ -450,6 +688,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // /messages never reaches anyone who is not already there.
         void refreshList('inbox', inboxListDef(selfId));
       }
+      if (row.kind === 'comment' || row.kind === 'reply') chimeNow();
+      if (row.kind === 'reaction' && row.target_id) {
+        // The tally frame and this bell row ride the same wire, but only the row
+        // replays after a reconnect: a seat that blinked at the wrong moment lost
+        // the pulse forever and sat on yesterday's count until a manual reload.
+        // The bell row names the same post, so it is the number's second chance.
+        const target = String(row.target_id).split('#m')[0];
+        if (target && dbRef.current.posts.some(x => x.id === target)) {
+          api.get<any>(`/api/posts/${target}/`)
+            .then(fresh => merge(postsFragment(currentMe()?.id || null)([fresh])))
+            .catch(() => undefined);
+        }
+      }
       if (row.kind === 'follow_request' || row.kind === 'follow_accept') {
         // Asking and answering both move an edge the cache still holds in its
         // old shape. The requests panel and every follow button read that
@@ -458,6 +709,207 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void pullSession();
       }
       void pullBadges();
+    };
+
+    /**
+     * The pulses that ride the same stream beside the bell's rows: tallies,
+     * balances, decisions, a post that just went live. Each one carries the
+     * whole current state of the thing it names, so applying it is a patch of
+     * absolute values — never an increment — and a repeated frame is harmless.
+     * A row the cache does not hold is skipped: nothing mounted shows it, and
+     * the list that owns it will read the truth when it is next pulled.
+     */
+    const pulse = (p: any) => {
+      if (!p || !p.kind) return;
+      if (p.kind === 'reaction') {
+        if (p.target === 'comment') {
+          setDb(prev => {
+            const row = prev.comments.find(c => c.id === String(p.id));
+            if (!row) return prev;
+            return applyFragment(prev, { comments: [{ ...row, likes: Number(p.likes) || 0 }] });
+          });
+          return;
+        }
+        setDb(prev => {
+          const post = prev.posts.find(x => x.id === String(p.post_id));
+          if (!post) return prev;
+          if (p.target === 'media') {
+            const pos = Number(p.position);
+            const media = post.media.map((m, i) =>
+              i === pos ? { ...m, likes: Number(p.likes) || 0, reactionKinds: p.kinds || undefined } : m);
+            return applyFragment(prev, { posts: [{ ...post, media }] });
+          }
+          return applyFragment(prev, { posts: [{ ...post, likes: Number(p.likes) || 0, reactionKinds: p.kinds || undefined }] });
+        });
+      } else if (p.kind === 'comment') {
+        setDb(prev => {
+          const post = prev.posts.find(x => x.id === String(p.post_id));
+          if (!post) return prev;
+          return applyFragment(prev, { posts: [{ ...post, comments: Number(p.comments) || 0 }] });
+        });
+      } else if (p.kind === 'coins') {
+        setDb(prev => {
+          const row = prev.users.find(u => u.id === prev.meId);
+          if (!row) return prev;
+          return applyFragment(prev, { saved: [{ ...row, coins: Math.round(Number(p.balance) || 0) }] } as any);
+        });
+        // The two wallet lists, not a key no screen mounts: the balance line and the
+        // row that explains it are asked for in one breath, or a debit shows as a
+        // number that moved with nothing behind it.
+        void refreshList('wallet-ledger', { path: '/wallet/', frag: walletFragment(selfId) });
+        void refreshList('coin-requests', { path: '/wallet/requests/list/', frag: coinRequestsFragment });
+      } else if (p.kind === 'promotion') {
+        setDb(prev => {
+          const row = prev.promotions.find(x => x.id === String(p.id));
+          if (!row) return prev;
+          const starts = p.starts_at ? at(p.starts_at) : row.starts || 0;
+          const ends = p.ends_at ? at(p.ends_at) : row.ends;
+          return applyFragment(prev, { promotions: [{
+            ...row,
+            status: String(p.status || row.status) as Promotion['status'],
+            starts,
+            ends,
+            // The approval is what takes the coins, and the clock the frame carries is
+            // the line between "spent" and "quoted" — the same rule the DTO applies when
+            // a page is first read, so a live decision costs the payer the same figure a
+            // reload would have shown.
+            coins: starts ? row.budget || 0 : 0,
+          }] });
+        });
+        void refreshList('promotions', { path: '/promotions/', frag: promotionsFragment });
+        void pullBadges();
+      } else if (p.kind === 'promo_metric') {
+        setDb(prev => {
+          const row = prev.promotions.find(x => x.id === String(p.id));
+          if (!row) return prev;
+          return applyFragment(prev, { promotions: [{
+            ...row,
+            impressions: Number(p.impressions) || 0,
+            clicks: Number(p.clicks) || 0,
+            profileVisits: Number(p.profile_visits) || 0,
+            messages: Number(p.messages) || 0,
+            reach: Number(p.reach) || 0,
+            // A rate the server could not divide arrives as nothing, and nothing is
+            // what stays on the screen — a 0 here would read as a campaign nobody
+            // answered rather than one that has not happened enough to divide.
+            cpm: p.cpm ?? null, cpr: p.cpr ?? null,
+            conversionRate: p.conversion_rate ?? null,
+            engagementRate: p.engagement_rate ?? null,
+            quality: p.quality ?? null,
+          }] });
+        });
+      } else if (p.kind === 'warning') {
+        void pullBadges();
+        void pullSession();
+      } else if (p.kind === 'notice_new') {
+        // The desk wrote a sentence over content this seat may already be looking at.
+        // The frame carries the words because the banner under the card needs them,
+        // and it reaches only the seats allowed to read them: a public notice goes to
+        // the site, a private one down the single account it was written for.
+        const id = String(p.id || '');
+        const written = mapNotices([p.notice]);
+        if (!id || !written || !written.length) return;
+        setDb(prev => putNotice(prev, String(p.target || ''), id, written[0]));
+        if (p.about && currentMe()?.username === p.about) void pullBadges();
+      } else if (p.kind === 'notice_gone') {
+        // The console took a public notice down. The email and the bell line say so
+        // already; this is the frame that takes the banner off the card it was
+        // standing on, so the site stops contradicting the retraction it announced.
+        const id = String(p.id || '');
+        const notice = String(p.notice || '');
+        if (!id || !notice) return;
+        setDb(prev => dropNotice(prev, String(p.target || ''), id, notice));
+      } else if (p.kind === 'post_new') {
+        // The badge counts arrivals from someone else's pen; my own publish is
+        // already on screen and asks for no counter.
+        if (!(p.author && currentMe()?.username === p.author)) {
+          bumpNew(p.video ? 'reels' : 'feed');
+          emitLive(p);
+        }
+      } else if (p.kind === 'post_gone') {
+        // The author deleted it somewhere else: every list this seat holds loses
+        // the row, and the cache under it goes with the id, so no screen can
+        // keep showing a card the server no longer serves.
+        const id = String(p.id || '');
+        if (!id) return;
+        dropListRow(id);
+        setDb(prev => ({
+          ...prev,
+          posts: prev.posts.filter(x => x.id !== id),
+          comments: prev.comments.filter(c => c.pid !== id),
+          reactions: prev.reactions.filter(r => !(r.targetId === id || r.targetId.startsWith(`${id}#m`))),
+          saves: prev.saves.filter(s => s.pid !== id),
+        }));
+        bumpStats(typeof p.author === 'string' ? p.author : undefined, 'posts', -1);
+      } else if (p.kind === 'post_changed') {
+        // An edit on another device or by the author's own hand: only a row this
+        // seat is already holding is worth one refetch, read through the same
+        // visibility-checked detail door the post page uses.
+        const id = String(p.id || '');
+        if (!id || !dbRef.current.posts.some(x => x.id === id)) return;
+        api.get<any>(`/api/posts/${id}/`)
+          .then(row => merge(postsFragment(currentMe()?.id || null)([row])))
+          .catch(() => undefined);
+      } else if (p.kind === 'listing_new') {
+        // Someone listed something: the marketplace page re-reads page one so a
+        // fresh row lands at the top without a reload.
+        void refreshList('market', { path: '/marketplace/', frag: listingsFragment });
+      } else if (p.kind === 'listing_changed') {
+        const id = String(p.id || '');
+        if (!id || !dbRef.current.listings.some(x => x.id === id)) return;
+        api.get<any>(`/api/marketplace/${id}/`)
+          .then(row => merge(listingsFragment([row])))
+          .catch(() => undefined);
+      } else if (p.kind === 'listing_gone') {
+        const id = String(p.id || '');
+        if (!id) return;
+        dropListRow(id);
+        setDb(prev => ({
+          ...prev,
+          listings: prev.listings.filter(x => x.id !== id),
+          listingSaves: (prev.listingSaves || []).filter(s => s.lid !== id),
+        }));
+      } else if (p.kind === 'person_stats') {
+        // Absolute counts, never deltas: whoever last touched the edge sends
+        // the whole truth, so a repeated frame cannot double-count.
+        const key = String(p.username || '').toLowerCase();
+        if (!key) return;
+        setDb(prev => {
+          const cur = prev.personStats?.[key] || { posts: 0, followers: 0, following: 0 };
+          return {
+            ...prev,
+            personStats: {
+              ...(prev.personStats || {}),
+              [key]: {
+                posts: cur.posts,
+                followers: Number(p.followers ?? cur.followers),
+                following: Number(p.following ?? cur.following),
+              },
+            },
+          };
+        });
+      } else if (p.kind === 'coin_decision') {
+        const id = String(p.id || '');
+        if (!id) return;
+        setDb(prev => ({
+          ...prev,
+          coinRequests: prev.coinRequests.map(r => (r.id === id ? { ...r, status: String(p.status || r.status) as CoinRequest['status'] } : r)),
+        }));
+        // A paid refund takes coins back the same way an approval adds them, and the
+        // balance line is read from the member's own row, so the number the wire
+        // carried has to land there or the wallet shows money that has gone.
+        if (p.balance !== undefined && p.balance !== null) {
+          setDb(prev => {
+            const row = prev.users.find(u => u.id === prev.meId);
+            if (!row) return prev;
+            return applyFragment(prev, { saved: [{ ...row, coins: Math.round(Number(p.balance) || 0) }] } as any);
+          });
+        }
+        void refreshList('coin-requests', { path: '/wallet/requests/list/', frag: coinRequestsFragment });
+        // 'wallet-ledger' is the key the money rows are actually mounted under, and a
+        // refund that was just paid is a ledger row as much as a status change.
+        void refreshList('wallet-ledger', { path: '/wallet/', frag: walletFragment(selfId) });
+      }
     };
 
     const refreshPage = () => {
@@ -469,6 +921,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // opens — a WSGI worker refusing it, a proxy buffering it — must not also
       // cost the reader the message itself. The fallback poll carries both lists.
       void refreshList('inbox', inboxListDef(selfId));
+      // The stream path re-pulls the graph when a follow row lands; the poll
+      // path must answer to the same rule, or a request that arrived while the
+      // stream was down announces itself without the Confirm/No buttons — the
+      // edge only reaches the cache through the session.
+      void pullSession();
     };
 
     const pollTick = () => {
@@ -497,6 +954,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       es = source;
       source.addEventListener('open', () => { errors = 0; stopPolling(); });
       source.addEventListener('notification', ev => absorb(JSON.parse((ev as MessageEvent).data)));
+      source.addEventListener('pulse', ev => pulse(JSON.parse((ev as MessageEvent).data)));
       source.addEventListener('error', () => {
         errors += 1;
         if (errors >= 3 && es === source) {
@@ -511,11 +969,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') {
         if (es) { es.close(); es = null; }
         stopPolling();
-      } else {
+        return;
+      }
+      // The seat first, then the reads. Coming back to a tab that went quiet is the one
+      // moment every call in the burst is certain to be answered with a 401 and made
+      // twice over, and a person standing at a button should not pay for that.
+      //
+      // But the re-read happens whether or not the seat answers. A `primeSession` that
+      // rejected used to end the chain here, and with it `open()`: the wire stayed shut,
+      // so every tally that moved after the tab woke went unseen until a manual reload —
+      // which is the "live updates stopped after a few minutes" the reader feels.
+      void primeSession().catch(() => undefined).then(() => {
+        if (document.visibilityState !== 'visible') return;
         void pullBadges();
         refreshPage();
         open();
-      }
+        // The stream was shut for the whole of the sleep and no frame is replayed when it
+        // reopens, so the rows on the page are the ones the reader left behind. Every
+        // list this screen holds is re-pulled from page one, the same way the pull to
+        // refresh does it: a like or a comment that landed in the meantime arrives as a
+        // number, not only as a row. However short the sleep was, this is what runs.
+        void Promise.all([refreshHeldLists(), refreshPullers()]).catch(() => undefined);
+      });
     };
 
     open();
@@ -527,6 +1002,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [serverMode, selfId]);
+
+  /**
+   * The tray is watched beside the live line, because the tray fills three ways — the
+   * stream, the fallback poll, and the refresh that runs the moment a tab wakes — and a
+   * sound hung off one of them would go quiet for a comment that arrived by another.
+   * The stream already spoke for its own rows, so what this catches is a comment that
+   * reached the page by the slower doors.
+   */
+  const heard = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!serverMode || !selfId) { heard.current = null; return; }
+    const rows = db.notifications;
+    if (!heard.current) {
+      // The first fill is history. Nobody was watching when any of it was written, and
+      // a page that greeted every unread row with a chime would be muted by lunchtime.
+      if (rows.length) heard.current = new Set(rows.map(n => n.id));
+      return;
+    }
+    const seen = heard.current;
+    const fresh = rows.filter(n => !seen.has(n.id));
+    if (!fresh.length) return;
+    fresh.forEach(n => seen.add(n.id));
+    const now = Date.now();
+    // A tab that closed its stream while it was covered reopens it and gets one burst of
+    // everything written in its absence. Stepping away for a moment is still worth
+    // hearing about; an hour is a backlog, and a page that rings on a backlog is a page
+    // that gets muted. Only a catch-up right after the return is judged this way.
+    if (now - wokeAt.current < 8000 && wokeAt.current - hiddenAt.current > 120000) return;
+    if (!fresh.some(n => n.kind === 'comment')) return;
+    chimeNow();
+  }, [serverMode, selfId, db.notifications]);
 
   async function bootstrap() {
     try {
@@ -553,8 +1059,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         errors: err.fieldErrors,
         requestId: err.requestId || undefined,
         challenge: err.data?.challenge ? idOf(err.data.challenge) : undefined,
-        devCode: err.data?.dev_code,
         expiresIn: err.data?.expires_in ? Number(err.data.expires_in) : undefined,
+        resendIn: err.data?.resend_in === undefined ? undefined : Number(err.data.resend_in),
         emailHint: err.data?.email_hint,
         newDevice: !!err.data?.new_device,
         emailNotVerified: !!err.data?.email_not_verified,
@@ -581,18 +1087,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setServerMode(true);
     const challenge = data?.challenge ? idOf(data.challenge) : undefined;
     const expiresIn = data?.expires_in ? Number(data.expires_in) : undefined;
+    const resendIn = data?.resend_in === undefined ? undefined : Number(data.resend_in);
     if (!data?.user) {
-      return { ok: true, status: 200, challenge, expiresIn, devCode: data?.dev_code, emailHint: data?.email_hint, newDevice: !!data?.new_device };
+      return { ok: true, status: 200, challenge, expiresIn, resendIn, emailHint: data?.email_hint, newDevice: !!data?.new_device };
     }
+    // A sign-in the person just completed is the only thing that reopens the
+    // cache after a sign-out, and it has to be reopened before the session is
+    // read back, or this very request would be the one holding it shut.
+    signedOut.current = false;
     const user = await pullSession();
     setReady(true);
+    // A sign-in is the one moment the roster gains a row, so the switcher reads
+    // the list the server just wrote instead of waiting for the next page load.
+    void refreshSaved();
     return {
       ok: true,
       status: 200,
       user: user || undefined,
       challenge,
       expiresIn,
-      devCode: data.dev_code,
       emailHint: data.email_hint,
       newDevice: !!data.new_device,
       needsVerify: !!challenge,
@@ -610,7 +1123,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     return {
       challenge: data?.challenge ? idOf(data.challenge) : undefined,
-      devCode: data?.dev_code,
       expiresIn: data?.expires_in ? Number(data.expires_in) : undefined,
       detail: data?.detail,
       resendIn: data?.resend_in === undefined ? undefined : Number(data.resend_in),
@@ -651,7 +1163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const googleSignIn = async (token: { id_token?: string; demo?: { email: string; name: string; sub: string } }): Promise<AuthResult> => {
+  const googleSignIn = async (token: { id_token: string }): Promise<AuthResult> => {
     try {
       const data = await api.post('/api/auth/google/', { ...token, device_id: api.deviceId() });
       if (data?.needs_signup) {
@@ -699,14 +1211,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    signedOut.current = true;
     setDb(prev => ({ ...prev, meId: null, unread: undefined }));
     setDrawerOpen(false);
+    setSaved([]);
     forgetLists();
     if (!API_ENABLED) return;
+    // Signing out is the end of this browser's claim on the account's news.
+    void disablePush();
     try {
       await api.post('/api/auth/logout/', {});
     } catch { /* the cookie is already cleared */ }
     router.push('/login');
+  };
+
+  /**
+   * Who this browser may stand a seat up for again. The server decides: it drops
+   * any account whose session ended, so signing out, an admin lock or an expiry
+   * removes the shortcut by itself and this list can never outlive a login.
+   */
+  const refreshSaved = useCallback(async () => {
+    if (!API_ENABLED) return;
+    try {
+      const data = await api.get<any>('/api/auth/saved/');
+      setSaved(((data?.accounts || []) as any[]).map(row => ({
+        id: idOf(row.id),
+        username: row.username || '',
+        name: row.name || row.username || '',
+        avatar: row.avatar || '',
+        is_current: !!row.is_current,
+      })));
+    } catch { /* no roster is the honest answer, not an empty one */ }
+  }, []);
+
+  /**
+   * Hand the browser back to an account it already signed into. The only thing
+   * spent is the session this browser holds, and the cache is wiped first: the
+   * feed, the chats and the wallet on screen belong to the person leaving, and
+   * showing them to the person arriving is the real risk a switcher carries.
+   */
+  const switchAccount = async (id: string): Promise<AuthResult> => {
+    if (!API_ENABLED) return { ok: false, status: 0, detail: 'Local accounts are kept in this browser only.' };
+    try {
+      const data = await api.post(`/api/auth/saved/${id}/switch/`, {});
+      setDb(prev => ({
+        ...emptyDb(),
+        lang: prev.lang,
+        users: prev.users,
+        settings: prev.settings,
+      }));
+      setDrawerOpen(false);
+      forgetLists();
+      const result = await finishAuth(data);
+      router.push('/');
+      return result;
+    } catch (err) {
+      const failure = authResult(err);
+      if (failure.status === 404 || failure.status === 410) void refreshSaved();
+      return failure;
+    }
+  };
+
+  const removeSaved = async (id: string) => {
+    setSaved(prev => prev.filter(row => row.id !== id));
+    if (!API_ENABLED) return;
+    try {
+      await api.del(`/api/auth/saved/${id}/`);
+    } catch (err) {
+      void refreshSaved();
+      showToast(errText(err, 'The account could not be removed.'));
+    }
   };
 
   const updateProfile = async (patch: Record<string, any>) => {
@@ -736,18 +1310,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     const data = await api.patch<any>(`/api/profiles/${self.username}/`, toProfilePayload(patch));
-    merge({ users: [{ ...self, ...profilePatch(data) }] });
+    merge({ saved: [{ ...self, ...profilePatch(data) }] });
     // A changed photo or banner is announced by a post the server just created,
-    // so the lists that already hold a page of this author have to be re-read.
-    if ((patch.avatar && patch.avatar !== self.avatar) || (patch.cover && patch.cover !== self.cover)) {
+    // so the lists that already hold a page of this author have to be re-read —
+    // and a removed one has to be re-read for the same reason, the cached cards
+    // still carry the picture that is no longer there.
+    if ((patch.avatar !== undefined && patch.avatar !== self.avatar)
+      || (patch.cover !== undefined && patch.cover !== self.cover)) {
       forgetLists('feed');
       forgetLists('profile-posts');
+      forgetLists('profile-photos');
+      forgetLists('profile-reels');
     }
   };
 
   const requestAccountDeletion = async (confirm: string) => {
-    if (!API_ENABLED) return { detail: 'Demo accounts are kept in this browser only.' };
-    return api.post<{ challenge?: number; dev_code?: string; detail?: string }>('/api/auth/delete/request/', { confirm });
+    if (!API_ENABLED) return { detail: 'Local accounts are kept in this browser only.' };
+    return api.post<{ challenge?: number; detail?: string }>('/api/auth/delete/request/', { confirm });
   };
 
   const confirmAccountDeletion = async (challenge: number, code: string) => {
@@ -784,15 +1363,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const row = await api.get<any>(`/api/profiles/${username}/`);
       const person = mapPerson(row);
       merge({ users: [person] });
-      return {
-        person,
-        stats: {
-          posts: Number(row.posts) || 0,
-          followers: Number(row.followers) || 0,
-          following: Number(row.following) || 0,
-        },
-        locked: !!row.locked,
+      const stats = {
+        posts: Number(row.posts) || 0,
+        followers: Number(row.followers) || 0,
+        following: Number(row.following) || 0,
       };
+      // The card's totals live here, so writes this seat makes between visits
+      // can move the number on screen without waiting on another round-trip.
+      setDb(prev => ({
+        ...prev,
+        personStats: { ...(prev.personStats || {}), [username.toLowerCase()]: stats },
+      }));
+      return { person, stats, locked: !!row.locked };
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) return null;
       throw err;
@@ -859,6 +1441,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  /**
+   * The profile card reads its totals from this store, so a write this seat
+   * just made moves the number the visitor is looking at; the next profile
+   * visit re-reads the truth anyway. No entry means that card was never opened
+   * here, and the bump can wait for that visit.
+   */
+  const bumpStats = (username: string | undefined, field: 'posts' | 'followers' | 'following', delta: number) => {
+    if (!API_ENABLED || !username || !delta) return;
+    const key = username.toLowerCase();
+    setDb(prev => {
+      const cur = prev.personStats?.[key];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        personStats: { ...prev.personStats!, [key]: { ...cur, [field]: Math.max(0, cur[field] + delta) } },
+      };
+    });
+  };
+
   const addPost = async (post: Post): Promise<Post> => {
     if (!API_ENABLED) {
       setDb(prev => ({ ...prev, posts: [post, ...prev.posts] }));
@@ -871,10 +1472,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
       posts: [saved],
       reactions: reactionsOfPost(row, self ? self.id : saved.uid),
     });
+    // Every list this seat is already reading that could hold the new row gets
+    // the id at once — the feed and my profile move with the publish ring still
+    // on screen. Lists nobody is reading no-op, and the next visit re-pulls.
+    pushListRow('feed', undefined, saved.id);
+    pushListRow('feed', { following: 1 }, saved.id);
+    const mine = self?.username;
+    if (mine) {
+      pushListRow('profile-posts', { author: mine }, saved.id);
+      pushListRow('profile-photos', { author: mine, media: 'image' }, saved.id);
+      const reels = saved.media.some(m => m.type === 'video');
+      if (reels) {
+        pushListRow('profile-reels', { author: mine, media: 'video' }, saved.id);
+        pushListRow('profile-reels', { author: mine, media: 'video', order: 'views' }, saved.id);
+        pushListRow('profile-reels', { author: mine, media: 'video', order: 'oldest' }, saved.id);
+      }
+      bumpStats(mine, 'posts', 1);
+    }
     return { ...saved, kind: post.kind };
   };
 
   const updatePost = async (id: string, updates: Partial<Post>) => {
+    // Asked before the row is rewritten on screen: a campaign is still buying reach
+    // for what a moderator approved, and the server refuses this PATCH too. Throwing
+    // keeps the composer open over the draft instead of closing over a post that
+    // never saved, which is what the delete door already does.
+    if (openPromo('post', id)) {
+      throw new Error(t('promoEditHold', { what: t('dpost') }));
+    }
     const before = dbRef.current.posts.find(p => p.id === id);
     setDb(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === id ? { ...p, ...updates } : p)) }));
     if (!API_ENABLED) return;
@@ -891,12 +1516,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       merge({ posts: [mapPost(await api.patch<any>(`/api/posts/${id}/`, payload))] });
     } catch (err) {
       if (before) setDb(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === id ? before : p)) }));
-      showToast(errText(err, 'That change could not be saved.'));
+      // The refusal belongs to the screen that owns the draft: a swallowed error
+      // read as success and closed the composer over a post that never saved.
+      throw err;
     }
   };
 
   const deletePost = async (id: string) => {
+    // Asked before anything is torn out of the lists: a row still under a campaign
+    // belongs to the reach somebody paid for, and the server refuses it too. Saying
+    // it here is what saves the card from vanishing and springing back a round-trip
+    // later, and it is the same answer the demo mode has no server to be told by.
+    if (openPromo('post', id)) {
+      showToast(t('promoDeleteHold'));
+      return;
+    }
     const snapshot = dbRef.current;
+    const gone = snapshot.posts.find(p => p.id === id);
+    const self = currentMe();
+    const mine = gone && self && gone.uid === self.id ? self.username : undefined;
     setDb(prev => ({
       ...prev,
       posts: prev.posts.filter(p => p.id !== id),
@@ -905,6 +1543,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saves: prev.saves.filter(s => s.pid !== id),
       reports: prev.reports.filter(r => !(r.type === 'post' && r.targetId === id))
     }));
+    if (mine) {
+      // The lists still reading my rows lose the id now, and the counter on my
+      // card follows; both come back with the snapshot if the server refuses.
+      removeListRow('feed', undefined, id);
+      removeListRow('feed', { following: 1 }, id);
+      removeListRow('profile-posts', { author: mine }, id);
+      removeListRow('profile-photos', { author: mine, media: 'image' }, id);
+      removeListRow('profile-reels', { author: mine, media: 'video' }, id);
+      removeListRow('profile-reels', { author: mine, media: 'video', order: 'views' }, id);
+      removeListRow('profile-reels', { author: mine, media: 'video', order: 'oldest' }, id);
+      bumpStats(mine, 'posts', -1);
+    }
     if (!API_ENABLED) return;
     try {
       await api.del(`/api/posts/${id}/`);
@@ -926,19 +1576,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       text: comment.text,
     });
     const saved = mapComment(row);
-    merge({ comments: [saved] });
-    setDb(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === saved.pid ? { ...p, comments: (p.comments ?? 0) + 1 } : p)) }));
+    setDb(prev => {
+      const arrived = prev.comments.some(existing => existing.id === saved.id);
+      const next = applyFragment(prev, { comments: [saved] });
+      if (arrived) return next;
+      // One comment, one count — whether it answers another comment or sits on
+      // one picture of a multi-picture post, and whichever list shows it first.
+      return {
+        ...next,
+        posts: next.posts.map(p => (p.id === saved.pid ? moveTally(p, [saved], 1) : p)),
+      };
+    });
     return saved;
   };
 
   const deleteComment = async (id: string) => {
     const snapshot = dbRef.current;
-    setDb(prev => ({
-      ...prev,
-      comments: prev.comments.filter(c => c.id !== id && c.parentId !== id),
-      reactions: prev.reactions.filter(r => !(r.targetType === 'comment' && r.targetId === id)),
-      reports: prev.reports.filter(r => !(r.type === 'comment' && r.targetId === id))
-    }));
+    setDb(prev => {
+      // A comment takes its thread with it, so the tally moves by the rows that
+      // actually leave rather than by one.
+      const gone = prev.comments.filter(c => c.id === id || c.parentId === id);
+      const pid = gone[0]?.pid;
+      return {
+        ...prev,
+        comments: prev.comments.filter(c => c.id !== id && c.parentId !== id),
+        reactions: prev.reactions.filter(r => !(r.targetType === 'comment' && r.targetId === id)),
+        reports: prev.reports.filter(r => !(r.type === 'comment' && r.targetId === id)),
+        posts: pid
+          ? prev.posts.map(p => (p.id === pid ? moveTally(p, gone, -1) : p))
+          : prev.posts,
+      };
+    });
     if (!API_ENABLED) return;
     try {
       await api.del(`/api/comments/${id}/`);
@@ -979,6 +1647,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return db.follows.filter(f => f.following === self.id && f.status !== 'pending' && mine.has(f.follower)).map(f => f.follower);
   };
 
+  /**
+   * The one-way inbox band: everyone I follow, whether or not they follow me
+   * back. Following is the act that puts a person in MY inbox; their inbox only
+   * learns of me when a message actually crosses, or when they follow me too.
+   * People I have blocked stay out.
+   */
+  const followedIds = () => {
+    const self = currentMe();
+    if (!self) return [] as string[];
+    const blocks = new Set(db.blocks || []);
+    return db.follows
+      .filter(f => f.follower === self.id && f.status !== 'pending' && !blocks.has(f.following))
+      .map(f => f.following);
+  };
+
   const edgeOf = (followerId: string, followingId: string) =>
     dbRef.current.follows.find(f => f.follower === followerId && f.following === followingId);
 
@@ -1015,6 +1698,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
             return;
           }
         }
+        // Only an accepted edge was ever counted; withdrawing an ask moves no
+        // total on either card.
+        if (existing.status === 'accepted') {
+          bumpStats(self.username, 'following', -1);
+          bumpStats(username, 'followers', -1);
+        }
         if (existing.status === 'pending') {
           // Withdrawing the ask settles the other member's bell row server-side;
           // this reader's own counters are re-read so nothing waits on a visit
@@ -1032,6 +1721,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         try {
           const data = await api.post<any>('/api/follows/', { username });
           putEdge({ follower: self.id, following: targetId, ts: at(data?.created_at) || Date.now(), status: data?.status === 'pending' ? 'pending' : 'accepted' });
+          if (data?.status !== 'pending') {
+            bumpStats(self.username, 'following', 1);
+            bumpStats(username, 'followers', 1);
+          }
         } catch (err) {
           dropEdge(self.id, targetId);
           showToast(errText(err, 'Could not follow.'));
@@ -1067,6 +1760,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // The username rides along because the row id is only a snapshot: the
         // server answers the request that is actually standing between us.
         await api.post(`/api/follows/requests/${edge.rid}/${accept ? 'accept' : 'decline'}/`, { username: usernameOf(followerId) });
+        if (accept) {
+          // The ask became a counted edge on both cards the moment the server
+          // said yes; the screens already open move with it.
+          bumpStats(self.username, 'followers', 1);
+          bumpStats(usernameOf(followerId), 'following', 1);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
           dropEdge(followerId, self.id);
@@ -1103,6 +1802,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (API_ENABLED) {
       try {
         await api.del(`/api/follows/${username}/follower/`);
+        bumpStats(self.username, 'followers', -1);
       } catch (err) {
         putEdge(edge);
         showToast(errText(err, 'That follower could not be removed.'));
@@ -1115,7 +1815,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const myReaction = (targetType: Target, targetId: string) => {
     const self = currentMe();
     if (!self) return null;
-    return db.reactions.find(r => r.targetType === targetType && r.targetId === targetId && r.uid === self.id)?.kind || null;
+    // A tap made this session wins, because the row the server answered with may
+    // be a page old. Past that, the server's own answer rides the row itself: a
+    // fresh reload starts with no session rows at all, and the highlight used to
+    // die with them even though the reaction was sitting in the database.
+    const mine = db.reactions.find(r => r.targetType === targetType && r.targetId === targetId && r.uid === self.id)?.kind;
+    if (mine) return mine;
+    if (targetType === 'post') return db.posts.find(p => p.id === targetId)?.myReaction || null;
+    if (targetType === 'media') {
+      const [postId, position] = targetId.split('#m');
+      return db.posts.find(p => p.id === postId)?.myMediaReactions?.[Number(position)] || null;
+    }
+    return db.comments.find(c => c.id === targetId)?.myReaction || null;
   };
 
   /** Server aggregates in API mode; the demo cache counts its own reaction rows. */
@@ -1223,10 +1934,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const existing = myReaction(targetType, targetId);
     const off = existing === kind;
     const nextKind: ReactionKind | null = off ? null : kind;
-    setDb(prev => ({
+    // The row's own answer moves with the tap, so an un-reaction is not undone
+    // by the older page still wearing the reaction the reader just took off.
+    const stamp = (prev: Database, kindNow: ReactionKind | null): Database => {
+      if (targetType === 'post') {
+        return { ...prev, posts: prev.posts.map(p => (p.id === targetId ? { ...p, myReaction: kindNow || undefined } : p)) };
+      }
+      if (targetType === 'comment') {
+        return { ...prev, comments: prev.comments.map(c => (c.id === targetId ? { ...c, myReaction: kindNow || undefined } : c)) };
+      }
+      const [postId, position] = targetId.split('#m');
+      const pos = Number(position);
+      return { ...prev, posts: prev.posts.map(p => {
+        if (p.id !== postId) return p;
+        const perPhoto = { ...(p.myMediaReactions || {}) };
+        if (kindNow) perPhoto[pos] = kindNow; else delete perPhoto[pos];
+        return { ...p, myMediaReactions: perPhoto };
+      }) };
+    };
+    setDb(prev => stamp({
       ...prev,
-      reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev)
-    }));
+      reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev),
+    }, nextKind));
     if (!API_ENABLED) return;
     bumpCount(targetType, targetId, (nextKind ? 1 : 0) - (existing ? 1 : 0));
     bumpKinds(targetType, targetId, existing, nextKind);
@@ -1234,12 +1963,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (off) await api.del('/api/reactions/toggle/', { target_type: targetType, target_id: targetId });
       else await api.post('/api/reactions/', { target_type: targetType, target_id: targetId, kind });
     } catch (err) {
-      setDb(prev => ({
+      setDb(prev => stamp({
         ...prev,
         reactions: existing
           ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: existing, ts: Date.now() }]
           : mine(prev)
-      }));
+      }, existing));
       bumpCount(targetType, targetId, (existing ? 1 : 0) - (nextKind ? 1 : 0));
       bumpKinds(targetType, targetId, nextKind, existing);
       showToast(errText(err, 'Sign in to react.'));
@@ -1259,8 +1988,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(prev => ({ ...prev, saves: saved ? mine(prev) : [...mine(prev), { uid: self.id, pid, ts: Date.now() }] }));
     if (API_ENABLED) {
       try {
-        if (saved) await api.del(`/api/saved/posts/${pid}/`);
-        else await api.post('/api/saved/posts/', { post: pid });
+        if (saved) {
+          await api.del(`/api/saved/posts/${pid}/`);
+          // Un-saving takes the row off the saved shelf this seat is reading,
+          // not just out of the cache beneath it.
+          removeListRow('saved-posts', undefined, pid);
+        } else await api.post('/api/saved/posts/', { post: pid });
       } catch (err) {
         setDb(prev => ({ ...prev, saves: saved ? [...mine(prev), { uid: self.id, pid, ts: Date.now() }] : mine(prev) }));
         showToast(errText(err, 'Could not save.'));
@@ -1279,15 +2012,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === pid ? { ...p, [field]: value } : p)) }));
   };
 
-  const sharePost = async (pid: string) => {
-    // The link has already left the app by the time this is called, so a refused
-    // POST is a lost tally and nothing the reader should be told about.
-    bumpTally(pid, 'shares', 1);
-    if (!API_ENABLED) return;
+  /** Whether the share button is allowed to open at all, as the console's desk answers. */
+  const mayShare = async (pid: string): Promise<string | null> => {
+    if (!API_ENABLED) return null;
     try {
-      const data = await api.post<any>(`/api/posts/${pid}/share/`, {});
+      const data = await api.get<any>(`/api/posts/${pid}/share/`);
+      if (data?.allowed === false) return data.detail || 'Wait a moment and share again.';
+      return null;
+    } catch {
+      // A desk that will not answer is not a reason to stop a person sharing.
+      return null;
+    }
+  };
+
+  const sharePost = async (pid: string, people?: string[]) => {
+    if (!API_ENABLED) {
+      // A demo has no ledger to call a repeat, so the tally moves with the pick list.
+      bumpTally(pid, 'shares', people ? people.length : 1);
+      return;
+    }
+    // A link that left for another app is already out of the app's hands, so the
+    // number moves now and the server agrees on the next read. A share to named
+    // people is the other case: only a person this post never reached is news, so
+    // the tally waits for the answer rather than jumping and being clawed back.
+    if (!people) bumpTally(pid, 'shares', 1);
+    try {
+      const data = await api.post<any>(`/api/posts/${pid}/share/`, people ? { with: people } : {});
       settleTally(pid, 'shares', data?.share_count);
-    } catch { /* counted locally; the server will agree on the next read */ }
+    } catch { /* the link left anyway; the next read settles the number */ }
   };
 
   const countView = async (pid: string) => {
@@ -1365,8 +2117,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(prev => ({ ...prev, listingSaves: saved ? mine(prev) : [...mine(prev), { uid: self.id, lid, ts: Date.now() }] }));
     if (API_ENABLED) {
       try {
-        if (saved) await api.del(`/api/saved/listings/${lid}/`);
-        else await api.post('/api/saved/listings/', { listing: lid });
+        if (saved) {
+          await api.del(`/api/saved/listings/${lid}/`);
+          removeListRow('saved-listings', undefined, lid);
+        } else await api.post('/api/saved/listings/', { listing: lid });
       } catch (err) {
         setDb(prev => ({ ...prev, listingSaves: saved ? [...mine(prev), { uid: self.id, lid, ts: Date.now() }] : mine(prev) }));
         showToast(errText(err, 'Could not save.'));
@@ -1427,18 +2181,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch { /* the worst case is a dot that returns on reload */ }
   };
 
-  const sendMessage = async (to: string, text: string) => {
+  // `promo` is the campaign the advert was carrying the reader in from. It buys the
+  // server nothing on its own — only a message that really left the composer is
+  // counted, and only against a campaign the reach ledger says it was shown.
+  const sendMessage = async (to: string, text: string, promo?: string, replyTo?: string) => {
     const self = currentMe();
     const body = text.trim();
     if (!self || !body) return;
+    // The chip is drawn from the row this composer is answering, so the quote is
+    // on screen the moment the bubble is — not when the server hands the row back.
+    const quoted = replyTo ? dbRef.current.messages.find(m => m.id === replyTo) : undefined;
+    const card = quoted ? {
+      id: quoted.id,
+      from: quoted.from,
+      name: dbRef.current.users.find(u => u.id === quoted.from)?.name || quoted.from,
+      text: quoted.text,
+      deleted: quoted.deleted,
+    } : null;
     if (!API_ENABLED) {
       const id = uid();
-      const sent: Message = { id, from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' };
+      const sent: Message = { id, from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent', reply: card };
       setDb(prev => ({
         ...prev,
         // A receipt still waiting from an earlier session was delivered long ago.
         messages: [...prev.messages.map(m => (m.from === self.id && m.status === 'sent' ? { ...m, status: 'delivered' as const } : m)), sent],
-        notifications: [{ id: uid(), uid: to, kind: 'message', actor: self.id, text: 'sent you a message', href: `/messages/${self.username}`, ts: Date.now(), read: false }, ...prev.notifications]
+        notifications: [{ id: uid(), uid: to, kind: 'message', actor: self.id, text: 'sent you a message', href: `/messages/${self.username}`, ts: Date.now(), read: false }, ...prev.notifications],
+        // Against a server the chat door writes the campaign's own number; here the
+        // sentence leaving this composer is that same event, and a payer watching an
+        // offline build would otherwise see a chat arrive and their count not move.
+        ...(promo ? {
+          promotions: prev.promotions.map(row => (row.id !== promo ? row : { ...row, messages: (row.messages ?? 0) + 1 })),
+        } : {}),
       }));
       setTimeout(() => setDb(prev => ({
         ...prev,
@@ -1448,10 +2221,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const username = usernameOf(to);
     if (!username) return;
-    const optimistic = { id: uid(), from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' as const };
+    const optimistic = { id: uid(), from: self.id, to, text: body, ts: Date.now(), read: false, status: 'sent' as const, reply: card };
     setDb(prev => ({ ...prev, messages: [...prev.messages, optimistic] }));
     try {
-      const row = await api.post<any>(`/api/messages/${username}/`, { text: body });
+      const row = await api.post<any>(`/api/messages/${username}/`, {
+        text: body, ...(promo ? { promo } : {}), ...(replyTo ? { reply: replyTo } : {}),
+      });
       const real = mapMessage(row, self.id, to);
       setDb(prev => {
         // A live wire can beat the response to the same row. Whichever arrives
@@ -1469,6 +2244,98 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setDb(prev => ({ ...prev, messages: prev.messages.filter(m => m.id !== optimistic.id) }));
       showToast(errText(err, 'Message not sent.'));
+    }
+  };
+
+  /**
+   * Reword one of my own messages inside the editing window. The bubble keeps its
+   * place and gains an "edited" mark, and the other person's screen follows on the
+   * same wire a new message uses. Nothing is sent until the tick is pressed, so a
+   * composer closed halfway leaves the original words exactly where they were.
+   */
+  const editMessage = async (id: string, text: string): Promise<boolean> => {
+    const self = currentMe();
+    const body = text.trim();
+    if (!self || !body) return false;
+    const before = dbRef.current.messages.find(m => m.id === id);
+    if (!before) return false;
+    const stamped = { ...before, text: body, edited: Date.now() };
+    setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? stamped : m)) }));
+    if (!API_ENABLED) return true;
+    try {
+      const row = await api.patch<any>(`/api/messages/item/${id}/edit/`, { text: body });
+      const real = mapMessage(row, self.id, before.to);
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? real : m)) }));
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? before : m)) }));
+      showToast(errText(err, 'The message could not be edited.'));
+      return false;
+    }
+  };
+
+  /**
+   * Take one of my messages out of both copies of the thread. The row stays and
+   * its words go, so nobody is left looking at a gap they cannot explain.
+   */
+  const deleteMessage = async (id: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self) return false;
+    const before = dbRef.current.messages.find(m => m.id === id);
+    if (!before) return false;
+    const retracted = { ...before, text: '', deleted: true };
+    setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? retracted : m)) }));
+    if (!API_ENABLED) return true;
+    try {
+      await api.del(`/api/messages/item/${id}/delete/`);
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.map(m => (m.id === id ? before : m)) }));
+      showToast(errText(err, 'The message could not be deleted.'));
+      return false;
+    }
+  };
+
+  /**
+   * Deleting a conversation is my side only: the row leaves my inbox at once,
+   * the other member keeps theirs, and the hidden id is remembered locally so a
+   * followed person does not resurface as a suggested row. Their next message
+   * puts the thread back — that is the server's rule, and the bell that
+   * announces it re-adds the row the same way a first message does.
+   */
+  const deleteConversation = async (to: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self) return false;
+    const before = dbRef.current.messages;
+    // A deleted thread takes its unread rows out of the badge with it, so the
+    // dot moves on the click instead of waiting for the re-pull underneath.
+    const unreads = dbRef.current.messages.filter(m => m.from === to && m.to === self.id && !m.read).length;
+    setDb(prev => ({
+      ...prev,
+      messages: prev.messages.filter(m => !((m.from === self.id && m.to === to) || (m.from === to && m.to === self.id))),
+      hiddenConversations: [...(prev.hiddenConversations || []).filter(id => id !== to), to],
+      notifications: prev.notifications.filter(n => !(
+        n.kind === 'message' && n.actor === to && (n.uid === self.id || !n.uid)
+      )),
+      unread: prev.unread
+        ? { ...prev.unread, messages: Math.max(0, (prev.unread.messages || 0) - unreads) }
+        : prev.unread,
+    }));
+    removeListRow('inbox', undefined, to);
+    if (!API_ENABLED) return true;
+    const username = usernameOf(to);
+    if (!username) return false;
+    try {
+      await api.del(`/api/messages/${username}/conversation/`);
+      void pullBadges();
+      return true;
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: before, hiddenConversations: (prev.hiddenConversations || []).filter(id => id !== to) }));
+      showToast(errText(err, 'Could not delete the conversation.'));
+      void refreshList('inbox', inboxListDef(self.id));
+      // The thread came back, so whatever the badge gave up has to come back too.
+      void pullBadges();
+      return false;
     }
   };
 
@@ -1513,6 +2380,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void pullBadges();
   }, [pullBadges]);
 
+  useEffect(() => {
+    // A card's "Mark as read" button is pressed with no page in front of it, and
+    // the worker cannot do the call itself: it has no access to cookies, so it
+    // cannot carry the seat's token. The window that is open does the reading,
+    // and the bell clears without anybody navigating anywhere.
+    if (!pushSupported()) return;
+    const onRead = async (event: MessageEvent) => {
+      const username = (event.data as { read?: unknown } | null)?.read;
+      if (typeof username !== 'string' || !username) return;
+      if (!dbRef.current.users.some(u => u.username === username)) {
+        // A first message from somebody this session never met has no cached row
+        // to read, and quietly fetching the person is the only way to clear it
+        // without dragging the reader into a thread they did not ask to open.
+        const found = await loadPerson(username).catch(() => null);
+        if (!found) return;
+      }
+      void markThreadRead(username, { force: true });
+    };
+    navigator.serviceWorker.addEventListener('message', onRead);
+    return () => navigator.serviceWorker.removeEventListener('message', onRead);
+  }, [markThreadRead, loadPerson]);
+
   const addReport = async (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => {
     const self = currentMe();
     if (!self) return;
@@ -1553,19 +2442,122 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(prev => ({ ...prev, audit: [{ id: uid(), ts: Date.now(), actor: self.id, action, target, reason }, ...prev.audit] }));
   };
 
+  // A campaign with no end date is a run that goes on until the payer stops it, so an
+  // absent `ends_at` is not an expired one. Reading it as expiry is what made the
+  // "Why am I seeing this" card answer nothing on a post that was plainly advertised.
   const activePromo = (targetType: 'post' | 'listing', targetId: string) =>
-    db.promotions.find(p => p.targetType === targetType && p.targetId === targetId && p.status === 'active' && p.ends > Date.now());
+    db.promotions.find(p => p.targetType === targetType && p.targetId === targetId
+      && p.status === 'active' && (!p.ends || p.ends > Date.now()));
+
+  /**
+   * The campaign a person's own post or advert is already under, whether the desk has
+   * approved it or not. `activePromo` is a reader looking at a paid card; this is the
+   * payer looking at the promote door. A refused or finished campaign is not here —
+   * that target can be bought again.
+   */
+  const openPromo = (targetType: 'post' | 'listing', targetId: string) =>
+    db.promotions.find(p => p.targetType === targetType && p.targetId === targetId
+      && (p.status === 'pending' || p.status === 'active' || p.status === 'paused')
+      && (!p.ends || p.ends > Date.now()));
+
+  /**
+   * The grey-with-a-reason the closed features already use, for a row a campaign is
+   * holding. A moderator approved one picture and one sentence, and the audience that
+   * was bought is being shown that promise; the author editing underneath the run
+   * changes what those people see without anybody looking again. The server refuses
+   * the write, so this only saves them from opening a form they cannot save in.
+   */
+  const promoLock = (targetType: 'post' | 'listing', targetId: string): FeatureLock | null => {
+    if (!openPromo(targetType, targetId)) return null;
+    const msg = t('promoEditHold', { what: t(targetType === 'listing' ? 'dlisting' : 'dpost') });
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
+
+  /**
+   * The same grey-with-a-reason for a row the console took down.
+   *
+   * The author is the one reader left holding it, and they hold it as a reminder: the
+   * sentence standing over it says why it left the feed. Every door that would change
+   * it, or speak through it, is closed behind them on the server, so this is what keeps
+   * the card from offering a button that only answers with an error.
+   */
+  const suspensionLock = (kind: 'post' | 'listing' | 'comment', status?: string): FeatureLock | null => {
+    if (status !== 'hidden' && status !== 'removed') return null;
+    const msg = t('suspHold', { what: t(kind === 'listing' ? 'dlisting' : kind === 'comment' ? 'dcomment' : 'dpost') });
+    return {
+      msg,
+      props: {
+        'aria-disabled': true,
+        title: msg,
+        onClick: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showToast(msg);
+        },
+      },
+    };
+  };
+
+  /**
+   * The order this account still has with the desk, on any post or advert. Coins
+   * only leave the wallet when a seat approves, so 300 coins could otherwise carry
+   * two 200 coin orders and pay for both; one order at a time is what keeps a
+   * pending promise honest about the money standing behind it.
+   */
+  const pendingPromo = (): Promotion | undefined => {
+    const self = currentMe();
+    return db.promotions.find(p => p.status === 'pending' && (!self || p.uid === self.id));
+  };
 
   const promoEligible = (promo: Promotion) => {
     const self = currentMe();
     if (!self) return true;
-    if (promo.country && self.country !== promo.country) return false;
-    // Naming cities is a wall, not a preference: anyone the site never placed in one
-    // of them is outside it, including the person who left the box blank.
+    // The server already chose who this card is for, and it is the lenient judge: a
+    // person who never typed an age or a town is not held to the box they left
+    // blank. Rebuilding that wall here only hid campaigns a reader had been served —
+    // and a paid card that never appears leaves its post to turn up further down the
+    // page as an ordinary one, which is how a promotion came to look like a timeline.
+    if (promo.country && self.country && self.country !== promo.country) return false;
+    // Naming cities stays the wall it is on the server: a payer who bought Kathmandu
+    // and Bhaktapur did not buy the person whose town the site never learned.
     const names = promo.cities || [];
     if (names.length && !names.some(c => c.toLowerCase() === (self.city || '').toLowerCase())) return false;
     const age = ageFromDob(self.dob);
-    return age >= promo.ageMin && age <= promo.ageMax;
+    return !age || (age >= promo.ageMin && age <= promo.ageMax);
+  };
+
+  /**
+   * A reader answered a paid card: they opened the post, or went looking for the
+   * person who bought it. The campaign's figures are what its ledger adds up to, so
+   * this is a report rather than a write, and the tap must never wait on it. A
+   * refused one — a run that ended while the tab was open — leaves a number a beat
+   * behind, which is not a thing the reader is owed an error for.
+   */
+  const trackPromo = (promoId: string, kind: 'click' | 'profile') => {
+    if (!promoId) return;
+    if (API_ENABLED) {
+      void api.post(`/api/promotions/${promoId}/track/`, { event: kind }).catch(() => undefined);
+      return;
+    }
+    setDb(prev => ({
+      ...prev,
+      promotions: prev.promotions.map(row => row.id !== promoId ? row : {
+        ...row,
+        clicks: kind === 'click' ? row.clicks + 1 : row.clicks,
+        profileVisits: kind === 'profile' ? (row.profileVisits || 0) + 1 : row.profileVisits,
+      }),
+    }));
   };
 
   const requestPromotion = async (targetType: 'post' | 'listing', targetId: string, cfg: PromoConfig): Promise<boolean> => {
@@ -1580,6 +2572,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const pack = db.settings.packages.find(p => p.id === cfg.packageId);
     if (!pack || self.coins < pack.coins) return false;
+    // The same wall the API puts up: one order with the desk at a time. Asking here
+    // rather than at the door means a member who ticked the box before the desk
+    // answered the last order still gets told why nothing was placed.
+    if (pendingPromo()) {
+      showToast(t('promoQueueHold'));
+      return false;
+    }
     if (!API_ENABLED) {
       const now = Date.now();
       // An order is only a promise: the coins stay in the wallet and the run has no
@@ -1618,27 +2617,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cancelPromotion = async (id: string) => {
     const promo = db.promotions.find(p => p.id === id);
     if (!promo) return;
+    // Two acts wear this one button, and they settle differently. Withdrawing an order
+    // the desk never approved hands back nothing because it took nothing; ending a run
+    // that was charged spends the whole budget, and the reach it bought is not returned
+    // in coins. No door here moves money, so the answer is only ever said, not written.
+    const said = promo.status === 'pending' ? t('promoCancelled') : t('promoEndedNoRefund');
     if (!API_ENABLED) {
       const now = Date.now();
-      const paid = promo.coins;
       setDb(prev => ({
         ...prev,
         promotions: prev.promotions.map(p => (p.id === id ? { ...p, status: 'ended' as const, ends: now } : p)),
-        // Only a campaign that was actually charged gives anything back; a withdrawn
-        // order never took a coin.
-        users: paid > 0 ? prev.users.map(u => (u.id === promo.uid ? { ...u, coins: u.coins + paid } : u)) : prev.users,
-        ledger: paid > 0 ? [{ id: uid(), uid: promo.uid, delta: paid, kind: 'refund' as const, note: 'Promotion ended — unused Coins returned', ts: now }, ...prev.ledger] : prev.ledger
       }));
-      showToast(t('promoCancelled'));
+      showToast(said);
       return;
     }
     try {
       merge({ promotions: [mapPromotion(await api.post<any>(`/api/promotions/${id}/end/`, {}))] });
       await resync();
-      // A refund is a ledger row, and the history list would otherwise keep showing
-      // the page it had before the money moved.
-      forgetLists('wallet-ledger');
-      showToast(t('promoCancelled'));
+      showToast(said);
     } catch (err) {
       showToast(errText(err, 'Could not end the promotion.'));
     }
@@ -1700,8 +2696,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const login = (userId: string) => {
-    const user = db.users.find(row => row.id === userId);
-    if (user?.email) rememberGoogleAccount(user.email);
     setDb(prev => ({ ...prev, meId: userId }));
   };
 
@@ -1714,19 +2708,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const toggleSound = () => {
+    const next = !sound;
+    setSound(next);
+    if (typeof window !== 'undefined') localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+    // Turning it back on is the one moment a person wants to hear it, and the click is
+    // the gesture the browser was waiting for, so the answer arrives as the sound itself.
+    if (next) playChime();
+  };
+
   return (
     <AppContext.Provider
       value={{
-        db, setDb, me, isAdmin, isStaff, t, feature,
+        db, setDb, me, isAdmin, isStaff, t, feature, featureLock,
         addPost, updatePost, deletePost, addComment, deleteComment,
-        toggleFollow, isFollowing, followState, requestFrom, incomingRequests, acceptRequest, declineRequest, removeFollower, mutualIds,
+        toggleFollow, isFollowing, followState, requestFrom, incomingRequests, acceptRequest, declineRequest, removeFollower, mutualIds, followedIds,
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
-        sharePost, countView, blockUser, unblockUser, isBlocked, blockedIds,
-        notify, markAllRead, markRead, sendMessage, markThreadRead, addReport, logAudit,
-        requestPromotion, cancelPromotion, activePromo, promoEligible,
+        sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
+        notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead, addReport, logAudit,
+        requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, suspensionLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,
+        saved, refreshSaved, switchAccount, removeSaved,
         theme, toggleTheme,
+        sound, toggleSound,
         drawerOpen, openDrawer: () => setDrawerOpen(true), closeDrawer: () => setDrawerOpen(false),
         composerPostId,
         openComposer: (postId = null) => setComposerPostId(postId),

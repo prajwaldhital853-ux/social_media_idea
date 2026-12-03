@@ -25,6 +25,11 @@ export interface User {
   twoStep?: boolean;
   /** Email a member about new followers as well as the in-app bell. */
   notifyEmail?: boolean;
+  notifyFollowEmail?: boolean;
+  /** Email about a sign-in, or a wrong password, from a browser never used before. */
+  notifyLoginEmail?: boolean;
+  /** Quote what a message says on the push card, or name the sender and nothing more. */
+  notifyMessagePreview?: boolean;
   website?: string;
   phone?: string;
   links?: ProfileLink[];
@@ -93,7 +98,22 @@ export interface Post {
   reactionKinds?: Record<string, number>;
   /** The first people who reacted, in the order the card prints them. */
   people?: { id: string; name: string; kind: ReactionKind; me: boolean }[];
+  /** The reaction this seat itself has on the post, as the server answered it. */
+  myReaction?: ReactionKind;
+  /** The same, per photo of a multi-picture post, keyed by media position. */
+  myMediaReactions?: Record<number, ReactionKind>;
   promoted?: boolean;
+  /**
+   * Which campaign bought this row. The card is labelled from the server's own
+   * answer, so a reader whose cache never held the campaign can still count the
+   * tap they made on the advert they were actually shown.
+   */
+  promoId?: string;
+  /**
+   * The campaign card the feed placed on this row. The disclosure prints from it, so
+   * a reader whose cache never pulled the shelf still learns who bought the advert.
+   */
+  promo?: Promotion;
 }
 
 export interface Media {
@@ -101,8 +121,11 @@ export interface Media {
   src?: string;
   gen?: string;
   dur?: number;
+  w?: number;
+  h?: number;
   blobId?: string;
   likes?: number;
+  comments?: number;
   reactionKinds?: Record<string, number>;
 }
 
@@ -119,6 +142,8 @@ export interface Comment {
   notices?: Notice[];
   likes?: number;
   replies?: number;
+  /** The reaction this seat itself has on the comment, as the server answered it. */
+  myReaction?: ReactionKind;
   /** True when the commenter owns the post — the server decides it, replies included. */
   isPostAuthor?: boolean;
 }
@@ -168,6 +193,14 @@ export interface Notification {
   read: boolean;
 }
 
+export interface ChatQuote {
+  id: string;
+  from: string;
+  name: string;
+  text: string;
+  deleted?: boolean;
+}
+
 export interface Message {
   id: string;
   from: string;
@@ -179,6 +212,12 @@ export interface Message {
   status?: 'sent' | 'delivered' | 'read';
   /** Only the inbox answers this: how many messages are still unread in the thread. */
   unread?: number;
+  /** When I reworded this one. The bubble says "edited" from here, both ends see it. */
+  edited?: number;
+  /** Retracted by its sender: the row stays, its words are gone, the bubble says so. */
+  deleted?: boolean;
+  /** The row this message quotes, drawn as a chip above its own text. */
+  reply?: ChatQuote | null;
 }
 
 export interface Listing {
@@ -194,6 +233,10 @@ export interface Listing {
   status: 'active' | 'sold' | 'hidden' | 'removed';
   /** What staff have said publicly about this listing, newest first. */
   notices?: Notice[];
+  /** The server's own answer: this offer is somebody's paid advert. */
+  promoted?: boolean;
+  /** Which campaign bought this row, so a tap on the card has something to count against. */
+  promoId?: string;
   condition?: string;
   sellerName?: string;
   sellerUsername?: string;
@@ -207,14 +250,31 @@ export interface CoinRequest {
   method: 'bank' | 'qr';
   reference: string;
   screenshot?: string;
+  /** The receipt a bank hands over as a document instead of a picture. */
+  pdf?: string;
   ts: number;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'refunded';
   note?: string;
   /** The desk asked for a better screenshot and has not been answered yet. */
   proofAsked?: boolean;
   proofReason?: string;
   /** This buyer already answered an ask, so the row is waiting on the desk. */
   resubmitted?: boolean;
+  /** Approved, untouched and nobody has asked yet, so the refund button belongs here. */
+  refundable?: boolean;
+  /** The buyer asked, and those coins are locked until the desk settles it. */
+  refundRequested?: boolean;
+  refunded?: boolean;
+  /** The desk read the ask and turned it down, so the badge says so. */
+  refundRefused?: boolean;
+  /** A coin of this batch was spent, which closes the refund door for good. */
+  refundSpent?: boolean;
+  /** A promotion order is still with the desk, so no refund can be filed on top of it. */
+  refundPromoPending?: boolean;
+  /** Another purchase already holds the one refund ask this wallet is allowed. */
+  refundOtherOpen?: boolean;
+  /** Coins of this purchase the lock is holding. */
+  locked?: number;
 }
 
 export interface LedgerEntry {
@@ -247,6 +307,25 @@ export interface Promotion {
   status: 'pending' | 'active' | 'paused' | 'ended' | 'rejected';
   impressions: number;
   clicks: number;
+  /** Readers the paid card walked to the payer's own page. */
+  profileVisits?: number;
+  /** Readers who went on to actually write to the payer from this card. */
+  messages?: number;
+  /** Separate people the card was handed to, read off the reach ledger. */
+  reach?: number;
+  /** Coins per thousand showings, and per message. Absent while nothing has been charged. */
+  cpm?: number | null;
+  cpr?: number | null;
+  /** Of the readers who tapped the card, how many sent the message. */
+  conversionRate?: number | null;
+  /** Everything anybody did with the card, as a share of the showings. */
+  engagementRate?: number | null;
+  /** Against the platform's own middle. Null until the card has been seen enough to rank. */
+  quality?: 'above' | 'average' | 'below' | null;
+  /** The last time the payer moved the audience themselves. Zero means never. */
+  editedAt?: number;
+  /** The server's own line naming what the campaign advertises, for a target the page never loaded. */
+  targetLabel?: string;
 }
 
 export interface PromoPackage {
@@ -281,17 +360,29 @@ export interface Audit {
 export interface FeatureFlags {
   video: boolean;
   marketplace: boolean;
+  wallet: boolean;
+  messages: boolean;
   promotion: boolean;
   googleLogin: boolean;
-  /** A DEBUG server offers an explicitly labelled demo Google identity. */
-  googleDemo: boolean;
   facebookLogin: boolean;
   appleLogin: boolean;
+}
+
+/** The size one post is allowed to be, the console's post limits desk decides. */
+export interface PostLimits {
+  textChars: number;
+  photoCount: number;
+  photoMb: number;
+  videoCount: number;
+  videoSeconds: number;
+  videoMb: number;
 }
 
 export interface Settings {
   threshold: number;
   coinPrice: number;
+  minPurchase: number;
+  limits: PostLimits;
   bankName: string;
   bankAccount: string;
   bankHolder: string;
@@ -301,13 +392,19 @@ export interface Settings {
   categories: string[];
   /** Set when the server has a real Google OAuth app; the SPA then loads GIS. */
   googleClientId?: string;
-  demoGoogle?: { email: string; name: string; sub: string } | null;
   /**
    * The wording the console's desk writes for the first load: the sentence on
    * the card, the line under it, and the contacts below that. Empty until a seat
    * says something, because the platform's own wording is what the server sends.
+   * `shown` is the switch beside those boxes: off means the desk told the platform
+   * to show a newcomer nothing, with the lines still written behind it.
    */
-  wording?: { message?: string; tagline?: string; contact?: { label: string; value: string }[] };
+  wording?: {
+    shown?: boolean;
+    message?: string;
+    tagline?: string;
+    contact?: { label: string; value: string }[];
+  };
 }
 
 export interface Database {
@@ -315,7 +412,7 @@ export interface Database {
   posts: Post[];
   comments: Comment[];
   follows: Follow[];
-  /** User ids the signed-in account has blocked. */
+  /** User ids this seat has blocked, plus the ids of seats that blocked it — the pair is closed from both sides. */
   blocks?: string[];
   reactions: Reaction[];
   saves: Save[];
@@ -336,6 +433,14 @@ export interface Database {
   unread?: { notifications: number; messages: number };
   /** Server clock, used to price promotion windows and expiring locks. */
   serverTime?: number;
+  /**
+   * Live profile totals keyed by lowercase username. The server re-reads them
+   * on every profile visit; the seat's own writes move them between visits so
+   * the numbers answer without a refresh.
+   */
+  personStats?: Record<string, { posts: number; followers: number; following: number }>;
+  /** User ids whose threads this seat deleted from its inbox; a new message from them puts the thread back. */
+  hiddenConversations?: string[];
 }
 
 export type ThemeMode = 'light' | 'dark';

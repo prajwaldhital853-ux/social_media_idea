@@ -14,7 +14,7 @@ export default function CookiesPage() {
         {
           h: 'What we store',
           list: [
-            'exposing-demo-v1 (localStorage): the demo database — accounts, posts, comments, reactions, follows, messages, wallet and settings.',
+            'exposing-demo-v1 (localStorage): the demo database, accounts, posts, comments, reactions, follows, messages, wallet and settings.',
             'exposing-theme (localStorage): your light or dark mode choice.',
             'exposing-search-history:<user> (localStorage): your recent search terms, kept per account.',
             'exposing-media (IndexedDB): video clips you attach, stored on-device so they survive reloads.'
@@ -43,7 +43,7 @@ export default function CookiesPage() {
         },
         {
           h: 'Changes and contact',
-          paras: ['If we ever add optional cookies (for example, analytics), we will ask for consent first and update this page. Questions: support@exposing.demo.']
+          paras: ['If we ever add optional cookies (for example, analytics), we will ask for consent first and update this page. Questions: contact@exposing.online, or the Contact page linked below.']
         }
       ]}
     />

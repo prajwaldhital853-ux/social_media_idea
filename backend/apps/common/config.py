@@ -18,17 +18,37 @@ MARKETPLACE_CATEGORIES = [
     'Electronics', 'Vehicles', 'Property', 'Fashion', 'Home & Garden', 'Jobs', 'Services', 'Other',
 ]
 
-COUNTRIES = [
-    'Nepal', 'India', 'United States', 'United Kingdom', 'Australia',
-    'Japan', 'Germany', 'Other',
-]
+# The platform is Nepali, and both the profile city and the city a campaign is aimed at
+# come out of the Nepali list. A longer country box only invites a member to be written
+# out of every audience in the country.
+COUNTRIES = ['Nepal']
 
 MIN_AGE = 13
 COIN_PRICE = 10
 
-# The identity the DEBUG-only /api/auth/google/ demo branch hands back. It is not a
-# seeded account on purpose, so the button also exercises Google-completes-signup.
-DEMO_GOOGLE = {'email': 'guest@demo.test', 'name': 'Guest Demo', 'sub': 'demo-google-guest'}
+
+def coin_terms():
+    """What a Coin costs, the smallest purchase and where the rupees land.
+
+    The console's coin pricing desk owns these numbers as rows, so a price the
+    Admin saves there is the price the wallet quotes on the next load — the
+    constant below is only what a deploy answers with before the desk's table
+    exists, and with no desk row written the desk's own defaults stand.
+    """
+    try:
+        from apps.adminpanel import coins as desk
+        return desk.pricing()
+    except Exception:  # noqa: BLE001 - no settings table yet means the shipped numbers stand
+        return {
+            'coin_price': COIN_PRICE,
+            'min_purchase': 100,
+            'bank': {
+                'name': os.environ.get('EXPOSING_BANK_NAME', 'Nepal Bank Ltd'),
+                'account': os.environ.get('EXPOSING_BANK_ACCOUNT', '0120-4455-8891'),
+                'holder': os.environ.get('EXPOSING_BANK_HOLDER', 'Exposing Pvt Ltd'),
+                'qr': os.environ.get('EXPOSING_BANK_QR', ''),
+            },
+        }
 
 
 def shelf():
@@ -53,6 +73,25 @@ def package_by_id(package_id):
     return None
 
 
+def market_categories():
+    """The marketplace's shelves, as the console named them.
+
+    Platform rules owns this list, so a category added there is sellable on the next
+    page load rather than on the next deploy. The shipped eight are not thrown away
+    by the first new name, though: a desk where somebody added one shelf is not a
+    desk where the other seven were decided against. A shipped shelf only leaves the
+    picker once the console has written that exact name down and switched it off,
+    which is how the marketplace's own category door already counts a retired label.
+    """
+    try:
+        from apps.adminpanel import policy
+        named = policy.category_names()
+        written_down = {name.lower() for name in policy.category_names(active_only=False)}
+        return named + [label for label in MARKETPLACE_CATEGORIES if label.lower() not in written_down]
+    except Exception:  # noqa: BLE001 - no policy table yet means the shipped shelves stand
+        return MARKETPLACE_CATEGORIES
+
+
 def wording():
     """The first-load card the console writes: the welcome sentence, the tagline
     and the contacts under them.
@@ -69,37 +108,80 @@ def wording():
 
 
 def features():
+    """Which doors are open, as the member app reads them.
+
+    These were constants, which made "the admin can turn the marketplace off" a
+    deploy. They are the five rows on the console's features desk now, and the same
+    answer the endpoints enforce: a greyed button and a refused request come from one
+    source, so a stale tab cannot show a door the server has already shut.
+    """
     google = bool(getattr(settings, 'GOOGLE_CLIENT_ID', ''))
+    try:
+        from apps.common import features as switches
+        open_doors = switches.state()
+    except Exception:  # noqa: BLE001 - no settings table yet means every door is open
+        open_doors = {}
     return {
-        'video': True,
-        'marketplace': True,
-        'promotion': True,
+        'video': open_doors.get('video', True),
+        'marketplace': open_doors.get('marketplace', True),
+        'promotion': open_doors.get('promotion', True),
+        'wallet': open_doors.get('wallet', True),
+        'messages': open_doors.get('messages', True),
         'googleLogin': google,
-        # A DEBUG server cannot verify a real Google token, so it offers an
-        # explicitly labelled demo identity instead of a broken button.
-        'googleDemo': not google and bool(settings.DEBUG),
         'facebookLogin': os.environ.get('FACEBOOK_APP_ID', '') != '',
         'appleLogin': os.environ.get('APPLE_CLIENT_ID', '') != '',
     }
 
 
+def post_limits():
+    """The size one post is allowed to be, the post limits desk's rows.
+
+    The desk publishes these at `GET /api/limits/config/` for the composer to
+    hold a person to; the config travels with them so a composer is held to the
+    same numbers whether it read the desk or the boot payload. No desk table yet
+    means the shipped numbers stand.
+    """
+    try:
+        from apps.adminpanel import limits as desk
+        return desk.public_config()
+    except Exception:  # noqa: BLE001 - no settings table yet means the shipped numbers stand
+        return {
+            'text': {'characters': 2000},
+            'photo': {'per_post': 4, 'each_mb': 5, 'each_bytes': 5 * 1024 ** 2},
+            'video': {'per_post': 1, 'seconds': 60, 'each_mb': 150, 'each_bytes': 150 * 1024 ** 2,
+                      'store_mb': 20},
+            'server_upload_mb': 150,
+        }
+
+
+def report_threshold():
+    """The pile size the spam desk publishes, not the number the server booted with.
+
+    A desk that moved and a boot value that did not would leave the site hiding
+    content at a number nobody chose; this is the same read every other consumer
+    makes, with the shipped value standing when no settings table exists.
+    """
+    try:
+        from apps.adminpanel import spam
+        return spam.report_threshold()
+    except Exception:  # noqa: BLE001 - no settings table yet means the shipped number stands
+        return int(getattr(settings, 'EXPOSING_REPORT_THRESHOLD', 3))
+
+
 def client_config():
+    terms = coin_terms()
     return {
         'features': features(),
         'packages': shelf(),
-        'categories': MARKETPLACE_CATEGORIES,
+        'categories': market_categories(),
         'countries': COUNTRIES,
         'minAge': MIN_AGE,
-        'coinPrice': COIN_PRICE,
-        'threshold': int(getattr(settings, 'EXPOSING_REPORT_THRESHOLD', 3)),
+        'coinPrice': terms['coin_price'],
+        'minPurchase': terms['min_purchase'],
+        'limits': post_limits(),
+        'threshold': report_threshold(),
         'rateLimits': bool(getattr(settings, 'EXPOSING_RATE_LIMITS', True)),
         'googleClientId': getattr(settings, 'GOOGLE_CLIENT_ID', ''),
-        'demoGoogle': DEMO_GOOGLE if features()['googleDemo'] else None,
         'wording': wording(),
-        'bank': {
-            'name': os.environ.get('EXPOSING_BANK_NAME', 'Nepal Bank Ltd'),
-            'account': os.environ.get('EXPOSING_BANK_ACCOUNT', '0120-4455-8891'),
-            'holder': os.environ.get('EXPOSING_BANK_HOLDER', 'Exposing Pvt Ltd'),
-            'qr': os.environ.get('EXPOSING_BANK_QR', ''),
-        },
+        'bank': terms['bank'],
     }

@@ -6,19 +6,20 @@ import { Chips, More } from '@/components/List';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { ago, stamp } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { AuditLine, AuditPage } from '@/lib/types';
 
 /**
- * Contract 6.9 — the log of every staff action.
+ * Contract 6.9, the log of every staff action.
  *
  * The table itself is append-only and lives in the moderation app; this screen only
  * reads it. What it is built to answer is the question that gets asked in March about
  * January: *who* turned this off, *when*, and *what they typed as the reason*. So the
  * reason is a column of its own rather than a tooltip, the actor is named even when the
  * actor was the platform itself, and the families the contract promises to record are
- * printed with their zeroes — because "coin approvals are not logged" and "there were
+ * printed with their zeroes, because "coin approvals are not logged" and "there were
  * no coin approvals this month" look identical in an empty filter list, and the
  * difference is the whole point of an audit.
  */
@@ -75,6 +76,8 @@ export default function AuditScreen() {
     load();
   }, [load]);
 
+  useAdminEvent(['audit'], load);
+
   const older = async () => {
     if (!cursor) return;
     const mine = seq.current + 1;
@@ -94,15 +97,18 @@ export default function AuditScreen() {
     }
   };
 
-  const chips = page
-    ? [ALL, ...page.facets.families.map(item => ({ id: item.id, label: item.label, n: item.n }))]
-    : [ALL];
+  // The families come back with their own numbers; "every kind of action" adds
+  // them up so the first chip is not the one blank page.
+  const chips = [
+    { ...ALL, n: page ? page.facets.families.reduce((sum, item) => sum + item.n, 0) : null },
+    ...(page?.facets.families || []).map(item => ({ id: item.id, label: item.label, n: item.n })),
+  ];
   const missing = (page?.facets.families || []).filter(item => item.contract && item.n === 0);
 
   return (
     <ConsoleShell
       title="Audit log"
-      subtitle="Every moderation decision, warning, suspension, Coin approval and adjustment, promotion call, rule change and export this console has made — who did it, when, and the reason that was typed with it. Nothing here edits or removes a row."
+      subtitle="Every moderation decision, warning, suspension, Coin approval and adjustment, promotion call, rule change and export this console has made, who did it, when, and the reason that was typed with it. Nothing here edits or removes a row."
       actions={(
         <button type="button" className={`btn ghost${busy ? ' spinning' : ''}`} onClick={() => load()} title="Read the log again">
           {IC.refresh}<span>Refresh</span>
@@ -127,13 +133,13 @@ export default function AuditScreen() {
         <select value={actor} onChange={event => setActor(event.target.value)} aria-label="Filter by who wrote it">
           <option value="">Anyone</option>
           {(page?.facets.actors || []).map(item => (
-            <option key={item.actor} value={item.actor}>{item.actor} — {item.n}</option>
+            <option key={item.actor} value={item.actor}>{item.actor}, {item.n}</option>
           ))}
         </select>
         <select value={action} onChange={event => setAction(event.target.value)} aria-label="Filter by the exact verb">
           <option value="">Any verb</option>
           {(page?.facets.actions || []).map(item => (
-            <option key={item.action} value={item.action}>{item.action} — {item.n}</option>
+            <option key={item.action} value={item.action}>{item.action}, {item.n}</option>
           ))}
         </select>
         <label className="dates">
@@ -206,7 +212,7 @@ export default function AuditScreen() {
           <span>
             The contract names {missing.length} kind{missing.length === 1 ? '' : 's'} of action this log
             has never recorded: {missing.map(item => item.label.toLowerCase()).join(', ')}. A zero here is
-            a promise nobody has had to keep yet — not a hole in the logging.
+            a promise nobody has had to keep yet, not a hole in the logging.
           </span>
         </p>
       )}
@@ -238,7 +244,7 @@ function Entry({ row }: { row: AuditLine }) {
           <em className="coin-way">{row.family}</em>
         </td>
         <td data-label="To what" className="dim">
-          <span className="entry-note" title={row.target}>{row.target || '—'}</span>
+          <span className="entry-note" title={row.target}>{row.target || '-'}</span>
         </td>
         <td data-label="The reason on the row">
           <span className="entry-note" title={row.detail}>{row.detail || 'no reason was typed'}</span>

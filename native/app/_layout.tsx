@@ -1,0 +1,126 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { AppProvider, useApp } from '../lib/AppContext';
+import { ConfirmProvider } from '../lib/ConfirmHost';
+import { ShareProvider } from '../lib/ShareHost';
+
+/**
+ * The palette veil, kept in its own component on purpose. A cross-fade used to live
+ * beside the navigator and hold its own state, so every switch of theme handed the Stack
+ * three new renders of every mounted screen before the page had even changed colour.
+ * Here only this sheet re-renders, and the screens it covers are left alone.
+ */
+function PaletteVeil() {
+  const { booted, theme } = useApp();
+  const veil = useRef(new Animated.Value(0)).current;
+  const [shade, setShade] = useState<string | null>(null);
+  const seen = useRef<string | null>(null);
+
+  // The site hands the page from one palette to the other because every surface
+  // there carries its own background transition. React Native colours snap, so the
+  // change is dissolved instead: the sheet the reader was looking at fades out over
+  // the one they are landing on, at the 240ms the site's chrome takes.
+  useEffect(() => {
+    if (!booted) {
+      seen.current = theme.paper;
+      return undefined;
+    }
+    const from = seen.current;
+    seen.current = theme.paper;
+    if (from === null || from === theme.paper) return undefined;
+    setShade(from);
+    // A light veil, crossed quickly. Reading the page through a near-opaque sheet for a
+    // quarter of a second is what made the switch feel heavy; the colours do the change,
+    // this only hides the frame where they snap.
+    veil.setValue(0.35);
+    const run = Animated.timing(veil, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    });
+    run.start(({ finished }) => { if (finished) setShade(null); });
+    return () => run.stop();
+  }, [booted, theme.paper, veil]);
+
+  if (!shade) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { backgroundColor: shade, opacity: veil }]}
+    />
+  );
+}
+
+function Screens() {
+  const { booted, theme } = useApp();
+
+  // One options object per palette, and a screen that is not on screen stops rendering:
+  // the reels shelf, the marketplace grid and every feed card stay mounted behind the page
+  // the reader is on, and a theme or language switch used to walk all of them each time.
+  const options = useMemo(() => ({
+    headerShown: false,
+    freezeOnBlur: true,
+    contentStyle: { backgroundColor: theme.paper },
+  }), [theme.paper]);
+
+  return (
+    <View style={styles.root}>
+      {/* The native splash holds the frame until the session has been read. */}
+      {booted && (
+        // The phone site paints its page in --paper, so the app does too: a black sheet
+        // behind a light feed shows itself at the ends of the scroll and on every slide.
+        <Stack screenOptions={options}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="signup" />
+          <Stack.Screen name="forgot" />
+          <Stack.Screen name="feed" />
+          {/* `.reels-frame` is the black the shelf sits in, so the route behind it is too. */}
+          <Stack.Screen name="video" options={{ contentStyle: { backgroundColor: '#000000' } }} />
+          <Stack.Screen name="post/[id]" />
+          {/* Search is a focused page like /explore: no bars over it, the keyboard up. */}
+          <Stack.Screen name="search" />
+          <Stack.Screen name="marketplace/index" />
+          <Stack.Screen name="marketplace/[id]" />
+          <Stack.Screen name="saved" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="u/[username]/index" />
+          <Stack.Screen name="u/[username]/edit" />
+          <Stack.Screen name="u/[username]/followers" />
+          <Stack.Screen name="u/[username]/following" />
+          <Stack.Screen name="create" />
+          <Stack.Screen name="messages/index" options={{ animation: 'fade' }} />
+          <Stack.Screen name="messages/[handle]" options={{ animation: 'slide_from_right' }} />
+          {/* The wallet plates and the proof page. Coins are bought on the website, so the
+              two payment doors are gone and one door out takes their place. */}
+          <Stack.Screen name="wallet/index" />
+          <Stack.Screen name="wallet/history" />
+          <Stack.Screen name="wallet/requests" />
+          <Stack.Screen name="wallet/pay" />
+          <Stack.Screen name="wallet/promotions" />
+          <Stack.Screen name="wallet/proof/[id]" />
+        </Stack>
+      )}
+      <PaletteVeil />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: 'transparent' },
+});
+
+export default function RootLayout() {
+  return (
+    <AppProvider>
+      {/* The site hangs its dialogs off the body, not off the row that opened them. */}
+      <ShareProvider>
+        <ConfirmProvider>
+          <Screens />
+        </ConfirmProvider>
+      </ShareProvider>
+    </AppProvider>
+  );
+}

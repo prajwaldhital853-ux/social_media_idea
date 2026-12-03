@@ -15,6 +15,9 @@ class Comment(models.Model):
     text = models.TextField()
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.LIVE)
     like_count = models.PositiveIntegerField(default=0)
+    # Live replies this row has. The thread's "N replies" toggle wore a grouped
+    # join per page instead of reading this, on the busiest list on the site.
+    reply_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

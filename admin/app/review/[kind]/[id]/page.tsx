@@ -9,9 +9,10 @@ import DecisionBar from '@/components/Decision';
 import { useConfirm } from '@/components/Confirm';
 import { api } from '@/lib/api';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { ago, stamp } from '@/lib/time';
 import { useSession } from '@/lib/session';
-import { ContentKind, Decision as Verb, NoticeRow, Outcome, ReviewCase } from '@/lib/types';
+import { AsideVerb, ContentKind, Decision as Verb, NoticeRow, Outcome, ReviewCase } from '@/lib/types';
 
 const KINDS: ContentKind[] = ['post', 'comment', 'listing', 'user'];
 
@@ -65,6 +66,29 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
     if (status === 'in') load();
   }, [load, status]);
 
+  useAdminEvent(known
+    ? ['comment', 'reaction', 'post_new', 'audit', 'staff_notice']
+    : [], load, pulse => {
+    const same = (id: string | number | undefined) => id !== undefined && String(id) === params.id;
+    if (pulse.kind === 'audit') return true;
+    if (pulse.kind === 'staff_notice') {
+      return pulse.notice_kind === 'report' || pulse.route.split('?')[0].replace(/\/+$/, '') === '/reports';
+    }
+    if (pulse.kind === 'post_new') return params.kind === 'post' && same(pulse.id);
+    if (pulse.kind === 'comment') {
+      if (params.kind === 'post') return same(pulse.post_id);
+      return params.kind === 'comment'
+        && [pulse.comment_id, pulse.parent_id, ...(pulse.deleted_ids || [])].some(id => same(id));
+    }
+    if (pulse.kind === 'reaction') {
+      const target = pulse.target ?? pulse.target_type;
+      const id = pulse.id ?? pulse.target_id;
+      if (params.kind === 'comment') return target === 'comment' && same(id);
+      return params.kind === 'post' && (same(pulse.post_id) || (target === 'post' && same(id)));
+    }
+    return false;
+  });
+
   const decide = async (verb: Verb, reason: string, notice: string, audience: string) =>
     api<Outcome>(detail!.reports.length
       ? `admin/review/${detail!.reports[0].id}/decide/`
@@ -72,6 +96,28 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
       method: 'POST',
       body: { action: verb, reason, notice, audience },
     });
+
+  const standing = (detail?.notices || []).filter(notice => notice.is_live);
+
+  /** The aside's withdraw verb asks at the notices door, not the decide door:
+   * every sentence still standing on this target comes down, each one kept on
+   * the record with the seat's name beside it. */
+  const withdrawAll = async (): Promise<Outcome> => {
+    for (const notice of standing) {
+      // `tell: false`, because this is one verb over several rows: three letters
+      // about one post is three letters too many, and the line below already says
+      // what happened.
+      await api<NoticeRow>(`admin/notices/${notice.id}/withdraw/`, { method: 'POST', body: { tell: false } });
+    }
+    return {
+      action: 'withdraw', kind: detail!.kind, target: detail!.target, content: detail!.content,
+      reports_closed: 0, campaigns: [], refunded: '0', notice: null,
+      detail: `${standing.length} warning notice(s) withdrawn. The author is not told again.`,
+    };
+  };
+
+  const run = (verb: AsideVerb, reason: string, notice: string, audience: string) =>
+    (verb === 'withdraw' ? withdrawAll() : decide(verb, reason, notice, audience));
 
   const handled = (out: Outcome) => {
     setBanner({ kind: 'ok', text: out.detail });
@@ -81,7 +127,8 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
   const withdrawNotice = async (notice: NoticeRow) => {
     const sure = await confirm({
       title: 'Withdraw this notice?',
-      body: `The sentence about @${notice.about} stops showing on this ${notice.target_type}. It stays on the record, marked withdrawn, with your name on it.`,
+      body: `The sentence about @${notice.about} stops showing on this ${notice.target_type}. It stays on the record, marked withdrawn, with your name on it. `
+        + `@${notice.about} is told in their bell and at their email address that it has been taken back.`,
       confirmLabel: 'Withdraw',
       tone: 'danger',
     });
@@ -89,8 +136,8 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
     setWithdrawing(notice.id);
     setBanner(null);
     try {
-      await api(`admin/notices/${notice.id}/withdraw/`, { method: 'POST', body: {} });
-      setBanner({ kind: 'ok', text: `The notice about @${notice.about} is withdrawn. The audit row says who took it down.` });
+      const out = await api<{ detail?: string }>(`admin/notices/${notice.id}/withdraw/`, { method: 'POST', body: {} });
+      setBanner({ kind: 'ok', text: out.detail || `The notice about @${notice.about} is withdrawn. The audit row says who took it down.` });
       await load();
     } catch (err) {
       if (!noteGate(err)) setBanner({ kind: 'bad', text: (err as Error).message });
@@ -226,7 +273,7 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
                         <span>
                           <span className="record-text">
                             <b>{VERB_LABEL[entry.action] || entry.action}</b>
-                            {' — '}{entry.detail || 'no reason was written'}
+                            {', '}{entry.detail || 'no reason was written'}
                           </span>
                           <span className="record-meta">
                             {entry.actor ? `@${entry.actor}` : 'system'} · {ago(entry.at)} · {stamp(entry.at)}
@@ -244,8 +291,9 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
             <DecisionBar
               actions={detail.actions}
               permission={detail.permission}
+              standing={standing.length}
               target={detail.target}
-              run={decide}
+              run={run}
               onDone={handled}
               footnote={detail.pile.open > 0
                 ? `One click here answers all ${detail.pile.open} open report(s) on ${detail.target}, not only the one you opened.`
@@ -253,8 +301,10 @@ export default function ReviewCasePage({ params }: { params: { kind: string; id:
             />
             <p className="fineprint">
               The reason you type goes to the author, and the audit row keeps it with your name
-              beside it. Choose whether a warning is public or private. Restore and Release
-              put the thing back exactly as it was.
+              beside it. A take-down always speaks to the author alone: the row leaves every other
+              reader&apos;s view and stays on their own profile as a suspended reminder. Only the
+              warning notice on content that stayed up can be public, and that choice lives on the
+              notices desk. Restore and Release put the thing back exactly as it was.
             </p>
           </aside>
         </div>

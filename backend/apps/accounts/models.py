@@ -21,7 +21,7 @@ class User(AbstractUser):
     # delete only these rows, which is what makes it survivable as a deploy step.
     seeded = models.BooleanField(default=False)
 
-    class Meta:
+    class Meta(AbstractUser.Meta):
         # Every way in looks an address up with `email__iexact`, which Postgres
         # answers as `UPPER(email::text) = UPPER(...)`. A plain index on the column
         # cannot serve that expression, so each sign-in read the whole table; these
@@ -70,11 +70,42 @@ class DeviceTrust(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='trusted_devices')
     device_id = models.CharField(max_length=80)
     label = models.CharField(max_length=160, blank=True)
+    # What the browser handed over the last time it proved itself here. The trust
+    # answer only needs the id, but a sign-in letter has to say something a person
+    # recognises, and until now the only record of a device was 'web-4f2a9c11'.
+    last_ip = models.CharField(max_length=60, blank=True)
+    last_agent = models.CharField(max_length=300, blank=True)
     trusted_at = models.DateTimeField(auto_now_add=True)
     last_seen = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['user', 'device_id'], name='one_trust_per_user_device')]
+
+
+class SavedAccount(models.Model):
+    """One account kept on the account switcher of the browser that signed into it.
+
+    The switcher is not a second kind of login, so it stores no second kind of
+    secret: the row only says "this browser has a live seat for this account".
+    `key_hash` names the browser (the hash of a random id held in an HttpOnly,
+    path-scoped cookie), and switching spends the RefreshSession the account
+    already owns. Sign out, an admin lock and a password reset all end that
+    session, which ends the switch with it — nothing here can outlive a seat.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_accounts')
+    key_hash = models.CharField(max_length=64)
+    device_id = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['key_hash', 'user'], name='one_save_per_browser_account'),
+        ]
+        indexes = [
+            models.Index(fields=['key_hash', '-last_used_at'], name='saved_browser_recent'),
+        ]
 
 
 class EmailOTP(models.Model):
@@ -84,7 +115,11 @@ class EmailOTP(models.Model):
         ('reset', 'Password reset'), ('admin_reset', 'Staff password reset'),
     ]
 
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='otps')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='otps', null=True, blank=True)
+    # A signup is only a promise until its code is proved: the form's payload waits
+    # here rather than in a User row, so a form abandoned at the code step leaves no
+    # account behind to sign into.
+    payload = models.JSONField(null=True, blank=True)
     # A staff code is a different key than a member code: `admin_reset` has to be
     # longer than ten characters, and one door must never be able to spend the
     # other door's letter.

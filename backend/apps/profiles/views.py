@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 from apps.common.api import notice_map, person
 from apps.common.pagination import KeysetPagination
-from apps.follows.models import Follow
+from apps.follows.models import Block, Follow
 from apps.follows.suggest import suggested_accounts
 from apps.posts.services import announce_profile_change
 from apps.posts.views import visible_posts
@@ -47,7 +47,8 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = Profile
         fields = [
             'id', 'username', 'name', 'bio', 'avatar_url', 'cover_url', 'location', 'province',
-            'website', 'phone', 'links', 'verified', 'is_private', 'two_step', 'notify_email',
+            'website', 'phone', 'links', 'verified', 'is_private', 'two_step', 'notify_email', 'notify_follow_email',
+            'notify_login_email', 'notify_message_preview',
             'dob', 'country', 'city',
         ]
         read_only_fields = ['id', 'username', 'verified']
@@ -99,8 +100,9 @@ def _counts(user, viewer):
         # get the same answer: what this visitor is allowed to read. Counting
         # every live row advertised a post that the shelf below refused to
         # show — a follower-only post to a stranger, or a private account's
-        # whole shelf to somebody still waiting.
-        'posts': visible_posts(viewer).filter(author=user).count(),
+        # whole shelf to somebody still waiting. `own_taken_down` keeps that
+        # promise for the one reader whose grid also carries the reminder.
+        'posts': visible_posts(viewer, own_taken_down=True).filter(author=user).count(),
         'followers': Follow.objects.filter(followee=user, status='accepted').count(),
         'following': Follow.objects.filter(follower=user, status='accepted').count(),
     }
@@ -173,6 +175,17 @@ def user_search(request):
             Q(username__icontains=query) | Q(first_name__icontains=query)
             | Q(last_name__icontains=query) | Q(profile__display_name__icontains=query)
         )
+    if request.user.is_authenticated:
+        # A closed door is invisible from both sides: neither person in a block
+        # pair finds the other in search, no matter who holds the block.
+        blocked_pairs = Block.objects.filter(
+            Q(blocker=request.user) | Q(blocked=request.user)
+        )
+        blocked_ids = set(
+            blocked_pairs.values_list('blocked_id', flat=True)
+        ) | set(blocked_pairs.values_list('blocker_id', flat=True))
+        blocked_ids.discard(request.user.pk)
+        qs = qs.exclude(pk__in=blocked_ids)
     paginator = KeysetPagination()
     rows = paginator.paginate_queryset(qs, request)
     edges = {}

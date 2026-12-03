@@ -1,8 +1,8 @@
 from django.urls import path
 
-from . import (views_alerts, views_audit, views_coins, views_export, views_limits, views_overview,
-               views_people, views_promotions, views_review, views_safety, views_session, views_staff,
-               views_welcome)
+from . import (views_alerts, views_audit, views_bell, views_coins, views_export, views_features, views_limits,
+               views_overview, views_people, views_promotions, views_review, views_safety, views_session,
+               views_staff, views_welcome)
 
 urlpatterns = [
     path('admin/session/', views_session.admin_session),
@@ -11,7 +11,7 @@ urlpatterns = [
     path('admin/session/password/', views_session.admin_set_password),
     path('admin/session/logout/', views_session.admin_logout),
     # Contract: a seat recovers its own password here, from the address on the
-    # seat. They are named before `logout` is not required — the literal segments
+    # seat. They are named before `logout` is not required, the literal segments
     # sit beside the id routes on purpose, since none of these is a username.
     path('admin/session/forgot/', views_session.admin_forgot),
     path('admin/session/forgot/resend/', views_session.admin_forgot_resend),
@@ -19,12 +19,17 @@ urlpatterns = [
     path('admin/overview/', views_overview.admin_overview),
     path('admin/analytics/promotions/', views_overview.admin_promotion_analytics),
     path('admin/analytics/alerts/', views_overview.admin_alert_feed),
+    # Contract 6.11: the bell. Readable by any seat, which rows a seat is shown is
+    # decided per notice, by the permission the event was announced against.
+    path('admin/bell/', views_bell.bell_desk),
+    path('admin/bell/read/', views_bell.bell_read),
     path('admin/permissions/', views_staff.permission_catalog),
     path('admin/staff/', views_staff.staff_directory),
     path('admin/staff/grant/', views_staff.staff_grant),
     path('admin/staff/create/', views_staff.staff_create),
     path('admin/staff/<str:username>/', views_staff.staff_update),
     path('admin/staff/<str:username>/revoke/', views_staff.staff_revoke),
+    path('admin/staff/<str:username>/delete/', views_staff.staff_delete),
     path('admin/staff/<str:username>/reset-two-factor/', views_staff.staff_reset_two_factor),
     path('admin/review/', views_review.review_queue),
     # Contract 6.3. `case` is a literal segment listed before the id routes, so
@@ -48,6 +53,7 @@ urlpatterns = [
     path('admin/coins/desk/', views_coins.coin_desk),
     path('admin/coins/qr/', views_coins.coin_qr_upload),
     path('admin/coins/ledger/', views_coins.coin_ledger),
+    path('admin/coins/ledger/suggest/', views_coins.ledger_suggest),
     path('admin/coins/ledger/adjust/', views_coins.coin_adjust),
     path('admin/coins/<int:pk>/receipt/', views_coins.coin_proof),
     path('admin/coins/<int:pk>/receipt-link/', views_coins.coin_proof_link),
@@ -64,11 +70,13 @@ urlpatterns = [
     path('admin/people/<str:username>/clear-flags/', views_people.person_clear_flags),
     path('admin/people/<str:username>/delete/', views_people.person_delete),
     path('admin/welcome/', views_welcome.welcome_desk),
+    path('admin/welcome/mail-test/', views_welcome.welcome_mail_test),
     path('welcome/', views_welcome.welcome_public),
     # Contract 6.8. `packages` and `algorithm` are literal segments, so they are
     # listed before the id routes and stay readable as desks rather than campaigns.
     path('admin/promotions/packages/', views_promotions.package_desk),
     path('admin/promotions/algorithm/', views_promotions.algorithm_desk),
+    path('admin/promotions/health/', views_promotions.promotion_health),
     path('admin/promotions/<int:pk>/', views_promotions.promotion_detail),
     path('admin/promotions/', views_promotions.promotion_queue),
     path('admin/promotions/<int:pk>/<str:action>/', views_promotions.promotion_decide),
@@ -90,4 +98,6 @@ urlpatterns = [
     # Contract 6.10: the size of one post, and the open door the composer reads it from.
     path('admin/limits/', views_limits.limits_desk),
     path('limits/config/', views_limits.limits_config),
+    # Which doors of the site are open at all: five switches, enforced at the endpoints.
+    path('admin/features/', views_features.features_desk),
 ]

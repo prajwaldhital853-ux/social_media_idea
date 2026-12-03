@@ -12,20 +12,20 @@ import { useSession } from '@/lib/session';
 import { SettingLine, SpamConfig, SpamDesk } from '@/lib/types';
 
 /**
- * Contract 6.9 — the spam desk. How often one person may act, what an account a day
+ * Contract 6.9, the spam desk. How often one person may act, what an account a day
  * old is not allowed to do yet, which links a post may not carry, and how many
  * people have to say a post is bad before the platform takes it out of the feed
  * without waiting for a person.
  *
- * The four numbers the site already refuses requests on are marked as such, and the
- * rest are published at `GET /api/spam/config/` for the site to honour. The answer
- * that door gives is printed beside the boxes, because a limit nobody reads is a
- * number in a screen — and a save banner that promises enforcement is how a seat
- * ends up believing a rule that no view ever checks.
+ * Every number on this desk is read again by the door that answers the request, so
+ * a save moves the site within one request rather than at the next deploy. The
+ * answer that door gives is printed beside the boxes, because a limit nobody reads
+ * is a number in a screen, and a save banner that promises enforcement is how a
+ * seat ends up believing a rule that no view ever checks.
  */
 
-/** The four the site holds today, in the words this desk uses for them. */
-const ENFORCED_NOTE = 'the site refuses this at its own door today';
+/** What the desk means by a knob being live: the door refuses on this number now. */
+const ENFORCED_NOTE = 'the site refuses this at its own door';
 
 export default function SpamScreen() {
   const { noteGate } = useSession();
@@ -99,7 +99,7 @@ export default function SpamScreen() {
   return (
     <ConsoleShell
       title="Spam and auto-hide rules"
-      subtitle="How often one account may act, what a new account may not do yet, which links a post may not carry, and how many reporters pull a post out of the feed before anybody reads it — every one of them a rule you can turn without a deploy."
+      subtitle="How often one account may act, what a new account may not do yet, which links a post may not carry, and how many reporters pull a post out of the feed before anybody reads it, every one of them a rule you can turn without a deploy."
       actions={(
         <button
           type="button" className={`btn ghost${busy ? ' spinning' : ''}`}
@@ -123,8 +123,10 @@ export default function SpamScreen() {
                 <h2>The rules</h2>
                 <p>
                   A ceiling of zero switches the rule off rather than blocking everything, so the boxes
-                  say what they mean. Nothing here hides or removes a post by itself — it decides when the
-                  platform does it without waiting.
+                  say what they mean. Every one of these is answered where the request is made: a post
+                  past its ceiling, a comment past its own or a post carrying a blocked link is refused
+                  on the way in, and a pile of reporters reaches the number set here without waiting for
+                  a person.
                 </p>
               </div>
             </div>
@@ -148,10 +150,11 @@ export default function SpamScreen() {
                           </button>
                         ))}
                       </div>
+                      <p className="desk-plain">{item.help}</p>
                       <em className="desk-who">
                         {item.set
-                          ? <>turned by <b>{item.by}</b> {ago(item.at || '')} — {item.help}</>
-                          : <>never moved from the platform’s own answer — {item.help}</>}
+                          ? <>turned by <b>{item.by}</b> {ago(item.at || '')}</>
+                          : <>never moved from the platform’s own answer</>}
                       </em>
                     </div>
                   ) : (
@@ -163,11 +166,12 @@ export default function SpamScreen() {
                         data-enforced={item.enforced ? '1' : undefined}
                         onChange={event => setDraft({ ...draft, [item.key]: event.target.value.replace(/[^\d]/g, '') })}
                       />
+                      <p className="desk-plain">{item.help}</p>
                       <em className="desk-who">
                         {item.set
-                          ? <>written by <b>{item.by}</b> {ago(item.at || '')} — {item.help}</>
-                          : <>the number the site was built with, still untouched — {item.help}</>}
-                        {item.enforced && <b className="desk-live"> — {ENFORCED_NOTE}</b>}
+                          ? <>written by <b>{item.by}</b> {ago(item.at || '')}</>
+                          : <>the number the site was built with, still untouched</>}
+                        {item.enforced && <b className="desk-live">, {ENFORCED_NOTE}</b>}
                       </em>
                     </label>
                   )))}
@@ -179,7 +183,7 @@ export default function SpamScreen() {
               <p className="note row" data-autohide-off>
                 {IC.alert}
                 <span>
-                  <b>Auto-hide is off.</b> Nothing is pulled out of the feed on report counts any more —
+                  <b>Auto-hide is off.</b> Nothing is pulled out of the feed on report counts any more ,
                   every report waits for a person in the review queue, and a pile of {desk.threshold}{' '}
                   reporters on one post sits there unread until somebody opens it.
                 </span>
@@ -207,7 +211,7 @@ export default function SpamScreen() {
               <div>
                 <h2>What the site is told</h2>
                 <p>
-                  This is the answer <b>GET /api/spam/config/</b> gives with nobody signed in — the rules a
+                  This is the answer <b>GET /api/spam/config/</b> gives with nobody signed in, the rules a
                   member’s request is measured against the next time the site reads them.
                 </p>
               </div>
@@ -221,7 +225,7 @@ export default function SpamScreen() {
                     <em className="term-note">
                       {quote.auto_hide.enabled
                         ? <>on <b>{quote.auto_hide.reports}</b> distinct reporters</>
-                        : 'off — every report waits for a person'}
+                        : 'off, every report waits for a person'}
                     </em>
                   </div>
                 </li>
@@ -229,9 +233,12 @@ export default function SpamScreen() {
                   <div className="term-body">
                     <b className="term-text">A new account</b>
                     <em className="term-note">
-                      waits {quote.new_account.hold_hours} h before it may post and gets{' '}
-                      {quote.new_account.posts_per_day} posts in its first day
-                      {quote.new_account.verify_first ? ', and must verify its email first' : ''}
+                      {quote.new_account.hold_hours
+                        ? <>waits {quote.new_account.hold_hours} h before it may post</>
+                        : 'may post the moment it signs up'}
+                      {quote.new_account.posts_per_day
+                        ? <> and gets {quote.new_account.posts_per_day} posts in its first day</>
+                        : ', then posts as freely as anybody else'}
                     </em>
                   </div>
                 </li>
@@ -240,8 +247,8 @@ export default function SpamScreen() {
                     <b className="term-text">Blocked links are refused</b>
                     <em className="term-note">
                       {quote.link_block
-                        ? <>yes — {quote.blocked_links.length} domain{quote.blocked_links.length === 1 ? '' : 's'} on the list</>
-                        : 'no — the list is kept but a post is not stopped by it'}
+                        ? <>yes, {quote.blocked_links.length} domain{quote.blocked_links.length === 1 ? '' : 's'} on the list</>
+                        : 'no, the list is kept but a post is not stopped by it'}
                     </em>
                   </div>
                 </li>
@@ -293,7 +300,7 @@ export default function SpamScreen() {
               {IC.rule}
               <span>
                 A link, a word and a prohibited item are all one table, so this list is written from{' '}
-                <Link href="/policy">Platform rules</Link> — one place to decide what is not allowed, one
+                <Link href="/policy">Platform rules</Link>, one place to decide what is not allowed, one
                 audit verb to record it.
               </span>
             </p>
@@ -301,9 +308,10 @@ export default function SpamScreen() {
             <p className="panel-foot">
               {IC.alert}
               <span>
-                {desk.enforced.length} of these numbers are {ENFORCED_NOTE}. The rest are published at{' '}
-                <b>GET /api/spam/config/</b> and are only enforced once the site’s own views read that
-                door — saving them here changes what the platform promises, not yet what it refuses.
+                All {desk.enforced.length} rules here are {ENFORCED_NOTE}: the door that answers a post, a
+                comment, a follow or a sign-up reads this desk on the request itself, so a save changes
+                what a member meets within one action and a restart is not part of it. A zero on a
+                ceiling is that rule switched off, not everybody blocked.
               </span>
             </p>
           </section>

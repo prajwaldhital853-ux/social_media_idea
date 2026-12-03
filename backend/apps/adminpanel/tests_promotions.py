@@ -4,7 +4,7 @@ A campaign is different from a report or a payment slip because a decision here
 moves coins that have already been taken. So these tests count the ledger rows
 around every verb, not only the status column: approving must write nothing,
 refusing must hand back exactly the part of the run the payer never got, and a
-stop must be able to *withhold* that money when the reason is a broken rule —
+stop must be able to *withhold* that money when the reason is a broken rule ,
 which is the one place in this console where the platform keeps somebody's coins
 after ending what they bought.
 
@@ -23,12 +23,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.common.config import PACKAGE_CATALOG
-from apps.common.testutils import make_user
+from apps.common.testutils import auth_client, make_user
 from apps.marketplace.models import Listing
 from apps.moderation.models import AuditLog, Report
 from apps.notifications.models import Notification
 from apps.posts.models import Post
-from apps.promotions.models import Promotion
+from apps.promotions.models import Promotion, PromoImpression
 from apps.wallet.models import Transaction, Wallet
 
 from . import promotions
@@ -38,6 +38,7 @@ from .tests_staff import RbacTestCase
 QUEUE_URL = '/api/admin/promotions/'
 PACKAGES_URL = '/api/admin/promotions/packages/'
 ALGORITHM_URL = '/api/admin/promotions/algorithm/'
+HEALTH_URL = '/api/admin/promotions/health/'
 CONFIG_URL = '/api/promotions/config/'
 
 # 900 coins over a 30-day run, 20 days of it still unspent.
@@ -216,7 +217,9 @@ class MoneyTests(PromoTestCase):
         self.assertEqual(self.decide(self.campaign, 'reject', reason='not approved').status_code, 200)
         another = self.running(target=self.another_post())
         self.assertEqual(self.decide(another, 'stop', reason='policy issue', refund='credit').status_code, 200)
-        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(len(mail.outbox), 4, 'every decision the desk makes is answered by letter')
+        self.assertFalse([sent for sent in mail.outbox if 'approved' in sent.subject.lower()],
+                         'nothing that did not pass review arrives as an approval')
 
     def test_a_refusal_needs_the_sentence_the_payer_is_sent(self):
         out = self.decide(self.campaign, 'reject', reason='  ')
@@ -413,9 +416,8 @@ class AlgorithmTests(PromoTestCase):
     def test_the_dials_the_contract_names_are_all_on_one_desk(self):
         out = self.desk.get(ALGORITHM_URL)
         self.assertEqual(out.status_code, 200)
-        self.assertEqual(sorted(out.data['weights']),
-                         ['algo_weight_comment', 'algo_weight_follow', 'algo_weight_like',
-                          'algo_weight_save', 'algo_weight_watch'])
+        self.assertEqual(sorted(out.data['weights']), sorted(promotions.WEIGHTS),
+                         'the desk must not report a dial the console cannot turn')
         self.assertEqual(sorted(out.data['caps']), ['daily', 'gap', 'repeat'])
         self.assertIs(out.data['global_pause'], False)
         self.assertEqual(out.data['running'], 1)
@@ -436,6 +438,15 @@ class AlgorithmTests(PromoTestCase):
         self.assertEqual(public['floor'], 3)
         self.assertEqual(public['caps'], {'daily': 5, 'repeat': 2, 'gap': 6})
         self.assertIs(public['global_pause'], True)
+
+    def test_the_switch_is_reported_with_the_state_it_was_left_in(self):
+        """The one dial that flips both ways cannot be logged as the same sentence."""
+        on = self.desk.post(ALGORITHM_URL, {'promo_global_pause': '1'}, format='json')
+        off = self.desk.post(ALGORITHM_URL, {'promo_global_pause': ''}, format='json')
+        self.assertIn('pause every promotion is on', on.data['detail'].lower())
+        self.assertIn('pause every promotion is off', off.data['detail'].lower())
+        self.assertIn('is off', AuditLog.objects.filter(target='promotion reach controls')
+                      .order_by('-pk').values_list('detail', flat=True)[0].lower())
 
     def test_the_desk_writes_only_the_dials_that_were_actually_turned(self):
         self.desk.post(ALGORITHM_URL, {'algo_weight_like': '9'}, format='json')
@@ -464,7 +475,7 @@ class AlgorithmTests(PromoTestCase):
         """
         out = self.desk.post(ALGORITHM_URL, {'coin_price': '1', 'user_actions': '1'}, format='json')
         self.assertEqual(out.status_code, 400)
-        self.assertEqual(out.data['detail'], 'Nothing to save — no dial has been turned.')
+        self.assertEqual(out.data['detail'], 'Nothing to save, no dial has been turned.')
         self.assertEqual(AdminSetting.objects.filter(key='coin_price').count(), 0)
 
     def test_the_packages_cannot_be_edited_from_the_algorithm_desk_either(self):
@@ -488,7 +499,7 @@ class SeatTests(PromoTestCase):
 
     def test_a_moderator_without_the_reach_keys_is_refused_every_door_naming_the_first_one(self):
         mod = self.session('night_mod')
-        for url in (QUEUE_URL, PACKAGES_URL, ALGORITHM_URL):
+        for url in (QUEUE_URL, PACKAGES_URL, ALGORITHM_URL, HEALTH_URL):
             self.assertEqual(mod.get(url).status_code, 403, url)
         self.assertEqual(mod.get(QUEUE_URL).data['permission'], 'promotions_view')
 
@@ -522,3 +533,69 @@ class SeatTests(PromoTestCase):
         out = stranger.get(CONFIG_URL)
         self.assertEqual(out.status_code, 200)
         self.assertEqual(sorted(out.data['weights']), sorted(promotions.WEIGHTS))
+
+
+class ReachHealthTests(PromoTestCase):
+    """Contract 6.8: the desk asks, in code, whether the reach it sold is happening.
+
+    The point of this answer is that it is read from the same dials the feed obeys and
+    the same ledger that charges the payer, so it cannot hold an opinion the platform
+    disagrees with. It also sits behind the key that turns those dials: whoever is told
+    the reach is dead is the one person who can bring it back.
+    """
+
+    def test_the_answer_arrives_whole_for_the_seat_that_turns_the_dials(self):
+        out = self.desk.get(HEALTH_URL)
+        self.assertEqual(out.status_code, 200)
+        self.assertEqual(sorted(out.data), ['campaigns', 'counts', 'dial', 'ok', 'platform'])
+        self.assertTrue(out.data['ok'], 'a thin test audience is a warn, not a broken platform')
+        self.assertEqual(out.data['counts']['live'], 1)
+        self.assertEqual(out.data['dial']['page_rows'], 10, 'the page a gap has to fit inside')
+        row = out.data['campaigns'][0]
+        self.assertEqual(row['id'], self.campaign.pk)
+        self.assertEqual(row['label'], 'a reel of the new studio')
+        self.assertTrue(row['audience'], 'the payer is counted among their own audience')
+
+    def test_the_switch_that_stops_every_campaign_is_named_where_it_can_be_undone(self):
+        self.desk.post(ALGORITHM_URL, {'promo_global_pause': 'on'}, format='json')
+        out = self.desk.get(HEALTH_URL)
+        self.assertFalse(out.data['ok'])
+        self.assertIs(out.data['dial']['paused'], True)
+        line = {item['key']: item for item in out.data['platform']}['paused']
+        self.assertEqual(line['level'], 'bad')
+        self.assertIn('whole platform', line['text'])
+
+    def test_a_gap_wider_than_a_page_is_said_in_the_two_numbers_that_make_it(self):
+        self.desk.post(ALGORITHM_URL, {'promo_organic_gap': '30'}, format='json')
+        out = self.desk.get(HEALTH_URL)
+        self.assertEqual(out.data['dial']['gap'], 30)
+        self.assertTrue(out.data['ok'], 'the card still lands, so this is not a failure')
+        line = {item['key']: item for item in out.data['platform']}['gap']
+        self.assertIn('30', line['text'])
+        self.assertIn('10', line['text'])
+
+    def test_a_campaign_the_ledger_can_show_was_shown_is_not_reported_quiet(self):
+        PromoImpression.objects.create(promotion=self.campaign, viewer=self.admin,
+                                       day=timezone.now().date())
+        row = self.desk.get(HEALTH_URL).data['campaigns'][0]
+        self.assertEqual(row['served_recent'], 1)
+        self.assertNotIn('quiet', [item['key'] for item in row['checks']],
+                         'the reach was delivered, so nothing is being asked about it')
+
+    def test_a_run_whose_advert_was_taken_down_is_reported_as_a_broken_campaign(self):
+        self.subject.status = Post.Status.REMOVED
+        self.subject.save(update_fields=['status'])
+        out = self.desk.get(HEALTH_URL)
+        self.assertFalse(out.data['ok'])
+        self.assertEqual(out.data['counts']['broken'], 1)
+        row = out.data['campaigns'][0]
+        self.assertEqual(row['level'], 'bad')
+        self.assertEqual(row['checks'][0]['key'], 'hidden')
+
+    def test_the_seat_that_may_not_turn_a_dial_is_not_handed_what_the_dials_did(self):
+        out = self.session('night_mod').get(HEALTH_URL)
+        self.assertEqual(out.status_code, 403)
+        self.assertEqual(out.data['permission'], 'promotion_algorithm')
+
+    def test_a_member_reading_their_own_campaign_page_gets_no_platform_answer(self):
+        self.assertEqual(auth_client(self.author).get(HEALTH_URL).status_code, 403)

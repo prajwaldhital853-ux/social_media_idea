@@ -5,6 +5,7 @@ import AutoVideo from './AutoVideo';
 interface PostVideoProps {
   src: string;
   duration?: number;
+  ratio?: number;
   onOpen?: () => void;
   preview?: boolean;
 }
@@ -16,7 +17,7 @@ function formatTime(seconds: number) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export default function PostVideo({ src, duration, onOpen, preview = false }: PostVideoProps) {
+export default function PostVideo({ src, duration, ratio, onOpen, preview = false }: PostVideoProps) {
   if (preview) {
     return (
       <div className="post-video preview" onClick={e => { e.stopPropagation(); onOpen?.(); }}>
@@ -32,5 +33,5 @@ export default function PostVideo({ src, duration, onOpen, preview = false }: Po
       </div>
     );
   }
-  return <AutoVideo src={src} dur={duration} observe loop cover={false} onOpen={onOpen} />;
+  return <AutoVideo src={src} dur={duration} ratio={ratio} observe loop cover={false} onOpen={onOpen} />;
 }

@@ -49,6 +49,49 @@ class Post(models.Model):
         return f'{self.author.username}: {self.text[:40]}'
 
 
+class SharedPost(models.Model):
+    """One person handing one post to somebody else.
+
+    `Post.share_count` is a tally that only goes up, which is fine for the number
+    under a card and useless for a ranking: it cannot say that *this* reader is the
+    kind who sends things out, so the reach desk would have to guess. A share is the
+    strongest signal on the site short of a follow — a person puts their own name
+    behind the link — so the paid queue wants it per pair, not pooled.
+
+    The pair is the sender, the post and the person it was handed to, because sending
+    a thing to three people is three acts of name-putting-behind, while sending the
+    same thing to the same person twice is one act repeated. `with_user` is empty for
+    a link that left for another app, where there is no person on Exposing to name;
+    that hand-off is remembered once per post for the same reason.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='shared_posts')
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='shared_by')
+    with_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='shared_with_me',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', '-created_at'], name='shared_post_user_newest'),
+        ]
+        constraints = [
+            # A second copy of the same hand-off to the same person is a repeat, not
+            # news: it adds no row, so it adds no tally and no weight in the queue.
+            models.UniqueConstraint(fields=['user', 'post', 'with_user'], name='one_share_record_per_pair'),
+            models.UniqueConstraint(
+                fields=['user', 'post'], condition=models.Q(with_user__isnull=True),
+                name='one_link_share_record_per_user_post',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} shared {self.post_id}'
+
+
 class PostMedia(models.Model):
     class Kind(models.TextChoices):
         IMAGE = 'image', 'Image'
@@ -59,8 +102,14 @@ class PostMedia(models.Model):
     url = models.URLField(blank=True)
     file = models.FileField(upload_to='posts/', blank=True)
     duration = models.FloatField(null=True, blank=True)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
     like_count = models.PositiveIntegerField(default=0)
+    # How many words are still up on this picture alone. The button beside a
+    # picture wears the number, so it is stored rather than counted every time a
+    # page of cards is drawn.
+    comment_count = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ['position']

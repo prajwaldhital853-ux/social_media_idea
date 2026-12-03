@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import PostCard from '@/components/PostCard';
 import { useApp } from '@/lib/AppContext';
 import { postsFragment, useList } from '@/lib/lists';
+import { clearNew } from '@/lib/newCount';
 import { useWindowed } from '@/lib/useWindowed';
 import { canSeePost, privateIds } from '@/lib/utils';
 import { useBackClose } from '@/lib/useBackClose';
@@ -39,6 +40,39 @@ export default function Feed() {
     serverMode ? { hasMore: feed.hasMore, loading: feed.loading, load: feed.loadMore } : undefined);
   const filling = serverMode && feed.loading && posts.length === 0;
 
+  // Every arrival at Home is a fresh reading, not a replay of the ids the last
+  // visit left behind: page one is re-read while the rows on screen stay put,
+  // so a post that went live while they were away takes the top. A cold load is
+  // already a first reading, so only a return visit re-pulls here.
+  const refeed = useRef(feed.reload);
+  refeed.current = feed.reload;
+  const returned = useRef(false);
+  useEffect(() => {
+    if (!serverMode) return;
+    if (returned.current) refeed.current();
+    returned.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A post that went live while this page was open is counted on the nav icon
+  // below instead of a pill here — opening or refreshing this page is what
+  // zeroes that counter, so the arrival and the looking are paired. Keyed on the
+  // reading rather than on the tab, because a pull-and-release is a looking too:
+  // the newest rows are on screen the moment it answers, and a badge that outlives
+  // them claims news the reader has already read.
+  useEffect(() => { clearNew('feed'); }, [tab, feed.pulled]);
+
+  // A phone's back button hands this page back from the browser's own snapshot
+  // without remounting anything, so the re-pull rides on pageshow instead.
+  useEffect(() => {
+    if (!serverMode) return;
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) refeed.current();
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, [serverMode]);
+
   // Once the reader is past the first card the tab bar slides up against the
   // top bar and thins out, which is the room the posts actually need.
   const [lifted, setLifted] = useState(false);
@@ -63,22 +97,6 @@ export default function Feed() {
     if (serverMode) void feed.reload();
   });
 
-  // A horizontal swipe on the feed switches between For You and Following.
-  // The threshold is high enough that vertical scrolling never trips it.
-  const touchX = useRef(0);
-  const touchY = useRef(0);
-  const onTouchStart = (e: React.TouchEvent) => {
-    touchX.current = e.touches[0].clientX;
-    touchY.current = e.touches[0].clientY;
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const dx = e.changedTouches[0].clientX - touchX.current;
-    const dy = e.changedTouches[0].clientY - touchY.current;
-    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-    if (dx < 0 && tab === 'foryou') setFeedTab('following');
-    else if (dx > 0 && tab === 'following') setFeedTab('foryou');
-  };
-
   // A refresh is a rewrite of the whole page, not a top-up: the reader is lifted
   // to the top, the rows they were looking at are traded for the skeleton, and
   // what appears underneath is the newest page. The shell's pull-to-refresh asks
@@ -93,7 +111,7 @@ export default function Feed() {
   );
 
   return (
-    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <>
       <header className={`header home-header ${lifted ? 'lifted' : ''}`}>
         <div className="tabs" role="tablist" aria-label="Feed">
           <button type="button" role="tab" aria-selected={tab === 'foryou'} className={`tab ${tab === 'foryou' ? 'active' : ''}`} onClick={() => setFeedTab('foryou')}>{t('forYou')}</button>
@@ -120,8 +138,14 @@ export default function Feed() {
         const author = db.users.find(u => u.id === post.uid);
         return author ? <PostCard key={post.id} post={post} author={author} /> : null;
       })}
+      {!serverMode || me || feed.error || feed.loading || hasMore || !posts.length ? null : (
+        <div className="feed-empty">
+          <p>{t('keepReading')}</p>
+          <Link href="/login">{t('signIn')}</Link>
+        </div>
+      )}
       {pending && hasMore && !filling && skeleton}
       {hasMore && <div ref={sentinel} className="feed-sentinel" aria-hidden="true" />}
-    </div>
+    </>
   );
 }

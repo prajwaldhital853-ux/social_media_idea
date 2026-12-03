@@ -1,7 +1,7 @@
 """Contract 6.8 endpoints: the promotion queue, the packages and the reach dials.
 
 Three keys, because the three powers are not the same risk. `promotions_view` reads
-who paid for reach and what their campaign points at. `promotions_review` decides —
+who paid for reach and what their campaign points at. `promotions_review` decides ,
 and a refusal moves real coins back into somebody's wallet, which is the one thing
 in this console that cannot be taken back by reloading. `promotion_packages` and
 `promotion_algorithm` change what the *next* payer is sold and how the feed spends
@@ -24,7 +24,9 @@ from rest_framework.response import Response
 from apps.common.api import person
 from apps.common.pagination import KeysetPagination
 from apps.moderation.models import Report
+from apps.promotions import closing, health
 from apps.promotions.models import Promotion
+from apps.promotions.services import campaign_figures
 
 from . import promotions, rbac, review
 from .models import PromoReview
@@ -44,7 +46,7 @@ def _base():
 
 def _waiting():
     """The rows a seat has to look at: orders nothing has charged yet, plus a running
-    campaign nobody signed off — the ones the old rule let straight into the feed."""
+    campaign nobody signed off, the ones the old rule let straight into the feed."""
     return (Q(status=Promotion.Status.PENDING)
             | (Q(status=Promotion.Status.ACTIVE) & ~Q(pk__in=_signed_ids())))
 
@@ -78,7 +80,7 @@ def promotion_config(request):
     """What the member site needs to honour the dials: weights, caps, pause, packages.
 
     Open on purpose. A feed cannot rank posts against a threshold it is not allowed
-    to read, and nothing in here is a person's data — it is the shape of the ranking.
+    to read, and nothing in here is a person's data, it is the shape of the ranking.
     """
     return Response(promotions.public_config())
 
@@ -91,6 +93,9 @@ def promotion_queue(request):
     state = request.query_params.get('state') or 'waiting'
     if state not in STATES:
         return Response({'detail': f'Pick one of: {", ".join(STATES)}.'}, status=400)
+    # A campaign whose run has timed out belongs under Ended, not under Live, and
+    # the seat reading the queue is the second door that is opened on its own.
+    closing.close_expired()
     qs = _base()
     signed = _signed_ids()
     if state == 'waiting':
@@ -115,8 +120,12 @@ def promotion_queue(request):
             'promotion', '-created_at', '-id'):
         last.setdefault(item.promotion_id, item)
     tuned = promotions.algorithm()
+    # One figures read for the whole page: the ranking inside it looks at every
+    # campaign on the platform, which a row at a time would make forty scans of the
+    # same table on a queue page.
+    figures = campaign_figures(rows)
     response = paginator.get_paginated_response(
-        [promotions.row(item, last.get(item.pk), deep=True) for item in rows])
+        [promotions.row(item, last.get(item.pk), deep=True, figures=figures.get(item.pk)) for item in rows])
     response.data.update({
         'counts': _counts(),
         'state': state,
@@ -157,7 +166,7 @@ def promotion_detail(request, pk):
 @permission_classes([IsAuthenticated])
 @rbac.staff_only('promotions_review')
 def promotion_decide(request, pk, action):
-    """Approve, refuse, pause, resume or stop — the only verbs that move coins."""
+    """Approve, refuse, pause, resume or stop, the only verbs that move coins."""
     promo = _base().filter(pk=pk).first()
     if promo is None:
         return Response({'detail': 'No campaign with that id.'}, status=404)
@@ -205,3 +214,18 @@ def algorithm_desk(request):
         })
     code, body = promotions.write_algorithm(request.user, request.data)
     return Response(body, status=code)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+@rbac.staff_only('promotion_algorithm')
+def promotion_health(request):
+    """Whether paid reach can work at all, checked from the dials the feed obeys.
+
+    This prints beside the knobs a seat turns, because every reach trouble this site
+    has had was a knob set to something that quietly stops the feed choosing: a
+    platform-wide pause nobody noticed, a gap wider than a page of posts, an audience
+    band no member can answer. None of those raise an error at the feed, so the desk
+    asks the question instead and reads the same gates back.
+    """
+    return Response(health.report())

@@ -4,10 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '@/lib/AppContext';
 import { useBackClose } from '@/lib/useBackClose';
-import { COUNTRIES, safeUrl } from '@/lib/utils';
+import { countryOptions, safeUrl } from '@/lib/utils';
+import { findCity } from '@/lib/cities';
 import { checkPhoto, profileImage } from '@/lib/mediaFile';
 import { ProfileLink } from '@/lib/types';
 import Avatar from './Avatar';
+import CityPicker from './CityPicker';
+import DatePicker, { todayIso } from './DatePicker';
 import ImageCropper from './ImageCropper';
 import { IC } from '@/lib/icons';
 
@@ -118,8 +121,17 @@ export default function EditProfileModal({ onClose }: { onClose: () => void }) {
         return;
       }
     }
+    // A city that arrived before the list existed stays where it is. Anything the
+    // member types now has to be a place a payer can aim a campaign at, and a half
+    // spelling is not a quieter answer, it is no answer.
+    const untouched = city.trim() === (me?.city || '').trim();
+    const settled = findCity(city) || (untouched ? city.trim() : '');
+    if (city.trim() && !settled) {
+      setError(t('cityFromList'));
+      return;
+    }
     const patch = {
-      name: name.trim(), bio: bio.trim(), country, province: province.trim(), city: city.trim(),
+      name: name.trim(), bio: bio.trim(), country, province: province.trim(), city: settled,
       avatar: avatar || '', cover: cover || '', dob, private: isPrivate,
       phone: phone.trim(), website: website.trim(),
       links: filled.map(l => ({ label: l.label.trim() || new URL(l.url).hostname, url: (safeUrl(l.url) as string) }))
@@ -183,15 +195,15 @@ export default function EditProfileModal({ onClose }: { onClose: () => void }) {
             <textarea value={bio} maxLength={160} rows={3} onChange={e => setBio(e.target.value)} placeholder={t('bio')} />
             <small className="field-count">{bio.length}/160</small>
           </label>
-          <label className="field">
+          <div className="field">
             <span>{t('dob')}</span>
-            <input type="date" value={dob} onChange={e => setDob(e.target.value)} />
-          </label>
+            <DatePicker value={dob} max={todayIso()} onChange={setDob} />
+          </div>
           <div className="field-row">
             <label className="field">
               <span>{t('country')}</span>
               <select value={country} onChange={e => setCountry(e.target.value)}>
-                {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {countryOptions(country).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
             <label className="field">
@@ -199,10 +211,16 @@ export default function EditProfileModal({ onClose }: { onClose: () => void }) {
               <input type="text" value={province} maxLength={40} onChange={e => setProvince(e.target.value)} autoComplete="off" />
             </label>
           </div>
-          <label className="field">
+          <div className="field">
             <span>{t('city')}</span>
-            <input type="text" value={city} maxLength={40} onChange={e => setCity(e.target.value)} autoComplete="off" />
-          </label>
+            <CityPicker
+              text={city}
+              onText={setCity}
+              onPick={setCity}
+              placeholder={t('cityPick')}
+              ariaLabel={t('city')}
+            />
+          </div>
           <div className="field-row">
             <label className="field">
               <span>{t('phone')}</span>
@@ -258,7 +276,7 @@ export default function EditProfileModal({ onClose }: { onClose: () => void }) {
         <ImageCropper
           src={crop.src}
           name={crop.kind === 'avatar' ? 'avatar.jpg' : 'cover.jpg'}
-          ratio={crop.kind === 'avatar' ? 1 : 2.4}
+          ratio={crop.kind === 'avatar' ? 1 : undefined}
           round={crop.kind === 'avatar'}
           max={crop.kind === 'avatar' ? 320 : 1600}
           onCancel={stopCrop}

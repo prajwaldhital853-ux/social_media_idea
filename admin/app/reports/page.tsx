@@ -9,6 +9,7 @@ import { ActLink, Chips, More } from '@/components/List';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { ago } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { ContentKind, QueuePage, QueueRow } from '@/lib/types';
@@ -89,6 +90,10 @@ export default function ReportsPage() {
     load();
   }, [load]);
 
+  useAdminEvent(['comment', 'reaction', 'post_new', 'audit', 'staff_notice'], load, pulse =>
+    pulse.kind !== 'staff_notice' || pulse.route.split('?')[0].replace(/\/+$/, '') === '/reports',
+  );
+
   const older = async () => {
     if (!cursor) return;
     const mine = seq.current + 1;
@@ -140,7 +145,7 @@ export default function ReportsPage() {
         chips={STATES.map(item => ({
           id: item.id,
           label: item.label,
-          n: item.id === 'open' && facets ? facets.open : undefined,
+          n: facets ? facets[item.id as 'open' | 'resolved' | 'dismissed' | 'all'] : undefined,
         }))}
         value={state}
         onPick={setState}
@@ -224,7 +229,7 @@ function Case({ bucket }: { bucket: QueueRow[] }) {
   const reporters = new Set(bucket.map(row => row.reporter?.username).filter(Boolean)).size;
   const line = rep.content
     ? [rep.content.author ? `@${rep.content.author.username}` : '', rep.content.title || rep.content.text || '']
-      .filter(Boolean).join(' — ')
+      .filter(Boolean).join(', ')
     : 'deleted';
   const href = `/review/${rep.target_type}/${rep.target_id}`;
 

@@ -5,6 +5,8 @@ server asleep (so a stuck spinner is a cold start and not a bug), and which
 database is it actually talking to (so an account that vanished can be placed).
 """
 
+import logging
+
 from django.conf import settings
 from django.core.cache import caches
 from django.db import connection
@@ -60,9 +62,11 @@ def probe():
         'cache': cache,
         'email': {
             'backend': backend,
-            # Console means no member ever receives a code; the OTP-on-screen
-            # escape hatch is the only thing keeping sign-up alive.
-            'delivered': backend.startswith('smtp'),
+            # Console and locmem are sinks: nothing reaches a member. This
+            # deployment's provider is the Resend backend, which posts over 443
+            # because Render closes SMTP, so an smtp-shaped name was never the
+            # test — and it told every reader that live mail was going nowhere.
+            'delivered': not backend.startswith(('console.', 'locmem.', 'filebased.')),
             'timeout_seconds': settings.EMAIL_TIMEOUT,
         },
         'worker': {'eager': bool(settings.CELERY_TASK_ALWAYS_EAGER)},
@@ -86,12 +90,23 @@ def health(request):
 @authentication_classes([])
 @throttle_classes([])
 def ping(request):
-    """The cheapest possible yes: no query, no cache write, no disk, no clock.
+    """The cheapest possible yes: no cache write, no disk, no degraded probe.
 
     Two things ask only whether a process is listening and ask it repeatedly — a
     keep-alive cron holding a sleeping instance awake, and the browser polling
     while it waits out a cold start. Neither should put a load on the database
     just to hear a voice, and a cron that trips over a degraded probe would fall
     silent and let the instance sleep anyway, so this answers 200 unconditionally.
+
+    It also carries the clock, because it is the only door in this deployment
+    that somebody outside the app already opens on a schedule: a timed campaign
+    that has run out gets closed here, and the payer is told. That is one indexed
+    read of rows that are almost always none, and a failure of it must never
+    cost the keep-alive its answer, so it is wrapped rather than trusted.
     """
+    try:
+        from apps.promotions.closing import close_expired
+        close_expired()
+    except Exception:  # noqa: BLE001 - the ping answers yes whatever the sweep found
+        logging.getLogger(__name__).exception('The campaign clock could not run')
     return Response({'status': 'ok'})

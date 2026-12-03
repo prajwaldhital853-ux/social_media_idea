@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.common.api import notice_map, user_reaction_map
+from apps.common.rules import word_limit_error
 from apps.posts.views import visible_posts
 
 from .models import Comment
@@ -21,7 +22,6 @@ class CommentSerializer(serializers.ModelSerializer):
     author_name = serializers.CharField(source='author.profile.display_name', read_only=True)
     author_avatar_url = serializers.CharField(source='author.profile.avatar_url', read_only=True)
     author_verified = serializers.BooleanField(source='author.profile.verified', read_only=True)
-    reply_count = serializers.SerializerMethodField()
     my_reaction = serializers.SerializerMethodField()
     is_post_author = serializers.SerializerMethodField()
     notices = serializers.SerializerMethodField()
@@ -46,6 +46,8 @@ class CommentSerializer(serializers.ModelSerializer):
         return value if value is not None else obj.replies.filter(status=Comment.Status.LIVE).count()
 
     def get_my_reaction(self, obj):
+        if self.context.get('_comment_pulse'):
+            return None
         if '_comment_reactions' not in self.context:
             self.context['_comment_reactions'] = user_reaction_map(
                 self.context.get('request'), 'comment', [obj.pk]
@@ -54,6 +56,8 @@ class CommentSerializer(serializers.ModelSerializer):
 
     def get_notices(self, obj):
         # A page fills this once; a single read asks for its own row.
+        if self.context.get('_comment_pulse'):
+            return []
         if '_comment_notices' not in self.context:
             self.context['_comment_notices'] = notice_map('comment', [obj.pk], self.context.get('request'))
         return self.context['_comment_notices'].get(str(obj.pk), [])
@@ -71,4 +75,9 @@ class CommentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Reply must belong to the same post.')
         if parent and parent.status != Comment.Status.LIVE:
             raise serializers.ValidationError('This comment is not accepting replies.')
+        # An edit that leaves the words alone is judged on the words it keeps.
+        text = attrs.get('text') if 'text' in attrs else (self.instance.text if self.instance else '')
+        too_long = word_limit_error(text or '', 'comment')
+        if too_long:
+            raise serializers.ValidationError(too_long)
         return attrs

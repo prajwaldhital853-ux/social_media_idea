@@ -11,6 +11,7 @@ import { Media } from '@/lib/types';
 import { uid, fmtDur } from '@/lib/utils';
 import { mediaFromFile } from '@/lib/mediaFile';
 import { takeCreateDraft } from '@/lib/draftMedia';
+import { goBack } from '@/lib/navStack';
 
 const PLACES = ['Kathmandu', 'Pokhara', 'Lalitpur', 'Bhaktapur', 'Chitwan', 'Butwal', 'Dharan', 'Nepalgunj'];
 const MOODS = [
@@ -23,16 +24,16 @@ const MOODS = [
   { emoji: '🎉', label: 'festive' },
   { emoji: '😴', label: 'tired' }
 ];
-const CHAR_LIMIT = 3000;
-const MAX_PHOTOS = 10;
-const MAX_VIDEOS = 3;
 /** The ring only ever reports a stage the app is really in: sent, or confirmed. */
 const PUBLISHING = 12;
 const PUBLISHED = 100;
 
 export default function CreatePostPage() {
   const router = useRouter();
-  const { me, addPost, showToast, ready } = useApp();
+  const { me, addPost, showToast, ready, db } = useApp();
+  // The console's post limits desk decides what one post may hold; the seed
+  // carries its shipped numbers until the first config answer replaces them.
+  const limits = db.settings.limits;
   const [text, setText] = useState('');
   const [media, setMedia] = useState<Media[]>([]);
   const [mood, setMood] = useState('');
@@ -47,6 +48,11 @@ export default function CreatePostPage() {
   const [upload, setUpload] = useState<{ name: string; pct: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // The send can outlast anyone's patience, so the overlay hands back an escape
+  // after a few seconds. Dismissing keeps the draft and abandons the wait; if
+  // the send still lands, the toast says so instead of a page jump.
+  const [escapable, setEscapable] = useState(false);
+  const dismissedRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -84,8 +90,8 @@ export default function CreatePostPage() {
 
   const photoCount = media.filter(m => m.type === 'image').length;
   const videoCount = media.filter(m => m.type === 'video').length;
-  const atCap = photoCount >= MAX_PHOTOS && videoCount >= MAX_VIDEOS;
-  const accept = photoCount >= MAX_PHOTOS ? 'video/*' : videoCount >= MAX_VIDEOS ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,video/*';
+  const atCap = photoCount >= limits.photoCount && videoCount >= limits.videoCount;
+  const accept = photoCount >= limits.photoCount ? 'video/*' : videoCount >= limits.videoCount ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,video/*';
 
   const attach = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -95,12 +101,12 @@ export default function CreatePostPage() {
     try {
       for (const file of Array.from(files)) {
         const video = file.type.startsWith('video/');
-        if (video && next.filter(m => m.type === 'video').length >= MAX_VIDEOS) throw new Error(`Up to ${MAX_VIDEOS} videos per post — remove a clip first.`);
-        if (!video && next.filter(m => m.type === 'image').length >= MAX_PHOTOS) throw new Error(`You can attach up to ${MAX_PHOTOS} photos.`);
+        if (video && next.filter(m => m.type === 'video').length >= limits.videoCount) throw new Error(`Up to ${limits.videoCount} videos per post, remove a clip first.`);
+        if (!video && next.filter(m => m.type === 'image').length >= limits.photoCount) throw new Error(`You can attach up to ${limits.photoCount} photos.`);
         setUpload({ name: file.name, pct: 0 });
         next.push(await mediaFromFile(file, (sent, total) => {
           setUpload({ name: file.name, pct: total > 0 ? Math.min(99, Math.round((sent / total) * 100)) : 0 });
-        }));
+        }, { photoMb: limits.photoMb, videoMb: limits.videoMb, videoSeconds: limits.videoSeconds }));
       }
       setMedia(next);
     } catch (err) {
@@ -123,7 +129,10 @@ export default function CreatePostPage() {
     }
     setPublishKind(kind);
     setError('');
+    dismissedRef.current = false;
+    setEscapable(false);
     setProgress(PUBLISHING);
+    const escapeTimer = window.setTimeout(() => setEscapable(true), 5000);
     try {
       await addPost({
         id: uid(),
@@ -137,13 +146,21 @@ export default function CreatePostPage() {
         mood: mood || undefined,
         place: place || undefined
       });
+      window.clearTimeout(escapeTimer);
+      if (dismissedRef.current) {
+        showToast(kind === 'reel' ? 'Reel published.' : 'Post published.');
+        return;
+      }
       setProgress(PUBLISHED);
       showToast(kind === 'reel' ? 'Reel published.' : 'Post published.');
       router.push('/');
     } catch (err) {
       // A post the server refused keeps its text and attachments on the screen.
+      // What the site decided is not a fault in the form, so it arrives as the
+      // same dark bar every other answer from the server arrives in.
+      window.clearTimeout(escapeTimer);
       setProgress(null);
-      setError(err instanceof Error ? err.message : 'Your post could not be published.');
+      showToast(err instanceof Error ? err.message : 'Your post could not be published.');
     }
   };
 
@@ -155,7 +172,7 @@ export default function CreatePostPage() {
     <AppShell>
       <div className="create-post-page">
         <header className="create-post-header">
-          <button type="button" className="icon-btn" aria-label="Back" onClick={() => router.back()}>{IC.back}</button>
+          <button type="button" className="icon-btn" aria-label="Back" onClick={() => goBack(router, '/')}>{IC.back}</button>
           <h1>{kind === 'reel' ? 'Create reel' : 'Create post'}</h1>
           <button type="button" className="post-btn-header" onClick={() => void publish(kind)} disabled={!canPost}>Post</button>
         </header>
@@ -199,7 +216,7 @@ export default function CreatePostPage() {
             placeholder={`What's on your mind, ${me.name.split(' ')[0]}?`}
             value={text}
             onChange={e => setText(e.target.value)}
-            maxLength={CHAR_LIMIT}
+            maxLength={limits.textChars}
             aria-label="Post caption"
             autoComplete="off"
             autoCorrect="on"
@@ -262,7 +279,7 @@ export default function CreatePostPage() {
                 <span className="addon-bubble green">{IC.img}</span>
                 <span className="addon-copy">
                   <b>Photos/videos</b>
-                  <small>{media.length ? `${photoCount}/${MAX_PHOTOS} photos · ${videoCount}/${MAX_VIDEOS} videos` : `Up to ${MAX_PHOTOS} photos + ${MAX_VIDEOS} videos`}</small>
+                  <small>{media.length ? `${photoCount}/${limits.photoCount} photos · ${videoCount}/${limits.videoCount} videos` : `Up to ${limits.photoCount} photos + ${limits.videoCount} videos`}</small>
                 </span>
                 <span className="addon-go">{IC.plus}</span>
               </button>
@@ -349,7 +366,7 @@ export default function CreatePostPage() {
         </div>
 
         <footer className="create-post-footer">
-          <span className={`char-count ${text.length > CHAR_LIMIT - 100 ? 'warning' : ''}`}>{text.length}/{CHAR_LIMIT}</span>
+          <span className={`char-count ${text.length > limits.textChars - 100 ? 'warning' : ''}`}>{text.length}/{limits.textChars}</span>
         </footer>
 
         <input
@@ -373,6 +390,15 @@ export default function CreatePostPage() {
               </div>
               <b>Publishing your {publishKind === 'reel' ? 'reel' : 'post'}…</b>
               <small>{progress < 100 ? 'Sending to your feed' : 'Published'}</small>
+              {escapable && progress < PUBLISHED && (
+                <button
+                  type="button"
+                  className="publish-dismiss"
+                  onClick={() => { dismissedRef.current = true; setProgress(null); }}
+                >
+                  Keep editing, your draft stays here
+                </button>
+              )}
             </div>
           </div>,
           document.body

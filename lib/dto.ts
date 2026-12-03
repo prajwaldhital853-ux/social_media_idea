@@ -71,6 +71,9 @@ export function mapMe(p: any): User {
     private: !!p.private,
     twoStep: p.twoStep !== false,
     notifyEmail: p.notifyEmail !== false,
+    notifyFollowEmail: p.notifyFollowEmail !== false,
+    notifyLoginEmail: p.notifyLoginEmail !== false,
+    notifyMessagePreview: p.notifyMessagePreview !== false,
     joined: at(p.joined),
     coins: Math.round(amount(p.coins)),
   };
@@ -128,7 +131,14 @@ export function mapMedia(m: any): Media {
     type: m.kind === 'video' ? 'video' : 'image',
     src: mediaUrl(m.url || m.file),
     dur: m.duration ? Number(m.duration) : undefined,
+    w: m.width ? Number(m.width) : undefined,
+    h: m.height ? Number(m.height) : undefined,
     likes: amount(m.like_count),
+    // Every comment hanging on this picture, replies and words on the picture
+    // alike, counted where the rows live so the badge is right before the
+    // thread is opened. Absent means the server said nothing, so the reader's
+    // own cached rows stand in.
+    comments: m.comment_count === undefined ? undefined : amount(m.comment_count),
   };
 }
 
@@ -137,13 +147,28 @@ export function mapMedia(m: any): Media {
  * rather than an empty array, so a card the server said nothing about keeps the
  * shape it had and prints no banner.
  */
-function mapNotices(rows: any): Notice[] | undefined {
+export function mapNotices(rows: any): Notice[] | undefined {
   if (!Array.isArray(rows) || rows.length === 0) return undefined;
   return rows.map((n: any) => ({
     id: idOf(n.id), text: n.text || '', reason: n.reason || undefined,
     by: n.by || undefined, ts: at(n.at), private: !!n.private,
     notificationId: n.notification_id == null ? undefined : idOf(n.notification_id),
   }));
+}
+
+/**
+ * The seat's per-photo reactions, with the server's blanks dropped. The answer
+ * names every photo on the post and says null for the ones this seat left
+ * alone, and a blank read as a reaction paints "You" over every photo post on
+ * the site — the summary then claims a reader who never tapped.
+ */
+function myMediaReactionMap(row: any): Record<number, ReactionKind> | undefined {
+  const perPhoto: Record<number, ReactionKind> = {};
+  for (const [position, kind] of Object.entries(row.my_media_reactions || {})) {
+    if (!kind) continue;
+    perPhoto[Number(position)] = reactionKind(kind as string);
+  }
+  return Object.keys(perPhoto).length ? perPhoto : undefined;
 }
 
 export function mapPost(row: any): Post {
@@ -162,13 +187,27 @@ export function mapPost(row: any): Post {
     activity: row.activity === 'profile' || row.activity === 'cover' ? row.activity : undefined,
     audience: row.audience === 'followers' ? 'followers' : 'public',
     likes: amount(row.like_count),
+    // The number the post keeps for itself. A reply the reader wrote and a word
+    // left on one picture of a multi-picture post are both comments, so the
+    // server has already folded both in: one comment, one count, wherever read.
     comments: amount(row.comment_count),
     shares: amount(row.share_count),
     views: amount(row.views),
     reactionKinds: row.reaction_kinds || undefined,
     people: (row.reaction_people || []).map((p: any) => ({ id: idOf(p.id), name: p.name, kind: reactionKind(p.kind), me: !!p.me })),
+    // Whose reaction was theirs is the one fact a signed-out page never gets and
+    // a signed-in page must never lose: the highlight after a reload reads this,
+    // not the session's own writes, which a refresh throws away.
+    myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
+    myMediaReactions: myMediaReactionMap(row),
     category: row.category || undefined,
     promoted: !!row.promoted,
+    // Two shapes carry the same fact: the feed's placed card names the campaign, and
+    // every other door labels the row with its id. Either one is enough to count a tap.
+    promoId: row.promo ? idOf(row.promo.id) : row.promo_id ? idOf(row.promo_id) : undefined,
+    // The card itself travels with the placed row, so the "Why am I seeing this?"
+    // line can name the audience on a tab that never pulled the campaign shelf.
+    promo: row.promo ? mapPromotion(row.promo) : undefined,
   };
 }
 
@@ -185,6 +224,7 @@ export function mapComment(row: any): Comment {
     notices: mapNotices(row.notices),
     likes: amount(row.like_count),
     replies: amount(row.reply_count),
+    myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
     isPostAuthor: !!row.is_post_author,
   };
 }
@@ -202,6 +242,8 @@ export function mapListing(row: any): Listing {
     media: images.length ? images : row.image_url ? [{ type: 'image' as const, src: mediaUrl(row.image_url) }] : [],
     ts: at(row.created_at),
     status: row.status || 'active',
+    promoted: !!row.promoted,
+    promoId: row.promo ? idOf(row.promo.id) : undefined,
     notices: mapNotices(row.notices),
     condition: row.condition || '',
     sellerName: row.seller_name || undefined,
@@ -224,6 +266,9 @@ export function hrefOf(kind: string, targetType: string, targetId: string, actor
   // proof sits in the console queue rather than on a member screen.
   if (targetType === 'coin_request') return '/admin';
   if (targetType === 'wallet') return '/wallet';
+  // A campaign's numbers live on the payer's own list, so that is where a bell row
+  // about it goes, including the one that says the run has ended.
+  if (targetType === 'promotion') return '/wallet/promotions';
   return undefined;
 }
 
@@ -245,6 +290,7 @@ export function mapNotification(row: any): Notification {
 
 export function mapMessage(row: any, meId: string, otherId: string): Message {
   const sender = idOf(row.sender);
+  const quote = row.reply_card;
   return {
     id: idOf(row.id),
     from: sender,
@@ -253,6 +299,17 @@ export function mapMessage(row: any, meId: string, otherId: string): Message {
     ts: at(row.created_at),
     read: !!row.read_at,
     status: row.status || undefined,
+    edited: row.edited_at ? at(row.edited_at) : undefined,
+    deleted: !!row.deleted_at,
+    reply: quote
+      ? {
+        id: idOf(quote.id),
+        from: idOf(quote.sender),
+        name: quote.name || '',
+        text: quote.text || '',
+        deleted: !!quote.deleted,
+      }
+      : null,
   };
 }
 
@@ -279,6 +336,18 @@ export function mapPromotion(row: any): Promotion {
     status: row.status || 'pending',
     impressions: amount(row.impressions),
     clicks: amount(row.clicks),
+    profileVisits: amount(row.profile_visits),
+    messages: amount(row.messages),
+    reach: amount(row.reach),
+    cpm: row.cpm === null || row.cpm === undefined ? null : amount(row.cpm),
+    cpr: row.cpr === null || row.cpr === undefined ? null : amount(row.cpr),
+    conversionRate: row.conversion_rate === null || row.conversion_rate === undefined
+      ? null : amount(row.conversion_rate),
+    engagementRate: row.engagement_rate === null || row.engagement_rate === undefined
+      ? null : amount(row.engagement_rate),
+    quality: row.quality === 'above' || row.quality === 'average' || row.quality === 'below' ? row.quality : null,
+    editedAt: at(row.edited_at),
+    targetLabel: row.target_label || undefined,
   };
 }
 
@@ -328,11 +397,20 @@ export function mapCoinRequest(row: any): CoinRequest {
     method: row.method === 'bank' ? 'bank' : 'qr',
     reference: row.reference || '',
     screenshot: mediaUrl(row.screenshot_url) || undefined,
+    pdf: mediaUrl(row.pdf_url) || undefined,
     ts: at(row.created_at),
     status: row.status || 'pending',
     proofAsked: !!row.proof_asked,
     proofReason: row.proof_reason || '',
     resubmitted: !!row.resubmitted,
+    refundable: !!row.refundable,
+    refundRequested: !!row.refund_requested,
+    refunded: !!row.refunded,
+    refundRefused: !!row.refund_refused,
+    refundSpent: !!row.refund_spent,
+    refundPromoPending: !!row.refund_promo_pending,
+    refundOtherOpen: !!row.refund_other_open,
+    locked: Math.round(Number(row.locked_coins) || 0),
   };
 }
 
@@ -346,10 +424,32 @@ export function mapFollow(edge: any): Follow {
   };
 }
 
+/**
+ * The size a composer holds a clip to. The desk publishes the ceiling a member is
+ * asked to stay under and the store publishes the heaviest file it can keep, since a
+ * clip now lives in a database row a deploy cannot erase. The lower number is the
+ * only one that is true on both sides, and it saves a phone an upload that cannot
+ * finish.
+ */
+function clipMb(limits: any): number {
+  const desk = Number(limits?.video?.each_mb ?? 150);
+  const store = Number(limits?.video?.store_mb ?? 0);
+  return store > 0 ? Math.min(desk, store) : desk;
+}
+
 export function mapSettings(config: any): Settings {
   return {
     threshold: Number(config.threshold ?? 3),
     coinPrice: Number(config.coinPrice ?? 10),
+    minPurchase: Number(config.minPurchase ?? 100),
+    limits: {
+      textChars: Number(config.limits?.text?.characters ?? 2000),
+      photoCount: Number(config.limits?.photo?.per_post ?? 4),
+      photoMb: Number(config.limits?.photo?.each_mb ?? 5),
+      videoCount: Number(config.limits?.video?.per_post ?? 1),
+      videoSeconds: Number(config.limits?.video?.seconds ?? 60),
+      videoMb: clipMb(config.limits),
+    },
     bankName: config.bank?.name ?? '',
     bankAccount: config.bank?.account ?? '',
     bankHolder: config.bank?.holder ?? '',
@@ -357,9 +457,10 @@ export function mapSettings(config: any): Settings {
     features: {
       video: config.features?.video !== false,
       marketplace: config.features?.marketplace !== false,
+      wallet: config.features?.wallet !== false,
+      messages: config.features?.messages !== false,
       promotion: config.features?.promotion !== false,
       googleLogin: !!config.features?.googleLogin,
-      googleDemo: !!config.features?.googleDemo,
       facebookLogin: !!config.features?.facebookLogin,
       appleLogin: !!config.features?.appleLogin,
     },
@@ -368,9 +469,9 @@ export function mapSettings(config: any): Settings {
     })),
     categories: config.categories || [],
     googleClientId: config.googleClientId || undefined,
-    demoGoogle: config.demoGoogle || null,
     wording: config.wording && Object.keys(config.wording).length
       ? {
+        shown: config.wording.shown !== false,
         message: config.wording.message || '',
         tagline: config.wording.tagline || '',
         contact: (config.wording.contact || []).map((row: any) => ({ label: row.label || '', value: row.value || '' })),
@@ -430,10 +531,15 @@ export function toPostPayload(post: Post & { category?: string }): Record<string
 }
 
 /** Attachments the API can store: the database only accepts absolute http(s) URLs. */
-export function mediaPayload(items: Media[]): Array<{ kind: 'image' | 'video'; url: string; duration: number }> {
+export function mediaPayload(items: Media[]): Array<{ kind: 'image' | 'video'; url: string; duration: number; width?: number; height?: number }> {
   return (items || [])
     .filter(m => m.src && /^https?:/i.test(m.src))
-    .map(m => ({ kind: m.type === 'video' ? 'video' : 'image', url: m.src as string, duration: m.dur || 0 }));
+    .map(m => ({
+      kind: m.type === 'video' ? 'video' : 'image',
+      url: m.src as string,
+      duration: m.dur || 0,
+      ...(m.w && m.h ? { width: m.w, height: m.h } : {}),
+    }));
 }
 
 /**
@@ -464,6 +570,9 @@ export function profilePatch(data: any): Partial<User> {
   if (data.is_private !== undefined) patch.private = data.is_private;
   if (data.two_step !== undefined) patch.twoStep = data.two_step;
   if (data.notify_email !== undefined) patch.notifyEmail = !!data.notify_email;
+  if (data.notify_follow_email !== undefined) patch.notifyFollowEmail = !!data.notify_follow_email;
+  if (data.notify_login_email !== undefined) patch.notifyLoginEmail = !!data.notify_login_email;
+  if (data.notify_message_preview !== undefined) patch.notifyMessagePreview = !!data.notify_message_preview;
   if (data.dob !== undefined) patch.dob = data.dob || '';
   if (data.country !== undefined) patch.country = data.country || '';
   if (data.city !== undefined) patch.city = data.city || patch.city;
@@ -479,7 +588,9 @@ export function toProfilePayload(patch: Record<string, any>): Record<string, any
   const keys: Array<[string, string]> = [
     ['name', 'name'], ['bio', 'bio'], ['avatar', 'avatar_url'], ['cover', 'cover_url'],
     ['province', 'province'], ['private', 'is_private'], ['twoStep', 'two_step'],
-    ['notifyEmail', 'notify_email'],
+    ['notifyEmail', 'notify_email'], ['notifyFollowEmail', 'notify_follow_email'],
+    ['notifyLoginEmail', 'notify_login_email'],
+    ['notifyMessagePreview', 'notify_message_preview'],
     ['dob', 'dob'], ['country', 'country'], ['city', 'city'], ['website', 'website'],
     ['phone', 'phone'], ['links', 'links'],
   ];

@@ -9,6 +9,7 @@ import { useConfirm } from '@/components/Confirm';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { ago, stamp } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { PromoDetail, PromoRow } from '@/lib/types';
@@ -23,6 +24,14 @@ const STAMP: Record<string, { tone: string; label: string }> = {
 };
 
 type Verb = 'approve' | 'pause' | 'resume' | 'reject' | 'stop';
+
+/** How this card answered against the other adverts on the platform, which is the
+ *  only comparison the ledger can actually make. */
+const RANK: Record<string, { tone: string; label: string }> = {
+  above: { tone: 'good', label: 'Above the platform average' },
+  average: { tone: 'mute', label: 'At the platform average' },
+  below: { tone: 'warn', label: 'Below the platform average' },
+};
 
 /**
  * An order that has not been approved has no run to pause and no money to hand
@@ -50,11 +59,11 @@ function owed(row: PromoRow, verb: 'reject' | 'stop') {
   const coins = Number(verb === 'reject' ? row.refund_reject : row.refund_stop);
   if (!coins) {
     return verb === 'reject'
-      ? 'Refusing hands back nothing — this campaign had no unspent run to give.'
+      ? 'Refusing hands back nothing, this campaign had no unspent run to give.'
       : 'Stopping hands back nothing: this run had no end date, so nothing was unearned.';
   }
   return verb === 'reject'
-    ? `Refusing hands back ${num(coins)} coins — the part of the run they never got.`
+    ? `Refusing hands back ${num(coins)} coins, the part of the run they never got.`
     : `Stopping hands back ${num(coins)} coins, or withholds them if the reason is a broken rule.`;
 }
 
@@ -81,6 +90,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
   const [reason, setReason] = useState('');
   const [refund, setRefund] = useState<'credit' | 'withhold' | ''>('');
   const [working, setWorking] = useState(false);
+  const [mail, setMail] = useState('');
 
   const review = can('promotions_review');
 
@@ -97,6 +107,15 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
     load();
   }, [load]);
 
+  useAdminEvent(['promotion', 'staff_notice'], load, pulse => {
+    if (pulse.kind === 'promotion') return String(pulse.id) === params.id;
+    if (pulse.kind === 'staff_notice') {
+      return pulse.notice_kind === 'promotion'
+        || pulse.route.split('?')[0].replace(/\/+$/, '') === '/promotions';
+    }
+    return false;
+  });
+
   const submit = async (which: Verb) => {
     const sure = await confirm({
       title: `${which === 'approve' ? 'Sign this campaign off' : which === 'pause' ? 'Pause this campaign'
@@ -110,7 +129,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
     setWorking(true);
     setError(null);
     try {
-      const out = await api<{ detail: string; campaign: PromoRow }>(`admin/promotions/${params.id}/${which}/`, {
+      const out = await api<{ detail: string; campaign: PromoRow; mail?: string }>(`admin/promotions/${params.id}/${which}/`, {
         method: 'POST',
         body: { reason: which === 'approve' || which === 'pause' || which === 'resume' ? '' : reason.trim(), refund: which === 'stop' ? refund : '' },
       });
@@ -118,8 +137,10 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
       setReason('');
       setRefund('');
       setBanner({ kind: 'ok', text: out.detail });
+      // Same reason as the coin desk: the answer already holds the campaign in its
+      // new standing, so the screen is rewritten from it instead of emptied.
       setDetail(current => (current ? { ...current, campaign: out.campaign } : current));
-      await load();
+      setMail(out.mail || '');
     } catch (err) {
       if (!noteGate(err)) setError((err as Error).message);
     } finally {
@@ -137,7 +158,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
 
   return (
     <ConsoleShell
-      title={row ? `Campaign #${row.id} — @${row.owner}` : `Campaign #${params.id}`}
+      title={row ? `Campaign #${row.id}, @${row.owner}` : `Campaign #${params.id}`}
       subtitle={row
         ? `${row.package?.name || 'bought as a budget'} · ${row.coins} coins${row.charged ? '' : ' still in the payer’s wallet'} · ${standing!.label}`
         : 'What the coins bought, who is meant to see it, and what the seat can sign.'}
@@ -151,6 +172,12 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
       )}
     >
       <Banner banner={banner} />
+
+      {mail && (
+        <p className="note row" data-mail>
+          <span>{mail}</span>
+        </p>
+      )}
 
       {!detail && !error && (
         <div className="skeleton-stack">
@@ -186,7 +213,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
                 <li><span>Ordered</span><b>{stamp(row.created_at)}</b></li>
                 <li><span>Coins taken</span>
                   <b data-charged={row.charged ? 'yes' : 'no'}>
-                    {row.charged ? stamp(row.starts_at || row.created_at) : 'not yet — waiting on a seat'}
+                    {row.charged ? stamp(row.starts_at || row.created_at) : 'not yet, waiting on a seat'}
                   </b>
                 </li>
                 <li><span>Ends</span>
@@ -196,7 +223,38 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
                 <li><span>People reached</span><b>{row.people === null ? 'not counted' : num(row.people)}</b></li>
                 <li><span>Reach bought</span><b>{row.reach_bought ? `${num(row.reach_bought)} people` : 'nothing promised'}</b></li>
                 <li><span>Clicks</span><b>{num(row.clicks)}</b></li>
+                <li><span>Profile visits</span><b>{num(row.profile_visits)}</b></li>
+                {/* The only number on this list a payer would call a result: a chat
+                    the advert walked somebody into, and a sentence they sent. */}
+                <li><span>Messages sent</span><b>{num(row.messages)}</b></li>
                 <li><span>Standing</span><b><span className={`pill ${standing.tone}`}>{standing.label}</span></b></li>
+              </ul>
+            </Section>
+
+            <Section title="What the answers cost">
+              <ul className="promo-facts" data-rates>
+                <li><span>Cost per thousand (CPM)</span>
+                  <b>{row.cpm === null ? (row.charged ? 'nobody has seen it yet' : 'no coins taken yet') : `${num(row.cpm)} coins`}</b>
+                </li>
+                <li><span>Cost per message (CPR)</span>
+                  <b>{row.cpr === null ? `${num(row.messages)} messages so far` : `${num(row.cpr)} coins`}</b>
+                </li>
+                <li><span>Tap to message</span>
+                  <b>{row.conversion_rate === null ? 'nobody tapped through yet' : `${row.conversion_rate}%`}</b>
+                </li>
+                <li><span>Engagement rate</span>
+                  <b>{row.engagement_rate === null ? 'nobody saw it yet' : `${row.engagement_rate}%`}</b>
+                </li>
+                <li><span>Quality ranking</span>
+                  <b>
+                    {RANK[row.quality || '']
+                      ? <span className={`pill ${RANK[row.quality || ''].tone}`}>{RANK[row.quality || ''].label}</span>
+                      : 'too few showings to rank'}
+                  </b>
+                </li>
+                <li><span>Last edit by the payer</span>
+                  <b>{row.edited_at ? `${ago(row.edited_at)} (${stamp(row.edited_at)})` : 'audience never changed'}</b>
+                </li>
               </ul>
             </Section>
 
@@ -209,7 +267,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
                       <b>{detail.campaign.pile.open}</b> open report(s) from{' '}
                       <b>{detail.campaign.pile.reporters}</b> people
                       {detail.campaign.pile.reasons.length
-                        ? <> — {detail.campaign.pile.reasons.map(item => `${item.reason} ×${item.n}`).join(', ')}</>
+                        ? <>, {detail.campaign.pile.reasons.map(item => `${item.reason} ×${item.n}`).join(', ')}</>
                         : null}
                     </span>
                   </p>
@@ -252,13 +310,13 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
             {row.status === 'draft' ? (
               <p className="note row" data-unpaid>
                 {IC.alert}
-                <span>A draft has not been paid for — there are no coins here to approve or hand back.</span>
+                <span>A draft has not been paid for, there are no coins here to approve or hand back.</span>
               </p>
             ) : row.status === 'ended' || row.status === 'rejected' ? (
               <div className="verdict" data-record>
                 <p className="verdict-line">
                   {IC.check}
-                  <span><b>{row.review?.label || row.status_label}</b> — {row.review?.reason || 'no sentence was written'}</span>
+                  <span><b>{row.review?.label || row.status_label}</b>, {row.review?.reason || 'no sentence was written'}</span>
                 </p>
                 {Number(row.review?.coins_refunded || 0) > 0 && (
                   <p className="verdict-note">
@@ -288,7 +346,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
                   <p className="note row" data-over>
                     {IC.alert}
                     <span>Its paid run finished {Math.abs(Math.round((row.left_hours || 0) / 24))} day(s) ago, so this
-                      desk offers no Approve — signing it off would promise reach that no longer exists.</span>
+                      desk offers no Approve, signing it off would promise reach that no longer exists.</span>
                   </p>
                 )}
                 {verbs.map(item => {
@@ -323,8 +381,8 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
                 <p className="note row">{IC.coin}<span>{owed(row, verb)}</span></p>
                 <label className="field">
                   <span>{verb === 'reject'
-                    ? 'Why the reach is refused — the payer is sent this'
-                    : 'Why this paid run ends early — the payer is sent this'}</span>
+                    ? 'Why the reach is refused, the payer is sent this'
+                    : 'Why this paid run ends early, the payer is sent this'}</span>
                   <textarea
                     rows={2} name="reason" maxLength={240} value={reason} autoFocus
                     placeholder={verb === 'reject'
@@ -352,7 +410,7 @@ export default function CampaignPage({ params }: { params: { id: string } }) {
                 )}
                 <div className="ask-actions">
                   <button type="button" className="btn primary tiny" disabled={!armed} onClick={() => submit(verb)}>
-                    {IC.go}<span>{working ? 'Working…' : `Confirm — ${verb === 'reject' ? 'Reject' : 'Stop'}`}</span>
+                    {IC.go}<span>{working ? 'Working…' : `Confirm, ${verb === 'reject' ? 'Reject' : 'Stop'}`}</span>
                   </button>
                   <button
                     type="button" className="btn ghost tiny" disabled={working}

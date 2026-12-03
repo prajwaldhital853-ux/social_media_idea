@@ -1,8 +1,8 @@
 """Role-based access control for the admin console (contract 6.1).
 
 Three roles, one catalogue. A Superadmin is the Client and holds every key. An
-Admin holds every screen the contract lists for staff — settings, users, the
-staff roster, Coin Requests, Coin and Promotion settings — but may only change
+Admin holds every screen the contract lists for staff, settings, users, the
+staff roster, Coin Requests, Coin and Promotion settings, but may only change
 roster rows at Moderator level, so an Admin can never promote a peer or evict
 the Client. A Moderator holds reports, content, listings, warning notices and
 user actions; the Coin and payment keys exist for them only when a Superadmin or
@@ -23,6 +23,8 @@ from .tokens import ADMIN_COOKIE, read_admin_token
 SUPERADMIN = StaffAccount.Role.SUPERADMIN
 ADMIN = StaffAccount.Role.ADMIN
 MODERATOR = StaffAccount.Role.MODERATOR
+
+ROLE_LABELS = {SUPERADMIN: 'Superadmin', ADMIN: 'Admin', MODERATOR: 'Moderator'}
 
 GROUPS = (
     ('dashboard', 'Dashboard'),
@@ -60,6 +62,7 @@ CATALOG = (
     ('platform_settings', 'Platform settings', 'platform', (ADMIN,)),
     ('welcome_text', 'Welcome message, tagline, contacts', 'platform', (ADMIN,)),
     ('post_limits', 'Default post limits', 'platform', (ADMIN,)),
+    ('site_features', 'Turn marketplace, video, wallet, messages or promotions off', 'platform', (ADMIN,)),
     ('categories', 'Marketplace categories', 'platform', (ADMIN,)),
     ('blocked_words', 'Prohibited items and blocked words', 'platform', (ADMIN,)),
     ('staff_view', 'Staff roster', 'staff', (ADMIN,)),
@@ -134,6 +137,8 @@ def check(request, keys):
     user = getattr(request, 'user', None)
     if user is None or not user.is_authenticated:
         return denial('sign_in_required', 'Sign in to reach the admin console.')
+    if user.seeded:
+        return denial('staff_disabled', 'This account cannot access the admin console.')
     # The roster row is asked before the is_staff flag, because switching a seat
     # off clears that flag too: "the console is for staff accounts" would be a
     # misleading answer to someone whose access was ended a minute ago.

@@ -16,7 +16,8 @@ import { Listing } from '@/lib/types';
 
 export default function MarketplacePage() {
   const router = useRouter();
-  const { db, me, t, feature, activePromo, promoEligible, serverMode } = useApp();
+  const { db, me, t, featureLock, activePromo, promoEligible, trackPromo, serverMode } = useApp();
+  const off = featureLock('marketplace');
   const lang = db.lang;
   const [tab, setTab] = useState<'browse' | 'mine'>('browse');
   const [q, setQ] = useState('');
@@ -43,7 +44,7 @@ export default function MarketplacePage() {
       min: min === '' ? undefined : min,
       max: max === '' ? undefined : max,
     },
-    serverMode && feature('marketplace'),
+    serverMode,
   );
 
   const listings = useMemo(() => {
@@ -56,12 +57,12 @@ export default function MarketplacePage() {
       const index = new Map(db.listings.map(l => [l.id, l] as [string, Listing]));
       return market.ids
         .map(id => index.get(id))
-        .filter((l): l is Listing => !!l && (tab === 'mine' ? l.status !== 'removed' : l.status === 'active' || l.status === 'sold'));
+        .filter((l): l is Listing => !!l && (tab === 'mine' ? l.status !== 'removed' : l.status === 'active'));
     }
     const visible = db.listings.filter(l => {
       if (tab === 'mine') {
         if (l.uid !== me?.id || l.status === 'removed') return false;
-      } else if (l.status !== 'active' && l.status !== 'sold') {
+      } else if (l.status !== 'active') {
         return false;
       }
       if (needle && !`${l.title} ${l.desc} ${l.location}`.toLowerCase().includes(needle)) return false;
@@ -85,25 +86,6 @@ export default function MarketplacePage() {
       loaded: market.loaded, error: market.error, retry: market.reload,
     } : undefined);
 
-  if (!feature('marketplace')) {
-    return <AppShell>
-      <header className="header home-header">
-        <div className="home-header-row">
-          <div className="home-header-copy">
-            <h1 className="header-title">{t('marketplace')}</h1>
-            <p className="header-sub">{t('marketSub')}</p>
-          </div>
-          <div className="header-actions"><ThemeToggle compact/></div>
-        </div>
-      </header>
-      <div className="empty-state">
-        <span className="empty-state-icon">{IC.store}</span>
-        <h2>{t('marketOff')}</h2>
-        <button type="button" className="empty-state-cta" onClick={() => router.push('/')}>{t('backFeed')}</button>
-      </div>
-    </AppShell>;
-  }
-
   return <AppShell>
     <div className="market-view">
       <header className="header home-header">
@@ -114,7 +96,7 @@ export default function MarketplacePage() {
           </div>
           <div className="header-actions">
             {me && (
-              <button type="button" className="ghost-btn" onClick={() => setCreating(true)}>
+              <button type="button" className={`ghost-btn${off ? ' f-off' : ''}`} onClick={() => setCreating(true)} {...(off ? off.props : {})}>
                 {IC.plus}<span>{t('createListing')}</span>
               </button>
             )}
@@ -122,6 +104,8 @@ export default function MarketplacePage() {
           </div>
         </div>
       </header>
+
+      {off && <p className="feature-off-note">{off.msg}</p>}
 
       {me && (
         <div className="tabs market-tabs">
@@ -167,7 +151,7 @@ export default function MarketplacePage() {
           {filtersOn ? (
             <button type="button" className="empty-state-cta" onClick={clearFilters}>{t('clearFilters')}</button>
           ) : me ? (
-            <button type="button" className="empty-state-cta" onClick={() => setCreating(true)}>{t('createListing')}</button>
+            <button type="button" className={`empty-state-cta${off ? ' f-off' : ''}`} onClick={() => setCreating(true)} {...(off ? off.props : {})}>{t('createListing')}</button>
           ) : (
             <button type="button" className="empty-state-cta" onClick={() => router.push('/login')}>{t('signIn')}</button>
           )}
@@ -178,9 +162,18 @@ export default function MarketplacePage() {
             const seller = db.users.find(u => u.id === l.uid);
             const img = l.media.find(m => m.type === 'image' && m.src);
             const promo = activePromo('listing', l.id);
-            const boosted = promo && promoEligible(promo);
+            // Against a server the line comes from the row itself, so an advert whose
+            // campaign has not reached this cache yet is still disclosed as one.
+            const boosted = !!l.promoted || (!!promo && promoEligible(promo));
+            // The row knows which campaign bought it even when this reader's cache
+            // never saw that campaign, so the tap still lands on the payer's figures.
+            const promoId = promo?.id || l.promoId;
+            const open = () => {
+              if (promoId && me?.id !== l.uid) void trackPromo(promoId, 'click');
+              router.push(`/marketplace/${l.id}`);
+            };
             return (
-              <button type="button" key={l.id} className="market-card" onClick={() => router.push(`/marketplace/${l.id}`)}>
+              <button type="button" key={l.id} className="market-card" onClick={open}>
                 <span className="market-card-media">
                   {img ? <img src={img.src} alt={l.title} loading="lazy"/> : <span className="market-card-noimg">{IC.store}</span>}
                   {l.status === 'sold' && <span className="market-sold">{t('sold')}</span>}
@@ -190,7 +183,13 @@ export default function MarketplacePage() {
                 <span className="market-card-body">
                   <b className="market-card-price">NPR {l.price.toLocaleString('en-US')}</b>
                   <span className="market-card-title">{l.title}</span>
-                  <span className="market-card-loc">{IC.globe}{l.location} · {ago(l.ts, lang)}</span>
+                  <span className="market-card-loc">
+                    {IC.globe}{l.location}
+                    {/* An advert carries no age, same as a promoted post: "2d ago" under
+                        a Promoted line reads as a stale offer, and the payer bought the
+                        row for the reach, not for how long it has been sitting. */}
+                    {!(boosted && l.status === 'active') && <> · {ago(l.ts, lang)}</>}
+                  </span>
                   {seller && (
                     <span className="market-card-seller">
                       <Avatar user={seller} size={22}/>

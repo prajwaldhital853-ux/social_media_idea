@@ -7,12 +7,14 @@ answering them cheaply: each byte leaves through a request worker, so the
 response carries validators that let a rewatch cost nothing.
 """
 
+import logging
 import os
 import re
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.storage import default_storage
+from django.db import connection
 from django.http import (
     Http404, HttpResponse, HttpResponseNotModified, StreamingHttpResponse,
 )
@@ -20,6 +22,8 @@ from django.utils._os import safe_join
 from django.utils.http import http_date, parse_http_date
 
 from .models import MediaBlob
+
+logger = logging.getLogger(__name__)
 
 # Only the types the upload view accepts, so nothing served from here can be a
 # script or a document the browser would run on this origin.
@@ -40,21 +44,136 @@ CHUNK = 1024 * 1024
 MAX_AGE = 86400
 
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
+VIDEO_TYPES = {'video/mp4', 'video/webm', 'video/quicktime'}
+# A payment PDF belongs in a row for the same reason a clip does, but it stays out of
+# `CONTENT_TYPES` above: a document the browser renders on this origin is exactly what
+# that whitelist was written to keep out. The desk reads it through its own signed
+# link, which answers nobody else.
+PDF_TYPE = 'application/pdf'
+# A bank receipt is a few pages of text and one stamp. Two megabytes is generous for
+# either, and the ceiling is what stops an upload door from becoming storage.
+PDF_MAX = 2 * 1024 * 1024
+# A clip now lives in a database row, so its ceiling is the database and the request
+# worker's memory rather than a disk quota. Twenty megabytes is a minute of phone
+# video at the length the post desk allows, and one clip of it is a rounding error
+# beside a hosted plan's storage while a hundred of them is a plan to move up.
+CLIP_MAX = 20 * 1024 * 1024
+BLOB_TYPES = IMAGE_TYPES | VIDEO_TYPES | {PDF_TYPE}
+SERVED_TYPES = IMAGE_TYPES | VIDEO_TYPES
+
+
+def _stores_on_disk(mime):
+    """Whether a file of this type belongs on the volume rather than in a row.
+
+    Only what this door is willing to hand out moves. A receipt stays in its row so
+    /media keeps refusing it and the desk keeps reading it through a signed link, and
+    a type the upload view would not accept was never in a row to begin with.
+    """
+    return getattr(settings, 'MEDIA_STORE', 'row') == 'disk' and mime in SERVED_TYPES
 
 
 def save_upload(name, upload):
-    """Write the bytes where the next deploy cannot erase them.
+    """Write the bytes where this box can reach them again.
 
-    Images are small enough for the database, and on the hosted demo the database
-    is the only part of the stack a rebuild leaves alone; a photo in /media is
-    gone minutes after the next push. Clips still go to the media root.
+    Two hosts, two answers. On a hosted demo the database is the only part of the
+    stack a rebuild leaves alone, so pictures and clips go into a row under the key
+    the URL already names: a file written to that filesystem is gone minutes after
+    the next push, which is what made a reel play yesterday and 404 today. On a box
+    that mounts its media as a volume the file survives the deploy, and a web server
+    can hand it to a browser by itself, which is the reason to have one: a row has no
+    way to be read except through a request worker, so every picture on every card
+    costs one of the same processes that sign people in.
+
+    The row is written either way. Stripped of its bytes it becomes the list of what
+    this account owns and this box is holding, which is what makes a deletion something
+    the desk can prove rather than a file a script hopes it found, and what lets the
+    retention sweep name an upload nobody references any more.
+
+    Anything the upload endpoint does not recognise still goes to the storage backend.
     """
-    if upload.content_type in IMAGE_TYPES:
+    if upload.content_type in BLOB_TYPES:
+        if _stores_on_disk(upload.content_type):
+            saved = default_storage.save(name, upload)
+            MediaBlob.objects.create(
+                key=saved, content_type=upload.content_type, size=upload.size, data=b'',
+            )
+            return saved
         MediaBlob.objects.create(
             key=name, content_type=upload.content_type, size=upload.size, data=upload.read(),
         )
         return name
     return default_storage.save(name, upload)
+
+
+def _holds_bytes(blob):
+    """Whether this row is the file, rather than a note that one exists.
+
+    Reading the row alone was the plan while every upload was a row. A box that stores
+    on disk keeps an empty one, so a reader that trusted `data` would answer a member's
+    payment screenshot with no bytes at all, and /media would return an empty picture for
+    a file sitting a few directories away.
+    """
+    return bool(blob.data)
+
+
+def _blob_mime(blob):
+    """What a stored row is, from what the upload said or the name it arrived under."""
+    return blob.content_type or CONTENT_TYPES.get(os.path.splitext(blob.key)[-1].lower(), '')
+
+
+def blob_bytes(name):
+    """An upload's bytes out of its row, and what kind of file they turn out to be.
+
+    Most media leaves through `serve_media`, which looks in the row first. Anything
+    read by hand instead has to make the same look: a picture sent after uploads
+    moved into rows never reaches the disk, so a disk-only read reports a file the
+    database is holding as one that was lost. The answer runs the other way too, and
+    `None` here means look outside the table rather than that nothing was ever stored.
+    """
+    blob = MediaBlob.objects.filter(key=name).first()
+    if blob is None or not _holds_bytes(blob):
+        return None
+    return bytes(blob.data), _blob_mime(blob) or 'application/octet-stream'
+
+
+def _drop_file(name):
+    """One file out of the media root, if this box keeps them there."""
+    try:
+        if default_storage.exists(name):
+            default_storage.delete(name)
+    except (OSError, ValueError, SuspiciousOperation):
+        # A name that never was a path, or a mount that will not give it up. The row
+        # is already gone with the account that owned it, so refusing here would
+        # leave a half-purged account instead of one leak written in the log.
+        logger.warning('media: could not remove %s from the media root', name)
+
+
+def forget(names):
+    """Delete uploads by key, in whichever place this store keeps them.
+
+    A row and a file are two different deletions, and an upload is gone only when
+    both have happened. Reading only the table leaves a picture on the disk of a box
+    that stores there; reading only the disk leaves the bytes of a receipt in a row
+    anybody holding its key can still open.
+    """
+    keys = [name for name in names if name]
+    if not keys:
+        return
+    MediaBlob.objects.filter(key__in=keys).delete()
+    for key in keys:
+        _drop_file(key)
+
+
+def drop_blob(name):
+    """Take one stored file out, row and disk both.
+
+    The retention sweep used to end at the storage backend, which was the whole file
+    when uploads lived on disk. Since a receipt is a row instead, that delete cleared
+    a path and left the bytes behind, and a purchase the desk was told had been
+    cleaned still had its bank slip readable by id. The mirror of the same mistake is
+    a box that stores on disk: no row was ever there, and the file is the leak.
+    """
+    forget([name])
 
 
 def _true_type(target, declared):
@@ -142,10 +261,31 @@ def _fresh(request, etag, mtime):
     return since is not None and int(mtime) <= since
 
 
+def _blob_window(blob, start, length):
+    """One window of a stored file, read without bringing the whole clip into memory.
+
+    A player seeks by asking for slices, and a reel that answers a two-byte probe with
+    its entire size would cost the file's worth of RAM per tap on a worker that has
+    little of it. Postgres cuts the column for us; anywhere else the row is already in
+    hand, so the slice happens there.
+    """
+    if length <= 0:
+        return b''
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT substring(data FROM %s FOR %s) FROM common_mediablob WHERE id = %s',
+                (start + 1, length, blob.pk),
+            )
+            row = cursor.fetchone()
+        return bytes(row[0]) if row and row[0] else b''
+    return bytes(blob.data)[start:start + length]
+
+
 def _serve_blob(request, blob):
     """One upload answered from its row, ranges included, so it survives a deploy."""
-    data = bytes(blob.data)
-    size = len(data)
+    size = blob.size
+    mime = _blob_mime(blob) or 'application/octet-stream'
     etag = f'"b{blob.pk}-{size:x}"'
     mtime = blob.created_at.timestamp()
     try:
@@ -165,8 +305,8 @@ def _serve_blob(request, blob):
         response['Content-Range'] = f'bytes */{size}'
         return response
 
-    body = b'' if request.method == 'HEAD' else data[start:end + 1]
-    response = HttpResponse(body, status=status, content_type=blob.content_type or 'application/octet-stream')
+    body = b'' if request.method == 'HEAD' else _blob_window(blob, start, end - start + 1)
+    response = HttpResponse(body, status=status, content_type=mime)
     response['Content-Length'] = str(end - start + 1)
     response['Content-Disposition'] = 'inline'
     response['Accept-Ranges'] = 'bytes'
@@ -183,7 +323,19 @@ def serve_media(request, path):
     if request.method not in ('GET', 'HEAD'):
         raise Http404
     blob = MediaBlob.objects.filter(key=path).first()
+    if blob is not None and not _holds_bytes(blob):
+        # This row is an inventory entry on a box that keeps the bytes on its volume, and
+        # the file the rest of this function looks for is the thing it stands for. A key
+        # with no file behind it still ends in the 404 below, so nothing that was refused
+        # yesterday becomes readable because a row grew an empty column.
+        blob = None
     if blob is not None:
+        # A receipt PDF sits in a row so it survives a rebuild, and it is the one
+        # upload this open door must never hand over: /media/ answers whoever asks,
+        # and a browser runs a document on the origin that served it. The desk reads
+        # the same bytes through a signed link that closes in two minutes.
+        if _blob_mime(blob) not in SERVED_TYPES:
+            raise Http404
         return _serve_blob(request, blob)
     try:
         target = safe_join(str(settings.MEDIA_ROOT), path)

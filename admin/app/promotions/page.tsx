@@ -8,19 +8,20 @@ import { ActLink, Chips, More } from '@/components/List';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { stamp } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { PromoPage, PromoRow, ReachConfig } from '@/lib/types';
 
 /**
- * Contract 6.8 — the promotion desk. Somebody has asked for reach on their own post
+ * Contract 6.8, the promotion desk. Somebody has asked for reach on their own post
  * or listing, and this screen decides whether the platform sells it to them: the
  * content itself on the row, the reports sitting under it, and the number of coins
  * each verb hands back printed before the click.
  *
  * Nothing here is a status column someone guessed at. "Waiting" means either an order
  * no seat has charged yet or a run that predates the queue, and the two are told apart
- * by `charged` — the coins leave the payer's wallet when this desk approves, not when
+ * by `charged`, the coins leave the payer's wallet when this desk approves, not when
  * the campaign was written down.
  */
 
@@ -85,6 +86,30 @@ export default function PromotionsScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useAdminEvent(['promotion', 'staff_notice'], load, pulse =>
+    pulse.kind !== 'staff_notice' || pulse.notice_kind === 'promotion'
+      || pulse.route.split('?')[0].replace(/\/+$/, '') === '/promotions',
+  );
+
+  // A campaign's answer tallies move without a status change, so a seat watching this
+  // queue sees a message land rather than reload to find out. The frame carries the
+  // whole new totals, so a row is overwritten, never guessed at. A campaign that is
+  // not on this page yet is left alone — it belongs to a page not scrolled to.
+  useAdminEvent(['promo_metric'], pulse => {
+    if (pulse.kind !== 'promo_metric') return;
+    setRows(list => (list || []).map(row => (
+      String(row.id) === String(pulse.id)
+        ? {
+          ...row,
+          impressions: pulse.impressions,
+          clicks: pulse.clicks,
+          profile_visits: pulse.profile_visits,
+          messages: pulse.messages,
+        }
+        : row
+    )));
+  });
 
   // The open door is what the feed will actually do with these campaigns, so the
   // desk reads it beside the queue: a paused switch or a lowered cap changes what
@@ -202,7 +227,7 @@ export default function PromotionsScreen() {
           {IC.mega}
           <span>
             A payer chooses from {quote.packages.map(pack => `${pack.name} (${pack.coins} coins / ${pack.days} d)`).join(', ')}
-            {' '}— {quote.packages_edited
+            {' '}, {quote.packages_edited
               ? <>this list is the one <b>this desk</b> wrote, not the one the site shipped with</>
               : 'this list is still the three the site shipped with'}
             .
@@ -228,14 +253,15 @@ export default function PromotionsScreen() {
           <table className="grid review">
             <thead>
               <tr>
-                <th style={{ width: '17%' }}>Who bought reach</th>
-                <th style={{ width: '8%' }}>Coins</th>
-                <th style={{ width: '13%' }}>Package bought</th>
-                <th style={{ width: '22%' }}>What it sells</th>
-                <th style={{ width: '12%' }}>Audience</th>
-                <th style={{ width: '10%' }}>Run left</th>
-                <th style={{ width: '10%' }}>Standing</th>
-                <th style={{ width: '6%' }}>Decided</th>
+                <th style={{ width: '16%' }}>Who bought reach</th>
+                <th style={{ width: '6%' }}>Coins</th>
+                <th style={{ width: '11%' }}>Package bought</th>
+                <th style={{ width: '20%' }}>What it sells</th>
+                <th style={{ width: '10%' }}>Audience</th>
+                <th style={{ width: '9%' }}>Run left</th>
+                <th style={{ width: '9%' }}>Answers</th>
+                <th style={{ width: '9%' }}>Standing</th>
+                <th style={{ width: '8%' }}>Decided</th>
                 <th style={{ width: '2%' }} aria-label="Actions"/>
               </tr>
             </thead>
@@ -282,7 +308,7 @@ function Campaign({ row }: { row: PromoRow }) {
         </td>
         <td data-label="Package bought">
           <span className="promo-pack" data-package={row.package?.id || ''}>
-            {row.package ? `${row.package.days ?? '—'} d` : 'no package'}
+            {row.package ? `${row.package.days ?? '-'} d` : 'no package'}
           </span>
           <p className="promo-reach">{row.package?.reach || row.delivery}</p>
         </td>
@@ -299,6 +325,16 @@ function Campaign({ row }: { row: PromoRow }) {
               : row.left_hours === null ? 'open run' : `${Math.round(row.left_hours / 24)} d`}</b>
           </span>
           <p className="promo-wait">{Math.round(row.age_hours)} h since {billed ? 'approved' : 'ordered'}</p>
+        </td>
+        <td data-label="Answers" className="num" data-answers>
+          <b data-chats>{num(row.messages)}</b>
+          <p className="promo-wait" data-answers-line>
+            {[
+              `${num(row.impressions)} shown`,
+              `${num(row.clicks)} tap${row.clicks === 1 ? '' : 's'}`,
+              `${num(row.profile_visits)} profile`,
+            ].join(' · ')}
+          </p>
         </td>
         <td data-label="Standing"><span className={`pill ${standing.tone}`}>{standing.label}</span></td>
         <td data-label="Decided" className="dim">

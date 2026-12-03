@@ -27,7 +27,7 @@ export interface Session {
   user: { id: number; username: string; name: string; email: string };
   role: Role;
   permissions: string[];
-  /** Same keys, labelled — the server only sends the ones this seat holds. */
+  /** Same keys, labelled, the server only sends the ones this seat holds. */
   permission_keys?: PermissionEntry[];
   enrolled: boolean;
   recovery_left: number;
@@ -89,7 +89,7 @@ export interface SeriesPoint {
   n: number;
 }
 
-/** One tile, whose shape follows its `kind` — the card that reads it owns the fields. */
+/** One tile, whose shape follows its `kind`, the card that reads it owns the fields. */
 export interface Tile {
   id: string;
   kind: 'rate' | 'queue' | 'coins' | 'promotions' | 'storage' | 'ledger';
@@ -100,6 +100,9 @@ export interface Tile {
   week?: number;
   month?: number;
   total?: number;
+  windows?: Record<string, number>;
+  /** A second read of the same pile, said apart: what is buyable and what is sold. */
+  parts?: [string, number][];
   series?: SeriesPoint[];
 
   value?: number;
@@ -221,7 +224,7 @@ export type ContentKind = 'post' | 'comment' | 'listing' | 'user';
 /** The five verbs a decision can take. Which ones a target offers depends on its state. */
 export type Decision = 'dismiss' | 'remove' | 'warn' | 'release' | 'restore';
 
-/** The buttons the Decide aside can show. `withdraw` is not a server verb —
+/** The buttons the Decide aside can show. `withdraw` is not a server verb ,
  * the screen answers it at the notices door instead. */
 export type AsideVerb = 'remove' | 'warn' | 'withdraw' | 'release' | 'restore';
 
@@ -289,6 +292,9 @@ export interface QueueRow {
 
 export interface QueueFacets {
   open: number;
+  resolved: number;
+  dismissed: number;
+  all: number;
   by_target: Partial<Record<ContentKind, number>>;
   auto_hide_at: number;
 }
@@ -326,7 +332,7 @@ export interface NoticeRow {
   withdrawn_at: string | null;
 }
 
-/** What the server did in answer to one verb — the sentence the screen shows back. */
+/** What the server did in answer to one verb, the sentence the screen shows back. */
 export interface Outcome {
   /** "withdraw" is the screen's own verb, answered at the notices door. */
   action: Decision | 'withdraw';
@@ -404,7 +410,10 @@ export interface PolicyPage {
   auto_hide_at: number;
 }
 
-export interface NoticePage extends Page<NoticeRow> {}
+export interface NoticePage extends Page<NoticeRow> {
+  /** How many notices stand on each kind of thing, plus the whole record. */
+  counts?: Partial<Record<ContentKind | 'all', number>>;
+}
 
 /** --- contract 6.4: user management and enforcement ------------------------- */
 
@@ -445,6 +454,7 @@ export interface PersonRow {
   is_private: boolean;
   /** Their own setting: false means a warning reaches the bell but not the inbox. */
   notify_email: boolean;
+  notify_follow_email: boolean;
   provider: string;
   provider_label: string;
   email_verified: boolean;
@@ -487,7 +497,7 @@ export interface PersonPage extends Page<PersonRow> {
   can: PersonVerbs;
 }
 
-/** What is still running on an account — the list a deletion has to clear first. */
+/** What is still running on an account, the list a deletion has to clear first. */
 export interface Holdings {
   campaigns: number;
   pending_requests: number;
@@ -615,7 +625,9 @@ export interface PersonOutcome {
 /** One line of the first-load card, with the platform's own wording behind it. */
 export interface WelcomeLine {
   key: string;
-  field: 'message' | 'tagline' | 'email' | 'phone' | 'form';
+  // The last two are written on the same desk but never reach the card: they steer
+  // where the platform's own letters go.
+  field: 'message' | 'tagline' | 'email' | 'phone' | 'form' | 'report_inbox' | 'request_inbox' | 'console_url';
   label: string;
   help: string;
   limit: number;
@@ -627,19 +639,35 @@ export interface WelcomeLine {
 }
 
 export interface WelcomeCard {
+  // The switch beside the wording boxes: off means the platform shows a newcomer nothing.
+  shown: boolean;
   message: string;
   tagline: string;
   contact: { label: string; value: string }[];
+}
+
+/** What the mail settings on this deployment really are, read without sending anything. */
+export interface WelcomeMail {
+  backend: string;
+  provider: string;
+  sender: string;
+  reply_to: string;
+  reply_to_money?: string;
+  site: string;
+  provider_key: boolean;
+  dispatch: string;
+  problem: string;
 }
 
 /** What the welcome desk holds, and what the website will show on first load. */
 export interface WelcomeDesk {
   lines: WelcomeLine[];
   card: WelcomeCard;
+  mail?: WelcomeMail;
   detail?: string;
 }
 
-/** Contract 6.7 — what a Coin costs, where the rupees go, and how long a proof lives. */
+/** Contract 6.7, what a Coin costs, where the rupees go, and how long a proof lives. */
 export interface CoinPricing {
   coin_price: string | number;
   min_purchase: number;
@@ -654,9 +682,11 @@ export interface CoinAsk {
   amount: string;
   method: string;
   reference: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'refunded';
   status_label: string;
   has_proof: boolean;
+  /** A bank statement uploaded in place of a screenshot, held as its own file. */
+  has_pdf?: boolean;
   created_at: string;
   reviewed_at: string | null;
   took: string | null;
@@ -664,8 +694,19 @@ export interface CoinAsk {
   asked?: boolean;
   resubmitted?: boolean;
   resubmitted_at?: string | null;
+  /** The money-back chapter of an approved purchase, null while nobody has asked. */
+  refund?: {
+    requested_at: string | null;
+    reference: string;
+    reason: string;
+    has_proof: boolean;
+    coins: string | null;
+    paid_at: string | null;
+    refused_at: string | null;
+    refused_reason: string;
+  } | null;
   review?: {
-    action: 'approve' | 'reject' | 'proof';
+    action: 'approve' | 'reject' | 'proof' | 'paid' | 'refused';
     label: string;
     reason: string;
     coins_credited: number;
@@ -675,7 +716,7 @@ export interface CoinAsk {
 }
 
 export interface CoinPage extends Page<CoinAsk> {
-  counts: { pending: number; approved: number; rejected: number; every: number };
+  counts: { pending: number; approved: number; rejected: number; refunded: number; every: number };
   held: { coins: number; rupees: string };
   proofs_deleted: number;
   retention_days: number;
@@ -693,7 +734,7 @@ export interface ProofLink {
   expires_in: number;
 }
 
-/** One row of the wallet's own history — this console can add to it and nothing else. */
+/** One row of the wallet's own history, this console can add to it and nothing else. */
 export interface LedgerRow {
   id: number;
   username: string;
@@ -701,6 +742,8 @@ export interface LedgerRow {
   kind: 'credit' | 'debit';
   amount: string;
   note: string;
+  staff?: string | null;
+  ref?: string;
   created_at: string;
   balance: string;
   currency: string;
@@ -708,6 +751,43 @@ export interface LedgerRow {
 
 export interface LedgerPage extends Page<LedgerRow> {
   totals: { credited: string; debited: string; entries: number };
+  counts?: Partial<Record<'credit' | 'debit', number>>;
+  /** Set when the searched username belongs to a deleted account whose money record is kept. */
+  deleted?: DeletedMoneyRecord | null;
+}
+
+export interface DeletedMoneyRecord {
+  username: string;
+  archived_at: string;
+  counts: { movements: number; requests: number; campaigns: number };
+  record: MoneyRecord;
+}
+
+/** The money history the deletion archive keeps, as the server wrote it. */
+export interface MoneyRecord {
+  username: string;
+  email: string;
+  provider: string;
+  joined: string;
+  balance_at_deletion: string;
+  movements: { kind: string; amount: string; note: string; ref: string; staff: string | null; created_at: string }[];
+  requests: {
+    coins: number; amount: string; method: string; reference: string; status: string;
+    created_at: string; reviewed_at: string | null;
+    reviews: { action: string; reason: string; staff: string | null; coins_credited: number; created_at: string }[];
+  }[];
+  campaigns: {
+    package: string; budget: string; status: string; target: string;
+    starts_at: string | null; ends_at: string | null; created_at: string;
+    reviews: { action: string; reason: string; staff: string | null; coins_refunded: string; choice: string; created_at: string }[];
+  }[];
+}
+
+export interface SuggestRow {
+  username: string;
+  name: string;
+  avatar: string;
+  balance: string;
 }
 
 /** A knob on a settings desk, typed by the server so the box knows what it holds. */
@@ -722,6 +802,18 @@ export interface SettingLine {
   group: string;
   by: string | null;
   at: string | null;
+}
+
+/** One row of the features desk: a settings line, the door it owns, and whether that door is open. */
+export interface FeatureLine extends SettingLine {
+  feature: 'marketplace' | 'video' | 'wallet' | 'messages' | 'promotion';
+  on: boolean;
+}
+
+export interface FeaturesDesk {
+  lines: FeatureLine[];
+  live: Partial<Record<FeatureLine['feature'], boolean>>;
+  can_write: boolean;
 }
 
 export interface CoinDesk {
@@ -775,8 +867,21 @@ export interface PromoRow {
   charged: boolean;
   impressions: number;
   clicks: number;
+  /** Readers the paid card walked to the payer's page. */
+  profile_visits: number;
+  /** A message that really left the reader's composer, credited to this campaign. */
+  messages: number;
+  /** The rates the payer's own wallet reads, from the same two ledgers. */
+  reach: number;
+  cpm: number | null;
+  cpr: number | null;
+  conversion_rate: number | null;
+  engagement_rate: number | null;
+  quality: 'above' | 'average' | 'below' | null;
+  /** When the payer last moved the audience themselves, or null for never. */
+  edited_at: string | null;
   /** What the package promised, what the ledger has handed out, and how many
-   *  separate people that reached — `people` is only answered on one campaign. */
+   *  separate people that reached, `people` is only answered on one campaign. */
   reach_bought: number;
   delivered: number;
   people: number | null;
@@ -856,8 +961,41 @@ export interface ReachConfig {
   packages_edited: boolean;
 }
 
-/** --- contract 6.9: spam rules, the flagged pile, alerts, audit, exports ---- */
+/** One thing the reach pipeline got wrong, or got right, in the code's own words. */
+export interface HealthCheck {
+  key: string;
+  level: 'ok' | 'warn' | 'bad';
+  text: string;
+  fix?: string;
+}
 
+/** One campaign, measured against the dials, its own audience and its ledger. */
+export interface HealthCampaign {
+  id: number;
+  owner: string;
+  target_type: string;
+  target_id: string;
+  label: string;
+  status: string;
+  level: 'ok' | 'warn' | 'bad';
+  audience: number;
+  reached: number;
+  promise: number;
+  served_recent: number;
+  ends_at: string | null;
+  checks: HealthCheck[];
+}
+
+/** `GET admin/promotions/health/` — what the code says about its own paid reach. */
+export interface ReachHealth {
+  ok: boolean;
+  dial: { paused: boolean; daily: number; repeat: number; gap: number; floor: number; page_rows: number };
+  counts: { live: number; checked: number; broken: number; warned: number; members: number };
+  platform: HealthCheck[];
+  campaigns: HealthCampaign[];
+}
+
+/** --- contract 6.9: spam rules, the flagged pile, alerts, audit, exports ---- */
 /** One heading of the spam desk: a name and the knobs that belong under it. */
 export interface SpamBlock {
   id: 'rate' | 'new' | 'pile';
@@ -884,7 +1022,7 @@ export interface SpamDesk {
 /** What the member site is told, with nobody signed in. */
 export interface SpamConfig {
   limits: Record<string, string | number | boolean>;
-  new_account: { hold_hours: number; posts_per_day: number; verify_first: boolean };
+  new_account: { hold_hours: number; posts_per_day: number };
   auto_hide: { enabled: boolean; reports: number };
   link_block: boolean;
   blocked_links: string[];

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 interface AutoVideoProps {
   src: string;
   dur?: number;
+  /** Width over height as the upload recorded it, so the box is right before metadata lands. */
+  ratio?: number;
   active?: boolean;
   observe?: boolean;
   loop?: boolean;
@@ -32,7 +34,7 @@ const PAUSE_SVG = <svg viewBox="0 0 24 24" width="26" height="26" fill="currentC
 const SOUND_SVG = <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm11.5 3c0-1.77-1-3.29-2.5-4.03v8.06c1.5-.74 2.5-2.26 2.5-4.03zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" /></svg>;
 const MUTED_SVG = <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3l2.1-2.1 1.4 1.4L18 13.4l2 2-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2-2.1-2.1 1.4-1.4 2.1 2.1z" /></svg>;
 
-export default function AutoVideo({ src, dur, active = true, observe = false, loop = false, seek = false, cover = false, preload = 'metadata', onOpen, rate, onLongPress, onBuffering }: AutoVideoProps) {
+export default function AutoVideo({ src, dur, ratio, active = true, observe = false, loop = false, seek = false, cover = false, preload = 'metadata', onOpen, rate, onLongPress, onBuffering }: AutoVideoProps) {
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -43,6 +45,7 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<{ dir: 'left' | 'right'; id: number } | null>(null);
   const [needGesture, setNeedGesture] = useState(false);
+  const [shape, setShape] = useState<{ fit: 'wide' | 'tall'; ratio: number } | null>(null);
   const mutedRef = useRef(false);
   const userPaused = useRef(false);
   const wantPlay = useRef(false);
@@ -52,6 +55,23 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
+
+  // The shape the clip turned out to be: its own ratio, and whether that ratio is
+  // wider than the box it sits in. Only the clip's metadata knows the first half,
+  // and only the laid-out box knows the second. A clip wider than its box keeps
+  // its whole picture; a clip taller than it fills the box and loses the edges.
+  const measure = useCallback(() => {
+    const el = video.current;
+    const box = wrap.current;
+    if (!el) return;
+    const vw = el.videoWidth;
+    const vh = el.videoHeight;
+    if (!vw || !vh) return;
+    const ratio = vw / vh;
+    const bw = box ? box.clientWidth : 0;
+    const bh = box ? box.clientHeight : 0;
+    setShape({ fit: bw && bh && ratio < bw / bh ? 'wide' : 'tall', ratio });
+  }, []);
 
   const attemptPlay = useCallback(() => {
     const el = video.current;
@@ -114,7 +134,7 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
     const el = video.current;
     if (!el) return;
     const onTime = () => setCurrent(el.currentTime);
-    const onMeta = () => setTotal(el.duration || dur || 0);
+    const onMeta = () => { setTotal(el.duration || dur || 0); measure(); };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     const onEnd = () => setPlaying(false);
@@ -141,7 +161,16 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
       el.removeEventListener('playing', onResumed);
       el.removeEventListener('canplay', onResumed);
     };
-  }, [src, dur, attemptPlay, onBuffering]);
+  }, [src, dur, attemptPlay, onBuffering, measure]);
+
+  // A phone that turns over changes the box under the same clip, so the answer to
+  // "crop it or show it whole" has to be taken again.
+  useEffect(() => {
+    if (shape === null) return;
+    const onResize = () => measure();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [shape, measure]);
 
   // A rate chosen on one reel is the shelf's rate, so it has to land on a clip
   // that is already running rather than only on the next one to start.
@@ -231,10 +260,13 @@ export default function AutoVideo({ src, dur, active = true, observe = false, lo
   };
 
   const progress = total > 0 ? Math.min(100, (current / total) * 100) : 0;
+  // The payload's stored shape stands in until the clip's own metadata replaces it.
+  const shownRatio = shape ? shape.ratio : ratio;
 
   return (
     <div
-      className={`auto-video ${cover ? 'cover' : ''}`}
+      className={`auto-video ${cover ? 'cover' : ''} ${shape ? shape.fit : ''}`}
+      style={shownRatio ? ({ ['--av-ratio']: String(shownRatio) } as React.CSSProperties) : undefined}
       ref={wrap}
       onClick={onTap}
       onPointerDown={e => {

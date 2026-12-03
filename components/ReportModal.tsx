@@ -18,14 +18,25 @@ export default function ReportModal({ type, targetId, onClose }: ReportModalProp
   const { t, addReport, db, me } = useApp();
   const [reason, setReason] = useState<string>('r_spam');
   const [note, setNote] = useState('');
-  useBackClose(true, onClose);
+  const [sending, setSending] = useState(false);
+  useBackClose(!sending, onClose);
 
   const already = me && db.reports.some(r => r.type === type && r.targetId === targetId && r.by === me.id);
 
-  const submit = (e: React.FormEvent) => {
+  // The report is a row the desk has to accept, not a note in local state, so the
+  // button holds the dialog open and spins until the door answers. A submit that
+  // closes on the tap leaves the reader holding a dialog that already went away,
+  // with no way to tell whether the report was filed or lost.
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    addReport(type, targetId, reason, note);
-    onClose();
+    if (sending) return;
+    setSending(true);
+    try {
+      await addReport(type, targetId, reason, note);
+    } finally {
+      setSending(false);
+      onClose();
+    }
   };
 
   if (typeof document === 'undefined') return null;
@@ -54,7 +65,10 @@ export default function ReportModal({ type, targetId, onClose }: ReportModalProp
               maxLength={500}
               rows={3}
             />
-            <button type="submit" className="report-submit">{t('sendReport')}</button>
+            <button type="submit" className={`report-submit ${sending ? 'sending' : ''}`} disabled={sending}>
+              {sending ? t('sending') : t('sendReport')}
+              {sending && <i className="btn-spin" aria-hidden="true" />}
+            </button>
           </form>
         )}
       </div>

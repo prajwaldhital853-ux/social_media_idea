@@ -1,7 +1,7 @@
 """Contract 6.2: what the dashboard counts, what it warns about, and what it admits it cannot measure.
 
-The arithmetic is tested against `stats` directly — a window boundary is a
-statement about data, not about HTTP — and the endpoints are tested for shape,
+The arithmetic is tested against `stats` directly, a window boundary is a
+statement about data, not about HTTP, and the endpoints are tested for shape,
 for the permission that opens them and for the alert wiring a client actually
 clicks.
 """
@@ -98,11 +98,30 @@ class WindowTests(TestCase):
         self.assertEqual(series[0]['day'], (self.cutoffs['today'] - timedelta(days=stats.SERIES_DAYS - 1)).date().isoformat())
         self.assertTrue(all('n' in point for point in series), 'a gap reads as zero, never as missing')
 
-    def test_a_removed_post_still_counts_as_something_created(self):
+    def test_a_post_the_site_cannot_show_is_off_the_card(self):
         author = member('deleter')
         post(author, status=Post.Status.REMOVED)
         tile = next(tile for tile in stats.tiles(self.cutoffs) if tile['id'] == 'posts')
-        self.assertEqual(tile['total'], 1, 'the tile measures activity; moderation status is the review queue story')
+        self.assertEqual(tile['total'], 0, 'the card counts what a reader can be handed, not history')
+
+    def test_a_comment_under_a_post_that_is_gone_is_off_the_card(self):
+        author = member('quiet')
+        gone = post(author, status=Post.Status.REMOVED)
+        Comment.objects.create(post=gone, author=author, text='nice')
+        tile = next(tile for tile in stats.tiles(self.cutoffs) if tile['id'] == 'comments')
+        self.assertEqual(tile['total'], 0)
+
+    def test_a_sold_offer_is_said_apart_and_a_deleted_one_is_not_said_at_all(self):
+        author = member('seller')
+        Listing.objects.create(seller=author, title='Bike', price=Decimal('1500'),
+                               status=Listing.Status.SOLD)
+        Listing.objects.create(seller=author, title='Helmet', price=Decimal('900'))
+        Listing.objects.create(seller=author, title='Pump', price=Decimal('300'),
+                               status=Listing.Status.REMOVED)
+        tile = next(tile for tile in stats.tiles(self.cutoffs) if tile['id'] == 'listings')
+        self.assertEqual(tile['total'], 2, 'the ad the seller deleted is out of both numbers')
+        self.assertEqual(dict(tile['parts']),
+                         {'On the market': 1, 'Marked sold': 1, 'Taken down by staff': 0})
 
 
 class QueueTileTests(TestCase):
@@ -482,12 +501,10 @@ class PromotionPerformanceTests(TestCase):
         self.assertEqual(row['metrics']['comments'], 0, 'a listing has no comment thread')
         self.assertIsNone(row['click_rate'], 'nobody saw it, so a rate would be a division by nothing')
 
-    def test_two_metrics_are_named_as_unmeasured_instead_of_shown_as_zero(self):
+    def test_no_metric_is_left_as_an_unmeasured_gap(self):
         row = self._row()
-        self.assertEqual(set(row['unmeasured']), {'profile_visits', 'listing_messages'})
-        for key in row['unmeasured']:
-            self.assertNotIn(key, row['metrics'], 'a gap in instrumentation must not arrive as a result')
-            self.assertGreater(len(row['unmeasured'][key]), 20, 'and it has to say why')
+        self.assertEqual(row['unmeasured'], {})
+        self.assertIn('messages', row['metrics'], 'a chat the advert carried the reader into is counted')
         self.assertEqual(len(stats.METRIC_LABELS), len(row['metrics']) + len(row['unmeasured']))
 
 
@@ -557,7 +574,7 @@ class OverviewEndpointTests(RbacTestCase):
         data = self.client_owner_dashboard()
         self.assertEqual(data['alerts']['counts']['attention'], 1)
         self.assertEqual(data['alerts']['counts']['unwired'], 4,
-                         'four reporters nobody has wired in yet — a checklist, not four fires')
+                         'four reporters nobody has wired in yet, a checklist, not four fires')
         self.assertIn('3 open reports', data['alerts']['recent'][0]['title'])
 
     def test_the_campaign_table_is_a_second_call_so_the_fold_paints_first(self):
@@ -570,7 +587,7 @@ class OverviewEndpointTests(RbacTestCase):
         self.assertEqual(len(response.data['metrics']), 9)
         self.assertEqual(response.data['rows'][0]['owner'], 'booster')
         self.assertEqual(response.data['totals']['views'], 90)
-        self.assertEqual(set(response.data['unmeasured']), {'profile_visits', 'listing_messages'})
+        self.assertEqual(response.data['unmeasured'], {})
 
     def test_the_row_count_is_a_number_even_when_the_query_string_is_not(self):
         owner = self.session('client_owner')

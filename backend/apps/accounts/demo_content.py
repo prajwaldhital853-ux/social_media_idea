@@ -6,8 +6,8 @@ actually write, and conversations with a beginning. Numbers are deterministic
 (the seed command drives one ``random.Random``), so two runs give the same demo.
 """
 
-# People the demo is built around. These four keep their accounts (and their
-# known password) because the QA suites sign in as them.
+# People the demo is built around. These four keep their accounts across content
+# rebuilds; all seeded profiles are content-only and cannot sign in.
 CORE_PEOPLE = [
     # username, first, last, city, province, portrait, verified, private
     ('sita', 'Sita', 'Karki', 'Kathmandu', 'Bagmati', 'women/44', True, False),
@@ -581,7 +581,7 @@ REPLY_LINES = [
 # Small talk pairs: (first line, reply). A conversation is several of these,
 # plus a handful of openers and closers, so the inbox reads like two people.
 CHAT_SCRIPTS = [
-    ('Are we still on for the ridge hike?', 'Yes — six sharp, bring the good camera.'),
+    ('Are we still on for the ridge hike?', 'Yes. Six sharp, bring the good camera.'),
     ('Did you get the bus in time?', 'Barely. Walked the last four kilometres.'),
     ('The client moved the meeting to nine.', 'Nine. Sure. I will be awake for most of it.'),
     ('Sending you the {place} photos now.', 'Oh wow. The light on the second one.'),

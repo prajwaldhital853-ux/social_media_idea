@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The ground the app boots on, between the splash image and the site's
+         first paint, in every system theme. -->
+    <color name="bootGround">#101114</color>
+</resources>

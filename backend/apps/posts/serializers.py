@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.comments import tallies
 from apps.common.api import notice_map, post_page_reactions
 
 from .models import Post, PostMedia
@@ -8,9 +9,9 @@ from .models import Post, PostMedia
 class PostMediaSerializer(serializers.ModelSerializer):
     class Meta:
         model = PostMedia
-        fields = ['id', 'kind', 'url', 'file', 'duration', 'position', 'like_count']
+        fields = ['id', 'kind', 'url', 'file', 'duration', 'width', 'height', 'position', 'like_count', 'comment_count']
         # position is assigned from the order the client sends, never from the payload.
-        read_only_fields = ['id', 'like_count', 'position']
+        read_only_fields = ['id', 'like_count', 'position', 'comment_count']
 
 
 class PostListSerializer(serializers.ListSerializer):
@@ -42,7 +43,8 @@ class PostSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'author', 'author_username', 'author_name', 'author_avatar_url', 'author_verified',
             'author_is_private', 'text', 'audience', 'status',
-            'mood', 'place', 'category', 'activity', 'like_count', 'comment_count', 'share_count', 'views',
+            'mood', 'place', 'category', 'activity', 'like_count', 'comment_count',
+            'share_count', 'views',
             'edited', 'created_at', 'updated_at', 'media',
             'my_reaction', 'my_media_reactions', 'reaction_kinds', 'media_reaction_kinds', 'reaction_people',
             'notices',
@@ -99,4 +101,9 @@ class PostSerializer(serializers.ModelSerializer):
             instance.media.all().delete()
             for position, item in enumerate(media_data):
                 PostMedia.objects.create(post=instance, position=position, **item)
+            # A word left on a picture remembers the place it was left in, and a
+            # rebuilt set is born counting nothing, so the numbers have to be read
+            # off the comments again: an image swapped from first to second moves
+            # the badge between the two buttons it belongs to.
+            tallies.reconcile([instance.pk])
         return instance

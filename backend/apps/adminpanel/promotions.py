@@ -3,7 +3,7 @@ decide who is shown them.
 
 Three powers, kept apart because they cost different things. Reading the queue is
 one. Approving, refusing, pausing, stopping and refunding is another, and it moves
-real coins back through `wallet.apply()` — the same door every other credit uses —
+real coins back through `wallet.apply()`, the same door every other credit uses ,
 never a hand-written balance. The third is the reach itself: what a package promises,
 how a campaign is ranked into a feed, how often one payer may appear, and a switch
 that stops the platform selling reach without ending anybody's campaign.
@@ -11,7 +11,7 @@ that stops the platform selling reach without ending anybody's campaign.
 The site asks for the money when a campaign is approved, not when it is ordered, so
 `pending` is a real queue: coins still in the payer's wallet, no run started, nothing
 in the feed. Approving is what takes the coins and starts the clock, so `starts_at` is
-the line between "charged" and "only promised" — every refund below is measured
+the line between "charged" and "only promised", every refund below is measured
 against it, and a campaign that never started cannot owe money back. A campaign
 already running with no review row is *waiting* for a seat to look at it, which is
 what the rows this desk inherited from the old rule are.
@@ -28,13 +28,13 @@ from django.db import transaction as db_atomic
 from django.utils import timezone
 
 from apps.common.config import PACKAGE_CATALOG
-from apps.common.emails import queue_event_email
+from apps.common.emails import mail_delivery_problem, money_context, queue_event_email
 from apps.marketplace.models import Listing
 from apps.notifications.services import notify
 from apps.posts.models import Post
 from apps.promotions.models import Promotion
-from apps.promotions.services import people_reached
-from apps.wallet.models import Transaction, Wallet, apply as coin_apply
+from apps.promotions.services import campaign_figures
+from apps.wallet.models import Transaction, Wallet, apply as coin_apply, locked_coins
 
 from . import review, settings_store
 from .journal import record
@@ -42,8 +42,8 @@ from .models import PromoReview
 
 # The ranking the feed reads. Shipped as the numbers the code used to hard-code, so
 # opening this desk changes nothing on the site until somebody turns a dial.
-WEIGHTS = ('algo_weight_like', 'algo_weight_comment', 'algo_weight_save', 'algo_weight_watch',
-           'algo_weight_follow')
+WEIGHTS = ('algo_weight_like', 'algo_weight_comment', 'algo_weight_save', 'algo_weight_share',
+           'algo_weight_watch', 'algo_weight_follow')
 ALGO_KEYS = WEIGHTS + ('promo_weight_target', 'algo_relevance_floor', 'promo_daily_cap',
                        'promo_repeat_limit', 'promo_organic_gap')
 SWITCH = 'promo_global_pause'
@@ -199,13 +199,13 @@ def _review_row(item):
 
 
 def reviews(promotion_pk):
-    """Every decision on one campaign, oldest first — the paper a dispute is settled from."""
+    """Every decision on one campaign, oldest first, the paper a dispute is settled from."""
     return [_review_row(item) for item in
             PromoReview.objects.filter(promotion_id=promotion_pk).order_by('created_at', 'id')]
 
 
 def sign_off(promo, last=None):
-    """What a seat last said about this campaign — or that nobody has said anything."""
+    """What a seat last said about this campaign, or that nobody has said anything."""
     last = last if last is not None else latest(promo.pk)
     if last is None:
         waiting = promo.status in (Promotion.Status.PENDING, Promotion.Status.ACTIVE)
@@ -226,7 +226,7 @@ def target_of(promo):
 def owed(promo, action, now=None):
     """The coins this decision would hand back, before anybody clicks it.
 
-    Nothing is owed on a campaign that was never charged — `starts_at` is empty on
+    Nothing is owed on a campaign that was never charged, `starts_at` is empty on
     one still waiting for approval, and paying it out would hand the payer coins
     they never gave up. A refused campaign that did run gives back what it never
     spent, pro-rated against its end date. A stopped one gives back only the part
@@ -244,13 +244,20 @@ def owed(promo, action, now=None):
     return Decimal('0')
 
 
-def row(promo, last=None, deep=False):
-    """One campaign as the desk sees it: who paid, what they bought, what is on it."""
+def row(promo, last=None, deep=False, figures=None):
+    """One campaign as the desk sees it: who paid, what they bought, what is on it.
+
+    `figures` is what `campaign_figures` answers for a whole page at once. A caller
+    that has the page passes it, because the ranking inside those figures reads every
+    campaign on the platform and running it per row would make a queue of forty rows
+    do that scan forty times.
+    """
     last = last if last is not None else latest(promo.pk)
     now = timezone.now()
     state = sign_off(promo, last)
     target = target_of(promo)
     pack = package_by_id(promo.package)
+    tuned = figures or campaign_figures([promo])[promo.pk]
     out = {
         'id': promo.pk,
         'owner': promo.owner.username,
@@ -279,12 +286,25 @@ def row(promo, last=None, deep=False):
         'charged': promo.starts_at is not None,
         'impressions': promo.impressions,
         'clicks': promo.clicks,
+        'profile_visits': promo.profile_visits,
+        # The reader who went as far as writing to the payer. Counted at the chat's
+        # own door, from the campaign the advert actually carried them out of.
+        'messages': promo.messages,
+        # The last time the payer moved the audience themselves — the answer to "why
+        # did this run's numbers turn around on the ninth?".
+        'edited_at': promo.edited_at.isoformat() if promo.edited_at else None,
+        'reach': tuned['reach'],
+        'cpm': tuned['cpm'],
+        'cpr': tuned['cpr'],
+        'conversion_rate': tuned['conversion_rate'],
+        'engagement_rate': tuned['engagement_rate'],
+        'quality': tuned['quality'],
         # What the package promised against what the ledger has actually handed out.
         # A payer reading "up to 40,000 people" beside a campaign that reached 300 is
         # a conversation the desk should be able to have without opening a console.
         'reach_bought': (pack or {}).get('reach_max') or 0,
         'delivered': promo.impressions,
-        'people': people_reached(promo.pk) if deep else None,
+        'people': tuned['reach'] if deep else None,
         'created_at': promo.created_at.isoformat(),
         'starts_at': promo.starts_at.isoformat() if promo.starts_at else None,
         'ends_at': promo.ends_at.isoformat() if promo.ends_at else None,
@@ -328,7 +348,7 @@ def _said(action, promo, refund, taken=Decimal('0')):
     if action == 'resume':
         return f'Campaign {promo.pk} is running again, on the end date it already had.'
     return (f'Campaign {promo.pk} stopped. {_coins(refund)} coins of the unrun part went back.'
-            if refund else f'Campaign {promo.pk} stopped and nothing was refunded — the reason is on the row.')
+            if refund else f'Campaign {promo.pk} stopped and nothing was refunded, the reason is on the row.')
 
 
 def decide(promo, actor, action, reason='', choice=''):
@@ -336,7 +356,7 @@ def decide(promo, actor, action, reason='', choice=''):
 
     Approving an order is the moment the money moves: the coins leave the payer's wallet,
     `starts_at` is stamped, and the package's days begin to count from today. A refusal
-    before that moment costs the payer nothing and pays nothing back — they never gave
+    before that moment costs the payer nothing and pays nothing back, they never gave
     the coins up. A refusal or a stop after it is measured against what the campaign
     never got, and the seat has to choose out loud whether a stop refunds or keeps that
     part, because the run was approved and paid for.
@@ -345,58 +365,71 @@ def decide(promo, actor, action, reason='', choice=''):
     choice = str(choice or '').strip()
     if action not in _ACTION:
         return 400, {'detail': 'Approve, reject, pause, resume or stop.'}
-    if promo.status in CLOSING:
-        return 409, {'detail': 'That campaign is closed. Nothing here changes it again.'}
     if action in ('reject', 'stop') and not reason:
-        return 400, {'detail': 'Say why the campaign is refused — the payer is told this sentence.'
+        return 400, {'detail': 'Say why the campaign is refused, the payer is told this sentence.'
                               if action == 'reject' else
                               'Say why this paid run is ending early. The sentence goes on the record.'}
     if action == 'stop' and choice not in ('credit', 'withhold'):
         return 400, {'detail': 'Choose whether the unrun part of the budget is refunded or withheld.'}
-    if action in ('approve', 'resume') and promo.ends_at and promo.ends_at <= timezone.now():
-        return 409, {'detail': 'Its run is over. Approving it now would promise reach that no longer exists.'}
-    if action == 'approve' and promo.status == Promotion.Status.DRAFT:
-        return 400, {'detail': 'A draft has not been ordered yet — there is nothing here to approve.'}
-    if action == 'approve' and target_of(promo) is None:
-        # An order can sit in the queue long enough for the post or listing it points
-        # at to be deleted or taken down. Charging the payer then would buy reach on
-        # nothing, so the desk has to refuse it instead.
-        return 409, {'detail': 'The content this campaign points at is gone, so there is nothing here to give '
-                               'reach to. Refuse the order — no coins were taken from the payer.'}
-    if action == 'pause' and promo.status != Promotion.Status.ACTIVE:
-        return 400, {'detail': 'Only a campaign that is running can be paused.'}
-    if action == 'resume' and promo.status != Promotion.Status.PAUSED:
-        return 400, {'detail': 'That campaign is not paused.'}
-
-    now = timezone.now()
-    budget = Decimal(str(promo.budget or 0))
-    pack = package_by_id(promo.package)
-    # Only an order still sitting in the queue is bought here. A campaign that already
-    # has a start date was paid for on the day it was first approved, and a running row
-    # that predates this rule is left as it was found.
-    ordering = action == 'approve' and promo.starts_at is None and promo.status == Promotion.Status.PENDING
-    held = action == 'stop' and choice == 'withhold'
-    refund = Decimal('0') if held or action not in ('reject', 'stop') else owed(promo, action, now)
-    status = _TO[action]
-    taken = Decimal('0')
-    starts_at, ends_at = promo.starts_at, promo.ends_at
-    if ordering:
-        taken = budget
-        starts_at = now
-        days = (pack or {}).get('days') or 0
-        if days:
-            ends_at = now + timedelta(days=days)
-        if taken > 0:
-            wallet, _ = Wallet.objects.get_or_create(user=promo.owner)
-            # The payer may have spent the balance down while the order waited. Taking
-            # the coins then would push them into the negative, so the desk is told to
-            # refuse the campaign instead of the ledger raising the alarm later.
-            if wallet.balance < taken:
-                return 409, {
-                    'detail': f'@{promo.owner.username} now has {_coins(wallet.balance)} coins and this '
-                              f'campaign costs {_coins(taken)}. Refuse it, or wait until they buy coins.'}
 
     with db_atomic.atomic():
+        # Every gate below reads the row while it is locked, so two seats deciding the
+        # same campaign at the same moment meet at the first verdict and the coins
+        # move exactly once.
+        promo = Promotion.objects.select_for_update().select_related('owner').get(pk=promo.pk)
+        if promo.status in CLOSING:
+            return 409, {'detail': 'That campaign is closed. Nothing here changes it again.'}
+        if action in ('approve', 'resume') and promo.ends_at and promo.ends_at <= timezone.now():
+            return 409, {'detail': 'Its run is over. Approving it now would promise reach that no longer exists.'}
+        if action == 'approve' and promo.status == Promotion.Status.DRAFT:
+            return 400, {'detail': 'A draft has not been ordered yet, there is nothing here to approve.'}
+        if action == 'approve' and target_of(promo) is None:
+            # An order can sit in the queue long enough for the post or listing it points
+            # at to be deleted or taken down. Charging the payer then would buy reach on
+            # nothing, so the desk has to refuse it instead.
+            return 409, {'detail': 'The content this campaign points at is gone, so there is nothing here to give '
+                                   'reach to. Refuse the order, no coins were taken from the payer.'}
+        if action == 'pause' and promo.status != Promotion.Status.ACTIVE:
+            return 400, {'detail': 'Only a campaign that is running can be paused.'}
+        if action == 'resume' and promo.status != Promotion.Status.PAUSED:
+            return 400, {'detail': 'That campaign is not paused.'}
+
+        now = timezone.now()
+        budget = Decimal(str(promo.budget or 0))
+        pack = package_by_id(promo.package)
+        # Only an order still sitting in the queue is bought here. A campaign that already
+        # has a start date was paid for on the day it was first approved, and a running row
+        # that predates this rule is left as it was found.
+        ordering = action == 'approve' and promo.starts_at is None and promo.status == Promotion.Status.PENDING
+        held = action == 'stop' and choice == 'withhold'
+        refund = Decimal('0') if held or action not in ('reject', 'stop') else owed(promo, action, now)
+        status = _TO[action]
+        taken = Decimal('0')
+        starts_at, ends_at = promo.starts_at, promo.ends_at
+        if ordering:
+            taken = budget
+            starts_at = now
+            days = (pack or {}).get('days') or 0
+            if days:
+                ends_at = now + timedelta(days=days)
+            if taken > 0:
+                wallet, _ = Wallet.objects.get_or_create(user=promo.owner)
+                # The payer may have spent the balance down while the order waited. Taking
+                # the coins then would push them into the negative, so the desk is told to
+                # refuse the campaign instead of the ledger raising the alarm later.
+                if wallet.balance < taken:
+                    return 409, {
+                        'detail': f'@{promo.owner.username} now has {_coins(wallet.balance)} coins and this '
+                                  f'campaign costs {_coins(taken)}. Refuse it, or wait until they buy coins.'}
+                # Coins locked under a refund the coin desk has not paid are money already
+                # promised, so they cannot also buy a campaign on top of the promise.
+                promise = locked_coins(wallet.pk)
+                if wallet.balance - promise < taken:
+                    return 409, {
+                        'detail': f'{_coins(promise)} of @{promo.owner.username}\'s {_coins(wallet.balance)} coins '
+                                  f'are locked for a refund that has not been paid yet. Settle that refund first, '
+                                  f'or refuse this campaign.'}
+
         Promotion.objects.filter(pk=promo.pk).update(
             status=status, starts_at=starts_at,
             ends_at=now if status == Promotion.Status.ENDED else ends_at)
@@ -404,13 +437,15 @@ def decide(promo, actor, action, reason='', choice=''):
         if taken > 0:
             wallet, _ = Wallet.objects.get_or_create(user=promo.owner)
             coin_apply(wallet.pk, Transaction.Kind.DEBIT, taken,
-                       f'Promotion {promo.pk} — {pack["name"] if pack else "custom budget"}'
+                       f'Promotion {promo.pk}, {pack["name"] if pack else "custom budget"}'
                        f'{f" ({pack["days"]} days)" if pack and pack.get("days") else ""}, '
-                       f'approved by {actor.username}')
+                       f'approved by {actor.username}',
+                       actor=actor, ref=f'promotion:{promo.pk}')
         if refund > 0:
             wallet, _ = Wallet.objects.get_or_create(user=promo.owner)
             coin_apply(wallet.pk, Transaction.Kind.CREDIT, refund,
-                       f'Refund: campaign {promo.pk} {action} by {actor.username}')
+                       f'Refund: campaign {promo.pk} {action} by {actor.username}',
+                       actor=actor, ref=f'promotion:{promo.pk}')
         entry = PromoReview.objects.create(
             promotion=promo, actor=actor, action=_ACTION[action], reason=reason, coins_refunded=refund,
             choice=PromoReview.Choice.CREDIT if refund > 0
@@ -430,36 +465,106 @@ def decide(promo, actor, action, reason='', choice=''):
             'stop': f'Your campaign {promo.pk} was stopped: {reason}',
         }[action]
     notify(promo.owner, actor, 'promotion', say[:240], 'promotion', promo.pk)
+    try:
+        from apps.common import pulse
+        pulse.to_user(promo.owner_id, 'promotion', id=str(promo.pk), status=promo.status,
+                      starts_at=promo.starts_at, ends_at=promo.ends_at)
+        pulse.to_staff('promotion', id=str(promo.pk), status=promo.status)
+        if taken or refund:
+            balance = Wallet.objects.filter(user_id=promo.owner_id).values_list('balance', flat=True).first()
+            if balance is not None:
+                pulse.to_user(promo.owner_id, 'coins', balance=balance)
+    except Exception:  # noqa: BLE001 - the wire is a courtesy, the decision is already made
+        pass
     money = (f'{_coins(taken)} coins taken on approval' if taken
              else f'{_coins(refund)} coins refunded' if refund else 'no coins moved')
     record(actor, f'promo_{action}', f'promotion:{promo.pk}',
-           f'{promo.target_type}:{promo.target_id} — budget {_coins(budget)} — {money}'
-           + (f' — {reason}' if reason else ''))
-    if action == 'approve':
-        queue_event_email(
-            promo.owner.email,
-            f'Exposing promotion {promo.pk} approved',
-            'Your promotion is approved',
-            'The Exposing team has approved your promotion. The coins for it have now left your wallet '
-            'and the campaign is eligible to run in the feed.',
-            details=[
-                ('Campaign', f'#{promo.pk}'),
-                ('Package', pack['name'] if pack else promo.package or 'Custom budget'),
-                ('Charged', f'{_coins(taken if taken else budget)} coins'),
-                ('Promoted content', promo.target_type.title()),
-                ('Runs until', promo.ends_at.strftime('%d %b %Y') if promo.ends_at else 'until you end it'),
-                ('Status', 'Approved and running'),
-            ],
-            cta_label='View your promotion', cta_path='/wallet/promotions',
-            footnote='The approval is when the payment happened — ordering only reserved the campaign.',
-        )
+           f'{promo.target_type}:{promo.target_id}, budget {_coins(budget)}, {money}'
+           + (f', {reason}' if reason else ''))
+    letter = _letter(promo, action, reason, refund, taken)
+    if letter:
+        letter['support'] = money_context()
+        queue_event_email(promo.owner.email, **letter)
     return 200, {
         'detail': _said(action, promo, refund, taken),
         'campaign': row(promo, entry),
         'charged': str(taken),
         'refunded': str(refund),
         'reviews': reviews(promo.pk),
+        'mail': _mail_note(bool(letter)),
     }
+
+
+def _mail_note(queued):
+    """Empty when the letter can travel; the reason it cannot when it cannot."""
+    problem = mail_delivery_problem() if queued else ''
+    return '' if not problem else ('The owner was notified in the app, but the email was NOT sent. '
+                                   + problem)
+
+
+def _letter(promo, action, reason, refund, taken=Decimal('0')):
+    """The email that answers a campaign decision, or nothing when there is no news.
+
+    Every verb the desk can pull is covered, because the in-app bell is the only
+    other channel and a campaign that was refused while its owner slept is exactly
+    the letter worth posting.
+    """
+    pack = package_by_id(promo.package)
+    common = {
+        'details': [
+            ('Campaign', f'#{promo.pk}'),
+            ('Package', pack['name'] if pack else promo.package or 'Custom budget'),
+            ('Budget', f'{promo.budget} coins'),
+            ('Promoted content', promo.target_type.title()),
+        ],
+        'cta_label': 'View your promotion',
+        'cta_path': '/wallet/promotions',
+    }
+    if action == 'approve':
+        return {
+            'subject': f'Exposing promotion {promo.pk} approved',
+            'heading': 'Your promotion is approved',
+            'message': 'The Exposing team has approved your promotion. The coins for it have now left '
+                       'your wallet and the campaign is running in the feed.',
+            'details': common['details'][:2] + [
+                ('Coins taken', f'{_coins(taken if taken else promo.budget)} coins'),
+                ('Promoted content', promo.target_type.title()),
+                ('Runs until', promo.ends_at.strftime('%d %b %Y') if promo.ends_at else 'until you end it'),
+            ],
+            'footnote': 'The approval is when the payment happened, ordering only reserved the campaign.',
+            'cta_label': common['cta_label'],
+            'cta_path': common['cta_path'],
+        }
+    if action == 'reject':
+        return {
+            'subject': f'Exposing promotion {promo.pk} was refused',
+            'heading': 'The campaign did not pass review',
+            'message': f'Your campaign {promo.pk} was refused. Reason: {reason or "not stated"}. '
+                       + (f'{refund} coins were returned to your wallet.' if refund
+                          else 'No coins were taken, because the campaign never started.'),
+            'footnote': 'You can edit the campaign and send it for review again.',
+            **common,
+        }
+    if action in ('pause', 'resume'):
+        return {
+            'subject': f'Exposing promotion {promo.pk} {"paused" if action == "pause" else "running again"}',
+            'heading': 'Your promotion is paused' if action == 'pause' else 'Your promotion is live again',
+            'message': (f'Your campaign {promo.pk} was paused by the platform.'
+                        if action == 'pause' else f'Your campaign {promo.pk} is running again.'),
+            'footnote': 'Nothing new was charged for this change.',
+            **common,
+        }
+    if action == 'stop':
+        return {
+            'subject': f'Exposing promotion {promo.pk} was stopped',
+            'heading': 'The campaign has ended',
+            'message': f'Your campaign {promo.pk} was stopped. Reason: {reason or "not stated"}. '
+                       + (f'{refund} coins were returned to your wallet.' if refund
+                          else 'No coins were returned for this run.'),
+            'footnote': 'The numbers it gathered stay on the campaign page.',
+            **common,
+        }
+    return None
 
 
 def algorithm():
@@ -509,9 +614,14 @@ def write_algorithm(actor, posted):
     if bad:
         return 400, {'errors': bad, 'detail': ' '.join(bad)}
     if not updates:
-        return 400, {'detail': 'Nothing to save — no dial has been turned.'}
+        return 400, {'detail': 'Nothing to save, no dial has been turned.'}
     settings_store.write(actor, updates)
-    labels = [cached[key]['label'] for key in updates]
+    # A switch has to be named with the state it was left in. "Saved pause every
+    # promotion" is read the same way whether reach was stopped or put back, and the
+    # one dial this desk is dangerous about is exactly the one that flips both ways.
+    labels = [cached[key]['label'] if cached[key]['type'] != 'bool'
+              else f'{cached[key]["label"]} is {"on" if updates[key] else "off"}'
+              for key in updates]
     record(actor, 'promotion_algorithm', 'promotion reach controls',
            'Changed ' + ', '.join(label.lower() for label in labels) + '.')
     return 200, {
@@ -522,7 +632,7 @@ def write_algorithm(actor, posted):
 
 
 def public_config():
-    """What the member site needs to honour these dials — no login, no seat."""
+    """What the member site needs to honour these dials, no login, no seat."""
     tuned = algorithm()
     return {
         'weights': tuned['weights'],

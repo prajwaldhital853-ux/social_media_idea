@@ -30,14 +30,15 @@ export default function ConversationList({ head, activeId }: ConversationListPro
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
 
-  const { conversations, inbox } = useInbox();
+  const { conversations, inbox, selfId } = useInbox();
 
   const needle = q.trim().toLowerCase();
   const shown = conversations.filter(c =>
     !needle || c.other.name.toLowerCase().includes(needle) || c.other.username.toLowerCase().includes(needle)
   );
   // The band is short on purpose: it is a starting point, and it has no history
-  // to page through. The threads below it window and paginate as before.
+  // to page through. The conversations above it — where a message that just
+  // landed belongs — window and paginate as before.
   const band = shown.filter(c => c.suggested).slice(0, BAND_ROWS);
   const threads = shown.filter(c => !c.suggested);
   const { limit, pending, sentinel, hasMore } = useWindowed(threads.length, 10, needle,
@@ -52,7 +53,7 @@ export default function ConversationList({ head, activeId }: ConversationListPro
     <div className="inbox-column">
       {head}
 
-      {me && (
+      {selfId && (
         <div className="inbox-toolbar">
           <div className="inbox-search">
             {IC.search}
@@ -75,7 +76,7 @@ export default function ConversationList({ head, activeId }: ConversationListPro
         </div>
       )}
 
-      {!me ? null : shown.length === 0 ? (
+      {!selfId ? null : shown.length === 0 ? (
         serverMode && inbox.error ? (
           <div className="empty-state">
             <h2>{t('listFailed')}</h2>
@@ -98,21 +99,6 @@ export default function ConversationList({ head, activeId }: ConversationListPro
         )
       ) : (
         <>
-          {band.length > 0 && (
-            <section className="inbox-suggested">
-              <h3 className="inbox-band-label">{t('mutualBand')}</h3>
-              <div className="inbox-list">
-                {band.map(c => (
-                  <ConversationRow
-                    key={c.other.id}
-                    c={c}
-                    active={c.other.id === activeId}
-                    onOpen={openThread}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
           <div className="inbox-list">
             {threads.slice(0, limit).map(c => (
               <ConversationRow
@@ -129,6 +115,21 @@ export default function ConversationList({ head, activeId }: ConversationListPro
             )}
             {hasMore && <div ref={sentinel} className="feed-sentinel" aria-hidden="true" />}
           </div>
+          {band.length > 0 && (
+            <section className="inbox-suggested">
+              <h3 className="inbox-band-label">{t('mutualBand')}</h3>
+              <div className="inbox-list">
+                {band.map(c => (
+                  <ConversationRow
+                    key={c.other.id}
+                    c={c}
+                    active={c.other.id === activeId}
+                    onOpen={openThread}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 

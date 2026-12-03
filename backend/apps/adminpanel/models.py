@@ -148,12 +148,29 @@ class StaffAccount(models.Model):
         return len(remaining)
 
 
+class AdminSettingQuerySet(models.QuerySet):
+    """The one write path that fires no signal.
+
+    `settings_store` keeps a short-lived copy of the whole table so a request is not
+    a SELECT on it, and a saved row clears that copy through post_save. A bulk
+    `update()` arrives at the same row from the other side: no instance, no signal,
+    and a console whose save would then sit invisible until the window closed.
+    """
+
+    def update(self, *args, **kwargs):
+        rows = super().update(*args, **kwargs)
+        if rows:
+            from . import settings_store
+            settings_store.forget_picture()
+        return rows
+
+
 class AdminSetting(models.Model):
     """One knob the console turns, as a keyed text row.
 
     A table rather than one JSON blob because each section owns its own keys: two
     screens writing settings never overwrite each other's, and a value can be
-    audited back to the person who set it. Text on purpose — Postgres would want
+    audited back to the person who set it. Text on purpose, Postgres would want
     a column per type otherwise, and `settings_store` casts against the default
     it knows, so a row that cannot parse falls back rather than 500-ing a screen.
     """
@@ -166,6 +183,8 @@ class AdminSetting(models.Model):
         related_name='settings_written',
     )
 
+    objects = models.Manager.from_queryset(AdminSettingQuerySet)()
+
     def __str__(self):
         return f'{self.key}={self.value}'
 
@@ -174,7 +193,7 @@ class AdminAlert(models.Model):
     """Something the platform wants a person to look at, and what became of it.
 
     Rows are raised by `alerts.scan()` from live state and deduped on `key`, so a
-    report pile that keeps growing updates one alert instead of filling the feed —
+    report pile that keeps growing updates one alert instead of filling the feed ,
     `occurrences` is where that repeats. A resolved row is kept, never deleted:
     the contract asks for the full alert history, and "did anyone see it" is a
     question asked weeks later.
@@ -203,6 +222,9 @@ class AdminAlert(models.Model):
     first_seen = models.DateTimeField(auto_now_add=True)
     last_seen = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+    # Null means nobody has ever been rung about this row, which is what tells a
+    # re-stamp from news. `alerts._ring` writes it the moment the bell is told.
+    rung_at = models.DateTimeField(null=True, blank=True)
     acked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='alerts_acked',
@@ -283,7 +305,7 @@ class PublicNotice(models.Model):
 
     Kept as its own row rather than a notification: a private warning disappears
     into the bell, while this is a statement that stays attached to the content
-    or the account it is about, and can be withdrawn — which is its own audited
+    or the account it is about, and can be withdrawn, which is its own audited
     decision.
     """
 
@@ -329,8 +351,8 @@ class CoinReview(models.Model):
     """What the console did about a coin purchase, and why.
 
     `wallet.CoinRequest` is the member site's table and holds only the payer's half
-    of the story, so the staff half — the sentence a rejection was made with, how
-    many coins were actually credited, which seat signed it — is kept here. One row
+    of the story, so the staff half, the sentence a rejection was made with, how
+    many coins were actually credited, which seat signed it, is kept here. One row
     per action rather than a column per verdict, because a request can be asked for
     more proof twice before anyone approves it, and overwriting the first ask would
     lose the date the person was told.
@@ -340,6 +362,8 @@ class CoinReview(models.Model):
         APPROVE = 'approve', 'Approved'
         REJECT = 'reject', 'Rejected'
         PROOF = 'proof', 'Asked for more proof'
+        PAID = 'paid', 'Refund approved'
+        REFUSED = 'refused', 'Refund refused'
 
     request = models.ForeignKey('wallet.CoinRequest', on_delete=models.CASCADE, related_name='admin_reviews')
     action = models.CharField(max_length=8, choices=Action.choices)
@@ -362,7 +386,7 @@ class PromoReview(models.Model):
     """What the console decided about one paid campaign, and what it cost.
 
     `promotions.Promotion` is the member site's table and only holds the payer's
-    half of the story — the budget, the targeting, the counters. The staff half is
+    half of the story, the budget, the targeting, the counters. The staff half is
     kept here: the sentence a rejection was made with, how many coins actually went
     back, whether the Admin chose to refund or to withhold on a stop, and which seat
     signed it. One row per action, because a campaign gets paused and resumed several
@@ -402,7 +426,7 @@ class AdminPulse(models.Model):
     """One thing that happens outside these tables, and the last time it said so.
 
     A backup, a video transcoder, an uptime probe and an error collector cannot be
-    read out of Postgres, so they report in here —
+    read out of Postgres, so they report in here ,
     `python manage.py adminpulse backup --state=ok`. `alerts.scan()` then tells the
     three silences apart, because they mean three different things: never heard of
     (nobody wired this up yet), heard of and gone quiet (the job stopped), and heard
@@ -431,3 +455,37 @@ class AdminPulse(models.Model):
 
     def __str__(self):
         return f'{self.key} {self.state} at {self.stamped_at:%Y-%m-%d %H:%M}'
+
+
+class StaffNotice(models.Model):
+    """One event, told to one seat.
+
+    Not the same animal as `AdminAlert`: an alert is a condition that stays true
+    until it stops being true, and it dedupes on `key`. This is a happening, a
+    report arrived, a payment proof landed, and it is only worth keeping while
+    somebody has not seen it yet, so `bell.KEEP` deletes what a seat walks past.
+    """
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='staff_notices',
+    )
+    kind = models.CharField(max_length=32)
+    text = models.CharField(max_length=200)
+    # The screen that answers the event, query included, and the bare path the
+    # drawer counts by. Split because the badge on "Report queue" has to survive
+    # the seat filtering that queue down to `?status=open`.
+    href = models.CharField(max_length=160, blank=True)
+    route = models.CharField(max_length=80, blank=True)
+    permission = models.CharField(max_length=40, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['recipient', '-created_at'], name='bell_recipient_newest'),
+            models.Index(fields=['recipient'], condition=models.Q(read_at__isnull=True), name='bell_unread'),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} -> {self.recipient.username}'

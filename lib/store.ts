@@ -15,7 +15,12 @@ export type Fragment = Partial<Pick<
   | 'users' | 'posts' | 'comments' | 'listings' | 'reactions' | 'promotions'
   | 'notifications' | 'messages' | 'follows' | 'reports' | 'audit' | 'ledger'
   | 'coinRequests' | 'saves' | 'listingSaves'
->>;
+>> & {
+  /** The account row this seat just wrote, blanks and all. */
+  saved?: User[];
+  /** The seat whose per-user answers this page carries; a page fetched before the session read has none. */
+  me?: string | null;
+};
 
 function byId<T extends { id: string }>(existing: T[], incoming: T[], keep?: (a: T, b: T) => T): T[] {
   const index = new Map(existing.map(row => [row.id, row] as [string, T]));
@@ -47,9 +52,37 @@ function upsertBy<T extends Record<string, any>>(existing: T[], incoming: T[], k
   return Array.from(index.values());
 }
 
+/**
+ * A page that answers what this seat has reacted to also retires the cache's
+ * older answers for the very posts and comments it covers: a like removed on
+ * the other device must not sit here forever still wearing the seat's name.
+ * A page fetched before the session read carries no seat and answers nothing.
+ */
+function retiredOwn(
+  rows: Database['reactions'], me: string,
+  posts?: { id: string }[], comments?: { id: string }[],
+): Database['reactions'] {
+  const postIds = (posts || []).map(p => p.id);
+  const commentIds = (comments || []).map(c => c.id);
+  if (!postIds.length && !commentIds.length) return rows;
+  return rows.filter(r => {
+    if (r.uid !== me) return true;
+    if (r.targetType === 'post' && postIds.includes(r.targetId)) return false;
+    if (r.targetType === 'media' && postIds.some(pid => r.targetId.startsWith(`${pid}#m`))) return false;
+    if (r.targetType === 'comment' && commentIds.includes(r.targetId)) return false;
+    return true;
+  });
+}
+
 export function merge(db: Database, frag: Fragment): Database {
   const next: Database = { ...db };
   if (frag.users) next.users = byId(db.users, frag.users, keepProfile) as User[];
+  // A row the seat just wrote is taken as it came back, empty values included.
+  // `keepProfile` is there so a thin card cannot erase a richer record, but the
+  // answer to a PATCH is not a card that forgot a field — a cleared cover and a
+  // blank bio are the whole point of the write, and skipping them left the old
+  // picture on the screen no matter what the server had just agreed to.
+  if (frag.saved) next.users = byId(next.users, frag.saved) as User[];
   if (frag.posts) next.posts = byId(db.posts, frag.posts);
   if (frag.comments) next.comments = byId(db.comments, frag.comments);
   if (frag.listings) next.listings = byId(db.listings, frag.listings);
@@ -59,7 +92,11 @@ export function merge(db: Database, frag: Fragment): Database {
   if (frag.reports) next.reports = byId(db.reports, frag.reports);
   if (frag.audit) next.audit = byId(db.audit, frag.audit);
   if (frag.coinRequests) next.coinRequests = byId(db.coinRequests, frag.coinRequests);
-  if (frag.reactions) next.reactions = upsertBy(db.reactions, frag.reactions, ['targetType', 'targetId', 'uid']);
+  const settled = frag.me
+    ? retiredOwn(db.reactions, frag.me, frag.posts, frag.comments)
+    : db.reactions;
+  if (frag.reactions) next.reactions = upsertBy(settled, frag.reactions, ['targetType', 'targetId', 'uid']);
+  else if (settled !== db.reactions) next.reactions = settled;
   if (frag.follows) next.follows = upsertBy(db.follows, frag.follows, ['follower', 'following']);
   if (frag.saves) next.saves = frag.saves;
   if (frag.listingSaves) next.listingSaves = frag.listingSaves;

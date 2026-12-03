@@ -8,6 +8,7 @@ import { canSeePost, privateIds, compact } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import { Post, User, Media } from '@/lib/types';
 import { postsFragment, useList } from '@/lib/lists';
+import { clearNew } from '@/lib/newCount';
 import AutoVideo from './AutoVideo';
 import Comments from './Comments';
 import Avatar from './Avatar';
@@ -34,9 +35,11 @@ const RATES = [0.5, 1, 1.5, 2];
 export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
   const router = useRouter();
   const {
-    db, me, feature, toggleSave, isSaved, toggleFollow, isFollowing, serverMode,
-    sharePost, countView, blockUser, isBlocked, t,
+    db, me, featureLock, toggleSave, isSaved, toggleFollow, isFollowing, serverMode,
+    sharePost, mayShare, countView, blockUser, isBlocked, t, showToast,
+    activePromo, trackPromo,
   } = useApp();
+  const videoOff = featureLock('video');
   const [index, setIndex] = useState(0);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -54,18 +57,51 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countedKey = useRef<string | null>(null);
 
+  // A reel uploaded while the shelf is open counts on the nav icon below —
+  // arriving here is what zeroes it, not a pill over the slide.
+  useEffect(() => { clearNew('reels'); }, []);
+
   useEffect(() => setMounted(true), []);
 
   // The reels shelf is its own keyset stream: video-bearing posts, pulled a page
   // ahead of wherever the reader has scrolled to. It arrives in the endpoint's
   // own order — newest first — because sorting a person's reels is a question
   // about that person, and it belongs on their profile.
+  //
+  // It is read through the feed's own door rather than the bare post list
+  // because that is where a paid placement is settled: which campaign this
+  // reader is owed, how far behind the last one it sits, and what the payer is
+  // charged for showing it. A reel shelf that skipped that door would show
+  // adverts nobody placed and charge for none of them.
   const stream = useList(
     'reels',
-    { path: '/posts/', frag: postsFragment(me?.id || null) },
+    { path: '/feed/', frag: postsFragment(me?.id || null) },
     { media: 'video' },
-    serverMode && feature('video'),
+    serverMode,
   );
+
+  // The reels page re-reads page one when the reader returns, so a reel posted
+  // while they were away takes the top. A cold load is already a first read,
+  // so only a return visit re-pulls here.
+  const restream = useRef(stream.reload);
+  restream.current = stream.reload;
+  const returned = useRef(false);
+  useEffect(() => {
+    if (!serverMode) return;
+    if (returned.current) restream.current();
+    returned.current = true;
+  }, []);
+
+  // A phone's back button restores this page from the browser's own snapshot
+  // without remounting anything, so the re-pull rides on pageshow instead.
+  useEffect(() => {
+    if (!serverMode) return;
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) restream.current();
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, [serverMode]);
 
   const byId = new Map(db.posts.map(p => [p.id, p]));
   const reels = serverMode
@@ -201,8 +237,13 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
   };
 
   // The menu hands out the same sheet the rail does: a reel is shared to people
-  // and apps, not just pasted as a link on the clipboard.
-  const shareReel = (slide: ReelSlide) => setSharing(slide);
+  // and apps, not just pasted as a link on the clipboard. The desk's ceiling is
+  // asked first, so a share past it stops at the button.
+  const shareReel = async (slide: ReelSlide) => {
+    const refused = await mayShare(slide.post.id);
+    if (refused) { showToast(refused); return; }
+    setSharing(slide);
+  };
 
   return (
     <div className="reels-page">
@@ -213,25 +254,53 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
           </button>
           <span className="reel-title">Reels</span>
         </div>
-        {feature('video') && slides.length > 0 ? (
+        {videoOff && <p className="feature-off-note reel-off-note">{videoOff.msg}</p>}
+        {slides.length > 0 ? (
           <div className="reels-scroll" ref={scrollRef} onScroll={onScroll}>
             {slides.map((slide, i) => {
-              const commentCount = slide.post.comments ?? db.comments.filter(c => c.pid === slide.post.id && c.status === 'live').length;
+              const commentCount = slide.post.comments
+                ?? db.comments.filter(c => c.pid === slide.post.id && c.status === 'live').length;
               const shareCount = slide.post.shares ?? 0;
               const saveCount = db.saves.filter(s => s.pid === slide.post.id).length;
               const saved = isSaved(slide.post.id);
               const following = isFollowing(slide.author.id);
               const own = me?.id === slide.author.id;
               const open = !!expanded[slide.key];
+              // The disclosure rides the row the server wrote, not only the campaign
+              // this cache happens to hold: a paid clip whose paperwork has not
+              // arrived yet is still something somebody bought.
+              const promo = activePromo('post', slide.post.id);
+              const paid = (!!promo || slide.post.promoted) && !own;
+              // The clip's own row names the campaign that bought it, so a tap on a
+              // disclosed paid clip is counted whether or not this tab holds the
+              // campaign — a label with no tally behind it is a broken promise.
+              const promoId = promo?.id || slide.post.promoId;
+              const askReel = () => {
+                if (promoId && !own) void trackPromo(promoId, 'click');
+                const seed = slide.post.text?.trim()
+                  ? t('promoAsk', { text: slide.post.text.trim().slice(0, 80) })
+                  : t('promoAskBare');
+                router.push(me
+                  ? `/messages/${slide.author.username}?text=${encodeURIComponent(seed)}${promoId ? `&promo=${promoId}` : ''}`
+                  : '/login');
+              };
+              // Going to look at the person behind a paid clip is the answer the payer
+              // is closest to a sale, and until the tap is written down the number
+              // simply does not exist.
+              const visitAuthor = () => {
+                if (promoId && !own) void trackPromo(promoId, 'profile');
+              };
               return (
                 <div className="reel-slide" key={slide.key}>
+                  {/* No `cover`: a reel is played whole. A clip that does not match the
+                      phone's shape takes the bands above and below it, the way Facebook
+                      does, rather than losing its edges to fill the slide. */}
                   <AutoVideo
                     src={slide.media.src || ''}
                     dur={slide.media.dur}
                     active={i === index}
                     seek
                     loop
-                    cover
                     preload="auto"
                     rate={rate}
                     onLongPress={() => setMenuFor(menuFor === slide.key ? null : slide.key)}
@@ -245,7 +314,7 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
                   )}
                   {menuFor === slide.key && (
                     <div className="reel-menu" role="dialog" aria-label={t('reelOptions')} onClick={e => e.stopPropagation()}>
-                      <button type="button" className="reel-menu-item" onClick={() => { setMenuFor(null); shareReel(slide); }}>
+                      <button type="button" className="reel-menu-item" onClick={() => { setMenuFor(null); void shareReel(slide); }}>
                         {t('share')}
                       </button>
                       <div className="reel-menu-row">
@@ -278,7 +347,7 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
                   )}
                   <div className="reel-rail">
                     <div className="reel-avatar">
-                      <Link href={`/u/${slide.author.username}`} aria-label={slide.author.name}>
+                      <Link href={`/u/${slide.author.username}`} aria-label={slide.author.name} onClick={visitAuthor}>
                         <Avatar user={slide.author} size={46} />
                       </Link>
                       {!own && !isBlocked(slide.author.id) && (
@@ -329,7 +398,17 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
                     </div>
                   </div>
                   <div className="reel-meta">
-                    <Link href={`/u/${slide.author.username}`} className="reel-author">
+                    {paid && (
+                      <div className="reel-promo">
+                        <span className="reel-promo-chip">{IC.chart}{t('promoted')}</span>
+                        <p className="reel-promo-tag">{t('promoTagline')}</p>
+                        <button type="button" className="reel-promo-cta" onClick={askReel}>
+                          {IC.msg}
+                          <span>{t('messageNow')}</span>
+                        </button>
+                      </div>
+                    )}
+                    <Link href={`/u/${slide.author.username}`} className="reel-author" onClick={visitAuthor}>
                       {slide.author.name || slide.author.username}
                       {slide.author.verified && <VerifiedBadge size={14} />}
                     </Link>
@@ -351,6 +430,12 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
                 </div>
               );
             })}
+            {!me && stream.loaded && !stream.hasMore && (
+              <div className="reel-slide reel-end">
+                <p>{t('keepReading')}</p>
+                <Link href="/login">{t('signIn')}</Link>
+              </div>
+            )}
           </div>
         ) : serverMode && !stream.loaded && !stream.error ? (
           <div className="feed-skeleton reel-skeleton" aria-hidden="true">
@@ -361,7 +446,7 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
           <p className="reels-empty">
             {serverMode && stream.error
               ? <>{stream.error} <button type="button" className="ghost-btn" onClick={() => void stream.reload()}>Try again</button></>
-              : feature('video') ? 'No reels yet. Publish a video to see it here.' : 'Video is currently unavailable.'}
+              : videoOff ? videoOff.msg : 'No reels yet. Publish a video to see it here.'}
           </p>
         )}
         {commentsOpen && current && <Comments postId={current.post.id} onClose={() => setCommentsOpen(false)} />}
@@ -376,7 +461,7 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
             subtitle: sharing.post.text.slice(0, 120),
             video: sharing.media.src || undefined,
           } : undefined}
-          onShared={() => { if (sharing) void sharePost(sharing.post.id); }}
+          onShared={(people) => { if (sharing) void sharePost(sharing.post.id, people); }}
           onClose={() => setSharing(null)}
         />
       </div>

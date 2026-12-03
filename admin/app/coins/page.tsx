@@ -8,19 +8,24 @@ import { ActLink, Chips, More } from '@/components/List';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { ago, stamp } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { CoinAsk, CoinPage } from '@/lib/types';
 
 /**
- * Contract 6.7 — the coin desk. Somebody has already sent real rupees and is
+ * Contract 6.7, the coin desk. Somebody has already sent real rupees and is
  * waiting on a person here, so the screen leads with what is held up and by how
  * long, and every verb that moves money names the amount it moves.
  */
 
 const STATES = [
+  // "Waiting" is the desk's word for unanswered work, and a refund the buyer filed is
+  // exactly that: the server answers this chip with an uncredited receipt and an unpaid
+  // refund together, because the seat should not have to know which column each lives in.
   { id: 'pending', label: 'Waiting' },
   { id: 'approved', label: 'Credited' },
+  { id: 'refunded', label: 'Refund paid' },
   { id: 'rejected', label: 'Rejected' },
   { id: 'all', label: 'Every request' },
 ];
@@ -29,6 +34,7 @@ const STANDINGS: Record<string, { tone: string; label: string }> = {
   pending: { tone: 'warn', label: 'Waiting on a person' },
   approved: { tone: 'good', label: 'Coins credited' },
   rejected: { tone: 'mute', label: 'Rejected' },
+  refunded: { tone: 'mute', label: 'Refund paid' },
 };
 
 export default function CoinsPage() {
@@ -83,6 +89,12 @@ export default function CoinsPage() {
     load();
   }, [load]);
 
+  useAdminEvent(['coins', 'coin_request', 'staff_notice'], load, pulse => {
+    if (pulse.kind !== 'staff_notice') return true;
+    const route = pulse.route.split('?')[0].replace(/\/+$/, '');
+    return route === '/coins' || route.startsWith('/coins/');
+  });
+
   const older = async () => {
     if (!cursor) return;
     const mine = seq.current + 1;
@@ -106,7 +118,7 @@ export default function CoinsPage() {
   return (
     <ConsoleShell
       title="Coin requests"
-      subtitle="Money that has already reached the platform's account and is waiting for a person to credit the coins — with the payment proof beside the request, never beside the list."
+      subtitle="Money that has already reached the platform's account and is waiting for a person to credit the coins, with the payment proof beside the request, never beside the list."
       actions={(
         <button type="button" className={`btn ghost${busy ? ' spinning' : ''}`} onClick={() => load()} title="Reload the queue">
           {IC.refresh}<span>Refresh</span>
@@ -118,7 +130,7 @@ export default function CoinsPage() {
         chips={STATES.map(item => ({
           id: item.id,
           label: item.label,
-          n: page ? (item.id === 'all' ? page.counts.every : page.counts[item.id as 'pending' | 'approved' | 'rejected']) : undefined,
+          n: page ? (item.id === 'all' ? page.counts.every : page.counts[item.id as 'pending' | 'approved' | 'rejected' | 'refunded']) : undefined,
         }))}
         value={state}
         onPick={setState}
@@ -174,7 +186,7 @@ export default function CoinsPage() {
           <h2>Nothing to settle</h2>
           <p>
             {state === 'pending'
-              ? 'Every coin purchase that reached the account has been credited. A new one appears the moment someone uploads their receipt.'
+              ? 'Nothing is owed to anybody. Every receipt that reached the account is credited, and no refund ask is open.'
               : 'No request matches this view. Try widening the filter.'}
           </p>
         </section>
@@ -238,6 +250,14 @@ function Ask({ row }: { row: CoinAsk }) {
           {row.status === 'pending' && (row.asked
             ? <span className="pill dead" data-owed>Owed proof</span>
             : row.resubmitted && <span className="pill good" data-resent>Proof resent</span>)}
+          {/* A refund ask is money the platform owes, so the queue says so before
+              the seat has to open the request to find out. It sits in the same
+              Standing column as the purchase itself: one request, two chapters. */}
+          {!!row.refund && (row.refund.paid_at
+            ? <span className="pill mute" title={stamp(row.refund.paid_at)} data-refund="paid">Refund paid</span>
+            : row.refund.refused_at
+              ? <span className="pill dead" title={stamp(row.refund.refused_at)} data-refund="refused">Refund refused</span>
+              : <span className="pill warn" title={`${row.refund.coins ?? row.coins} coins locked`} data-refund="open">Refund owed</span>)}
         </td>
         <td data-label="Decided by" className="dim">
           {row.review

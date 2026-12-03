@@ -1,4 +1,4 @@
-"""Contract 6.3: what a decision does — to the pile, the content, the money and the person.
+"""Contract 6.3: what a decision does, to the pile, the content, the money and the person.
 
 A review queue is only as good as the rules under it, so these tests read it the
 way a moderator does (one target, six reporters, one campaign running on it) and
@@ -63,7 +63,7 @@ class ReviewTestCase(RbacTestCase):
         )
 
     def pile_on(self, target, kind='post', reasons=('spam', 'spam', 'harassment'), status=OPEN):
-        """The same target reported by several people — the pile one decision clears."""
+        """The same target reported by several people, the pile one decision clears."""
         return [self.reported(target, kind, reason=reason, status=status) for reason in reasons]
 
     def campaign(self, owner, target, kind='post', budget='900.00', ran=10, left=20,
@@ -235,7 +235,7 @@ class DecideTests(ReviewTestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.member.email])
         self.assertIn('repeated harassment of another member', mail.outbox[0].body)
-        self.assertIn('#E40104', mail.outbox[0].alternatives[0].content)
+        self.assertIn('Questions? Contact Exposing support', mail.outbox[0].alternatives[0].content)
 
     def test_removing_a_second_time_moves_nothing_and_notifies_once(self):
         post = self.post_of()
@@ -394,16 +394,25 @@ class DecideTests(ReviewTestCase):
         self.assertIn('hidden pending review', held.data['detail'])
         self.assertEqual(Notification.objects.count(), 1, 'the refused release sent nothing')
 
-    def test_a_listing_is_never_held_pending_review(self):
+    def test_a_held_listing_is_released_like_any_held_thing(self):
+        """Auto-hide now holds a listing the way it holds a post, and release is its way back."""
         listing = self.listing_of()
+        listing.status = Listing.Status.HIDDEN
+        listing.save(update_fields=['status'])
         report = self.reported(listing, kind='listing')
 
-        out = self.session('night_mod').post(
-            f'{QUEUE_URL}{report.pk}/decide/', {'action': 'release'}, format='json')
-        self.assertEqual(out.status_code, 400)
-        self.assertIn('it is up, or it is taken down', out.data['detail'])
+        desk = self.session('night_mod')
+        held = desk.post(f'{QUEUE_URL}{report.pk}/decide/', {'action': 'release'}, format='json')
+        self.assertEqual(held.status_code, 200, held.data)
         listing.refresh_from_db()
         self.assertEqual(listing.status, Listing.Status.ACTIVE)
+        self.assertIn('back in the feed', Notification.objects.get(recipient=self.member).text)
+
+        live = self.listing_of()
+        live_report = self.reported(live, kind='listing')
+        refused = desk.post(f'{QUEUE_URL}{live_report.pk}/decide/', {'action': 'release'}, format='json')
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn('hidden pending review', refused.data['detail'])
 
     def test_only_the_five_verbs_and_only_a_report_that_exists(self):
         report = self.reported(self.post_of())
@@ -527,7 +536,10 @@ class ShelfTests(ReviewTestCase):
         self.assertEqual(row['decision']['actor'], 'night_mod')
         self.assertEqual(row['decision']['detail'], 'hate speech')
         self.assertEqual(row['actions'], ['restore', 'warn'])
-        self.assertEqual(page.data['counts'], {'live': 1, 'removed': 1})
+        counts = page.data['counts']
+        self.assertEqual((counts['removed'], counts['live']), (1, 1))
+        self.assertEqual(counts['taken_down'], counts['hidden'] + counts['removed'],
+                         'the shelf chips are keyed by the filter words, not the status column')
         self.assertEqual(page.data['type'], 'post')
 
     def test_taken_down_covers_both_halves_of_the_off_feed_state(self):

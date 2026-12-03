@@ -445,7 +445,7 @@ const seeded = await d.evaluate(async ([peer]) => {
   const pair = document.cookie.split('; ').find(c => c.startsWith('exposing_csrf='));
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': pair ? decodeURIComponent(pair.split('=')[1]) : '' };
   let sent = 0;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 45; i++) {
     const res = await fetch(`/api/messages/${peer}/`, {
       method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ text: `intg older ${i}` }),
     });
@@ -454,7 +454,7 @@ const seeded = await d.evaluate(async ([peer]) => {
   }
   return { sent, status: 200 };
 }, [chatPeer]);
-ok('desktop: twelve messages land on the thread endpoint', seeded.sent === 12, JSON.stringify(seeded));
+ok('desktop: forty five messages land on the thread endpoint', seeded.sent === 45, JSON.stringify(seeded));
 await goto(d, '/messages');
 await waitFor(d, '.inbox-row');
 // Mutuals no one has written to yet sit in a band above the threads, so "leads
@@ -476,7 +476,7 @@ const firstPageBubbles = await count(d, '.chat-bubble');
 const olderBtn = await count(d, '.chat-older-btn');
 const lastBubble = await d.$$eval('.chat-bubble', els => (els[els.length - 1]?.textContent || '').trim());
 ok('desktop: the thread opens on the newest keyset page',
-  olderBtn === 1 && firstPageBubbles >= 10 && firstPageBubbles <= 24 && lastBubble.includes('intg older 11'),
+  olderBtn === 1 && firstPageBubbles >= 40 && firstPageBubbles <= 48 && lastBubble.includes('intg older 44'),
   `${firstPageBubbles} bubbles, load-more ${olderBtn}, tail "${lastBubble.slice(-24)}"`);
 const scrollBefore = await d.evaluate(() => {
   const el = document.querySelector('.chat-thread');

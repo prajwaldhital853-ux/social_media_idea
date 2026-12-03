@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/lib/AppContext';
 import { useRemoteRow } from '@/lib/useRemoteRow';
 import { canSeePost, privateIds } from '@/lib/utils';
+import { goBack } from '@/lib/navStack';
 import { IC } from '@/lib/icons';
 import AutoVideo from './AutoVideo';
 import Comments from './Comments';
@@ -19,7 +20,7 @@ interface MediaPageProps {
 
 export default function MediaPage({ postId, initialIndex }: MediaPageProps) {
   const router = useRouter();
-  const { db, me, t, sharePost } = useApp();
+  const { db, me, t, sharePost, mayShare, showToast } = useApp();
   const post = db.posts.find(p => p.id === postId);
   // A direct link to /post/<id>/media/<n> has no list behind it; ask for the row.
   const { remote, pull } = useRemoteRow('post', postId, !!post);
@@ -64,7 +65,7 @@ export default function MediaPage({ postId, initialIndex }: MediaPageProps) {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest('input, textarea, select, [contenteditable="true"], .comments-overlay, .reaction-tray')) return;
-      if (e.key === 'Escape') router.back();
+      if (e.key === 'Escape') goBack(router, `/post/${postId}`);
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); go(indexRef.current + 1); }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); go(indexRef.current - 1); }
     };
@@ -105,12 +106,16 @@ export default function MediaPage({ postId, initialIndex }: MediaPageProps) {
     }
   };
 
-  const share = (i: number) => setSharing(i);
+  const share = async (i: number) => {
+    const refused = await mayShare(postId);
+    if (refused) { showToast(refused); return; }
+    setSharing(i);
+  };
 
   return (
     <div className="media-page">
       <div className="media-page-bar">
-        <button type="button" className="media-page-back" aria-label="Back to post" title="Back (Esc)" onClick={() => router.back()}>
+        <button type="button" className="media-page-back" aria-label="Back to post" title="Back (Esc)" onClick={() => goBack(router, `/post/${postId}`)}>
           {IC.back}
         </button>
         {available && media.length > 0 && <span className="media-page-count">{index + 1} / {media.length}</span>}
@@ -134,7 +139,7 @@ export default function MediaPage({ postId, initialIndex }: MediaPageProps) {
                     onClick={() => setCommentsIndex(i)}
                   >
                     {IC.msg}
-                    <span>{db.comments.filter(c => c.pid === postId && c.mediaIndex === i && c.status === 'live').length || ''}</span>
+                    <span>{(item.comments ?? db.comments.filter(c => c.pid === postId && c.mediaIndex === i && c.status === 'live').length) || ''}</span>
                   </button>
                   <button type="button" className="action-btn" aria-label="Share this media" onClick={() => void share(i)}>
                     {IC.share}
@@ -172,7 +177,7 @@ export default function MediaPage({ postId, initialIndex }: MediaPageProps) {
               image: media[sharing]?.type === 'image' ? (media[sharing]?.src || media[sharing]?.gen) : undefined,
               video: media[sharing]?.type === 'video' ? media[sharing]?.src : undefined,
             } : undefined}
-            onShared={() => { void sharePost(postId); }}
+            onShared={(people) => { void sharePost(postId, people); }}
             onClose={() => setSharing(null)}
           />
         </>

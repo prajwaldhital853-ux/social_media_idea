@@ -1,0 +1,84 @@
+# What stays out of the Docker build context.
+#
+# The context is the repository root, so anything not listed here is tarred up and sent
+# to the daemon on every build, before the first instruction runs. The image itself only
+# ever sees backend/ plus deploy/entrypoint.sh, which the Dockerfile copies explicitly.
+#
+# Written as a blocklist rather than `*` with ! re-inclusions: an excluded directory
+# prunes its children, and whether a later ! line can pull one file back out of it has
+# behaved differently between the classic builder and BuildKit. A forgotten entry here
+# costs a few kilobytes of upload. A wrong ! ordering costs a build that fails at the
+# COPY line, which is the better failure to risk.
+
+# The two Next.js apps. Deployed on their own, and the largest thing in this repo:
+# node_modules alone is hundreds of thousands of files.
+node_modules/
+admin/node_modules/
+.next/
+admin/.next/
+out/
+admin/out/
+coverage/
+app/
+components/
+lib/
+hooks/
+public/
+utils/
+
+# Its build inputs, none of which a Python image reads.
+package.json
+package-lock.json
+admin/package.json
+admin/package-lock.json
+next.config.js
+next-env.d.ts
+tsconfig.json
+tsconfig.tsbuildinfo
+admin/tsconfig.json
+vercel.json
+
+# The Capacitor shells. They wrap the built site for a store, so a Python image has
+# no use for them, and `mobile/node_modules` is another hundred thousand files.
+mobile/
+
+# Repository machinery.
+.git/
+.gitignore
+.devin/
+.qa/
+.qoder/
+*.md
+*.pdf
+*.png
+*.jpg
+*.webp
+*.mp4
+
+# Nothing from deploy/ is a build input except the entrypoint script, which the
+# Dockerfile copies by name. The secrets go here rather than relying on .gitignore:
+# the whole context is tarred and sent to the daemon on every build, and .env is the
+# one file in this repo whose contents are only ever meant for a running container.
+deploy/.env
+deploy/.env.local
+deploy/backups/
+deploy/*.dump
+deploy/*.dump.enc
+deploy/*.tar.gz
+
+# Backend files that are runtime state or local runs, never build inputs.
+backend/.venv/
+backend/.pgsql/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/.pytest_cache/
+backend/.coverage
+backend/db.sqlite3
+backend/db.sqlite3-journal
+backend/media/
+backend/staticfiles/
+backend/.env
+backend/.env.*
+backend/local_settings.py
+backend/test_results.txt

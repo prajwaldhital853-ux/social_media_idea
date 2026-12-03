@@ -1,0 +1,534 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent,
+  Pressable, RefreshControl, StyleSheet, Text, View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  BOTTOM_BAR, BottomNav, PostFab, Toast, TopBar,
+} from '../components/Chrome';
+import FeedSkeleton, { ShimmerClock } from '../components/FeedSkeleton';
+import CreateChooser from '../components/CreateChooser';
+import MenuSheet from '../components/MenuSheet';
+import PostCard from '../components/PostCard';
+import { useApp } from '../lib/AppContext';
+import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
+import { mapPost, type Post } from '../lib/feed';
+import { readSaves } from '../lib/graph';
+import { takePostDraft } from '../lib/draftMedia';
+import { pullBadge, startChat } from '../lib/chatStore';
+import { bumpNew, clearNew } from '../lib/newCount';
+import useAppWake from '../lib/useAppWake';
+
+/**
+ * Home, ported from the site's own phone screen: the bar, the two tabs under it,
+ * the column of cards, the round Post button and the five-tab menu along the foot.
+ * The list pages the way the site pages it — ten rows on screen at a time out of a
+ * keyset cursor, and page one re-read every time the reader comes back to this screen.
+ */
+
+type Tab = 'foryou' | 'following';
+
+const PAGE = 10;
+
+interface List {
+  rows: Post[];
+  cursor: string | null;
+  done: boolean;
+  /** How many rows the newest page-one answer laid down. */
+  head: number;
+  /** Past page one has been pulled, so a top-up must not rewind the reader. */
+  deep: boolean;
+}
+
+const EMPTY: List = { rows: [], cursor: null, done: false, head: 0, deep: false };
+
+const rowKey = (item: Post): string => String(item.id);
+
+/** Moderation can take a row down after the page carrying it was written. */
+const live = (row: Record<string, unknown>): boolean =>
+  row.status !== 'hidden' && row.status !== 'removed';
+
+const query = (tab: Tab, cursor: string | null): Query => ({
+  following: tab === 'following' ? 1 : undefined,
+  cursor: cursor || undefined,
+});
+
+/** The band the feed shows in place of rows: one line of muted copy and one door. */
+function Notice({
+  message, action, onAction, button,
+}: {
+  message: string;
+  action: string;
+  onAction: () => void;
+  /** The retry sits in a pill; the doors to a page stay plain links. */
+  button?: boolean;
+}) {
+  const { theme } = useApp();
+  return (
+    <View style={s.notice}>
+      <Text style={[s.noticeText, { color: theme.muted }]}>{message}</Text>
+      <Pressable
+        accessibilityRole={button ? 'button' : 'link'}
+        onPress={onAction}
+        hitSlop={8}
+        style={button ? [s.ghost, { borderColor: theme.line, backgroundColor: theme.paper }] : s.link}
+      >
+        <Text
+          allowFontScaling={false}
+          style={button ? [s.ghostText, { color: theme.ink }] : [s.linkText, { color: theme.brand }]}
+        >
+          {action}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * The page-two wait: the same grey rows the site shows while the next page is on the
+ * wire. The band that crosses them travels a fixed distance and is clipped by the row,
+ * so nothing measures itself and re-lays out mid-sweep, which is what used to shatter
+ * the list when the row that landed was taller than the one it replaced.
+ */
+function MoreRows() {
+  return (
+    <ShimmerClock>
+      <FeedSkeleton />
+    </ShimmerClock>
+  );
+}
+
+export default function FeedScreen() {
+  const { me, mode, theme, t } = useApp();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<Tab>('foryou');
+  const [list, setList] = useState<List>(EMPTY);
+  const [filling, setFilling] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  const [windowPending, setWindowPending] = useState(false);
+  const [lifted, setLifted] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [toast, setToast] = useState('');
+  /** The composer publishes from its own screen and sends the words along. */
+  const params = useLocalSearchParams<{ flashed?: string }>();
+  /** The Following tab answered empty, and this seat does follow people. */
+  const [quiet, setQuiet] = useState(false);
+
+  const listRef = useRef(list);
+  listRef.current = list;
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const busy = useRef(false);
+  const gen = useRef(0);
+  const pulledAt = useRef(0);
+  const lastY = useRef(0);
+  const thin = useRef(new Animated.Value(0)).current;
+  const flat = useRef<FlatList<Post>>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const windowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(''), 2600);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (windowTimer.current) clearTimeout(windowTimer.current);
+  }, []);
+
+  useEffect(() => {
+    if (params.flashed) showToast(String(params.flashed));
+  }, [params.flashed, showToast]);
+
+  // A fresh seat owns a fresh count; the beat the badges run on belongs to the chrome.
+  useEffect(() => {
+    if (!me) return;
+    startChat(String(me.id));
+    void pullBadge();
+  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openWeb = useCallback((path: string) => {
+    showToast(t('opensWeb'));
+    Linking.openURL(`${API_BASE}${path}`).catch(() => { /* the toast already said it */ });
+  }, [showToast, t]);
+
+  /**
+   * Page one. A rewrite trades the rows for the skeleton, which is what releasing a
+   * pull reads as; anything else is the quiet re-read on arrival, which lays the newest
+   * rows on top and leaves the deeper pages the reader pulled underneath them.
+   */
+  const pull = useCallback(async (rewrite: boolean) => {
+    const mine = ++gen.current;
+    const want = tabRef.current;
+    pulledAt.current = Date.now();
+    busy.current = true;
+    if (rewrite) { setFilling(true); setError(''); } else setRefreshing(true);
+    try {
+      const page = await api.get<Page<Record<string, unknown>>>('/api/feed/', query(want, null));
+      if (mine !== gen.current || want !== tabRef.current) return;
+      const fresh = (page.results || []).filter(live).map(mapPost);
+      const before = listRef.current;
+      const topped = !rewrite && before.deep;
+      const kept = topped
+        ? before.rows.slice(before.head).filter(p => !fresh.some(f => f.id === p.id))
+        : [];
+      setList({
+        rows: [...fresh, ...kept],
+        cursor: topped ? before.cursor : (page.next_cursor || null),
+        done: topped ? before.done : page.has_more === false,
+        head: fresh.length,
+        deep: rewrite ? false : before.deep,
+      });
+      // A quiet re-read finds rows this reader has never seen. Away from the top they
+      // are news; a pull-and-rewrite is an explicit looking, so it never counts.
+      if (!rewrite && lastY.current > 24) {
+        const seen = new Set(before.rows.map(p => p.id));
+        bumpNew('feed', fresh.reduce((n, p) => (seen.has(p.id) ? n : n + 1), 0));
+      }
+      setError('');
+      if (want === 'following' && !fresh.length && me?.username) {
+        api.get<Record<string, unknown>>(`/api/profiles/${me.username}/`)
+          .then(row => setQuiet(Number((row || {}).following as number) > 0))
+          .catch(() => setQuiet(false));
+      }
+    } catch (err) {
+      if (mine !== gen.current) return;
+      setError(err instanceof ApiError ? err.detail : t('listFailed'));
+    } finally {
+      if (mine === gen.current) {
+        setFilling(false);
+        setRefreshing(false);
+      }
+      busy.current = false;
+    }
+  }, [me, t]);
+
+  /** The next keyset page, laid underneath what the reader already has. */
+  const more = useCallback(async () => {
+    const before = listRef.current;
+    if (busy.current || before.done || !before.cursor) return;
+    const mine = gen.current;
+    const want = tabRef.current;
+    busy.current = true;
+    setLoadingMore(true);
+    try {
+      const page = await api.get<Page<Record<string, unknown>>>('/api/feed/', query(want, before.cursor));
+      if (mine !== gen.current || want !== tabRef.current) return;
+      const seen = new Set(before.rows.map(p => p.id));
+      const fresh = (page.results || []).filter(live).filter(p => !seen.has(Number(p.id)));
+      setList({
+        rows: [...before.rows, ...fresh.map(mapPost)],
+        cursor: page.next_cursor || null,
+        done: page.has_more === false,
+        head: before.head,
+        deep: true,
+      });
+    } catch { /* a page that will not land leaves the rows the reader is on */ } finally {
+      busy.current = false;
+      setLoadingMore(false);
+    }
+  }, []);
+
+  // A new reading from the top: what a tab switch means, and what releasing a pull
+  // means. The saved shelf rides along, because a card's bookmark has no flag of its own.
+  useEffect(() => {
+    setList(EMPTY);
+    listRef.current = EMPTY;
+    setLimit(PAGE);
+    setError('');
+    setQuiet(false);
+    setFilling(true);
+    if (me) readSaves();
+    void pull(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, !!me]);
+
+  // Every arrival at Home is a fresh reading rather than a replay of the ids the last
+  // visit left behind. A cold open has already asked, so only a return re-pulls.
+  useFocusEffect(useCallback(() => {
+    // A card the composer just saved is painted with the row the server answered, the way
+    // the site folds its patch response into the open list, and this arrival is the fresh
+    // reading — a re-pull would shuffle page one under the reader for nothing.
+    const saved = takePostDraft();
+    if (saved) {
+      setList(prev => ({ ...prev, rows: prev.rows.map(p => (p.id === saved.row.id ? saved.row : p)) }));
+      showToast(saved.line);
+      return;
+    }
+    if (Date.now() - pulledAt.current < 1500) return;
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
+    lastY.current = 0;
+    clearNew('feed');
+    void pull(false);
+  }, [pull, showToast]));
+
+  // Coming back to the app from another one is the site's tab wake, and it gets the
+  // same answer: page one is re-read, so a like or a comment that landed while the app
+  // sat in the background arrives as a number on the card rather than only as a row in
+  // a thread somebody has to open. The reader is carried up with it, because the point
+  // of waking on the newest rows is to be looking at them.
+  const wokeAt = useAppWake();
+  useEffect(() => {
+    if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
+    lastY.current = 0;
+    clearNew('feed');
+    void pull(false);
+  }, [wokeAt, pull]);
+
+  // Once the reader is past the first card the tabs thin out, and every point they
+  // save is a point of post.
+  useEffect(() => {
+    Animated.timing(thin, {
+      toValue: lifted ? 1 : 0,
+      duration: 180,
+      easing: Easing.ease,
+      useNativeDriver: false,
+    }).start();
+  }, [lifted, thin]);
+
+  const pad = thin.interpolate({ inputRange: [0, 1], outputRange: [10, 8] });
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    setLifted(y > 24);
+    // The Post button thins going down and opens again going up, and it only ever
+    // answers a real move of six points or more.
+    if (y < 24) {
+      setCompact(false);
+      // At the top the newest rows are on screen, so the tally is spent — and the
+      // recorded position has to say so, or the next re-read calls them news.
+      lastY.current = y;
+      clearNew('feed');
+    } else if (Math.abs(y - lastY.current) >= 6) {
+      setCompact(y > lastY.current);
+      lastY.current = y;
+    }
+  };
+
+  // The window opens ten rows at a time as the reader reaches the seam, and only when
+  // it runs past the rows the server has sent does the cursor get asked for more.
+  const onEndReached = () => {
+    const before = listRef.current;
+    if (limit < before.rows.length) {
+      if (windowTimer.current) clearTimeout(windowTimer.current);
+      setWindowPending(true);
+      windowTimer.current = setTimeout(() => {
+        setLimit(l => Math.min(before.rows.length, l + PAGE));
+        setWindowPending(false);
+      }, 180);
+      return;
+    }
+    if (!before.done) void more();
+  };
+
+  const refresh = () => {
+    flat.current?.scrollToOffset({ offset: 0, animated: false });
+    setLimit(PAGE);
+    void pull(true);
+  };
+
+  const signIn = useCallback(() => router.push('/'), [router]);
+  const dropAuthor = useCallback((authorId: number) => {
+    setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.authorId !== authorId) }));
+  }, []);
+  const forget = useCallback((postId: number) => {
+    setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.id !== postId) }));
+  }, []);
+  // The card is memoised, so the row builder itself has to hold still while the
+  // list scrolls; otherwise every frame re-renders every card on screen.
+  const rowFor = useCallback(({ item }: { item: Post }) => (
+    <PostCard post={item} onToast={showToast} onNeedSignIn={signIn} onBlock={dropAuthor} onDeleted={forget} />
+  ), [showToast, signIn, dropAuthor, forget]);
+  // A stable slice: FlatList compares its data by identity, and a fresh array every
+  // render hands every row to a new props object.
+  const rows = useMemo(() => list.rows.slice(0, limit), [list.rows, limit]);
+  const fillingList = filling && rows.length === 0;
+  const hasMore = limit < list.rows.length || !list.done;
+
+  const empty = () => {
+    if (tab === 'following' && !me) {
+      return <Notice message={t('followingSignIn')} action={t('signIn')} onAction={signIn} />;
+    }
+    if (error) {
+      return <Notice message={error} action={t('retry')} onAction={() => void pull(true)} button />;
+    }
+    if (fillingList) {
+      return (
+        <ShimmerClock>
+          <FeedSkeleton />
+          <FeedSkeleton />
+        </ShimmerClock>
+      );
+    }
+    return (
+      <Notice
+        message={tab === 'following' && quiet ? t('followingQuiet') : t('followingEmpty')}
+        action={t('findPeople')}
+        onAction={() => router.push('/search')}
+      />
+    );
+  };
+
+  const footer = () => {
+    if (fillingList) return undefined;
+    if ((windowPending || loadingMore) && hasMore) return <MoreRows />;
+    if (!me && list.done && rows.length && !error) {
+      return <Notice message={t('keepReading')} action={t('signIn')} onAction={signIn} />;
+    }
+    return rows.length ? <View style={s.sentinel} /> : undefined;
+  };
+
+  return (
+    <View style={[s.screen, { backgroundColor: theme.paper }]}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <TopBar
+        onDrawer={() => setDrawer(true)}
+        onSearch={() => router.push('/search')}
+        onBell={() => router.push('/notifications')}
+      />
+
+      {/* The tabs belong under the bar and stay there while the column scrolls beneath. */}
+      <View style={[s.tabs, { borderBottomColor: theme.line }]}>
+        {(['foryou', 'following'] as Tab[]).map(key => {
+          const on = tab === key;
+          return (
+            <Animated.View key={key} style={[s.tab, { paddingTop: pad, paddingBottom: pad }]}>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setTab(key)}
+                style={({ pressed }) => [s.tabHit, pressed ? { backgroundColor: theme.tint } : undefined]}
+              >
+                <Text
+                  allowFontScaling={false}
+                  style={[s.tabText, { color: on ? theme.ink : theme.muted }, on ? s.tabOn : null]}
+                >
+                  {key === 'foryou' ? t('forYou') : t('following')}
+                </Text>
+              </Pressable>
+              {on && <View style={[s.tabLine, { backgroundColor: theme.brand }]} />}
+            </Animated.View>
+          );
+        })}
+      </View>
+
+      <FlatList
+        ref={flat}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={rowFor}
+        contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }]}
+        // A modal above this list is still a React child of it, so Android's default
+        // tap-to-dismiss had this scroller eating the first tap in a comment sheet and
+        // dropping the keyboard. The site's sheets sit outside the feed's scroller.
+        keyboardShouldPersistTaps="always"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={0.5}
+        // Scrolling back up pulled every row leaving the band off the tree, and the
+        // card that came back replayed its own mount: image boxes re-measured, captions
+        // re-wrapped. A wider band plus a slower recycle batch keeps the rows that were
+        // just on screen where they are.
+        initialNumToRender={5}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={120}
+        windowSize={15}
+        removeClippedSubviews={false}
+        ListEmptyComponent={empty()}
+        ListFooterComponent={footer()}
+        refreshControl={(
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={theme.muted}
+            colors={[theme.brand]}
+          />
+        )}
+      />
+
+      <PostFab compact={compact} onPress={() => (me ? setCreating(true) : signIn())} />
+      <BottomNav
+        active="/"
+        onTab={(key) => {
+          if (key === '/video') { router.push('/video'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
+          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
+          if (key === '/marketplace') { router.push('/marketplace'); return; }
+          if (key !== '/') openWeb(key);
+        }}
+      />
+      <MenuSheet
+        open={drawer}
+        onClose={() => setDrawer(false)}
+        onToast={showToast}
+        onSignedOut={() => void pull(true)}
+      />
+      <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
+      <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  // No flex here: the tab column sizes itself to its content, and a child told to
+  // fill an auto-height parent resolves to nothing, which is why the strip was blank.
+  tabHit: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+  tabText: { fontSize: 14, fontWeight: '500' },
+  tabOn: { fontWeight: '700' },
+  tabLine: {
+    position: 'absolute',
+    bottom: 0,
+    alignSelf: 'center',
+    width: 56,
+    height: 4,
+    borderRadius: 2,
+  },
+  list: { flexGrow: 1 },
+  notice: {
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    gap: 12,
+  },
+  noticeText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  link: { paddingVertical: 4 },
+  linkText: { fontSize: 14, fontWeight: '600' },
+  ghost: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 9999,
+    borderWidth: 1,
+  },
+  ghostText: { fontSize: 13, fontWeight: '600' },
+  sentinel: { height: 2 },
+});

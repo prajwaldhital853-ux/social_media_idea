@@ -1,0 +1,19 @@
+{
+  "appId": "online.exposing",
+  "appName": "Exposing",
+  "webDir": "www",
+  "androidScheme": "https",
+  "backgroundColor": "#101114",
+  "server": {
+    "url": "https://exposing.neptech.online"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "launchAutoHide": true,
+      "backgroundColor": "#101114",
+      "androidScaleType": "CENTER_CROP",
+      "splashImmersive": true
+    }
+  }
+}

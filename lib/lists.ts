@@ -20,7 +20,7 @@ import { User } from './types';
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
 /** How a re-read of page one treats the rows already on screen. */
-type Mode = 'append' | 'refresh' | 'rebuild';
+type Mode = 'append' | 'refresh' | 'reload' | 'rebuild';
 
 export interface ListDef {
   path: string;
@@ -34,14 +34,26 @@ export interface ListState {
   loaded: boolean;
   done: boolean;
   loading: boolean;
+  /** Deeper pages than page one are open, so the cursor points past the head. */
+  deep: boolean;
   /** A re-read of page one while the previous rows stay on screen. */
   refreshing: boolean;
   error: string | null;
+  /** When page one last was answered, so a screen can pair "I have now seen the
+   *  newest rows" with the reading that showed them to it. */
+  pulled: number;
+  /** How many of `ids` came from the last page-one answer, so a quiet re-read of
+   *  the head can tell it apart from the pages the reader pulled underneath. */
+  head: number;
 }
 
-const IDLE: ListState = { ids: [], cursor: null, loaded: false, done: false, loading: false, refreshing: false, error: null };
+const IDLE: ListState = { ids: [], cursor: null, loaded: false, done: false, deep: false, loading: false, refreshing: false, error: null, pulled: 0, head: 0 };
 
 const states = new Map<string, ListState>();
+/** The page request each list is answering right now, so a second question can wait on it instead of being dropped. */
+const inflight = new Map<string, Promise<void>>();
+/** When each list last answered page one, so a screen returning to it knows whether the answer is stale. */
+const pulledAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 let apply: ((frag: Fragment) => void) | null = null;
 
@@ -76,7 +88,10 @@ function snapshot(key: string): ListState {
 
 export function forgetLists(prefix?: string): void {
   Array.from(states.keys()).forEach(key => {
-    if (!prefix || key === prefix || key.startsWith(`${prefix}?`)) states.delete(key);
+    if (!prefix || key === prefix || key.startsWith(`${prefix}?`)) {
+      states.delete(key);
+      pulledAt.delete(key);
+    }
   });
   emit();
 }
@@ -91,11 +106,24 @@ function apiPath(path: string): string {
   return `/api${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-async function fetchPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode = 'append'): Promise<void> {
+function fetchPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode = 'append'): Promise<void> {
+  const run = runPage(key, def, query, cursor, mode);
+  inflight.set(key, run);
+  void run.finally(() => { if (inflight.get(key) === run) inflight.delete(key); });
+  return run;
+}
+
+async function runPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode): Promise<void> {
   // A demo build has no server of its own: fetching anyway would merge real
   // rows into the seeded cache and hand screens people the demo never had.
   const before = snapshot(key);
-  if (!API_ENABLED || before.loading || before.refreshing) return;
+  if (!API_ENABLED) return;
+  // The same later page must not be asked for twice by two taps. A re-read of
+  // the head is a different question, though, and refusing a request for more
+  // rows while that re-read was in flight is what threw the tap away: the
+  // button looked dead for two or three tries, and it was never slow, it was
+  // dropped.
+  if (cursor ? before.loading : before.loading || before.refreshing) return;
   // A refresh is deliberately not a `loading` transition: `loading` is what
   // every screen reads to decide whether to show a skeleton, and re-running
   // the first page has to leave the rows already on screen alone.
@@ -106,9 +134,9 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
   // pull read as an answer rather than as a spinner that changed nothing.
   set(key, mode === 'append'
     ? { loading: true, error: null }
-    : mode === 'refresh'
-      ? { refreshing: true, error: null }
-      : { ids: [], cursor: null, loaded: false, done: false, loading: true, refreshing: false, error: null });
+    : mode === 'rebuild'
+      ? { ids: [], cursor: null, loaded: false, done: false, head: 0, deep: false, loading: true, refreshing: false, error: null }
+      : { refreshing: true, error: null });
   try {
     const page = await api.get<{ results: any[]; next_cursor: string | null; has_more: boolean }>(
       apiPath(def.path),
@@ -117,16 +145,40 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     const rows = page.results || [];
     if (apply) apply(def.frag(rows));
     const ids = (def.ids || (r => r.map(row => idOf(row.id))))(rows);
-    const prev = snapshot(key).ids;
+    const state = snapshot(key);
+    const prev = state.ids;
+    const now = Date.now();
+    // A page-one answer says nothing about the pages the reader pulled underneath
+    // it, so a background top-up keeps them. Dropping them is what makes an inbox
+    // jump: the rows go, the document becomes shorter than the scroll position,
+    // and a browser without scroll anchoring — every iPhone — clamps the window to
+    // the new end. The reader is left at the head of a list they had read past.
+    // A screen that asked for page one (`reload`) still gets exactly what it asked
+    // for, and a rebuild starts the reading over on purpose.
+    const topped = !cursor && mode === 'refresh';
+    const kept = topped ? prev.slice(state.head).filter(id => !ids.includes(id)) : [];
+    // And for the same reason the rows are kept: the cursor that reaches past them
+    // is the reader's place in the list. Rewinding it to page two after every top-up
+    // sent each following click back through pages they had already read, which is
+    // what made one tap on "load older" look like it needed three.
+    const deeper = topped && state.deep;
     set(key, {
-      // A refresh answers with page one, so it replaces; a later page appends.
-      ids: cursor ? [...prev, ...ids.filter(id => !prev.includes(id))] : ids,
-      cursor: page.next_cursor || null,
-      done: !page.has_more,
+      ids: cursor ? [...prev, ...ids.filter(id => !prev.includes(id))] : [...ids, ...kept],
+      head: cursor ? state.head : ids.length,
+      cursor: deeper ? state.cursor : (page.next_cursor || null),
+      deep: cursor ? true : deeper,
+      // Only a first page with nothing under it may answer for the end of the list.
+      done: deeper ? state.done : !page.has_more,
       loaded: true,
       loading: false,
       refreshing: false,
+      // Only a page-one answer is a reading of the head of the list, so only one
+      // moves the stamp a screen waits on to call the new rows seen.
+      pulled: cursor ? state.pulled : now,
     });
+    // Only a page-one answer settles the question of how fresh a screen is. A
+    // later page tells you nothing about whether the head of the list moved.
+    if (!cursor) pulledAt.set(key, now);
   } catch (err: any) {
     const message = err?.message || 'Could not load this list.';
     // A rebuild emptied the rows on purpose, so a failed one puts back what the
@@ -134,7 +186,7 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
     // already said the failure out loud, and an error line over a page that
     // still reads fine is worse than a page that is a beat stale.
     if (mode === 'rebuild' && before.ids.length) {
-      set(key, { ids: before.ids, cursor: before.cursor, done: before.done, loaded: true, loading: false, refreshing: false, error: null });
+      set(key, { ids: before.ids, cursor: before.cursor, done: before.done, head: before.head, deep: before.deep, loaded: true, loading: false, refreshing: false, error: null });
       return;
     }
     // Rows that are already on screen outlive a failed re-read; only a list
@@ -146,21 +198,38 @@ async function fetchPage(key: string, def: ListDef, query: Query | undefined, cu
 }
 
 /**
- * The three entry points below take a caller-facing list name and its filters;
- * the `*At` variants behind them take the already-composed state key, which is
- * what the hook holds. Composing twice would name a state nobody reads.
+ * The entry points below take a caller-facing list name and its filters; the
+ * `*At` variants behind them take the already-composed state key, which is what
+ * the hook holds. Composing twice would name a state nobody reads.
  */
 function loadAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
   return fetchPage(sk, def, query, null);
 }
 
+/** Top up the head quietly: whatever the reader had paged to underneath it stays on screen. */
 function refreshAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
   return fetchPage(sk, def, query, null, 'refresh');
+}
+
+/** Page one, asked for by name: the answer replaces the whole reading. */
+function reloadAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+  return fetchPage(sk, def, query, null, 'reload');
 }
 
 /** Re-read page one and let the screen redraw itself: the rows on the way out are cleared first. */
 function rebuildAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
   return fetchPage(sk, def, query, null, 'rebuild');
+}
+
+/**
+ * How long page one is worth showing again as it stands. A screen that mounts
+ * and unmounts inside a beat — a route swap, a drawer that opens the same list
+ * twice — is not a reader who has been away long enough to expect an answer.
+ */
+const STALE_AFTER = 1500;
+
+function isStale(sk: string): boolean {
+  return Date.now() - (pulledAt.get(sk) ?? 0) >= STALE_AFTER;
 }
 
 /**
@@ -215,9 +284,13 @@ export function usePull(fn: () => unknown, enabled = true): void {
   }, [enabled]);
 }
 
-function loadMoreAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+async function loadMoreAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+  // A tap that lands while the head is being re-read waits for that answer and
+  // then asks from where the list actually stands, instead of being dropped.
+  const running = inflight.get(sk);
+  if (running) await running.catch(() => undefined);
   const state = snapshot(sk);
-  if (!state.loaded || state.loading || state.refreshing || state.done || !state.cursor) return Promise.resolve();
+  if (!state.loaded || state.loading || state.refreshing || state.done || !state.cursor) return;
   return fetchPage(sk, def, query, state.cursor);
 }
 
@@ -225,13 +298,19 @@ export function loadList(key: string, def: ListDef, query?: Query): Promise<void
   return loadAt(stateKey(key, query), def, query);
 }
 
-/** Re-read page one in place: the rows on screen stay until the answer lands. */
+/** Re-read page one in place: the rows on screen stay, and so do the pages below the head. */
 export function refreshList(key: string, def: ListDef, query?: Query): Promise<void> {
   return refreshAt(stateKey(key, query), def, query);
 }
 
 export function loadMoreList(key: string, def: ListDef, query?: Query): Promise<void> {
   return loadMoreAt(stateKey(key, query), def, query);
+}
+
+/** A row leaves the reading, and with it the head it was counted in. */
+function withoutId(state: ListState, id: string): Partial<ListState> {
+  const at = state.ids.indexOf(id);
+  return { ids: state.ids.filter(row => row !== id), head: at < state.head ? state.head - 1 : state.head };
 }
 
 /**
@@ -245,7 +324,36 @@ export function pushListRow(key: string, query: Query | undefined, id: string): 
   const state = snapshot(sk);
   if (!state.loaded || state.ids.includes(id)) return;
   const oldest = query?.order === 'oldest';
-  set(sk, { ids: oldest ? [...state.ids, id] : [id, ...state.ids] });
+  set(sk, oldest
+    ? { ids: [...state.ids, id] }
+    : { ids: [id, ...state.ids], head: state.head + 1 });
+}
+
+export function removeListRow(key: string, query: Query | undefined, id: string): void {
+  if (!id) return;
+  const sk = stateKey(key, query);
+  const state = snapshot(sk);
+  if (!state.loaded || !state.ids.includes(id)) return;
+  set(sk, withoutId(state, id));
+}
+
+/**
+ * The server just deleted an entity whose id may be cached by any number of
+ * lists: a profile page, a feed, a saved shelf. Rather than each screen knowing
+ * where the row might live, this walks every list and drops the id wherever it
+ * sits — lists only hold ids, so the matching row disappears from every screen
+ * reading them.
+ */
+export function dropListRow(id: string): void {
+  if (!id) return;
+  let touched = false;
+  states.forEach((state, sk) => {
+    if (state.loaded && state.ids.includes(id)) {
+      states.set(sk, { ...state, ...withoutId(state, id) });
+      touched = true;
+    }
+  });
+  if (touched) emit();
 }
 
 export function useList(key: string, def: ListDef, query?: Query, enabled = true) {
@@ -288,14 +396,29 @@ export function useList(key: string, def: ListDef, query?: Query, enabled = true
     }
   }, [sk, enabled, state.loaded, state.done, state.ids.length]);
 
+  // Walking away and coming back is not a reload. The ids this list settled on
+  // live at module scope, so they outlive the screen that asked for them, and a
+  // reader who leaves for the messages and returns to Home meets the rows they
+  // left behind — a post that landed in between stays invisible until they pull
+  // by hand. So a screen that mounts onto an aged page one asks again, quietly:
+  // `refreshing` and not `loading` means the rows already on screen are kept
+  // until the answer replaces them, rather than trading places with a skeleton.
+  useEffect(() => {
+    if (!enabled) return;
+    const current = snapshot(sk);
+    if (!current.loaded || current.loading || current.refreshing || !isStale(sk)) return;
+    void refreshAt(sk, defRef.current, queryRef.current);
+  }, [sk, enabled]);
+
   return {
     ids: state.ids,
     loading: state.loading,
     loaded: state.loaded,
     hasMore: enabled && !state.done,
     error: state.error,
+    pulled: state.pulled,
     loadMore: () => (enabled ? loadMoreAt(sk, defRef.current, queryRef.current) : Promise.resolve()),
-    reload: () => (enabled ? refreshAt(sk, defRef.current, queryRef.current) : Promise.resolve()),
+    reload: () => (enabled ? reloadAt(sk, defRef.current, queryRef.current) : Promise.resolve()),
   };
 }
 
@@ -333,6 +456,7 @@ export function postsFragment(meId: string | null): (rows: any[]) => Fragment {
     users: cards(rows, authorCard),
     reactions: meId ? rows.flatMap(row => reactionsOfPost(row, meId)) : [],
     promotions: rows.filter(row => row.promo).map(mapPromotion),
+    me: meId,
   });
 }
 
@@ -341,6 +465,7 @@ export function commentsFragment(meId: string | null): (rows: any[]) => Fragment
     comments: rows.map(mapComment),
     users: cards(rows, authorCard),
     reactions: meId ? rows.flatMap(row => reactionsOfComment(row, meId)) : [],
+    me: meId,
   });
 }
 
@@ -389,6 +514,11 @@ export function listingsFragment(rows: any[]): Fragment {
     listings: rows.map(mapListing),
     // Only the keys the row answers for: a thin card must not reset a real profile.
     users: cards(rows, row => ({ id: row.seller, username: row.seller_username, name: row.seller_name })),
+    // The advert a listing row carries is the same shape a feed card carries, and a
+    // reader who opens the seller's chat from it has to be able to say which campaign
+    // bought the visit. Without this the marketplace door labels the ad and then
+    // forgets it, so the payer's message count never moves.
+    promotions: rows.filter(row => row.promo).map(mapPromotion),
   };
 }
 

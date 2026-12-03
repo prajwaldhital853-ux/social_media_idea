@@ -3,6 +3,7 @@ import './globals.css'
 import { AppProvider } from '@/lib/AppContext'
 import ViewportSync from '@/components/ViewportSync'
 import WelcomeCard from '@/components/WelcomeCard'
+import BootSplash from '@/components/BootSplash'
 import { SITE_URL } from '@/lib/og'
 
 export const metadata: Metadata = {
@@ -13,6 +14,10 @@ export const metadata: Metadata = {
     icon: [{ url: '/exposing-icon.png', sizes: '512x512', type: 'image/png' }],
     apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
   },
+  // The installed Home Screen app, which is the only shape iOS offers web push
+  // to. Without these lines an add-to-Home-Screen stays a bookmark with a
+  // browser around it, and the permission bubble is never drawn.
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Exposing' },
   openGraph: {
     siteName: 'Exposing',
     type: 'website',
@@ -50,6 +55,7 @@ export default function RootLayout({
           <ViewportSync />
           {children}
           <WelcomeCard />
+          <BootSplash />
         </AppProvider>
       </body>
     </html>

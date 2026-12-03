@@ -3,12 +3,12 @@
 `scan()` reads live state and upserts one row per condition, keyed so a problem
 that lasts an hour stays one alert with `occurrences` climbing instead of pushing
 sixty copies into the feed. Anything that cannot be seen from the tables the site
-writes is not an alert here — a warning nobody can act on is noise, and the
+writes is not an alert here, a warning nobody can act on is noise, and the
 thresholds live in `settings_store` so 6.9 can move them without a deploy.
 
 The ten conditions the contract names split three ways. Most are counted straight
-out of the site's own tables — a report spike, a signup wave, a coin rush, locked
-accounts, an ageing queue. Two are measured from the running server — the database
+out of the site's own tables, a report spike, a signup wave, a coin rush, locked
+accounts, an ageing queue. Two are measured from the running server, the database
 and the volume the uploads sit on. The rest come from outside this codebase
 altogether, and those report in through `AdminPulse`: an uptime probe, a backup job,
 an error collector, a transcoder. A pulse that has never been heard of is its own
@@ -56,7 +56,7 @@ PULSES = {
                   'the database holds right now.',
     },
     'errors': {
-        # Silence from an error collector is not an alert — a day with no bugs is
+        # Silence from an error collector is not an alert, a day with no bugs is
         # exactly as quiet as a deploy that stopped shipping them. The number it
         # carries is the signal, so this pulse is read, not timed.
         'label': 'App errors',
@@ -101,15 +101,19 @@ def _raise(key, kind, title, detail, href, severity=AdminAlert.Severity.WARNING,
     """Open the alert, or re-stamp the one already open.
 
     A row that a person resolved and that happens again reopens: the alternative
-    is a second row for the same trouble, which reads as two problems.
+    is a second row for the same trouble, which reads as two problems. Either way
+    the row goes to the staff bell, which stays quiet about it afterwards until the
+    condition is false and true again.
     """
     now = timezone.now()
     row = AdminAlert.objects.filter(key=key).first()
     if row is None:
-        return AdminAlert.objects.create(
+        created = AdminAlert.objects.create(
             key=key, kind=kind, title=title[:160], detail=detail[:240], href=href,
             severity=severity, context=context or {},
         )
+        _ring(created)
+        return created
     row.occurrences += 1
     row.last_seen = now
     row.title = title[:160]
@@ -117,13 +121,33 @@ def _raise(key, kind, title, detail, href, severity=AdminAlert.Severity.WARNING,
     row.href = href
     row.severity = severity
     row.context = context or {}
-    if row.status == AdminAlert.Status.RESOLVED:
+    reopened = row.status == AdminAlert.Status.RESOLVED
+    if reopened:
         row.status = AdminAlert.Status.OPEN
         row.resolved_at = None
+        row.rung_at = None
     row.save(update_fields=[
         'occurrences', 'last_seen', 'title', 'detail', 'href', 'severity', 'context', 'status', 'resolved_at',
     ])
+    _ring(row)
     return row
+
+
+def _ring(item):
+    """Tell the staff bell about a condition it has not been told about yet.
+
+    A re-stamp stays quiet: an alert that has been true all afternoon is already on
+    the screen, and a bell that rings once a minute for it gets muted by lunch. But
+    quiet is decided by whether this row was ever rung, not by how loud it is , a
+    wire nobody connected is INFO, and it is still the one thing on a fresh install
+    a client has to be told about before launch.
+    """
+    from . import bell
+    if item.rung_at is not None:
+        return
+    bell.announce('alert', item.title, item.href or ALERT_DESK, 'alerts')
+    item.rung_at = timezone.now()
+    item.save(update_fields=['rung_at'])
 
 
 def _close(keys):
@@ -133,24 +157,58 @@ def _close(keys):
     ).update(status=AdminAlert.Status.RESOLVED, resolved_at=timezone.now())
 
 
+# The content kinds a report pile can pull, and the seat key that decides about each.
+PILE_KINDS = ('post', 'comment', 'listing')
+
+
+def note_autohide(kind, target_id, reason, reporters):
+    """One piece of content just left the feed on report counts alone: say so now.
+
+    The alert row is one keyed condition that re-stamps itself, so a wave stays one
+    line with `occurrences` climbing; the bell row is per event, because each hide
+    is a different thing a seat may want to look at, and the case link opens the
+    content with the release verb already standing there.
+    """
+    hides = AuditLog.objects.filter(
+        action__startswith='auto_hide_', created_at__gte=timezone.now() - timedelta(days=1),
+    ).count()
+    row = _raise(
+        'autohide_event', 'autohide_event',
+        f'The system hid a {kind} on its own',
+        f'{kind}:{target_id} came off the feed on {reporters} open report(s) ({reason}). '
+        f'{hides} auto-hides in 24 h; release it from its case if it is fine.',
+        f'/review/{kind}/{target_id}',
+        context={'kind': kind, 'id': target_id, 'reporters': reporters, 'hides_24h': hides},
+    )
+    from . import bell
+    bell.announce(
+        'autohide',
+        f'The system hid {kind}:{target_id} on its own ({reason})',
+        f'/review/{kind}/{target_id}',
+        'listings' if kind == 'listing' else 'content',
+    )
+    return row
+
+
 def _report_piles(limit, now):
-    """One post, many distinct reporters: the pile that pulled it out of the feed."""
+    """One thing, many distinct reporters: the pile that pulled it out of the feed."""
     rows = (
-        Report.objects.filter(target_type=Report.Target.POST, status=Report.Status.OPEN)
-        .values('target_id')
+        Report.objects.filter(target_type__in=PILE_KINDS, status=Report.Status.OPEN)
+        .values('target_type', 'target_id')
         .annotate(reporters=Count('reporter', distinct=True), newest=Count('pk'))
         .filter(reporters__gte=limit)
         .order_by('-reporters')[:10]
     )
     found = {}
     for row in rows:
-        key = f'report_pile:post:{row["target_id"]}'
+        kind = row['target_type']
+        key = f'report_pile:{kind}:{row["target_id"]}'
         found[key] = _raise(
             key, 'report_pile',
-            f'A post is sitting on {row["reporters"]} open reports',
-            f'{row["newest"]} reports name post {row["target_id"]}. It stays hidden until someone rules on it.',
-            '/reports?target=post&status=open',
-            context={'post_id': row['target_id'], 'reporters': row['reporters']},
+            f'A {kind} is sitting on {row["reporters"]} open reports',
+            f'{row["newest"]} reports name {kind} {row["target_id"]}. It stays hidden until someone rules on it.',
+            f'/reports?target={kind}&status=open',
+            context={'kind': kind, 'target_id': row['target_id'], 'reporters': row['reporters']},
         )
     return found
 
@@ -195,16 +253,16 @@ def _ageing_coin_queue(hours, now):
 
 def _autohide_wave(limit, now):
     since = now - timedelta(days=1)
-    hides = AuditLog.objects.filter(action='auto_hide_post', created_at__gte=since).count()
+    hides = AuditLog.objects.filter(action__startswith='auto_hide_', created_at__gte=since).count()
     if hides < limit:
         return {}
     # The number worth naming is the one a person can move: how many reports pull
-    # a post out of the feed, which is what produced this pile of hidden content.
+    # content out of the feed, which is what produced this pile of hidden content.
     pile = spam.report_threshold()
     return {
         'autohide_wave': _raise(
             'autohide_wave', 'autohide_wave',
-            f'{hides} posts hid themselves today',
+            f'{hides} pieces hid themselves today',
             f'Moderation pulled this much content on report counts alone in 24 hours. Either a wave of spam '
             f'or a pile threshold set too low ({pile}).',
             '/reports?status=open',
@@ -255,7 +313,7 @@ def _storage(media, limit_gb, now):
 def _server(now):
     """The two limits a box runs out of that no table records: the volume and the database.
 
-    Both are measured live and both answer `None` when the server will not say — a
+    Both are measured live and both answer `None` when the server will not say, a
     container without a quota, a database engine this helper does not know. An
     unknown is not a zero, and an alert on an unknown is a warning nobody can act on.
     """
@@ -313,7 +371,7 @@ def _db_size_mb():
 
 def _health(cutoffs, media, now):
     """A part of the platform that is not answering at all, from the same checks
-    the dashboard's health strip runs. `slow` and `degraded` are not alerts —
+    the dashboard's health strip runs. `slow` and `degraded` are not alerts ,
     nobody can fix a slow database by clicking something here.
     """
     checks = stats.health(cutoffs, media=media)['checks']
@@ -382,7 +440,7 @@ def _login_attack(limit, now):
     """Member accounts locked out of sign-in at the same moment.
 
     The staff version of this is `staff_lockouts`; a member lockout is a different
-    trouble — it is somebody's account, and a fleet trying passwords across many
+    trouble, it is somebody's account, and a fleet trying passwords across many
     accounts shows up as many locks at once rather than five guesses on one.
     """
     locked = User.objects.filter(locked_until__gt=now)
@@ -541,7 +599,7 @@ def line(item):
 
 # What a warning list leads with: a trouble that is still true, and the worst of
 # those first. Both `status` and `severity` are text, so the order a seat reads them
-# in has to be said here — by the alphabet `acked` sorts ahead of `open` and `info`
+# in has to be said here, by the alphabet `acked` sorts ahead of `open` and `info`
 # ahead of `critical`, which is the opposite of a queue.
 OPEN_FIRST = Case(
     When(status=AdminAlert.Status.OPEN, then=Value(0)),
@@ -597,7 +655,7 @@ def history(status='', kind='', severity='', limit=100):
 
 
 def kinds():
-    """What has ever fired, by condition — the filter list for the history screen."""
+    """What has ever fired, by condition, the filter list for the history screen."""
     return [
         {'kind': item['kind'], 'n': item['n'],
          'active': item['active'], 'resolved': item['resolved']}
@@ -624,7 +682,7 @@ def pulses():
 
     A screen that only lists alerts shows a wire nobody connected as nothing at all.
     Listing the wire itself is what makes "the backup job has never reported here"
-    something a seat can act on — with the exact command that would start it.
+    something a seat can act on, with the exact command that would start it.
     """
     out = []
     for key, spec in PULSES.items():
@@ -654,7 +712,7 @@ def scan_now(actor, media=None):
     """Re-run every check because a person clicked, and put that on the record.
 
     The scan writes rows, so a seat who pressed the button is the reason the
-    history changed — which is the kind of thing an audit log is for, even when the
+    history changed, which is the kind of thing an audit log is for, even when the
     only thing it proves is that nobody ignored a warning on purpose.
     """
     raised = scan(media=media)
@@ -730,7 +788,7 @@ def write_thresholds(actor, posted):
     if bad:
         return 400, {'errors': bad, 'detail': ' '.join(bad)}
     if not updates:
-        return 400, {'detail': 'Nothing to save — no threshold has been moved.'}
+        return 400, {'detail': 'Nothing to save, no threshold has been moved.'}
     settings_store.write(actor, updates)
     labels = [cached[key]['label'] for key in updates]
     record(actor, 'alert_thresholds', 'alert thresholds',
@@ -738,7 +796,7 @@ def write_thresholds(actor, posted):
     return 200, {
         'detail': 'Saved ' + ', '.join(label.lower() for label in labels)
                   + '. The next scan reads them, and a dial moved high enough closes whatever '
-                  'it no longer believes — that is on the record, not a disappearance.',
+                  'it no longer believes, that is on the record, not a disappearance.',
         'changed': list(updates),
     }
 

@@ -8,6 +8,7 @@ import { ActLink, Chips, More } from '@/components/List';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { IC } from '@/lib/icons';
+import { useAdminEvent } from '@/lib/live';
 import { ago } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { PeopleFacets, PersonPage, PersonRow, PersonVerbs } from '@/lib/types';
@@ -82,6 +83,10 @@ export default function PeoplePage() {
     if (status === 'in') load();
   }, [status, load]);
 
+  useAdminEvent(['warning', 'coins', 'coin_request', 'audit', 'staff_notice'], load, pulse =>
+    pulse.kind !== 'staff_notice' || pulse.route.split('?')[0].replace(/\/+$/, '') === '/people',
+  );
+
   const older = async () => {
     if (!cursor) return;
     const mine = seq.current + 1;
@@ -123,7 +128,8 @@ export default function PeoplePage() {
                 : item.id === 'flagged' ? facets.flagged
                   : item.id === 'locked' ? facets.locked
                     : item.id === 'verified' ? facets.verified
-                      : item.id === 'inactive' ? facets.deactivated : null,
+                      : item.id === 'unverified' ? facets.total - facets.verified
+                        : item.id === 'inactive' ? facets.deactivated : null,
         }))}
       />
 
@@ -170,8 +176,8 @@ export default function PeoplePage() {
           </p>
         </section>
       ) : (
-        <div className="grid-wrap">
-          <table className="grid">
+        <div className="grid-wrap flow">
+          <table className="grid people">
             <thead>
               <tr>
                 <th>Username</th>
@@ -202,20 +208,26 @@ export default function PeoplePage() {
 }
 
 /**
- * A row is a summary, not a drawer. Everything underneath it — the pile, the
- * warnings, the wallet, the act-on buttons — lives on the account's own page,
+ * A row is a summary, not a drawer. Everything underneath it, the pile, the
+ * warnings, the wallet, the act-on buttons, lives on the account's own page,
  * so the directory never grows eleven columns tall mid-scroll.
  */
 function PersonRowView({ row, verbs, mine }: { row: PersonRow; verbs: PersonVerbs; mine: boolean }) {
   const holding = row.flags.on_account + row.flags.on_content;
   const barred = !!row.suspension;
+  // Column order below the eye is the pair block's reading order: lock first so
+  // the two-by-two lands eye/pencil on the left and lock/delete on the right.
   const offered: { verb: string; icon: keyof typeof IC; label: string; act: string }[] = [
-    { verb: 'warn', icon: 'pen', label: 'Private warning', act: 'warn' },
     barred
       ? { verb: 'reinstate', icon: 'check', label: 'Reinstate', act: 'reinstate' }
       : { verb: 'suspend', icon: 'lock', label: 'Suspend', act: 'suspend' },
+    { verb: 'warn', icon: 'pen', label: 'Private warning', act: 'warn' },
     { verb: 'delete', icon: 'trash', label: 'Delete account', act: 'delete' },
   ];
+  // Name and domain each take a line, so the column stops asking for half the desk.
+  const at = row.email.indexOf('@');
+  const mailLocal = at > 0 ? row.email.slice(0, at) : row.email;
+  const mailDomain = at > 0 ? row.email.slice(at + 1) : '';
 
   return (
     <tbody className="person" data-person={row.username}>
@@ -232,7 +244,11 @@ function PersonRowView({ row, verbs, mine }: { row: PersonRow; verbs: PersonVerb
             {row.verified && <span className="verified" title="Verified by staff">✓</span>}
           </span>
         </td>
-        <td data-label="Email" className="dim wrap">{row.email || '—'}</td>
+        <td data-label="Email" className="dim">
+          {at > 0
+            ? <span className="mail-cut"><b>{mailLocal}</b><small>@{mailDomain}</small></span>
+            : row.email || '-'}
+        </td>
         <td data-label="Seat">{ROLE_LABEL[row.role] || row.role}</td>
         <td data-label="Signed up" className="dim">joined {ago(row.joined)}</td>
         <td data-label="Posts" className="num">{num(row.posts)}</td>
@@ -257,6 +273,7 @@ function PersonRowView({ row, verbs, mine }: { row: PersonRow; verbs: PersonVerb
               </span>
             )}
             {!row.notify_email && <span className="pill mute">warning emails off</span>}
+            {!row.notify_follow_email && <span className="pill mute">follower emails off</span>}
             {mine && <span className="pill mute">You</span>}
           </div>
         </td>
@@ -266,14 +283,14 @@ function PersonRowView({ row, verbs, mine }: { row: PersonRow; verbs: PersonVerb
           </span>
         </td>
         <td data-label="Actions">
-          <div className="grid-acts">
+          <div className="grid-acts pair">
             <ActLink to={`/people/${row.username}`} icon="eye" label="Open this account"/>
             {offered.map(item => (
               <ActLink
                 key={item.verb}
                 to={`/people/${row.username}?act=${item.act}`}
                 icon={item.icon}
-                label={`${item.label} — opens the account with this ask written`}
+                label={`${item.label}, opens the account with this ask written`}
                 tone={item.verb === 'delete' ? 'dead' : undefined}
                 disabled={mine || !(item.verb === 'warn' ? verbs.warn : verbs.actions)}
               />

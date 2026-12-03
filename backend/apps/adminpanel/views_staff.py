@@ -1,14 +1,14 @@
 """The staff roster: who may open the console, at which role, with which keys.
 
-Granting access makes a person `is_staff` in the main app — that is the flag every
-existing admin endpoint already checks — and revoking it both switches the flag off
+Granting access makes a person `is_staff` in the main app, that is the flag every
+existing admin endpoint already checks, and revoking it both switches the flag off
 and revokes their refresh sessions, so the session in the browser dies at the next
 call instead of lingering until the token expires.
 """
 
 import re
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.utils import timezone
@@ -18,8 +18,9 @@ from rest_framework.response import Response
 
 from apps.accounts import passwords
 from apps.accounts.models import RefreshSession, User
+from apps.common.emails import queue_staff_created_email
 
-from . import rbac
+from . import people, rbac
 from .journal import record
 from .models import StaffAccount
 
@@ -91,7 +92,7 @@ def _target(request, username):
     """(staff_row, caller, error_response) with the 6.1 role rules already applied.
 
     A Superadmin is the Client and moves only their own kind. An Admin reaches
-    Moderator seats — including making and ending them — and nothing above. A
+    Moderator seats, including making and ending them, and nothing above. A
     Moderator reaches nobody.
     """
     caller = request.staff_account
@@ -100,7 +101,7 @@ def _target(request, username):
     # the seat is then told a person called "create" does not exist.
     if username.lower() in RESERVED:
         return None, caller, Response(
-            {'detail': 'This API does not have that staff door yet — restart it or deploy the '
+            {'detail': 'This API does not have that staff door yet, restart it or deploy the '
                        'current build, then try again.'},
             status=409,
         )
@@ -120,7 +121,7 @@ def _target(request, username):
 def _editing_self(staff, caller):
     """Role and permission edits are made from another seat, never your own.
 
-    One wrong click here would otherwise end the session making the change — and
+    One wrong click here would otherwise end the session making the change, and
     with it, any way back in. Switching a seat off is deliberately not covered:
     handing the console to a colleague is a real move, and `_superadmins_left`
     keeps the last Client seat standing.
@@ -150,7 +151,17 @@ def staff_directory(request):
         rows = rows.filter(is_enabled=False)
     elif state == 'unenrolled':
         rows = rows.filter(totp_enrolled_at__isnull=True)
-    return Response({'results': [_row(staff) for staff in rows.distinct().order_by('user__username')]})
+    return Response({
+        'results': [_row(staff) for staff in rows.distinct().order_by('user__username')],
+        # The roster chips are the seat's only warning that a colleague was given
+        # a console and never enrolled, so each one carries its own number.
+        'counts': StaffAccount.objects.aggregate(
+            all=Count('pk'),
+            enabled=Count('pk', filter=Q(is_enabled=True)),
+            revoked=Count('pk', filter=Q(is_enabled=False)),
+            unenrolled=Count('pk', filter=Q(totp_enrolled_at__isnull=True)),
+        ),
+    })
 
 
 @api_view(['POST'])
@@ -212,7 +223,7 @@ def staff_create(request):
     The Client used to have to sign up as a person first and be promoted
     afterwards, which meant a username taken by a spare account and a password
     the new colleague chose themselves. Here the seat names the person, picks
-    their screens and writes the first password — and the flag on the row makes
+    their screens and writes the first password, and the flag on the row makes
     that password unusable past the door, because a credential read out over the
     phone or pasted into a chat is not a secret anybody should keep using.
     """
@@ -233,7 +244,7 @@ def staff_create(request):
     if User.objects.filter(username__iexact=username).exists():
         return Response({'detail': f'The username {username} is already taken on the platform.'}, status=409)
     # The address is not a nicety. Staff sign in with it and nothing else, and it
-    # is the only way back for a seat that has lost its password — a seat without
+    # is the only way back for a seat that has lost its password, a seat without
     # one can only be repaired by somebody else's hand.
     if not email:
         return Response({'detail': 'A seat needs an email address: it is what signs the person in '
@@ -273,9 +284,19 @@ def staff_create(request):
                               'must_change_password', 'granted_keys', 'denied_keys'])
     record(caller.user, 'create_staff', user.username,
            f'role={role} password issued, must be replaced at first sign-in')
+    # The letter carries what this screen cannot keep: the write is done, so the
+    # password is never shown here again. A broker that is down must not turn a
+    # seat that exists into a failed request, so the queue is tried, not trusted.
+    queue_staff_created_email(
+        user, password=password, role=role,
+        permissions=rbac.permissions_for(staff),
+        by=caller.user.get_full_name() or f'@{caller.user.username}',
+    )
     out = _row(staff)
-    out['detail'] = (f'{user.username} holds a {role} seat. Give them this password once — the '
-                     'console will make them choose their own before it opens.')
+    out['detail'] = (f'{user.username} holds a {role} seat. Their sign-in address, this password, '
+                     f'the console link and the {len(rbac.permissions_for(staff))} screens the seat '
+                     'opens were posted to '
+                     f'{user.email}. The door makes them choose their own password first.')
     return Response(out, status=201)
 
 
@@ -361,6 +382,52 @@ def staff_revoke(request, username):
     RefreshSession.objects.filter(user=staff.user).update(revoked_at=timezone.now())
     record(caller.user, 'revoke_staff', username, 'access ended')
     return Response(_row(staff))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@rbac.staff_only('staff_grant')
+def staff_delete(request, username):
+    """Erase a staff account for good, seat and login both. Superadmin's own verb.
+
+    Revoking a seat leaves the person, their history and their member account
+    standing, and can be undone the same day. This leaves nothing: the account
+    cascade takes their posts, comments, wallet and messages with it, so the door is
+    held to the Client's own role and the write is handed to the same guarded
+    destruction the People page uses, which insists on a reason, the username typed
+    out, and a settled wallet.
+    """
+    caller = request.staff_account
+    if caller.effective_role != rbac.SUPERADMIN:
+        return rbac.denial(
+            'permission_required',
+            'Only a Superadmin deletes a staff account. Switch the seat off, or revoke its access, instead.',
+        )
+    staff, _caller, error = _target(request, username)
+    if error is not None:
+        return error
+    if staff is None:
+        return Response(_NO_SEAT, status=400)
+    user = staff.user
+    if user.pk == caller.user.pk:
+        return Response(
+            {'detail': 'Your own seat is not yours to erase. Appoint another Client seat first, '
+                       'then delete this one from there.'},
+            status=400,
+        )
+    if user_role(user, staff) == rbac.SUPERADMIN and _superadmins_left(staff.pk) == 0:
+        return Response(_LAST_CLIENT, status=400)
+    try:
+        out = people.delete(
+            user, caller.user,
+            confirm=request.data.get('confirm') or '',
+            reason=request.data.get('reason') or '',
+        )
+    except people.Refused as exc:
+        return Response({'detail': str(exc)}, status=400)
+    out['detail'] = (f'{out["detail"]} The seat went with the account, and no other staff row '
+                     'points at them now.')
+    return Response(out)
 
 
 @api_view(['POST'])

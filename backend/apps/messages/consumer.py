@@ -120,28 +120,49 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
 
 
 def broadcast_message(message, participant_ids):
-    """The REST send pushes the row to whoever holds the thread open."""
+    """The REST send pushes the row to whoever holds the thread open.
+
+    Held until the send commits, on purpose. The publish is a round trip to Redis, and a
+    thread's send already holds a lock on the row it appended: a Redis that slows down
+    would slow down every writer in that thread with it, and a send that rolls back after
+    the frame went out leaves the other person looking at a message that was never stored.
+    """
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
+    from django.db import transaction
 
     # Deferred: views imports this module, so the serializer comes along only
     # at call time to keep the import cycle from closing.
     from .views import MessageSerializer
 
+    payload = MessageSerializer(message).data
     lo, hi = sorted(participant_ids)
-    async_to_sync(get_channel_layer().group_send)(
-        f'chat.{lo}.{hi}',
-        {'type': 'chat.message', 'message': MessageSerializer(message).data},
-    )
+    group = f'chat.{lo}.{hi}'
+
+    def deliver():
+        try:
+            async_to_sync(get_channel_layer().group_send)(
+                group, {'type': 'chat.message', 'message': payload})
+        except Exception:  # noqa: BLE001 - the open socket is a courtesy, the row is stored
+            pass
+
+    transaction.on_commit(deliver)
 
 
 def broadcast_read(reader_id, participant_ids, count):
     """A receipt that flips via REST still belongs on the open thread's wire."""
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
+    from django.db import transaction
 
     lo, hi = sorted(participant_ids)
-    async_to_sync(get_channel_layer().group_send)(
-        f'chat.{lo}.{hi}',
-        {'type': 'chat.read', 'by': reader_id, 'read': count},
-    )
+    group = f'chat.{lo}.{hi}'
+
+    def deliver():
+        try:
+            async_to_sync(get_channel_layer().group_send)(
+                group, {'type': 'chat.read', 'by': reader_id, 'read': count})
+        except Exception:  # noqa: BLE001 - a receipt nobody got is worth nothing
+            pass
+
+    transaction.on_commit(deliver)

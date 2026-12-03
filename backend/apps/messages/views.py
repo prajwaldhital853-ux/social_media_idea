@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -9,24 +11,52 @@ from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.common.api import person
+from apps.common.features import notice as feature_notice
 from apps.common.pagination import KeysetPagination, decode_cursor
-from apps.follows.models import Follow
+from apps.common.rules import word_limit_error, write_gate
+from apps.follows.models import Block, Follow
 from apps.notifications.models import Notification
 from apps.notifications.services import notify_latest
 
-from .models import Conversation, Message
+from .models import Conversation, ConversationHide, Message
 from .consumer import broadcast_message, broadcast_read
 from .presence import is_watching, note_typing
+
+# How long a sent message stays editable: long enough to fix a typo, short
+# enough that nothing a reader already acted on can be quietly rewritten later.
+EDIT_WINDOW = timedelta(minutes=20)
 
 
 class MessageSerializer(serializers.ModelSerializer):
     sender_username = serializers.CharField(source='sender.username', read_only=True)
+    reply_card = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
-        fields = ['id', 'conversation', 'sender', 'sender_username', 'text', 'status', 'read_at', 'created_at']
+        fields = [
+            'id', 'conversation', 'sender', 'sender_username', 'text', 'status',
+            'read_at', 'created_at', 'edited_at', 'deleted_at', 'reply', 'reply_card',
+        ]
         read_only_fields = ['id', 'conversation', 'sender', 'read_at', 'created_at']
+
+    def get_reply_card(self, obj):
+        """The quoted row, drawn small: a name and the first line of what it said.
+
+        The text is read off the row rather than copied into the reply, so a
+        message that is later retracted shows as retracted inside the chip too.
+        """
+        row = obj.reply
+        if row is None:
+            return None
+        profile = getattr(row.sender, 'profile', None)
+        return {
+            'id': row.pk,
+            'sender': row.sender_id,
+            'name': (profile.display_name if profile else '') or row.sender.username,
+            'text': row.text[:160],
+            'deleted': row.deleted_at is not None,
+        }
 
     def get_status(self, obj):
         # One of three receipt states: left my client, reached the recipient's,
@@ -52,7 +82,9 @@ def _inbox_cards(request, ids):
     others = {edge.conversation_id: edge.user for edge in edges}
     latest = {
         message.conversation_id: message
-        for message in Message.objects.filter(conversation_id__in=ids).select_related('sender__profile')
+        for message in Message.objects.filter(conversation_id__in=ids).select_related(
+            'sender__profile', 'reply__sender__profile',
+        )
         .order_by('conversation_id', '-created_at').distinct('conversation_id')
     }
     unread = {
@@ -103,7 +135,19 @@ def _get_or_create_conversation(user, other):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def inbox(request):
-    qs = Conversation.objects.filter(participants=request.user).exclude(last_message_at__isnull=True)
+    # A thread somebody blocked out of their inbox — either direction of a block,
+    # or their own Delete Conversation — is not a row they asked to keep seeing.
+    hidden = ConversationHide.objects.filter(user=request.user).values_list('conversation_id', flat=True)
+    blocked_others = {
+        blocked if blocker == request.user.pk else blocker
+        for blocker, blocked in Block.objects.filter(
+            Q(blocker=request.user) | Q(blocked=request.user)
+        ).values_list('blocker_id', 'blocked_id')
+    }
+    qs = (Conversation.objects.filter(participants=request.user)
+          .exclude(last_message_at__isnull=True)
+          .exclude(pk__in=hidden)
+          .exclude(participants__id__in=blocked_others))
     # An inbox walks by the last message, not by when the thread was opened:
     # the conversation you typed in a second ago belongs at the top.
     paginator = KeysetPagination('last_message_at')
@@ -111,8 +155,17 @@ def inbox(request):
     ids = [conversation.pk for conversation in rows]
     response = paginator.get_paginated_response(_inbox_cards(request, ids))
     if not request.query_params.get('cursor'):
+        # The band above the threads is everyone this reader follows and has not
+        # written to yet — one-way by design: following someone puts them in MY
+        # inbox, and they only see the thread once a message actually crosses.
+        # Blocks cut both ways, in either direction, and talked threads are
+        # already in the list below.
         mine = set(Follow.objects.filter(follower=request.user, status='accepted').values_list('followee_id', flat=True))
-        theirs = set(Follow.objects.filter(followee=request.user, status='accepted').values_list('follower_id', flat=True))
+        blocked = set(
+            Block.objects.filter(Q(blocker=request.user) | Q(blocked=request.user))
+            .values_list('blocker_id', 'blocked_id')
+        )
+        blocked_ids = {(b if a == request.user.pk else a) for a, b in blocked}
         mine_ids = Conversation.participants.through.objects.filter(
             user_id=request.user.pk,
         ).values_list('conversation_id', flat=True)
@@ -120,8 +173,9 @@ def inbox(request):
             Conversation.participants.through.objects.filter(conversation_id__in=mine_ids)
             .exclude(user_id=request.user.pk).values_list('user_id', flat=True)
         )
-        mutual_users = User.objects.filter(pk__in=(mine & theirs) - talked).select_related('profile')
-        response.data['mutuals'] = [{'user': person(u), 'mutual': True} for u in mutual_users]
+        band_users = User.objects.filter(pk__in=mine - talked - blocked_ids).select_related('profile')
+        theirs = set(Follow.objects.filter(followee=request.user, status='accepted').values_list('follower_id', flat=True))
+        response.data['mutuals'] = [{'user': person(u), 'mutual': u.pk in theirs} for u in band_users]
     return response
 
 
@@ -132,33 +186,77 @@ def thread(request, username):
     if other.pk == request.user.pk:
         return Response({'detail': 'You cannot message yourself.'}, status=400)
     if request.method == 'POST':
+        # A closed door answers before anything is read or written, so a message that
+        # never could have been sent costs no row and no notification. Reading a thread
+        # is not blocked: what somebody already wrote you is not un-sent by a switch,
+        # and a person who loses their answers has nothing left to come back to.
+        refused = feature_notice('messages')
+        if refused:
+            return refused
         text = (request.data.get('text') or '').strip()
         if not text:
             return Response({'detail': 'Message text is required.'}, status=400)
-        if len(text) > 2000:
-            return Response({'detail': 'Message too long (2000 characters max).'}, status=400)
+        too_long = word_limit_error(text, 'message')
+        if too_long:
+            return Response({'detail': too_long}, status=400)
+        if Block.objects.filter(
+            Q(blocker=request.user, blocked=other) | Q(blocker=other, blocked=request.user)
+        ).exists():
+            # A block is a closed door in both directions: an open thread window
+            # does not keep it ajar.
+            return Response({'detail': 'You cannot message this account.'}, status=403)
+        # Nothing is written and no bell is rung past the ceiling the spam desk
+        # holds for one account's messages, so a flood costs the sender a minute
+        # rather than costing the reader their inbox. It is asked after the block,
+        # so a message that could never have been sent spends none of that minute.
+        refused = write_gate(request, 'message')
+        if refused:
+            return refused
         conversation = _get_or_create_conversation(request.user, other)
+        reply = None
+        quoted = request.data.get('reply')
+        if quoted is not None and str(quoted).isdigit():
+            # A quote only means something inside this pair's thread. A row that
+            # has since been retracted is still worth quoting: the chip says so.
+            reply = Message.objects.filter(pk=int(quoted), conversation=conversation).first()
         with transaction.atomic():
-            message = Message.objects.create(conversation=conversation, sender=request.user, text=text)
+            message = Message.objects.create(
+                conversation=conversation, sender=request.user, text=text, reply=reply,
+            )
             Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
+            # A message that crosses puts the thread back into an inbox it was
+            # deleted from — for both ends of it.
+            ConversationHide.objects.filter(conversation=conversation).delete()
         # A bell for a message the reader is watching happen is a second ping for
         # one event, and the one they did not ask for. Only whoever is away gets
         # told; whoever is here already sees the bubble land.
         if not is_watching(other.pk, request.user.pk):
             notify_latest(other, request.user, 'message', f'{request.user.username} sent you a message.', 'user', request.user.pk)
+        # The advert's own number is written here and nowhere else: a tap on
+        # "Message now" only opens a window, and the payer is buying the sentence
+        # that came out of it. `credited` refuses a campaign this reader was never
+        # actually shown, so a chat that was going to happen anyway stays unclaimed.
+        from apps.promotions import services as promo_services
+        from apps.promotions.models import PromoEvent
+        campaign = promo_services.credited(request.user, request.data.get('promo'), other.pk)
+        if campaign is not None:
+            promo_services.answer(request.user, campaign, PromoEvent.Kind.MESSAGE)
         broadcast_message(message, [request.user.pk, other.pk])
         return Response(MessageSerializer(message).data, status=status.HTTP_201_CREATED)
     conversation = Conversation.objects.filter(participants=request.user).filter(participants=other).first()
     if not conversation:
         return Response({'results': [], 'next_cursor': None, 'has_more': False, 'conversation': None})
-    qs = conversation.messages.select_related('sender')
+    qs = conversation.messages.select_related('sender__profile', 'reply__sender__profile')
     cursor = decode_cursor(request.query_params.get('cursor'))
     if cursor:
         ts, pk = cursor
         qs = qs.filter(Q(created_at__lt=ts) | Q(created_at=ts, pk__lt=pk))
-    rows = list(qs.order_by('-created_at', '-pk')[:11])
-    has_more = len(rows) > 10
-    rows = rows[:10]
+    # Ten at a time is a page of a feed, not a page of a conversation: a reader
+    # going back to last month was tapping for their history one sentence at a
+    # time. The rows are short text, so the window is wide instead.
+    rows = list(qs.order_by('-created_at', '-pk')[:41])
+    has_more = len(rows) > 40
+    rows = rows[:40]
     rows.reverse()
     # Fetching the thread proves delivery of everything addressed to the reader,
     # including the older pages this page did not carry.
@@ -192,6 +290,24 @@ def mark_read(request, username):
     return Response({'read': count, 'notifications': notifications})
 
 
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_conversation(request, username):
+    """Take one thread out of MY inbox only. The other participant keeps theirs
+    untouched — deleting is not retracting what was said — and a message from
+    them later puts the thread back, because an inbox that permanently swallowed
+    new mail from someone would be a silent block instead of a delete."""
+    other = get_object_or_404(User, username=username)
+    conversation = Conversation.objects.filter(participants=request.user).filter(participants=other).first()
+    if not conversation:
+        return Response({'detail': 'Conversation deleted.'})
+    ConversationHide.objects.get_or_create(conversation=conversation, user=request.user)
+    Notification.objects.filter(
+        recipient=request.user, actor=other, kind='message', read_at__isnull=True,
+    ).update(read_at=timezone.now())
+    return Response({'detail': 'Conversation deleted.'})
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def typing(request, username):
@@ -202,6 +318,71 @@ def typing(request, username):
     app, and it is deliberately cheap: one cache write, no row, no fan-out.
     """
     other = get_object_or_404(User, username=username)
+    if feature_notice('messages'):
+        # Nothing to answer and nothing to keep, so the answer is only ever "stop".
+        return Response({'ok': True})
     if other.pk != request.user.pk:
         note_typing(request.user.pk, other.pk)
     return Response({'ok': True})
+
+
+def _own_row(request, pk):
+    """One of my own messages, or nothing. Nobody else's row is answerable here."""
+    return Message.objects.select_related('conversation').filter(pk=pk, sender=request.user).first()
+
+
+def _announce(message):
+    """Ring this thread on both live wires so the change lands without a reload."""
+    broadcast_message(message, list(message.conversation.participants.values_list('id', flat=True)))
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def edit_message(request, pk):
+    """Reword a message I sent while the window is open, and mark that I did.
+
+    The window is the design, not a courtesy: a bubble that can change a day later
+    is a sentence the reader never agreed to. An old row is refused and the client
+    stops offering the door at all.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    message = _own_row(request, pk)
+    if message is None or message.deleted_at is not None:
+        return Response({'detail': 'No such message.'}, status=404)
+    if timezone.now() - message.created_at > EDIT_WINDOW:
+        return Response({'detail': 'That message is too old to edit.'}, status=400)
+    text = (request.data.get('text') or '').strip()
+    if not text:
+        return Response({'detail': 'Message text is required.'}, status=400)
+    too_long = word_limit_error(text, 'message')
+    if too_long:
+        return Response({'detail': too_long}, status=400)
+    message.text = text
+    message.edited_at = timezone.now()
+    message.save(update_fields=['text', 'edited_at'])
+    _announce(message)
+    return Response(MessageSerializer(message).data)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_message(request, pk):
+    """Take a message of mine out of both copies of the thread.
+
+    The row stays and its words go. An erased row would leave the other person
+    staring at a gap they cannot explain, and the unread tally would disagree with
+    the screen; a tombstone tells both of them the same thing that happened.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    message = _own_row(request, pk)
+    if message is None or message.deleted_at is not None:
+        return Response({'detail': 'No such message.'}, status=404)
+    message.text = ''
+    message.deleted_at = timezone.now()
+    message.save(update_fields=['text', 'deleted_at'])
+    _announce(message)
+    return Response(MessageSerializer(message).data)

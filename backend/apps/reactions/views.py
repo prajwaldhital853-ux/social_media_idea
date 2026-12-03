@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from apps.comments.models import Comment
 from apps.common.api import person, reactor_page, reactions_of_target
-from apps.notifications.services import notify
+from apps.notifications.services import notify_latest
 from apps.posts.models import Post, PostMedia
 from apps.posts.views import visible_posts
 
@@ -62,6 +62,62 @@ def _adjust_counter(target_type, target_id, delta):
             PostMedia.objects.filter(post_id=media[0], position=media[1]).update(like_count=F('like_count') + delta)
 
 
+def _pulse_reaction(target_type, target_id):
+    """Tell the room the tally's new shape while the readers are still on the page.
+
+    Every frame carries the absolute count and the kind mix, so a frame that
+    arrives twice or a stream that reconnects cannot stack the number. A private
+    post's tally reaches only its author — the room's copy is for content the
+    room is allowed to see in the first place.
+    """
+    from apps.common import pulse
+
+    kinds = dict(
+        Reaction.objects.filter(target_type=target_type, target_id=str(target_id))
+        .values('kind').annotate(n=Count('id')).values_list('kind', 'n')
+    )
+    event = {'target': target_type, 'kinds': kinds}
+    owner_pk, room = None, False
+    if target_type == 'post' and str(target_id).isdigit():
+        row = Post.objects.filter(pk=int(target_id)).select_related('author__profile').first()
+        if not row:
+            return
+        owner_pk = row.author_id
+        room = row.audience == Post.Audience.PUBLIC and not row.author.profile.is_private
+        event.update(post_id=str(row.pk), likes=row.like_count)
+    elif target_type == 'media':
+        target = _media_target(target_id)
+        if not target:
+            return
+        row = Post.objects.filter(pk=target[0]).select_related('author__profile').first()
+        media = PostMedia.objects.filter(post_id=target[0], position=target[1]).first()
+        if not row or not media:
+            return
+        owner_pk = row.author_id
+        room = row.audience == Post.Audience.PUBLIC and not row.author.profile.is_private
+        event.update(post_id=str(row.pk), position=target[1], likes=media.like_count)
+    elif target_type == 'comment' and str(target_id).isdigit():
+        row = Comment.objects.filter(
+            pk=int(target_id), status=Comment.Status.LIVE,
+        ).select_related('post__author__profile').first()
+        if not row:
+            return
+        owner_pk = row.post.author_id
+        room = row.post.audience == Post.Audience.PUBLIC and not row.post.author.profile.is_private
+        event.update(post_id=str(row.post_id), id=str(row.pk), likes=row.like_count)
+    else:
+        return
+    pulse.to_user(owner_pk, 'reaction', **event)
+    if room:
+        pulse.to_site('reaction', **event)
+    # The thread a reader is standing on holds a wire of its own, and the comment
+    # tally already rides it. A like under somebody else's comment is the same kind
+    # of news to that room, and a seat whose bell fell over was never going to see
+    # this one move without it.
+    pulse.to_post(event['post_id'], 'reaction', **event)
+    pulse.to_staff('reaction', **event)
+
+
 def _notify_target(request, target_type, target_id):
     """Tell the owner of the liked thing — except when they liked their own."""
     owner = None
@@ -79,7 +135,10 @@ def _notify_target(request, target_type, target_id):
             owner = post.author if post else None
             href_kind = 'post'
     if owner and owner.pk != request.user.pk:
-        notify(owner, request.user, 'reaction', f'{request.user.username} reacted to your {target_type}.', href_kind, target_id)
+        # A like toggled on and off in a burst is one event repeated, not fifty:
+        # the row is re-stamped instead of piled, so the tray keeps room for
+        # everything else and the device push replaces its card in place.
+        notify_latest(owner, request.user, 'reaction', f'{request.user.username} reacted to your {target_type}.', href_kind, target_id)
 
 
 class ReactionViewSet(viewsets.ModelViewSet):
@@ -132,6 +191,7 @@ class ReactionViewSet(viewsets.ModelViewSet):
                     raise
         if created:
             _notify_target(request, obj.target_type, obj.target_id)
+        _pulse_reaction(obj.target_type, obj.target_id)
         return Response(self.get_serializer(obj).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     def perform_destroy(self, instance):
@@ -139,6 +199,8 @@ class ReactionViewSet(viewsets.ModelViewSet):
             deleted, _ = Reaction.objects.filter(pk=instance.pk).delete()
             if deleted:
                 _adjust_counter(instance.target_type, instance.target_id, -1)
+        if deleted:
+            _pulse_reaction(instance.target_type, instance.target_id)
 
 
 @api_view(['DELETE'])
@@ -154,6 +216,7 @@ def toggle_off(request):
         if not deleted:
             return Response({'detail': 'No reaction to remove.'}, status=404)
         _adjust_counter(target_type, target_id, -1)
+    _pulse_reaction(target_type, target_id)
     return Response({'detail': 'Reaction removed.'})
 
 

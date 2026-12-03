@@ -30,6 +30,8 @@ from apps.accounts.demo_content import (
     CORE_PEOPLE, COUNTS, LISTINGS, MIXED_POST_TEXT, MOODS, PEOPLE, PHOTO_ASIDES,
     PHOTO_LINES, PLACES, RAIN_POST_TEXT, REEL_ASIDES, REEL_LINES, REPLY_LINES, contacts_for,
 )
+from apps.common.models import MediaBlob
+from apps.comments import tallies
 from apps.comments.models import Comment
 from apps.follows.models import Follow
 from apps.marketplace.models import Listing, ListingImage
@@ -46,8 +48,7 @@ from apps.wallet.models import CoinRequest, Transaction as Ledger, Wallet
 User = get_user_model()
 
 SEED = 20261121
-DEMO_PASSWORD = 'exposing-demo-1'
-# Members whose accounts survive a purge: the browser suites sign in as them.
+# Core profiles kept across a content rebuild; seeded accounts cannot sign in.
 KEEP = {'sita', 'maya', 'arjun', 'priya'}
 WINDOW_DAYS = 120
 # Activity younger than this still shows in the bell, so it has to be real.
@@ -76,6 +77,26 @@ def mp4_duration(path):
         timescale = int.from_bytes(data[start + 12:start + 16], 'big')
         duration = int.from_bytes(data[start + 16:start + 20], 'big')
     return round(duration / timescale, 1) if timescale else None
+
+
+def mp4_dimensions(path):
+    """Pixel width and height from the video track's tkhd box, so a reel card can
+    hold its shape from the first paint instead of collapsing until metadata lands.
+    Audio tracks carry zeros there, so the first sized track wins."""
+    data = Path(path).read_bytes()
+    at = 0
+    while True:
+        at = data.find(b'tkhd', at)
+        if at < 0:
+            return (None, None)
+        p = at + 4
+        at += 4
+        version = data[p] if p < len(data) else 0
+        base = p + 1 + 3 + (8 + 8 + 4 + 4 + 8 if version == 1 else 4 + 4 + 4 + 4 + 4)
+        wide = int.from_bytes(data[base + 52:base + 56], 'big') / 65536
+        tall = int.from_bytes(data[base + 56:base + 60], 'big') / 65536
+        if wide and tall:
+            return (round(wide), round(tall))
 
 
 class Command(BaseCommand):
@@ -261,10 +282,8 @@ class Command(BaseCommand):
             # What tells a purge that this account is the demo's to delete.
             user.seeded = True
             user.date_of_birth = datetime(1980 + (index * 7) % 22, (index % 12) + 1, (index % 27) + 1).date()
-            if username == 'sita':
-                user.is_superuser = user.is_staff = True
-            if not user.password:
-                user.set_password(DEMO_PASSWORD)
+            user.is_superuser = user.is_staff = False
+            user.set_unusable_password()
             user.save()
             # Signing a user up creates their profile row, so this writes into it
             # rather than inserting a second one.
@@ -277,8 +296,6 @@ class Command(BaseCommand):
                     'location': city, 'province': province, 'verified': verified,
                     'is_private': private,
                     **contacts_for(username, index),
-                    # A demo a client can open on a borrowed laptop: seeded
-                    # members sign in with their password, not an email code.
                     'two_step': False,
                 })
             profile = Profile.objects.get(user=user)
@@ -378,8 +395,28 @@ class Command(BaseCommand):
                 if not self.fetch_clip(target, sources):
                     self.reuse_clip(target, saved)
             saved.append(target)
-            clips.append((f'/media/demo/{name}', mp4_duration(target)))
+            self.store_clip(target, name)
+            wide, tall = mp4_dimensions(target)
+            clips.append((f'/media/demo/{name}', mp4_duration(target), wide, tall))
         return clips
+
+    def store_clip(self, target, name):
+        """Keep the clip's bytes in the database, which the next deploy cannot erase.
+
+        The disk copy is the one the reels point at, and a hosted filesystem is rebuilt
+        from the image, so a clip only survives if a later release re-fetches it. One
+        sample host being down is then a reel the demo promises and cannot play. A row
+        under the same key answers /media before the disk does, so the first good fetch
+        is enough for as long as the database lives.
+        """
+        size = target.stat().st_size
+        if MediaBlob.objects.filter(key=f'demo/{name}', size=size).exists():
+            return
+        MediaBlob.objects.update_or_create(
+            key=f'demo/{name}',
+            defaults={'content_type': 'video/mp4', 'size': size, 'data': target.read_bytes()},
+        )
+        self.stdout.write(f'Kept {name} in the database so a deploy cannot take it')
 
     def posts(self):
         self.clips = self.ensure_clips()
@@ -430,20 +467,23 @@ class Command(BaseCommand):
         self.posts_by_id = {post.id: post for post in rows}
 
         media = []
-        url, duration = self.clips[0]
-        media.append(PostMedia(post=rows[self.mixed_index], position=0, kind='video', url=url, duration=duration))
+        url, duration, wide, tall = self.clips[0]
+        media.append(PostMedia(post=rows[self.mixed_index], position=0, kind='video',
+                               url=url, duration=duration, width=wide, height=tall))
         # Eight items on the showcase post: the mosaic then shows five cells and
         # a +3, which is the layout a reviewer of a carousel wants to see.
         for position in range(1, 8):
             media.append(PostMedia(post=rows[self.mixed_index], position=position, kind='image',
                                    url=f'https://picsum.photos/seed/expo-pokhara-{position}/1600/1000'))
-        clip, seconds = self.clips[1]
-        media.append(PostMedia(post=rows[self.rain_index], position=0, kind='video', url=clip, duration=seconds))
+        clip, seconds, clip_w, clip_h = self.clips[1]
+        media.append(PostMedia(post=rows[self.rain_index], position=0, kind='video',
+                               url=clip, duration=seconds, width=clip_w, height=clip_h))
         for position, images, index in shapes:
             post = rows[position]
             if index < 0:
-                clip, seconds = self.clips[(-index - 1) % len(self.clips)]
-                media.append(PostMedia(post=post, position=0, kind='video', url=clip, duration=seconds))
+                clip, seconds, clip_w, clip_h = self.clips[(-index - 1) % len(self.clips)]
+                media.append(PostMedia(post=post, position=0, kind='video',
+                                       url=clip, duration=seconds, width=clip_w, height=clip_h))
                 continue
             for slot in range(images):
                 ratio = self.rng.choice(['1080/1350', '1600/900', '1080/1080', '1400/1000'])
@@ -494,12 +534,10 @@ class Command(BaseCommand):
         rows = tops + replies
         self.comments = rows
         self.comments_by_id = {row.pk: row for row in rows}
-        counts = {}
-        for row in rows:
-            counts[row.post_id] = counts.get(row.post_id, 0) + 1
-        for post in self.all_posts:
-            post.comment_count = counts.get(post.id, 0)
-        Post.objects.bulk_update(self.all_posts, ['comment_count'], batch_size=400)
+        # Every thread number the site wears is a column now, so a seeded post has to
+        # be told what its rows are worth. One read of the rows fills the post's
+        # tally, each picture's badge and each row's reply count at once.
+        tallies.reconcile([post.id for post in self.all_posts])
 
     # ------------------------------- reactions ----------------------------
     def reactions(self):
@@ -684,10 +722,13 @@ class Command(BaseCommand):
         for owner in self.rng.sample(self.others(self.sita), 4):
             mine = [p for p in self.all_posts if p.author_id == owner.id]
             listings = [l for l in self.listing_rows if l.seller_id == owner.id]
-            if mine or listings:
-                kind, row = ('post', self.rng.choice(mine)) if (mine and not listings or self.rng.random() < 0.7) \
-                    else ('listing', self.rng.choice(listings))
-                targets.append((kind, row, owner))
+            if not mine and not listings:
+                continue
+            if mine and (not listings or self.rng.random() < 0.7):
+                kind, row = 'post', self.rng.choice(mine)
+            else:
+                kind, row = 'listing', self.rng.choice(listings)
+            targets.append((kind, row, owner))
         statuses = ['active', 'active', 'active', 'paused', 'ended', 'active']
         rows, stamps = [], []
         self.promos = []
@@ -698,10 +739,11 @@ class Command(BaseCommand):
             budget = self.pick([Decimal('250'), Decimal('500'), Decimal('1200'), Decimal('2500')],
                                [0.4, 0.3, 0.2, 0.1])
             status = statuses[position % len(statuses)]
+            home = self.profiles[owner.id].location or owner.city
             promo = Promotion(
                 owner=owner, target_type=kind, target_id=str(row.pk), category=row.category,
                 age_min=18, age_max=self.pick([35, 45, 55, 65]), country='Nepal',
-                city=self.profiles[owner.id].location, budget=budget, package=self.pick(['starter', 'growth', 'peak']),
+                cities=[home] if home else [], budget=budget, package=self.pick(['starter', 'growth', 'peak']),
                 status=status, impressions=self.rng.randint(1200, 46000), clicks=self.rng.randint(40, 1900),
                 ends_at=(self.now - timedelta(days=self.rng.randint(2, 30)) if status == 'ended'
                          else self.now + timedelta(days=self.rng.randint(3, 21))))

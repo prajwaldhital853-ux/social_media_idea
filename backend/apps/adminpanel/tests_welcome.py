@@ -1,7 +1,7 @@
 """Contract 6.6: the wording on the first-load card, and who is allowed to change it.
 
 Two things the tests have to hold at once: the card is readable by somebody who
-does not have an account, and it is only ever written from the desk — so the open
+does not have an account, and it is only ever written from the desk, so the open
 door is checked for what it leaks as well as for what it shows, and the desk is
 checked for the fallback that lets a blank box still be a sentence.
 """
@@ -29,16 +29,17 @@ class CardTests(WelcomeTestCase):
         """Seven days is the Client’s deadline, not the visitor’s problem."""
         out = self.client.get(CARD_URL)
         self.assertEqual(out.status_code, 200)
-        self.assertEqual(set(out.data), {'message', 'tagline', 'contact'})
+        self.assertEqual(set(out.data), {'shown', 'message', 'tagline', 'contact'})
+        self.assertTrue(out.data['shown'], 'the desk ships with the card out')
         self.assertTrue(out.data['message'].startswith('Welcome to Exposing'))
         self.assertEqual(out.data['tagline'], 'Expose the work.')
-        self.assertEqual(out.data['contact'], [{'label': 'Email', 'value': 'support@exposing.app'}])
+        self.assertEqual(out.data['contact'], [{'label': 'Email', 'value': 'contact@exposing.online'}])
 
     def test_the_open_door_shows_the_card_and_none_of_the_knobs_behind_it(self):
         out = self.client.get(CARD_URL)
         self.assertNotIn('lines', out.data)
         self.assertNotIn('welcome_message', str(out.data))
-        self.assertNotIn('support@exposing.app', str(out.data['tagline']))
+        self.assertNotIn('contact@exposing.online', str(out.data['tagline']))
 
     def test_the_card_moves_when_the_desk_writes(self):
         desk = self.desk()
@@ -65,7 +66,8 @@ class CardTests(WelcomeTestCase):
         page = self.desk().get(DESK_URL)
         self.assertEqual(page.status_code, 200)
         self.assertEqual([line['field'] for line in page.data['lines']],
-                         ['message', 'tagline', 'email', 'phone', 'form'])
+                         ['message', 'tagline', 'email', 'phone', 'form', 'report_inbox',
+                          'request_inbox', 'console_url'])
         message = page.data['lines'][0]
         self.assertEqual(message['limit'], 300)
         self.assertTrue(message['value'])

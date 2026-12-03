@@ -25,11 +25,14 @@ export default function ForgotPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  // Two deadlines, kept as instants and read against one ticking clock, so a
-  // backgrounded tab that skipped ticks still shows the true remaining time.
-  const [resendAt, setResendAt] = useState(0);
+  // The code's life is an instant read against a ticking clock, so a backgrounded
+  // tab that skipped ticks still shows the true remaining time.
   const [expiresAt, setExpiresAt] = useState(0);
   const [now, setNow] = useState(0);
+  // The resend hold is counted down instead of compared to a deadline: the number
+  // came from the server, and a device clock moved forward would otherwise clear
+  // this screen's wait while the server still refused the send.
+  const [resendLeft, setResendLeft] = useState(0);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -46,7 +49,12 @@ export default function ForgotPage() {
     return () => clearInterval(id);
   }, []);
 
-  const resendLeft = resendAt > now ? Math.ceil((resendAt - now) / 1000) : 0;
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const id = setInterval(() => setResendLeft(s => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [resendLeft > 0]);
+
   const expiresLeft = expiresAt > now ? Math.ceil((expiresAt - now) / 1000) : 0;
 
   const send = async (e: React.FormEvent) => {
@@ -67,7 +75,7 @@ export default function ForgotPage() {
     if (!res.challenge) return;
     setChallenge(res.challenge);
     setExpiresAt(Date.now() + (res.expiresIn || 600) * 1000);
-    setResendAt(Date.now() + (res.resendIn || 120) * 1000);
+    setResendLeft(Math.max(0, res.resendIn ?? 120));
     setStep('code');
   };
 
@@ -79,14 +87,15 @@ export default function ForgotPage() {
     setBusy(false);
     if (res.error) {
       // The server holds the real wait, so its number wins over this screen's.
-      if (res.resendIn) setResendAt(Date.now() + res.resendIn * 1000);
+      const held = res.resendIn || res.retryIn;
+      if (held) setResendLeft(held);
       return setError(res.error);
     }
     if (!res.challenge) return;
     setChallenge(res.challenge);
     setCode('');
     setExpiresAt(Date.now() + (res.expiresIn || 600) * 1000);
-    setResendAt(Date.now() + (res.resendIn || 120) * 1000);
+    setResendLeft(Math.max(0, res.resendIn ?? 120));
     setNotice(t('resetResent'));
   };
 
@@ -177,9 +186,9 @@ export default function ForgotPage() {
             </button>
             <div className="auth-code-actions">
               <button type="button" className="auth-code-link" disabled={resendLeft > 0 || busy} onClick={() => void resend()}>
-                {resendLeft > 0 ? `${t('resendCode')} in ${clock(resendLeft)}` : t('resendCode')}
+                {resendLeft > 0 ? `${t('resendCode')} ${t('resendWait', { time: clock(resendLeft) })}` : t('resendCode')}
               </button>
-              <button type="button" className="auth-code-link" onClick={() => { setStep('ask'); setChallenge(''); setCode(''); setError(''); setNotice(''); }}>
+              <button type="button" className="auth-code-link" onClick={() => { setStep('ask'); setChallenge(''); setCode(''); setError(''); setNotice(''); setResendLeft(0); }}>
                 {t('backToLogin')}
               </button>
             </div>

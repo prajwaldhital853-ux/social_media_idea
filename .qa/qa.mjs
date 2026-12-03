@@ -498,9 +498,9 @@ const viewBtn = await d.evaluate(() => {
   return b.textContent.trim();
 });
 await sleep(400);
-const threadInfo = await d.evaluate(() => ({ replies: document.querySelectorAll('[data-comment="c1"] .comment-replies .comments-row').length, badge: !!document.querySelector('[data-comment="c1r1"] .comment-bubble-reactions .reaction-art') }));
+const threadInfo = await d.evaluate(() => ({ replies: document.querySelectorAll('[data-comment="c1"] .comment-replies .comments-row').length, like: !!document.querySelector('[data-comment="c1r1"] .comment-meta .reaction-trigger'), pill: !!document.querySelector('[data-comment="c1r1"] .comment-bubble-reactions') }));
 ok('desktop: View 4 replies expands thread', viewBtn?.includes('View 4 replies') && threadInfo.replies === 4, `${viewBtn} / ${threadInfo.replies}`);
-ok('desktop: reply reaction badge uses ReactionIcon art', threadInfo.badge);
+ok('desktop: reply likes in its own row and wears no bubble pill', threadInfo.like && !threadInfo.pill);
 await shot(d, 'desktop-comments-thread');
 
 await d.evaluate(() => { [...document.querySelectorAll('[data-comment="c1r1"] .comment-action-btn')].find(b => b.textContent === 'Reply').click(); });
@@ -1264,7 +1264,7 @@ const chat0 = await d.evaluate(() => {
   return { path: location.pathname, peerId: peer?.id, bubbles: document.querySelectorAll('.chat-bubble').length, incoming: incoming.length, incomingRead: incoming.every(m => m.read) };
 });
 ok('desktop: conversation opens and marks incoming read', chat0.path === '/messages/bikash_s' && chat0.bubbles >= 1 && chat0.incoming >= 1 && chat0.incomingRead, JSON.stringify(chat0));
-await d.type('.chat-compose input', 'QA desktop hello');
+await d.type('.chat-compose textarea', 'QA desktop hello');
 await d.evaluate(() => document.querySelector('.chat-send').click());
 await sleep(500);
 const sentOk = await d.evaluate(() => {
@@ -2260,7 +2260,7 @@ await sleep(400);
 ok('mobile: mark all read clears badge', await m.evaluate(() => !document.querySelector('.notif-row.unread')));
 
 await goto(m, '/messages/u2');
-await m.tap('.chat-compose input');
+await m.tap('.chat-compose textarea');
 await sleep(300);
 await setKb(m, 300, 544);
 await sleep(450);
@@ -2270,7 +2270,7 @@ const mChatKb = await m.evaluate(() => {
   return { viewH: Math.round(view.height), composeBottom: Math.round(compose.bottom), visible: compose.bottom <= 544 && compose.top > 0 };
 });
 ok('mobile: chat resizes for keyboard, compose stays reachable', mChatKb.viewH >= 520 && mChatKb.viewH <= 560 && mChatKb.visible, JSON.stringify(mChatKb));
-await m.type('.chat-compose input', 'QA mobile hi');
+await m.type('.chat-compose textarea', 'QA mobile hi');
 await m.evaluate(() => document.querySelector('.chat-send').click());
 await sleep(450);
 ok('mobile: chat send lands in thread + store', await m.evaluate(() => {

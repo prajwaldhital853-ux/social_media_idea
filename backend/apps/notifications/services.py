@@ -1,7 +1,9 @@
+from django.db import transaction
 from django.utils import timezone
 
 from apps.common.emails import queue_event_email
 
+from . import push
 from .models import Notification
 
 # Only these events are worth an inbox message; the bell already holds the rest.
@@ -18,30 +20,70 @@ EMAIL_COPY = {
 }
 
 
+# The bell holds twenty rows and no more, read or unread. A member who lets it pile
+# up for a month is not going to work through sixty pages to reach this week's, and
+# the tray is not an archive — the post, the thread and the follow list each still
+# say what happened where it happened.
+KEEP = 20
+
+
 def notify(recipient, actor, kind, text, target_type='', target_id='', notice=None):
     if recipient is None or (actor is not None and recipient.pk == actor.pk):
         return None
-    return Notification.objects.create(
+    row = Notification.objects.create(
         recipient=recipient, actor=actor, kind=kind, text=text[:240],
         target_type=target_type, target_id=str(target_id), notice=notice,
     )
+    _trim(recipient)
+    _wake(row)
+    return row
+
+
+def _wake(row):
+    """Tell the browsers this member asked to be woken, once the row is real.
+
+    Held to the commit because a push fired straight after `create()` can lose
+    the race with an outer transaction that has not committed — or rolls back,
+    waking someone for an event that never happened. Off the request either way:
+    the push service is a third party on the path, and a member's message must
+    not wait on how long one HTTPS POST takes.
+    """
+    transaction.on_commit(lambda: push.queue(row.pk))
+
+
+def _trim(recipient):
+    """Delete whatever the newest twenty pushed off the end."""
+    stale = list(
+        Notification.objects.filter(recipient=recipient)
+        .order_by('-created_at', '-pk').values_list('pk', flat=True)[KEEP:]
+    )
+    if stale:
+        Notification.objects.filter(pk__in=stale).delete()
 
 
 def notify_latest(recipient, actor, kind, text, target_type='', target_id=''):
-    """One row per person and event, re-stamped when that person repeats it.
+    """One row per person, kind and thing, re-stamped when that person repeats it.
 
     Chat is the case that needs it: a twelve-message thread would otherwise leave
     twelve identical bell rows and twelve unread on the badge, burying everything
-    else the tray holds.
+    else the tray holds. Reactions share it: a like toggled on and off in a burst
+    is one event repeated, not fifty, so the row is re-stamped instead of piled
+    and the device push replaces its card in place rather than queueing another.
     """
     if recipient is None or (actor is not None and recipient.pk == actor.pk):
         return None
-    row = Notification.objects.filter(recipient=recipient, actor=actor, kind=kind).first()
+    row = Notification.objects.filter(
+        recipient=recipient, actor=actor, kind=kind,
+        target_type=target_type, target_id=str(target_id),
+    ).first()
     if row is None:
         return notify(recipient, actor, kind, text, target_type, target_id)
     now = timezone.now()
     Notification.objects.filter(pk=row.pk).update(text=text[:240], read_at=None, created_at=now)
     row.text, row.read_at, row.created_at = text[:240], None, now
+    # The re-stamp is the new message. One bell row per thread is also one push
+    # card on the device, replaced in place instead of piled up ten deep.
+    _wake(row)
     return row
 
 
@@ -50,7 +92,9 @@ def email_activity(recipient, actor, kind):
     copy = EMAIL_COPY.get(kind)
     if recipient is None or actor is None or copy is None or not recipient.email:
         return None
-    if not getattr(recipient.profile, 'notify_email', True):
+    # Follower and request notices answer to their own switch; the staff
+    # warning switch does not reach into this inbox.
+    if not getattr(recipient.profile, 'notify_follow_email', True):
         return None
     subject, body = (line.format(name=name_of(actor), username=actor.username) for line in copy)
     queue_event_email(

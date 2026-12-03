@@ -1,0 +1,275 @@
+import { useSyncExternalStore } from 'react';
+import { Vibration } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ApiError, api, type Page } from './api';
+import { mapPerson, type Person } from './feed';
+
+/**
+ * The bell's own list, held once for the whole app the way the inbox is.
+ *
+ * Two doors carry it: `/api/notifications/` pages the rows newest first, ten at a
+ * time, and `/api/notifications/unread/` answers the one number the bar paints. The
+ * app has no live wire, so the badge is polled on the same 15s beat the chat badge
+ * already keeps, and a count that grew is the only news the phone gets.
+ *
+ * `unread` is the server's own total rather than a count of the window this list
+ * happens to hold: a bar that numbered only the ten rows on screen would go quiet
+ * about everything still waiting past them.
+ */
+
+export type NoteKind =
+  | 'follow' | 'reaction' | 'comment' | 'message' | 'coins' | 'promotion' | 'warning' | 'system';
+
+// The same folding the site's dto.ts applies: three server kinds are one shape on a
+// row, and a kind this app has never met still has to paint something.
+const KINDS: Record<string, NoteKind> = {
+  follow: 'follow', follow_request: 'follow', follow_accept: 'follow',
+  reaction: 'reaction', comment: 'comment', reply: 'comment',
+  message: 'message', system: 'system', promotion: 'promotion',
+  coins: 'coins', warning: 'warning',
+};
+
+/** The site's own localStorage name, so a preference reads the same in both places. */
+const SOUND_KEY = 'exposing-sound';
+
+export interface Note {
+  id: number;
+  kind: NoteKind;
+  text: string;
+  ts: number;
+  read: boolean;
+  actor?: Person;
+  /** Where a tap lands: a route this app carries, or a page only the site has. */
+  to?: Landing;
+}
+
+/**
+ * The same doors lib/dto.ts opens on the site, named instead of spelled, so the
+ * screen can hand each one to the router in the shape the router expects.
+ */
+export type Landing =
+  | { app: 'thread'; handle: string }
+  | { app: 'inbox' }
+  | { app: 'post'; id: string }
+  | { app: 'listing'; id: string }
+  | { app: 'profile'; handle: string }
+  | { app: 'wallet' }
+  | { app: 'walletProof'; id: string }
+  | { app: 'walletPromotions' }
+  | { web: string };
+
+interface Snapshot {
+  owner: string;
+  rows: Note[];
+  cursor: string | null;
+  hasMore: boolean;
+  loaded: boolean;
+  loading: boolean;
+  error: string;
+  /** The server's own total, not this window's: the bar counts what is waiting. */
+  unread: number;
+  sound: boolean;
+}
+
+let snap: Snapshot = {
+  owner: '', rows: [], cursor: null, hasMore: false, loaded: false,
+  loading: false, error: '', unread: 0, sound: true,
+};
+
+const subs = new Set<() => void>();
+
+function emit(next: Partial<Snapshot>): void {
+  snap = { ...snap, ...next };
+  for (const fn of subs) fn();
+}
+
+export function useNotes(): Snapshot {
+  return useSyncExternalStore(
+    (fn) => {
+      subs.add(fn);
+      return () => { subs.delete(fn); };
+    },
+    () => snap,
+    () => snap,
+  );
+}
+
+/** The site's `hrefOf`, in the routes this app actually has. */
+function landingOf(kind: NoteKind, target: string, targetId: string, handle: string): Landing | undefined {
+  // A message bell names its sender as target_type='user', so it is read first:
+  // the row has to land in the thread, not on the sender's profile.
+  if (kind === 'message') return handle ? { app: 'thread', handle } : { app: 'inbox' };
+  if (target === 'post') return { app: 'post', id: targetId };
+  if (target === 'listing') return { app: 'listing', id: targetId };
+  if (target === 'user') return handle ? { app: 'profile', handle } : { app: 'inbox' };
+  // The three money rows have real pages in this app now, so they land there the way
+  // the site lands them. A request for proof is a question about one open purchase.
+  if (target === 'coin_proof') return { app: 'walletProof', id: targetId };
+  // The member answered the ask, and the proof sits in the console queue rather than
+  // on any member screen, so this one still belongs to the site.
+  if (target === 'coin_request') return { web: '/admin' };
+  if (target === 'wallet') return { app: 'wallet' };
+  if (target === 'promotion') return { app: 'walletPromotions' };
+  return undefined;
+}
+
+export function mapNote(row: Record<string, unknown>): Note {
+  const kind = KINDS[String(row.kind)] || 'system';
+  const id = Number(row.id);
+  const card = (row.actor_card || undefined) as Record<string, unknown> | undefined;
+  const handle = String(row.actor_username || '') || String(card?.username || '');
+  return {
+    id,
+    kind,
+    text: String(row.text || ''),
+    ts: row.created_at ? new Date(String(row.created_at)).getTime() : 0,
+    read: !!row.read_at,
+    actor: card ? mapPerson(card) : undefined,
+    // A warning is not a look at the thing it was about: it is the notice itself,
+    // and the page that quotes it is a page this app does not carry.
+    to: kind === 'warning' ? { web: `/notifications/${id}` } : landingOf(kind, String(row.target_type || ''), String(row.target_id || ''), handle),
+  };
+}
+
+/** Page one. A refresh takes the server's window whole, so a row that went away stays gone. */
+export async function loadNotes(owner: string, opts?: { refresh?: boolean }): Promise<void> {
+  if (!owner || snap.loading) return;
+  if (snap.loaded && snap.owner === owner && !opts?.refresh) return;
+  emit({ owner, loading: true, error: '' });
+  try {
+    const page = await api.get<Page<Record<string, unknown>>>('/api/notifications/');
+    const rows = (page.results || []).map(mapNote);
+    emit({
+      rows,
+      cursor: page.next_cursor || null,
+      hasMore: page.has_more === true,
+      loaded: true,
+      loading: false,
+      error: '',
+    });
+  } catch (err) {
+    emit({
+      loaded: snap.owner === owner ? snap.loaded : false,
+      loading: false,
+      error: err instanceof ApiError ? err.detail : 'Could not load this list.',
+    });
+  }
+}
+
+/** The next ten, under what the reader already walked past. */
+export async function loadNotesMore(): Promise<void> {
+  if (snap.loading || !snap.hasMore || !snap.cursor) return;
+  emit({ loading: true, error: '' });
+  try {
+    const page = await api.get<Page<Record<string, unknown>>>('/api/notifications/', { cursor: snap.cursor });
+    const seen = new Set(snap.rows.map(r => r.id));
+    const rows = (page.results || []).map(mapNote).filter(r => !seen.has(r.id));
+    emit({
+      rows: [...snap.rows, ...rows],
+      cursor: page.next_cursor || null,
+      hasMore: page.has_more === true,
+      loading: false,
+      error: '',
+    });
+  } catch (err) {
+    emit({
+      loading: false,
+      error: err instanceof ApiError ? err.detail : 'Could not load this list.',
+    });
+  }
+}
+
+/**
+ * A read the phone asked for is a read the next poll must not argue with. The number
+ * the bar paints is a second behind the write that changed it, so a poll that started
+ * before the tap lands carries the old count back onto the bell.
+ */
+let quietUntil = 0;
+
+/**
+ * The tick, and the same call the page makes for itself when it opens: the empty
+ * body reads every row the seat has, however far past this window it sits.
+ */
+export async function markAllRead(): Promise<boolean> {
+  const rows = snap.rows;
+  const before = snap.unread;
+  quietUntil = Date.now() + 4000;
+  emit({ rows: rows.map(r => (r.read ? r : { ...r, read: true })), unread: 0 });
+  try {
+    await api.post('/api/notifications/read/', {});
+    return true;
+  } catch {
+    quietUntil = 0;
+    emit({ rows, unread: before });
+    return false;
+  }
+}
+
+/** One row, tapped open. The site reads the row it left for; this does the same. */
+export async function markRead(id: number): Promise<void> {
+  if (!id) return;
+  const row = snap.rows.find(r => r.id === id);
+  if (!row || row.read) return;
+  const wasUnread = snap.unread;
+  quietUntil = Date.now() + 4000;
+  emit({
+    rows: snap.rows.map(r => (r.id === id ? { ...r, read: true } : r)),
+    unread: Math.max(0, snap.unread - 1),
+  });
+  try {
+    await api.post('/api/notifications/read/', { ids: [id] });
+  } catch {
+    quietUntil = 0;
+    emit({ rows: snap.rows.map(r => (r.id === id ? row : r)), unread: wasUnread });
+  }
+}
+
+/** The bar's number. A count that grew while the phone was open is worth a buzz. */
+export async function pullNotesBadge(): Promise<void> {
+  if (Date.now() < quietUntil) return;
+  try {
+    const row = await api.get<Record<string, unknown>>('/api/notifications/unread/');
+    const next = Number(row?.unread) || 0;
+    const grew = snap.owner !== '' && snap.unread > 0 && next > snap.unread;
+    emit({ unread: next });
+    if (grew && snap.sound) Vibration.vibrate(24);
+  } catch { /* a badge a beat behind is not worth interrupting anyone for */ }
+}
+
+let watch: ReturnType<typeof setInterval> | null = null;
+
+/** One wire for the whole app: the bell on every bar reads the same number. */
+export function startNotesWatch(owner: string): () => void {
+  if (snap.owner !== owner) emit({ owner, rows: [], cursor: null, hasMore: false, loaded: false, error: '' });
+  void pullNotesBadge();
+  if (watch) clearInterval(watch);
+  watch = setInterval(() => void pullNotesBadge(), 15000);
+  return () => {
+    if (watch) clearInterval(watch);
+    watch = null;
+  };
+}
+
+export function clearNotes(): void {
+  if (watch) clearInterval(watch);
+  watch = null;
+  emit({ owner: '', rows: [], cursor: null, hasMore: false, loaded: false, loading: false, error: '', unread: 0 });
+}
+
+/**
+ * The site's chime switch, kept on the phone the same way the browser keeps it. The
+ * app ships no audio package, so what this decides is the buzz a new bell arrives
+ * with: on answers one short tick, off says nothing at all.
+ */
+export async function readSoundPreference(): Promise<void> {
+  try {
+    const saved = await AsyncStorage.getItem(SOUND_KEY);
+    emit({ sound: saved !== 'off' });
+  } catch { /* the default is the site's: on */ }
+}
+
+export function toggleSound(): void {
+  const next = !snap.sound;
+  emit({ sound: next });
+  void AsyncStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+}

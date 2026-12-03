@@ -8,7 +8,6 @@ down. The verbs themselves live in `review.py`, which is also where one decision
 clears the whole pile and cancels whatever campaign was running on the content.
 """
 
-from django.conf import settings as django_settings
 from django.db.models import Count, Q
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -24,7 +23,7 @@ from apps.marketplace.models import Listing
 from apps.moderation.models import AuditLog, Report
 from apps.posts.models import Post
 
-from . import policy, rbac, review
+from . import policy, rbac, review, spam
 from .journal import record
 from .models import PolicyCategory, PolicyTerm, PublicNotice
 
@@ -32,7 +31,7 @@ SHELF_MODELS = {'post': Post, 'comment': Comment, 'listing': Listing}
 
 # What a seat is allowed to say when it is looking for a thing. An id is not on
 # this list: nobody is handed the number at the end of an address bar, so a
-# moderator has the words of the post and the name of whoever wrote it — and a
+# moderator has the words of the post and the name of whoever wrote it, and a
 # name is worth searching even when it is spelled only partly right.
 WHO = ('{who}__username', '{who}__email', '{who}__first_name',
        '{who}__last_name', '{who}__profile__display_name')
@@ -53,7 +52,7 @@ def _accounts_named(query):
 
 
 def _named(query):
-    """The reports one word points at — the reporter's, or about the thing named.
+    """The reports one word points at, the reporter's, or about the thing named.
 
     The queue is a list of reports, so searching it for a person means first
     finding what that person wrote and then the reports sitting on it. A word
@@ -113,10 +112,15 @@ def _facets():
     opened = Report.objects.filter(status__in=review.OPEN_STATES)
     return {
         'open': opened.count(),
+        # Every chip on the queue carries its own number, so a seat can see the
+        # size of the answered piles without clicking into each one.
+        'resolved': Report.objects.filter(status=Report.Status.RESOLVED).count(),
+        'dismissed': Report.objects.filter(status=Report.Status.DISMISSED).count(),
+        'all': Report.objects.count(),
         'by_target': {kind: opened.filter(target_type=kind).count() for kind in review.KINDS},
-        # The number of distinct reporters that pulled a post out of the feed on
-        # its own, so the queue can say "hidden at 3" instead of guessing.
-        'auto_hide_at': getattr(django_settings, 'EXPOSING_REPORT_THRESHOLD', 3),
+        # The number of distinct reporters that pull a piece of content out of the
+        # feed on its own, so the queue can say "hidden at 1" instead of guessing.
+        'auto_hide_at': spam.report_threshold(),
     }
 
 
@@ -145,9 +149,13 @@ def review_queue(request):
         rows = rows.filter(_named(query))
 
     terms = policy.words()
+    listing_terms = terms + policy.items()
     paginator = KeysetPagination()
     page = paginator.paginate_queryset(rows, request)
-    response = paginator.get_paginated_response([_report_row(report, terms) for report in page])
+    response = paginator.get_paginated_response([
+        _report_row(report, listing_terms if report.target_type == 'listing' else terms)
+        for report in page
+    ])
     response.data['facets'] = _facets()
     return response
 
@@ -159,7 +167,7 @@ def review_case(request):
     """One target opened as a page: the thing, every report on it, everything done to it.
 
     The queue groups by target because a seat decides about a post, not about a
-    report. This is what that group looks like unfolded — the same rows the queue
+    report. This is what that group looks like unfolded, the same rows the queue
     builds, unpaginated, because a target has as many reports against it as people
     have bothered to file and no more. Both desks land here, so the takedown shelf
     and the report queue are two ways of reaching one page rather than two pages
@@ -178,7 +186,7 @@ def review_case(request):
     reports = Report.objects.filter(
         target_type=kind, target_id=str(pk),
     ).select_related('reporter', 'reporter__profile').order_by('-created_at')
-    terms = policy.words()
+    terms = policy.terms_for(kind)
     haystack = f"{(content or {}).get('text') or ''} {(content or {}).get('title') or ''}"
     decided = AuditLog.objects.filter(
         target=f'{kind}:{pk}', action__in=set(review.AUDIT.values()) | {'attach_notice', 'withdraw_notice'},
@@ -252,7 +260,7 @@ def content_shelf(request):
     """What is off the feed right now, with the sentence that took it down.
 
     The queue only ever shows reported things. This is the other half of the
-    contract — the post removed last month that nobody has reported since, which
+    contract, the post removed last month that nobody has reported since, which
     is the one a person asks to have restored.
     """
     kind = (request.query_params.get('type') or 'post').strip()
@@ -291,7 +299,7 @@ def content_shelf(request):
     paginator = KeysetPagination()
     page = paginator.paginate_queryset(rows, request)
 
-    terms = policy.words()
+    terms = policy.terms_for(kind)
     targets = [f'{kind}:{row.pk}' for row in page]
     decisions = {}
     for entry in AuditLog.objects.filter(
@@ -321,8 +329,18 @@ def content_shelf(request):
             },
         })
     response = paginator.get_paginated_response(data)
-    counts = model.objects.values('status').annotate(n=Count('pk'))
-    response.data['counts'] = {row['status']: row['n'] for row in counts}
+    # The shelf's chips are named by what a seat is looking for, not by the raw
+    # status column, so the numbers come back under the same words the chips use.
+    by_status = {row['status']: row['n'] for row in model.objects.values('status').annotate(n=Count('pk'))}
+    hidden_n = by_status.get(hidden, 0) if hidden else 0
+    removed_n = by_status.get(removed, 0)
+    response.data['counts'] = {
+        'taken_down': hidden_n + removed_n,
+        'hidden': hidden_n,
+        'removed': removed_n,
+        'live': by_status.get(review.LIVE_STATE[kind], 0),
+        'all': sum(by_status.values()),
+    }
     response.data['type'] = kind
     return response
 
@@ -535,7 +553,14 @@ def notice_list(request):
         )
     paginator = KeysetPagination()
     page = paginator.paginate_queryset(rows, request)
-    return paginator.get_paginated_response([review.notice_row(notice) for notice in page])
+    response = paginator.get_paginated_response([review.notice_row(notice) for notice in page])
+    # The record is opened from a button now, so the chips have to say how much is
+    # behind each one before a seat commits to the click.
+    by_target = {row['target_type']: row['n']
+                 for row in PublicNotice.objects.values('target_type').annotate(n=Count('pk'))}
+    response.data['counts'] = {**{kind: by_target.get(kind, 0) for kind in review.KINDS},
+                               'all': sum(by_target.values())}
+    return response
 
 
 @api_view(['POST'])
@@ -565,7 +590,7 @@ def notice_create(request):
         return Response({'detail': 'A notice is read over the content it is about, not under it. '
                                    'Keep it to 240 characters.'}, status=400)
     if not reason:
-        return Response({'detail': 'Say why the notice is going up — that is the reason the audit row keeps.'},
+        return Response({'detail': 'Say why the notice is going up, that is the reason the audit row keeps.'},
                         status=400)
     # Checked here rather than inside the write so that a bad answer is a form
     # error, not a missing page: the sentence is the thing that went wrong.
@@ -583,13 +608,17 @@ def notice_create(request):
         notice = review.attach(kind, str(pk), request.user, reason, text, audience, email=True)
     except ValueError as err:
         return Response({'detail': str(err)}, status=404)
-    record(request.user, 'attach_notice', f'{kind}:{pk}', f'{reason} — {text[:120]}')
-    reach = ('only ' + notice['about'] + ' reads it — they are also told in their bell'
+    record(request.user, 'attach_notice', f'{kind}:{pk}', f'{reason}, {text[:120]}')
+    reach = ('only ' + notice['about'] + ' reads it, they are also told in their bell'
              if audience == PublicNotice.Audience.PRIVATE
              else 'anyone reading it now reads this sentence first')
+    mailed = notice.get('emailed')
+    inbox = (f' A copy is on its way to {mailed["to"]}.' if mailed
+             else ' Nothing was mailed: that account has no address, or asks not to be written to.')
     return Response({'notice': notice,
                      'detail': f'The notice is standing on {kind} {pk}. {reach}, '
-                               'and the audit row says who put it there.'},
+                               'and the audit row says who put it there.' + inbox,
+                     'emailed': mailed},
                     status=201)
 
 
@@ -597,19 +626,41 @@ def notice_create(request):
 @permission_classes([IsAuthenticated])
 @rbac.staff_only('notices')
 def notice_withdraw(request, pk):
-    """Take a public notice down again, and say who did it.
+    """Take a public notice down again, say who did it, and tell the account it stood on.
 
     Withdrawing is not deleting: the notice was on the platform, people read it,
-    and a later question about why it vanished has one honest answer.
+    and a later question about why it vanished has one honest answer. And a
+    sentence that stops showing is only half a retraction until the person it was
+    written over is told it stopped, so the bell row and the letter go with it.
     """
     notice = PublicNotice.objects.filter(pk=pk).first()
     if notice is None:
         return Response({'detail': 'No such notice.'}, status=404)
+    # The aside's "withdraw every sentence on this target" comes down as several
+    # calls, and three letters about one post is three letters too many: it asks
+    # for the rows to come down without the telling, and says so in its own line.
+    quiet = str(request.data.get('tell', '1')).strip().lower() in ('0', 'false', 'no', '')
     try:
-        review.withdraw(notice, request.user)
+        out = review.withdraw(notice, request.user, tell=not quiet)
     except ValueError as err:
         return Response({'detail': str(err)}, status=400)
-    return Response(review.notice_row(notice))
+    told = out.get('told') or {}
+    mailed = told.get('emailed')
+    out['detail'] = (
+        'The notice is withdrawn and the audit row says who took it down. '
+        if not quiet else
+        'The notice is withdrawn and the audit row says who took it down, and the seat that '
+        'brought it down chose not to tell the account about this one. '
+    ) + (
+        '' if quiet else
+        f'@{out["about"]} '
+        + ('read the retraction in their bell' if told.get('bell')
+           else 'got no bell row, because the seat that withdrew it is their own')
+        + (f', and a copy is on its way to {mailed["to"]}.' if mailed
+           else ', and nothing was mailed: that account has no address on file, or asks '
+                'not to be written to about warnings.')
+    )
+    return Response(out)
 
 
 @api_view(['GET'])

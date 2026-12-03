@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, ReactNode } from 'react';
+import { useEffect, useRef, useState, useMemo, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useApp } from '@/lib/AppContext';
-import { ago, uid, REACTIONS, reactionMeta } from '@/lib/utils';
+import { ago, capWords, uid, WORD_CHARS, REACTIONS, reactionMeta } from '@/lib/utils';
 import { Comment, ReactionKind } from '@/lib/types';
 import { IC } from '@/lib/icons';
-import { commentsFragment, loadList, loadMoreList, pushListRow, useList } from '@/lib/lists';
+import { commentsFragment, forgetLists, loadList, loadMoreList, pushListRow, removeListRow, useList } from '@/lib/lists';
 import { useBackClose, closeLayerWithoutBack } from '@/lib/useBackClose';
 import { useWindowed } from '@/lib/useWindowed';
 import Avatar from './Avatar';
@@ -16,28 +16,73 @@ import ReactionButton from './ReactionButton';
 import ReactionIcon from './ReactionIcon';
 import NoticeBanner from './NoticeBanner';
 import ReportModal from './ReportModal';
+import BlockedEcho from './BlockedEcho';
 
 const SUGGESTIONS = ['Nice!', 'Beautiful!', 'Congrats!', 'Love this!', 'Amazing!', 'So good!', 'Well done!'];
 const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', '👍', '👏', '🙏', '🔥', '❤️', '💯', '🎉', '✨', '🌸', '🍜', '🏔️', '📸', '🥳', '😴', '🤔', '😅', '😊', '🙌', '👌', '✌️', '💖', '😭', '🤣', '💪', '😇', '🥺', '😤', '🤯', '😋', '😘', '😜', '🤗'];
 const PAGE = 4;
 
-function CommentText({ text, replyToName }: { text: string; replyToName?: string }) {
+/**
+ * Put the reader back on the control that opened a sheet without the browser
+ * painting its focus ring on it. A back gesture or Escape is keyboard input to
+ * Chromium, so restoring focus the plain way left the comment icon wearing a
+ * brand-red oval that read as a mark on the draft that was never sent. The ring
+ * is only held off until the next real key or tap.
+ */
+function focusQuietly(el: HTMLElement) {
+  el.dataset.quietFocus = '1';
+  el.focus();
+  const clear = () => {
+    delete el.dataset.quietFocus;
+    document.removeEventListener('keydown', clear, true);
+    document.removeEventListener('pointerdown', clear, true);
+  };
+  document.addEventListener('keydown', clear, true);
+  document.addEventListener('pointerdown', clear, true);
+}
+
+/**
+ * The name a reply opens with is one mention, not two words.
+ *
+ * `names` is every display name this page knows, because the sentence answers whoever
+ * the reader tapped — which is not always the person whose thread it sits in. The
+ * longest name the text opens with wins, so "@Prajwal Dhital" goes blue end to end
+ * while "@sushila" keeps the plain handle rule the composer has always had.
+ */
+function CommentText({ text, names = [] }: { text: string; names?: string[] }) {
   const nodes: ReactNode[] = [];
   let rest = text;
-  if (replyToName && rest.startsWith(`@${replyToName}`)) {
-    nodes.push(<span className="comment-mention" key="lead">@{replyToName}</span>);
-    rest = rest.slice(replyToName.length + 1);
+  const lead = names
+    .filter(Boolean)
+    .map(name => `@${name}`)
+    .filter(head => rest.slice(0, head.length).toLowerCase() === head.toLowerCase())
+    .sort((a, b) => b.length - a.length)[0];
+  if (lead) {
+    nodes.push(<span className="comment-mention" key="lead">{lead}</span>);
+    rest = rest.slice(lead.length);
   }
   rest.split(/(@[\w]+)/g).forEach((part, i) => {
-    if (part.startsWith('@')) nodes.push(<span className="comment-mention" key={i}>{part}</span>);
-    else if (part) nodes.push(<span key={i}>{part}</span>);
+    if (part.startsWith('@')) nodes.push(<span className="comment-mention" key={`m${i}`}>{part}</span>);
+    else if (part) nodes.push(<span key={`t${i}`}>{part}</span>);
   });
   return <>{nodes}</>;
 }
 
 export default function Comments({ postId, onClose, mediaIndex }: { postId: string; onClose?: () => void; mediaIndex?: number }) {
-  const { db, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast } = useApp();
+  const { db, setDb, merge, me, addComment, deleteComment, react, myReaction, reactionCount, reactionMix, t, serverMode, showToast, suspensionLock } = useApp();
+  const dbRef = useRef(db);
+  dbRef.current = db;
+  /**
+   * Every name this page can put a face to. A reply opens with the whole display name
+   * of whoever it answers, and that is not always the person whose thread it sits in,
+   * so the blue run is measured against all of them rather than one guess.
+   */
+  const mentionNames = useMemo(
+    () => Array.from(new Set(db.users.map(u => u.name).filter(Boolean))),
+    [db.users],
+  );
   const [text, setText] = useState('');
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [sort, setSort] = useState('newest');
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
@@ -49,7 +94,8 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   const [closing, setClosing] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const revealId = useRef<string | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -114,8 +160,109 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     serverMode && !!postId,
   );
   const replyDef = { path: '/comments/', frag: commentsFragment(me?.id || null) };
+  const streamQueryRef = useRef(streamQuery);
+  streamQueryRef.current = streamQuery;
+  const targetIdRef = useRef(targetId);
+  targetIdRef.current = targetId;
+  const mediaRef = useRef({ isMedia, mediaIndex });
+  mediaRef.current = { isMedia, mediaIndex };
 
-  const allComments = db.comments.filter(c => c.pid === postId && c.status === 'live' && (isMedia ? c.mediaIndex === mediaIndex : c.mediaIndex === undefined));
+  useEffect(() => {
+    if (!serverMode || !me || !postId) return undefined;
+    const source = new EventSource(`/api/notifications/stream/?post=${encodeURIComponent(postId)}`);
+    const absorb = (raw: any) => {
+      if (!raw || String(raw.post_id) !== postId) return;
+      // A like under somebody else's comment is a number on a row this sheet owns.
+      // The frame carries the whole tally, never a step, so a duplicate arriving on
+      // a reconnect and one dropped on a busy tick both leave the page correct.
+      if (raw.kind === 'reaction') {
+        if (raw.target === 'comment') {
+          const row = dbRef.current.comments.find(comment => comment.id === String(raw.id));
+          if (row) {
+            merge({ comments: [{ ...row, likes: Math.max(0, Number(raw.likes) || 0) }] });
+          }
+          return;
+        }
+        const liked = dbRef.current.posts.find(row => row.id === postId);
+        if (!liked) return;
+        const tally = Math.max(0, Number(raw.likes) || 0);
+        if (raw.target === 'media') {
+          const position = Number(raw.position);
+          const media = (liked.media || []).map((m, i) => (
+            i === position ? { ...m, likes: tally, reactionKinds: raw.kinds || undefined } : m
+          ));
+          merge({ posts: [{ ...liked, media }] });
+          return;
+        }
+        merge({ posts: [{ ...liked, likes: tally, reactionKinds: raw.kinds || undefined }] });
+        return;
+      }
+      if (raw.kind !== 'comment') return;
+      const count = Math.max(0, Number(raw.comments) || 0);
+      const post = dbRef.current.posts.find(row => row.id === postId);
+      if (post) {
+        // A picture wears a number of its own and the server just counted it, so
+        // the badge under an open sheet says the same thing as its heading.
+        const photos = raw.media_comments || {};
+        const media = (post.media || []).map((m, i) => (
+          photos[i] === undefined ? m : { ...m, comments: Math.max(0, Number(photos[i]) || 0) }
+        ));
+        merge({ posts: [{ ...post, comments: count, media }] });
+      }
+
+      if (raw.action === 'create' && raw.comment) {
+        const row = raw.comment;
+        const id = String(row.id);
+        if (!dbRef.current.comments.some(comment => comment.id === id)) {
+          merge(commentsFragment(me?.id || null)([row]));
+        }
+        const parentId = row.parent == null ? null : String(row.parent);
+        if (parentId) {
+          const parent = dbRef.current.comments.find(comment => comment.id === parentId);
+          if (parent) {
+            merge({ comments: [{ ...parent, replies: Math.max(0, Number(raw.parent_replies) || 0) }] });
+          }
+        } else {
+          const rowMedia = row.media_index == null ? undefined : Number(row.media_index);
+          const view = mediaRef.current;
+          const matches = view.isMedia ? rowMedia === view.mediaIndex : rowMedia === undefined;
+          if (matches) pushListRow(`comments:${targetIdRef.current}`, streamQueryRef.current, id);
+        }
+        return;
+      }
+
+      if (raw.action === 'delete') {
+        const doomed: any[] = Array.isArray(raw.deleted_ids) ? raw.deleted_ids : [];
+        const ids = new Set<string>(doomed.map(one => String(one)));
+        if (!ids.size) return;
+        ids.forEach(id => {
+          const row = dbRef.current.comments.find(comment => comment.id === id);
+          if (row?.parentId) {
+            removeListRow(`replies:${row.parentId}`, { parent: row.parentId }, id);
+          } else {
+            removeListRow(`comments:${targetIdRef.current}`, streamQueryRef.current, id);
+          }
+          forgetLists(`replies:${id}`);
+        });
+        setDb(prev => ({ ...prev, comments: prev.comments.filter(comment => !ids.has(comment.id)) }));
+        const parentId = raw.parent_id == null ? null : String(raw.parent_id);
+        const parent = parentId ? dbRef.current.comments.find(comment => comment.id === parentId) : null;
+        if (parent) {
+          merge({ comments: [{ ...parent, replies: Math.max(0, Number(raw.parent_replies) || 0) }] });
+        }
+      }
+    };
+    source.addEventListener('pulse', event => {
+      try { absorb(JSON.parse((event as MessageEvent).data)); } catch { /* a bad frame never closes the thread */ }
+    });
+    return () => source.close();
+  }, [serverMode, me?.id, postId, merge]);
+
+  // A word left on one picture of a multi-picture post is a comment on the post
+  // as well, so the post's own list carries it and the picture repeats it.
+  // A suspended word stays in the thread for the only person who may still read
+  // it — the one who wrote it — so the reminder has somewhere to be written on.
+  const allComments = db.comments.filter(c => c.pid === postId && (c.status === 'live' || c.uid === me?.id) && (!isMedia || c.mediaIndex === mediaIndex));
   const byId = new Map(allComments.map(c => [c.id, c] as [string, Comment]));
   // The server's rows in the server's order; replies join them from the cache
   // once their own thread has been opened.
@@ -123,6 +270,20 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   const topLevelComments = serverMode
     ? fromServer
     : allComments.filter(c => !c.parentId).sort((a, b) => sort === 'newest' ? b.ts - a.ts : a.ts - b.ts);
+  // The cached rows this sheet is about — every reply counts as a comment, even
+  // while it hangs under its parent.
+  const threaded = allComments.length;
+  // The number the sheet is named with comes off the rows on the server, so a
+  // thread opened straight from one picture says what that picture holds before
+  // its replies are paged in. The cached count stands in for a build with no
+  // server behind it, and for a post read before the tallies were carried.
+  const own = db.posts.find(p => p.id === postId);
+  // A thread under a suspended post has nowhere to write: the post is kept for its
+  // author as a reminder, and the server answers a word on it with a refusal. The box
+  // says so rather than offering a send that only fails.
+  const heldPost = suspensionLock('post', own?.status);
+  const counted = isMedia ? own?.media?.[mediaIndex as number]?.comments : own?.comments;
+  const shownTotal = serverMode ? counted ?? threaded : threaded;
   const { limit: commentLimit, pending: commentsPending, sentinel: commentsSentinel, hasMore: moreComments } = useWindowed(
     topLevelComments.length, 10, `${postId}|${mediaIndex}|${sort}`,
     serverMode ? {
@@ -153,6 +314,14 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
 
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
+  // The box grows with the draft, so Enter opens a line instead of being lost.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [text]);
+
   useEffect(() => {
     if (!sheet) return;
     const previous = document.activeElement as HTMLElement;
@@ -161,7 +330,8 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     dialog.current?.focus();
     return () => {
       document.body.style.overflow = overflow;
-      previous?.focus();
+      // A hand tap leaves no element focused, so only a real opener gets it back.
+      if (previous && previous !== document.body) focusQuietly(previous);
     };
   }, [sheet]);
 
@@ -179,6 +349,52 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     setText(next);
     requestAnimationFrame(() => { el.focus(); const pos = start + emoji.length; el.setSelectionRange(pos, pos); });
   };
+
+  /**
+   * Bring the row that was just written into the band a reader can actually see, however
+   * far up the page they were when they sent it. A sheet owns its scroll, so a number
+   * moves it. On a post page the thread runs the length of the document, where a bare
+   * `scrollIntoView` drags every ancestor with it, hands the page's own smooth scroll a
+   * distance it spends a second or two crossing, and drops the fresh row under the compose
+   * bar that floats at the foot of a phone screen. So the distance is measured here against
+   * that bar and applied in one frame, with the smooth behaviour switched off for it: an
+   * animated window scroll is the one a phone skips or refuses while a keyboard is up, and
+   * the instant move is what iOS and Android both honour.
+   */
+  const reveal = (id: string) => {
+    const box = list.current;
+    const row = box?.querySelector<HTMLElement>(`[data-comment="${id}"]`);
+    if (!box || !row) return;
+    const owns = /auto|scroll/.test(getComputedStyle(box).overflowY);
+    const edges = box.getBoundingClientRect();
+    const bar = dialog.current?.querySelector<HTMLElement>('.comments-compose')?.getBoundingClientRect();
+    const head = owns ? edges.top + 8 : 8;
+    const foot = owns ? edges.bottom - 8 : Math.min(window.innerHeight, bar?.top ?? window.innerHeight) - 8;
+    const rect = row.getBoundingClientRect();
+    // A row taller than the band has no position that shows all of it, so it gets its
+    // beginning, which is the part that says who wrote it and what they said.
+    const delta = rect.height > foot - head || rect.top < head
+      ? rect.top - head
+      : rect.bottom > foot ? rect.bottom - foot : 0;
+    if (!delta) return;
+    if (owns) { box.scrollTop += delta; return; }
+    const root = document.documentElement;
+    const was = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, window.scrollY + delta);
+    if (was) root.style.scrollBehavior = was;
+    else root.style.removeProperty('scroll-behavior');
+  };
+
+  // A send cannot reveal its own row: the list has not been redrawn yet. The id waits
+  // here and the move runs on the frame the row exists, which is also the frame the new
+  // row has finished changing the height of everything under it.
+  useEffect(() => {
+    const id = revealId.current;
+    if (!id) return;
+    revealId.current = null;
+    reveal(id);
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -199,11 +415,13 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
       });
     } catch (err: any) {
       // Keep the draft in the box; a rejected comment must not silently vanish.
+      if (err?.data?.blocked?.length) setBlocked(err.data.blocked);
       showToast(err?.message || 'Could not send your comment.');
       setSending(false);
       return;
     }
     setSending(false);
+    setBlocked([]);
     if (serverMode) {
       if (parentId) pushListRow(`replies:${parentId}`, { parent: parentId }, saved.id);
       else pushListRow(`comments:${targetId}`, streamQuery, saved.id);
@@ -215,14 +433,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
     setText('');
     setReplyingTo(null);
     setEmojiOpen(false);
-    if (list.current) {
-      if (parentId) {
-        const row = list.current.querySelector(`[data-comment="${parentId}"]`);
-        row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } else {
-        list.current.scrollTop = sort === 'newest' ? 0 : list.current.scrollHeight;
-      }
-    }
+    revealId.current = saved.id;
     inputRef.current?.focus();
   };
 
@@ -262,28 +473,34 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
   const renderComment = (comment: Comment, isReply = false) => {
     const author = db.users.find(u => u.id === comment.uid);
     if (!author) return null;
-    const commentReactions = db.reactions.filter(r => r.targetType === 'comment' && r.targetId === comment.id);
-    const kinds = REACTIONS.map(r => r.kind).filter(k => commentReactions.some(r => r.kind === k));
     const replies = isReply ? [] : getReplies(comment.id);
     const replyCount = isReply ? 0 : replyTotal(comment);
     const threadOpen = !!openThreads[comment.id];
     const limit = threadLimit[comment.id] || PAGE;
     const shownReplies = replies.slice(0, limit);
-    const parent = isReply ? allComments.find(c => c.id === comment.parentId) : undefined;
-    const replyToName = parent ? db.users.find(u => u.id === parent.uid)?.name : undefined;
     // A reply inherits the flag: an author answering under their own post is
     // still the author, and the server already worked that out per row.
     const isAuthor = comment.isPostAuthor ?? (postAuthorId !== undefined ? comment.uid === postAuthorId : false);
+    // A suspended word is a reminder, not a thread to keep working: the sentence is
+    // the whole reason it is still on screen, so every control on it answers with
+    // the toast instead of the request the server would refuse anyway.
+    const suspOff = suspensionLock('comment', comment.status);
+    // A word under a suspended post is read-only for the same reason the post is.
+    const rowOff = suspOff || heldPost;
 
     return (
-      <div key={comment.id} data-comment={comment.id} className={`comments-row ${isReply ? 'reply' : ''}`}>
-        <Avatar user={author} size={isReply ? 26 : 30} />
+      <div key={comment.id} data-comment={comment.id} className={`comments-row ${isReply ? 'reply' : ''}${suspOff ? ' comment-held' : ''}`}>
+        <Link href={`/u/${author.username}`} className="comment-author-avatar" onClick={e => e.stopPropagation()}>
+          <Avatar user={author} size={isReply ? 26 : 30} />
+        </Link>
         <div className="comments-content">
           <div className="comment-card">
             <NoticeBanner notices={comment.notices}/>
             <div className="comment-bubble">
               <div>
-                <b>{author.name}</b>
+                <Link href={`/u/${author.username}`} className="comment-author" onClick={e => e.stopPropagation()}>
+                  <b>{author.name}</b>
+                </Link>
                 {author.verified && <VerifiedBadge size={13} />}
                 {isAuthor && (
                   <span className="comment-author-badge">
@@ -292,23 +509,23 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
                   </span>
                 )}
               </div>
-              <p><CommentText text={comment.text} replyToName={replyToName} /></p>
-              {kinds.length > 0 && (
-                <span className="comment-bubble-reactions">
-                  {kinds.map(kind => <span key={kind} className="comment-reaction-badge" title={kind}><ReactionIcon kind={kind} /></span>)}
-                  <em>{commentReactions.length}</em>
-                </span>
-              )}
+              <p><CommentText text={comment.text} names={mentionNames} /></p>
             </div>
           </div>
           <div className="comment-meta">
             <time>{ago(comment.ts, db.lang)}</time>
-            <ReactionButton targetType="comment" targetId={comment.id} small kinds={postKinds.length ? postKinds : undefined} />
-            <button type="button" className="comment-action-btn" onPointerDown={e => e.preventDefault()} onClick={() => handleReply(comment, author.name, isReply)}>
+            <ReactionButton targetType="comment" targetId={comment.id} small likeOnly lock={rowOff} />
+            <button
+              type="button"
+              className={`comment-action-btn${rowOff ? ' f-off' : ''}`}
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleReply(comment, author.name, isReply)}
+              {...(rowOff ? rowOff.props : {})}
+            >
               Reply
             </button>
             {me?.id === comment.uid && (
-              <button type="button" className="delete-comment-btn" onClick={() => deleteComment(comment.id)}>
+              <button type="button" className={`delete-comment-btn${suspOff ? ' f-off' : ''}`} onClick={() => deleteComment(comment.id)} {...(suspOff ? suspOff.props : {})}>
                 Delete
               </button>
             )}
@@ -316,10 +533,11 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
               <div className="post-menu-wrap comment-menu-wrap">
                 <button
                   type="button"
-                  className="icon-btn post-menu-btn"
+                  className={`icon-btn post-menu-btn${suspOff ? ' f-off' : ''}`}
                   aria-label={t('report')}
                   aria-expanded={menu?.id === comment.id}
                   onClick={e => toggleMenu(comment.id, e.currentTarget)}
+                  {...(suspOff ? suspOff.props : {})}
                 >
                   {IC.dots}
                 </button>
@@ -384,24 +602,23 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
       {sheet && <div className="comments-grip" />}
       <div className="comments-heading">
         <div className="comments-reactions-row">
-          {postKinds.length > 0 && (
-            <span className="comment-reactions-display">
-              {postKinds.map(kind => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={`comment-reaction-icon ${myPostReaction === kind ? 'on' : ''}`}
-                  title={t(kind)}
-                  aria-label={t(kind)}
-                  aria-pressed={myPostReaction === kind}
-                  onPointerDown={e => e.preventDefault()}
-                  onClick={() => react(targetType, targetId, kind)}
-                >
-                  <ReactionIcon kind={kind} />
-                </button>
-              ))}
-            </span>
-          )}
+          <span className="comment-reactions-display">
+            {quickKinds.map(kind => (
+              <button
+                key={kind}
+                type="button"
+                className={`comment-reaction-icon ${myPostReaction === kind ? 'on' : ''}`}
+                data-kind={kind}
+                title={t(kind)}
+                aria-label={t(kind)}
+                aria-pressed={myPostReaction === kind}
+                onPointerDown={e => e.preventDefault()}
+                onClick={() => react(targetType, targetId, kind)}
+              >
+                <ReactionIcon kind={kind} />
+              </button>
+            ))}
+          </span>
           <span className="reactions-count">{reactionsShown > 0 ? reactionsShown : ''}</span>
         </div>
         {sheet && <button type="button" className="icon-btn" aria-label="Close comments" onClick={requestClose}>{IC.x}</button>}
@@ -413,7 +630,7 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
             <option value="oldest">Oldest</option>
           </select>
         </label>
-        <span>{serverMode && !isMedia ? (db.posts.find(p => p.id === postId)?.comments ?? allComments.length) : allComments.length}</span>
+        <span>{shownTotal}</span>
       </div>
       <div className="comments-list" ref={list}>
         {serverMode && stream.error ? (
@@ -440,7 +657,12 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
         )}
         {moreComments && <div ref={commentsSentinel} className="feed-sentinel" aria-hidden="true" />}
       </div>
-      {me ? (
+      {heldPost ? (
+        <div className="comments-compose comments-held-note">
+          {IC.lock}
+          <span>{heldPost.msg}</span>
+        </div>
+      ) : me ? (
         <form className="comments-compose" autoComplete="off" onSubmit={handleSubmit}>
           {sheet && (
             <div className="comments-suggestions" role="group" aria-label="Quick suggestions">
@@ -469,21 +691,29 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
           )}
           <div className="compose-row">
             <Avatar user={me} size={30} />
-            <input
-              ref={inputRef}
-              type="text"
-              name="comment"
-              autoComplete="off"
-              autoCapitalize="sentences"
-              autoCorrect="on"
-              inputMode="text"
-              enterKeyHint="send"
-              aria-label="Write a comment"
-              placeholder={replyingTo ? 'Write a reply…' : `Comment as ${me.name}`}
-              maxLength={1000}
-              value={text}
-              onChange={e => setText(e.target.value)}
-            />
+            <div className="compose-field">
+              <textarea
+                ref={inputRef}
+                name="comment"
+                rows={1}
+                autoComplete="off"
+                autoCapitalize="sentences"
+                autoCorrect="on"
+                enterKeyHint="enter"
+                aria-label="Write a comment"
+                placeholder={replyingTo ? 'Write a reply…' : `Comment as ${me.name}`}
+                maxLength={WORD_CHARS}
+                value={text}
+                onChange={e => setText(capWords(e.target.value))}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
+              />
+              <BlockedEcho text={text} words={blocked} fieldRef={inputRef} />
+            </div>
             <button type="button" className="emoji-btn" aria-label="Emoji" aria-expanded={emojiOpen} onPointerDown={e => e.preventDefault()} onClick={() => { setEmojiOpen(v => !v); inputRef.current?.focus(); }}>{IC.smile}</button>
             <button type="submit" aria-label="Send comment" disabled={!text.trim() || sending} onPointerDown={e => e.preventDefault()}>
               {IC.send}

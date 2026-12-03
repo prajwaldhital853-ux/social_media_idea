@@ -1,6 +1,9 @@
+from unittest import mock
+
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.core.cache import cache
+from django.db import transaction
 from django.test import AsyncClient, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -55,14 +58,14 @@ class MessageTests(TestCase):
         self.assertEqual(inbox.data['results'][0]['unread'], 0)
 
     def test_thread_ascending_and_pagination(self):
-        for i in range(12):
+        for i in range(45):
             self.ca.post('/api/messages/msgb/', {'text': f'm{i}'}, format='json')
         resp = self.cb.get('/api/messages/msga/')
-        self.assertEqual(len(resp.data['results']), 10)
-        self.assertEqual(resp.data['results'][-1]['text'], 'm11')
+        self.assertEqual(len(resp.data['results']), 40)
+        self.assertEqual(resp.data['results'][-1]['text'], 'm44')
         self.assertTrue(resp.data['has_more'])
         older = self.cb.get('/api/messages/msga/?cursor=' + resp.data['next_cursor'])
-        self.assertEqual([m['text'] for m in older.data['results']], ['m0', 'm1'])
+        self.assertEqual([m['text'] for m in older.data['results']], ['m0', 'm1', 'm2', 'm3', 'm4'])
 
     def test_mutuals_appear_in_inbox_until_talked(self):
         Follow.objects.create(follower=self.a, followee=self.b, status='accepted')
@@ -258,6 +261,68 @@ class ChatSocketTests(TransactionTestCase):
             # Gone means gone: the next message to an absent reader is worth a bell.
             self.assertFalse(is_watching(self.b.pk, self.a.pk))
         async_to_sync(run)()
+
+
+class ThreadBroadcastTests(TransactionTestCase):
+    """The thread's own wire waits for the row it is quoting.
+
+    The socket tests above prove a frame arrives; these prove the two things the
+    deferral to `transaction.on_commit` is for: a send that never commits tells
+    nobody, and the round trip to Redis no longer happens while the thread's row
+    lock is held. The layer is a recorder, so a frame that is never sent fails as
+    an empty list rather than as a receive that times out.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.a = make_user('bca')
+        self.b = make_user('bcb')
+        self.ca = auth_client(self.a)
+        self.cb = auth_client(self.b)
+        self.group = 'chat.%d.%d' % tuple(sorted([self.a.pk, self.b.pk]))
+        self.frames = []
+
+        async def group_send(group, message):
+            self.frames.append((group, message))
+
+        layer = mock.Mock()
+        layer.group_send = group_send
+        patcher = mock.patch('channels.layers.get_channel_layer', return_value=layer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def chats(self):
+        return [m for g, m in self.frames if g == self.group]
+
+    def test_a_rest_send_pushes_the_row_it_stored(self):
+        resp = self.ca.post('/api/messages/bcb/', {'text': 'on the wire'}, format='json')
+        self.assertEqual(resp.status_code, 201)
+        frames = self.chats()
+        self.assertEqual([f['type'] for f in frames], ['chat.message'])
+        stored = Message.objects.get(text='on the wire')
+        self.assertEqual(frames[0]['message']['id'], stored.pk)
+        self.assertEqual(frames[0]['message']['sender_username'], 'bca')
+
+    def test_a_send_that_rolls_back_pushes_nothing(self):
+        # The frame quotes a row id. Sent beside the write rather than after it, a send
+        # the database refused afterwards leaves the other person's open thread holding
+        # a bubble whose row does not exist, and the only cure is a reload.
+        with self.assertRaises(RuntimeError), transaction.atomic():
+            resp = self.ca.post('/api/messages/bcb/', {'text': 'ghost'}, format='json')
+            self.assertEqual(resp.status_code, 201)
+            raise RuntimeError('the send was refused after the row')
+        self.assertEqual(self.chats(), [])
+        self.assertFalse(Message.objects.filter(text='ghost').exists())
+
+    def test_a_receipt_read_via_rest_lands_on_the_open_thread(self):
+        self.ca.post('/api/messages/bcb/', {'text': 'read me'}, format='json')
+        self.frames.clear()
+        resp = self.cb.post('/api/messages/bca/read/')
+        self.assertEqual(resp.status_code, 200)
+        frames = [f for f in self.chats() if f['type'] == 'chat.read']
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]['by'], self.b.pk)
+        self.assertEqual(frames[0]['read'], 1)
 
 
 class ThreadStreamTests(TestCase):

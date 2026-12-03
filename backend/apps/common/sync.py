@@ -14,9 +14,10 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 from apps.follows.models import Block, Follow
 from apps.follows.suggest import suggested_accounts
-from apps.messages.models import Message
+from apps.messages.models import Conversation, ConversationHide, Message
 from apps.notifications.models import Notification
 from apps.promotions.models import Promotion
+from apps.promotions.services import target_labels
 from apps.saved.models import SavedListing, SavedPost
 from apps.wallet.models import Wallet
 
@@ -72,6 +73,9 @@ def me_payload(user):
         'private': profile.is_private,
         'twoStep': profile.two_step,
         'notifyEmail': profile.notify_email,
+        'notifyFollowEmail': profile.notify_follow_email,
+        'notifyLoginEmail': profile.notify_login_email,
+        'notifyMessagePreview': profile.notify_message_preview,
         'joined': user.date_joined,
         'coins': int(wallet.balance) if wallet else 0,
         'susp': {'until': user.suspended_until, 'reason': user.suspend_reason} if suspended else None,
@@ -121,9 +125,36 @@ def sync(request):
     ]
     graph_ids = {edge.follower_id for edge in edges} | {edge.followee_id for edge in edges}
 
-    # Both sides of every block the viewer is party to: the client only needs
-    # its own side, since that is the list it can lift.
-    my_blocks = list(Block.objects.filter(blocker=user).values_list('blocked_id', flat=True)[:EDGE_LIMIT])
+    # Both sides of every block the viewer is party to. The pair is closed in
+    # both directions — I do not see them and they do not see me — so the client
+    # needs both lists to hold the door shut wherever it renders content.
+    block_rows = list(Block.objects.filter(Q(blocker=user) | Q(blocked=user)).values_list('blocker_id', 'blocked_id')[:EDGE_LIMIT])
+    my_blocks = [b if a == user.pk else a for a, b in block_rows]
+
+    # Threads this reader deleted, carried as the other person's id — the same
+    # shape the inbox list uses — so the suggested band above the threads agrees
+    # with the list it sits on.
+    hidden_chats = []
+    hidden_threads = list(
+        ConversationHide.objects.filter(user=user).values_list('conversation_id', flat=True)
+    )
+    # One query for the whole set. This used to ask for the other participant once per
+    # hidden thread, which is a round trip for every conversation anybody has ever
+    # tidied away, and a member who clears an inbox of three hundred threads pays for
+    # three hundred of them on every bootstrap. Ordering by (thread, user) and keeping
+    # the first stranger seen is the same answer `first()` gave.
+    if hidden_threads:
+        others = {}
+        pairing = (
+            Conversation.participants.through.objects
+            .filter(conversation_id__in=hidden_threads)
+            .order_by('conversation_id', 'user_id')
+            .values_list('conversation_id', 'user_id')
+        )
+        for thread_id, other_id in pairing:
+            if other_id != user.pk and thread_id not in others:
+                others[thread_id] = other_id
+        hidden_chats = [others[thread] for thread in hidden_threads if thread in others]
 
     suggestion_rows = []
     for row, mutuals in suggested_accounts(user, limit=SUGGEST_LIMIT):
@@ -135,17 +166,21 @@ def sync(request):
     graph_ids |= {card['id'] for card in suggestion_rows}
     graph_ids |= set(my_blocks)
 
-    wallet = Wallet.objects.filter(user=user).first()
     saves = list(SavedPost.objects.filter(user=user).values_list('post_id', flat=True)[:GRAPH_LIMIT])
     listing_saves = list(SavedListing.objects.filter(user=user).values_list('listing_id', flat=True)[:GRAPH_LIMIT])
 
     unread_notifications = Notification.objects.filter(
         recipient=user, read_at__isnull=True
     ).count()
+    # The badge answers "what is waiting to be read", and a thread the reader
+    # deleted has no place left to read it from — hiding it has to lower the
+    # counter, or a Delete does nothing the inbox does not already undo. A new
+    # message un-hides the thread and its count returns with it.
     unread_messages = Message.objects.filter(
         read_at__isnull=True, conversation__participants=user
-    ).exclude(sender=user).count()
+    ).exclude(sender=user).exclude(conversation_id__in=hidden_threads).count()
     own_promotions = Promotion.objects.filter(owner=user).order_by('-created_at')[:20]
+    promo_labels = target_labels(own_promotions)
 
     return Response({
         'me': me_payload(user),
@@ -153,6 +188,7 @@ def sync(request):
         'suggestions': suggestion_rows,
         'follows': edge_rows,
         'blocks': my_blocks,
+        'hidden_chats': hidden_chats,
         'saves': {'posts': saves, 'listings': listing_saves},
         'promotions': [
             {
@@ -170,16 +206,16 @@ def sync(request):
                 'package': promo.package,
                 'impressions': promo.impressions,
                 'clicks': promo.clicks,
+                'profile_visits': promo.profile_visits,
+                'messages': promo.messages,
+                'edited_at': promo.edited_at,
                 'created_at': promo.created_at,
                 'starts_at': promo.starts_at,
                 'ends_at': promo.ends_at,
+                'target_label': promo_labels.get((promo.target_type, str(promo.target_id or '')), ''),
             }
             for promo in own_promotions
         ],
-        'wallet': {
-            'balance': wallet.balance if wallet else 0,
-            'currency': wallet.currency if wallet else 'NPR',
-        },
         'unread': {'notifications': unread_notifications, 'messages': unread_messages},
         'config': client_config(),
         'server_time': timezone.now(),
