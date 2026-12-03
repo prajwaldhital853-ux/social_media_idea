@@ -19,6 +19,8 @@ interface Paging {
   loaded: boolean;
   loading: boolean;
   error: string;
+  /** How many rows the last page-one answer covered, so a top-up knows what sits under them. */
+  head: number;
 }
 
 export interface ThreadState {
@@ -41,7 +43,9 @@ export interface ChatSnapshot {
   toast: { text: string; id: number } | null;
 }
 
-const idle = (): Paging => ({ cursor: null, hasMore: false, loaded: false, loading: false, error: '' });
+const idle = (): Paging => ({
+  cursor: null, hasMore: false, loaded: false, loading: false, error: '', head: 0,
+});
 
 const emptyThread = (): ThreadState => ({ rows: [], paging: idle() });
 
@@ -113,6 +117,7 @@ export function clearToast(id?: number): void {
 /** A fresh seat is a fresh cache: another member's threads are not this one's. */
 export function startChat(meId: string): void {
   if (snapshot.owner === meId) return;
+  badgeSeen = false;
   emit({
     persons: {},
     threads: {},
@@ -142,24 +147,30 @@ function placeRow(rows: ChatMsg[], row: ChatMsg): ChatMsg[] {
 /**
  * A thread the column never pulled still needs a row, and a thread deleted from the
  * inbox comes back the moment a message crosses. Only a loaded list is allowed to move.
+ * The row that just spoke takes the head, the way the site re-sorts its column on every
+ * render rather than leaving a fresh bubble buried under yesterday.
  */
 function pushInbox(otherId: string): void {
   const { rows, paging } = snapshot.inbox;
   if (!paging.loaded) return;
-  const tail = threadOf(otherId).rows[threadOf(otherId).rows.length - 1];
-  const known = rows.some(row => row.person.id === otherId && !row.suggested);
-  if (known) {
-    if (!tail) return;
-    setInbox({
-      rows: rows.map(row => (
-        !row.suggested && row.person.id === otherId ? { ...row, last: tail, unread: row.unread } : row
-      )),
-    });
-    return;
-  }
+  const thread = threadOf(otherId).rows;
+  const tail = thread[thread.length - 1];
+  const hit = rows.find(row => row.person.id === otherId && !row.suggested);
+  // Opening a thread nobody has written in yet is not a conversation: the site's band
+  // keeps that person until a message actually crosses.
+  if (!hit && !tail) return;
   const person = snapshot.persons[otherId];
   if (!person) return;
-  setInbox({ rows: [{ person, last: tail || null, unread: 0 }, ...rows] });
+  const threads = rows.filter(row => !row.suggested);
+  const row = hit
+    ? { ...hit, person, last: tail || hit.last }
+    : { person, last: tail || null, unread: 0 };
+  const rest = hit ? threads.filter(r => r.person.id !== otherId) : threads;
+  setInbox({
+    // A thread the reader deleted from the list is not a suggestion waiting to be read
+    // again, so the band loses its row along with them.
+    rows: [...orderThreads([row, ...rest]), ...rows.filter(r => r.suggested && r.person.id !== otherId)],
+  });
 }
 
 /** Threads by activity at the head; a row whose message has not landed yet leads. */
@@ -209,11 +220,23 @@ export async function loadInbox(meId: string, opts?: { refresh?: boolean }): Pro
     const page = await chat.inbox(meId);
     rememberAll(page.rows.map(row => row.person).concat(page.band));
     // A refresh reads the server's own window, so a thread deleted on this device
-    // stays gone: the server left it out, and a merge would have put it back.
-    const merged = foldInbox(opts?.refresh ? [] : snapshot.inbox.rows, page.rows);
+    // stays gone: the server left it out, and a merge would have put it back. What
+    // the reader had paged past underneath that window is kept, as the site's quiet
+    // top-up keeps it — dropping it is what throws a phone list back to its head.
+    const held = opts?.refresh
+      ? snapshot.inbox.rows.slice(paging.head).filter(row => (
+        !row.suggested && !page.rows.some(p => p.person.id === row.person.id)
+      ))
+      : [];
+    const merged = [...foldInbox(opts?.refresh ? [] : snapshot.inbox.rows, page.rows), ...held];
+    const threads = orderThreads(merged);
+    const talked = new Set(threads.map(row => row.person.id));
     setInbox({
-      rows: [...orderThreads(merged), ...bandRows(page.band)],
-      paging: { cursor: page.next, hasMore: page.hasMore, loaded: true, loading: false, error: '' },
+      rows: [...threads, ...bandRows(page.band).filter(row => !talked.has(row.person.id))],
+      paging: {
+        cursor: page.next, hasMore: page.hasMore, loaded: true, loading: false, error: '',
+        head: page.rows.length,
+      },
     });
   } catch (err) {
     setInbox({
@@ -265,7 +288,9 @@ export async function loadThread(
     const merged = page.rows.reduce((rows, row) => placeRow(rows, row), state.rows);
     setThread(other.id, {
       rows: merged.sort((a, b) => a.ts - b.ts),
-      paging: { cursor: page.next, hasMore: page.hasMore, loaded: true, loading: false, error: '' },
+      paging: {
+        ...state.paging, cursor: page.next, hasMore: page.hasMore, loaded: true, loading: false, error: '',
+      },
     });
     pushInbox(other.id);
     void pullBadge();
@@ -489,14 +514,22 @@ export async function hideConversation(meId: string, other: ChatPerson): Promise
   }
 }
 
-/** The badge is the inbox's own count; a number that grew means rows no list has seen. */
+/**
+ * The badge is the inbox's own count; a number that grew means rows no list has seen.
+ * "Grew" is measured against the last answer, not against a number above zero: a seat
+ * that starts quiet and is written to for the first time is exactly the message a
+ * reader is waiting for, and that was the one the column never learned about.
+ */
+let badgeSeen = false;
+
 export async function pullBadge(): Promise<void> {
   if (!snapshot.owner) return;
   const before = snapshot.unread;
   try {
     const next = await chat.badge();
     emit({ unread: next.messages, notices: next.notifications });
-    if (before && next.messages > before) void loadInbox(snapshot.owner, { refresh: true });
+    if (badgeSeen && next.messages > before) void loadInbox(snapshot.owner, { refresh: true });
+    badgeSeen = true;
   } catch { /* a badge a beat behind is not worth interrupting anyone for */ }
 }
 
