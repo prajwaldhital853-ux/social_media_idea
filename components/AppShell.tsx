@@ -12,8 +12,7 @@ import Toast from './Toast';
 import PullToRefresh from './PullToRefresh';
 import CreatePostModal from './CreatePostModal';
 import CreateChooser from './CreateChooser';
-import { useApp } from '@/lib/AppContext';
-import { refreshHeldLists, refreshPullers } from '@/lib/lists';
+import { usePageRefresh } from '@/lib/usePageRefresh';
 
 const WARM_ROUTES = ['/explore', '/video', '/marketplace', '/create', '/notifications', '/messages', '/wallet', '/saved', '/settings', '/signup', '/login', '/forgot'];
 
@@ -54,7 +53,6 @@ export default function AppShell({ children }: AppShellProps) {
   const walletPage = pathname === '/wallet' || pathname.startsWith('/wallet/');
   const calmPage = !focusedPage && !settingsPage && !peoplePage && !walletPage;
   const [mounted, setMounted] = useState(booted);
-  const { serverMode, resync } = useApp();
   useEffect(() => {
     booted = true;
     setMounted(true);
@@ -64,20 +62,12 @@ export default function AppShell({ children }: AppShellProps) {
   // pull is "read the older messages", and the sheet has nothing to re-pull.
   const pullable = !inChat && pathname !== '/create';
 
-  // One gesture for the whole page. The reader is lifted to the top, every list
-  // this screen reads is re-pulled from page one — and because a rebuild empties
-  // the rows first, each section draws its own skeleton and then the new data.
-  // The session rides along, so a screen with no list (a profile header, a
+  // One gesture for the whole page, shared with the nav icons: the reader is lifted to
+  // the top, every list this screen reads is re-pulled from page one — and because a
+  // rebuild empties the rows first, each section draws its own skeleton and then the new
+  // data. The session rides along, so a screen with no list (a profile header, a
   // balance, the badges) still answers with something fresher.
-  const refresh = async () => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    try {
-      if (serverMode) await Promise.all([refreshHeldLists(), refreshPullers(), resync()]);
-      // A demo build has no server to ask, but the gesture still has to land
-      // somewhere: a spinner that snaps straight back reads as a broken control.
-      else await new Promise(resolve => setTimeout(resolve, 500));
-    } catch { /* each list reports its own failure; the pull only has to unwind */ }
-  };
+  const refresh = usePageRefresh();
 
   // A chat thread pins the screen: the box sizes itself to the space that is really
   // there and scrolls inside itself, so the page must have no room to move when a

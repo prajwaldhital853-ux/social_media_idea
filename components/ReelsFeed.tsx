@@ -7,7 +7,7 @@ import { useApp } from '@/lib/AppContext';
 import { canSeePost, privateIds, compact } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import { Post, User, Media } from '@/lib/types';
-import { postsFragment, useList } from '@/lib/lists';
+import { postsFragment, useList, usePull } from '@/lib/lists';
 import { clearNew } from '@/lib/newCount';
 import AutoVideo from './AutoVideo';
 import Comments from './Comments';
@@ -163,6 +163,20 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
     const next = Math.max(0, Math.min(i, slides.length - 1));
     el.scrollTo({ top: next * el.clientHeight, behavior: 'smooth' });
   }, [slides.length]);
+
+  /**
+   * The shelf scrolls inside its own box, so the page's lift to the top leaves the
+   * reader halfway down the clips. Answering the pull here puts them back on the newest
+   * reel, which is what a tap on the Video icon standing on the Video page means. The
+   * place the re-read would otherwise keep is given up on purpose: the head is the place.
+   */
+  usePull(() => {
+    const el = scrollRef.current;
+    indexRef.current = 0;
+    viewedKey.current = null;
+    setIndex(0);
+    el?.scrollTo({ top: 0, behavior: 'smooth' });
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
