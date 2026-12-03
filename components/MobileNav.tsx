@@ -19,12 +19,38 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
   const focusedPage = pathname.startsWith('/post/') || pathname === '/explore' || pathname === '/create';
   const inChat = /^\/messages\/[^/]+/.test(pathname);
   const [compactPost, setCompactPost] = useState(false);
+  // The mobile nav is fixed to the bottom of the visual viewport, but iOS Safari
+  // keeps it at the layout bottom when the keyboard opens, which puts it over
+  // the reference field the hand is typing in. Hiding it while any input has
+  // focus is the one fix that works on every phone browser.
+  const [keyboardUp, setKeyboardUp] = useState(false);
   const unread = db.unread ? db.unread.notifications : (me ? db.notifications.filter(n => n.uid === me.id && !n.read).length : 0);
   // The chat tab counts the same rows the desktop rail counts, so a message that
   // arrived while this screen was open does not hide behind the bell it also raised.
   const unreadMsg = db.unread ? db.unread.messages : (me ? db.messages.filter(m => m.to === me.id && !m.read).length : 0);
   const feedNew = useNewCount('feed');
   const reelsNew = useNewCount('reels');
+
+  useEffect(() => {
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target as HTMLElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) setKeyboardUp(true);
+    };
+    const onBlur = () => {
+      // The next focused element fires before this blur clears, so a microtask
+      // check reads the real state rather than the in-between one.
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA' && !active.isContentEditable)) setKeyboardUp(false);
+      }, 50);
+    };
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('focusout', onBlur);
+    return () => {
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('focusout', onBlur);
+    };
+  }, []);
 
   useEffect(() => {
     let lastY = Math.max(0, window.scrollY);
@@ -73,7 +99,7 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
 
   if (barOnly) {
     return (
-      <nav className="mobile-nav" aria-label="Primary mobile navigation">
+      <nav className={`mobile-nav${keyboardUp ? ' kb-hide' : ''}`} aria-label="Primary mobile navigation">
         {renderTabs()}
       </nav>
     );
@@ -92,7 +118,7 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
         <ThemeToggle compact />
       </header>
 
-      {pathname === '/' && <button
+      {pathname === '/' && !keyboardUp && <button
         type="button"
         className={`post-fab ${compactPost ? 'is-compact' : ''}`}
         onClick={() => me ? openCreateChooser() : router.push('/login')}
@@ -103,7 +129,7 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
         <span className="post-fab-plus" aria-hidden="true">{IC.plus}</span>
       </button>}
 
-      <nav className="mobile-nav" aria-label="Primary mobile navigation">
+      <nav className={`mobile-nav${keyboardUp ? ' kb-hide' : ''}`} aria-label="Primary mobile navigation">
         {renderTabs()}
       </nav>
     </>

@@ -2601,7 +2601,9 @@ a.trend-item:hover { text-decoration: none; }
     border-top: 1px solid var(--line);
     padding: 4px 6px calc(6px + env(safe-area-inset-bottom));
     justify-content: space-around; align-items: stretch;
+    transition: transform .2s ease, opacity .2s ease;
   }
+  .mobile-nav.kb-hide { transform: translateY(100%); opacity: 0; pointer-events: none; }
   .mnav-tab {
     flex: 1; display: flex; align-items: center; justify-content: center; position: relative;
     color: var(--muted); padding: 10px 0 14px; min-height: 48px;
@@ -7028,6 +7030,44 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .wallet-quiet:hover { color: var(--ink); text-decoration: underline; }
 .wallet-quiet.danger { color: var(--red); }
 .wallet-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+
+/* ---------- Coin purchase wizard ---------- */
+.cpw { display: flex; flex-direction: column; gap: 16px; max-width: 560px; }
+.cpw-steps { position: relative; display: flex; justify-content: space-between; padding-bottom: 14px; }
+.cpw-step { display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 1; }
+.cpw-dot {
+  width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--line); background: var(--paper); color: var(--muted);
+  font-size: 12px; font-weight: 700; transition: border-color .2s, background .2s, color .2s;
+}
+.cpw-dot svg { width: 14px; height: 14px; }
+.cpw-step.on .cpw-dot { border-color: var(--brand); background: var(--brand); color: #fff; }
+.cpw-step.done .cpw-dot { border-color: var(--brand); background: var(--brand-tint); color: var(--brand); }
+.cpw-lbl { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.cpw-step.on .cpw-lbl { color: var(--brand); }
+.cpw-bar { position: absolute; bottom: 6px; left: 14%; right: 14%; height: 3px; border-radius: 3px; background: var(--line); z-index: 0; }
+.cpw-fill { height: 100%; border-radius: 3px; background: var(--brand); transition: width .3s ease; }
+.cpw-method-toggle { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cpw-mtab {
+  flex: 1; padding: 10px 14px; border: 0; background: var(--paper); color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: background .15s, color .15s;
+}
+.cpw-mtab:not(:last-child) { border-right: 1px solid var(--line); }
+.cpw-mtab.on { background: var(--brand-tint); color: var(--brand); font-weight: 750; }
+.cpw-panel { display: flex; flex-direction: column; gap: 14px; }
+.cpw-ref { margin-top: 4px; }
+.cpw-summary {
+  display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--tint);
+  font-size: 13px; font-weight: 650; color: var(--ink);
+}
+.cpw-nav { display: flex; gap: 10px; align-items: center; }
+.cpw-back {
+  padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.cpw-back:hover { border-color: var(--muted); }
+.cpw-nav .wallet-submit { margin-left: auto; }
 
 /* ---------- Promotion analytics ---------- */
 .promo-card { border-top: 1px solid var(--line); padding: 16px 0; }
