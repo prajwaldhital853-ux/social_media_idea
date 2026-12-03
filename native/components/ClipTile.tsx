@@ -136,6 +136,8 @@ export default function ClipTile({
    */
   const want = useRef(false);
   want.current = live && !failed && !userPaused.current;
+  /** Whether the screen holding this tile is the one the reader is on. */
+  const onScreen = useRef(true);
   const nav = useNavigation();
 
   // The clip holds the shelf's voice only while it is mounted, and it loses it, paused,
@@ -146,8 +148,17 @@ export default function ClipTile({
   }, [player]);
 
   useEffect(() => {
-    const away = nav.addListener('blur', () => player.pause());
+    const away = nav.addListener('blur', () => {
+      onScreen.current = false;
+      player.pause();
+      // The shelf's sound is a choice made while standing on it. A reader who turned it on,
+      // walked to their messages and came back did not ask for it again, so the tile goes
+      // quiet on the way out and the flag moves with it for the next clip to mount.
+      feedQuiet = true;
+      setMuted(true);
+    });
     const back = nav.addListener('focus', () => {
+      onScreen.current = true;
       if (!want.current) return;
       hushExcept(player);
       player.play();
@@ -158,8 +169,26 @@ export default function ClipTile({
     };
   }, [nav, player]);
 
+  /**
+   * A clip the page wants and does not have gets asked again. The first ask can be refused
+   * by a decoder that has not finished loading the source, or answered by a hush that landed
+   * in between, and nothing else ever asks twice: the card holds its first frame for the
+   * rest of the visit, which is what reads as a video that never started. Only the screen
+   * the reader is standing on is re-asked; a clip they walked away from stays walked away
+   * from, however long the phone is left on the page they landed on.
+   */
   useEffect(() => {
-    if (live && !failed && !userPaused.current) {
+    if (!live) return undefined;
+    const id = setInterval(() => {
+      if (!onScreen.current || !want.current || player.playing) return;
+      hushExcept(player);
+      player.play();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [live, player]);
+
+  useEffect(() => {
+    if (live && onScreen.current && !failed && !userPaused.current) {
       hushExcept(player);
       player.play();
     } else {

@@ -7580,8 +7580,10 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .chat-reaction .reaction-art { width: 17px; height: 17px; }
 .chat-reaction:disabled { cursor: default; }
-/* Only the seat that cast an emoji may lift it, and the ring is what says so. */
-.chat-reaction.own { border-color: var(--brand); background: var(--brand-tint); cursor: pointer; }
+/* Only the seat that cast an emoji may lift it. The chip still wears the plain face:
+   whose reaction it was is not a thing the reader needs to see, and a ring around the
+   emoji only ever hid the emoji. */
+.chat-reaction.own { cursor: pointer; }
 /* The picker rides the bubble's own menu instead of a second popover, so one sheet
    answers the hold and emoji sits first: what a reader wants before "Copy" is what
    they think of the sentence. */
