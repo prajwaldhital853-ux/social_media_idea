@@ -85,6 +85,9 @@ export default function ChatScreen() {
   const wire = useRef<WebSocket | null>(null);
   const typed = useRef(0);
   const faded = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Read after the answer lands, when the render's own `kb` is a snapshot of before. */
+  const keysUp = useRef(false);
+  keysUp.current = !!kb;
 
   // The cache holds the person as the inbox named them; a cold link asks the
   // profile door once and keeps the handle if that person is gone.
@@ -269,18 +272,24 @@ export default function ChatScreen() {
     setReplyTo(null);
     setEmojiOpen(false);
     flying.current = true;
-    const ok = await sendText(meId, person, body, { promo: params.promo, replyTo });
+    // The store write happens in the call's own synchronous part, so the bubble is in
+    // the list before the next line of this function runs.
+    const sent = sendText(meId, person, body, { promo: params.promo, replyTo });
+    // The line just written belongs on the last row now, not when the server agrees:
+    // the answer only moves the tick under a bubble the reader can already read. Chasing
+    // the foot after the round trip is what made a send feel slow, because the new row
+    // sat below the visible band for the whole of it.
+    pin();
+    const ok = await sent;
     flying.current = false;
     if (!ok) {
       // A refused message gives its words back rather than costing the reader the sentence.
       setText(prev => (prev.trim() ? `${body}\n${prev}` : body));
       return;
     }
-    // The writer's own line belongs on the last row, above the keys that sent it.
-    pin();
-    // The field keeps the seat: a reader answering twice should not raise the
-    // keyboard a second time.
-    setTimeout(() => field.current?.focus(), 60);
+    // The field keeps the seat, but only when the phone has taken the keys down. Asking
+    // for focus while they are still up is the blink the reader was seeing.
+    if (!keysUp.current) setTimeout(() => field.current?.focus(), 60);
   };
 
   const noteTyping = () => {
