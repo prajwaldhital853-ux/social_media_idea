@@ -9,6 +9,9 @@ import { ReactionKind } from '@/lib/types';
 import { IC } from '@/lib/icons';
 import ReactionIcon from './ReactionIcon';
 
+// What the site counts as a field the phone keeps its keys up for.
+const WRITING_FIELD = 'textarea, input:not([type="checkbox"]):not([type="file"]):not([type="radio"]):not([type="range"])';
+
 export default function ReactionButton({ targetType, targetId, small, kinds, extraCount = 0, openOnClick, emptyLabel = '', showMix = false, likeOnly = false, lock = null }: { targetType: 'post' | 'comment' | 'media'; targetId: string; small?: boolean; kinds?: ReactionKind[]; extraCount?: number; openOnClick?: boolean; emptyLabel?: string; showMix?: boolean; likeOnly?: boolean; lock?: FeatureLock | null }) {
   const { me, react, myReaction, reactionCount, reactionMix, t, showToast } = useApp();
   const list = likeOnly ? REACTIONS.filter(r => r.kind === 'like')
@@ -23,6 +26,11 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
   // Whether the tray was raised by a thumb or by a hand on a keyboard, which is how
   // closing knows whose seat to give the focus back to.
   const hand = useRef<'mouse' | 'touch' | 'key'>('mouse');
+  // The field that held the seat when the tray opened, which is the field the tray hands
+  // it back to. A phone reads a moved seat as a finished visit and takes its keypad down
+  // for good, so a reader answering comments with the keys up lost them the moment they
+  // touched a face.
+  const seat = useRef<HTMLElement | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const mine = myReaction(targetType, targetId);
@@ -69,14 +77,25 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
     // A like-only control has no tray to raise, on any pointer or key.
     if (!me || likeOnly || !button.current) return;
     if (lock) { showToast(lock.msg); return; }
+    // Read the seat before the tray exists: by the time a face is chosen the page has
+    // moved under the thumb, and this is the only moment the writer is still holding it.
+    const writing = document.activeElement;
+    seat.current = writing instanceof HTMLElement && writing !== button.current && writing.matches(WRITING_FIELD)
+      ? writing
+      : null;
     place();
   };
   const pick = (kind: ReactionKind) => {
     react(targetType, targetId, kind);
     setPosition(null);
-    // A hand on a keyboard needs its focus back; a thumb needs the compose field to
-    // keep the seat it already holds, since moving the seat puts the keypad down and
-    // the next word would have to raise it again.
+    const field = seat.current;
+    seat.current = null;
+    // The seat goes back to the words in the same gesture that picked the emoji, which is
+    // the only moment a phone will hold a keypad up for a field. Only when the reader was
+    // writing: nobody asks for a keyboard they never had.
+    if (field?.isConnected) { field.focus({ preventScroll: true }); return; }
+    // A hand on a keyboard needs its focus back; a thumb that was writing nothing keeps
+    // the page exactly where it stands.
     if (hand.current !== 'touch') button.current?.focus();
   };
   useEffect(() => () => cancel(), []);
@@ -151,7 +170,7 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
       <span>{count > 0 ? compact(count) : emptyLabel}</span>
     </button>
     {position && createPortal(<div ref={picker} className="reaction-tray" role="dialog" aria-label="Choose reaction" style={{ ...position, width: trayWidth }} onPointerEnter={clearLeave} onPointerLeave={hoverOut} onPointerDown={e => { if (e.pointerType !== 'mouse') e.preventDefault(); }} onClick={e => e.stopPropagation()}>
-      {list.map((r, index) => <button key={r.kind} type="button" aria-label={t(r.kind)} aria-pressed={mine === r.kind} style={{ animationDelay: `${index * 35}ms` }} onPointerUp={e => { if (!pressing.current) return; e.preventDefault(); e.stopPropagation(); pressing.current = false; pick(r.kind); }} onClick={() => pick(r.kind)}><ReactionIcon kind={r.kind}/><span>{t(r.kind)}</span></button>)}
+      {list.map((r, index) => <button key={r.kind} type="button" aria-label={t(r.kind)} aria-pressed={mine === r.kind} style={{ animationDelay: `${index * 35}ms` }} onPointerDown={e => e.preventDefault()} onPointerUp={e => { if (!pressing.current) return; e.preventDefault(); e.stopPropagation(); pressing.current = false; pick(r.kind); }} onClick={() => pick(r.kind)}><ReactionIcon kind={r.kind}/><span>{t(r.kind)}</span></button>)}
     </div>, document.body)}
   </div>;
 }
