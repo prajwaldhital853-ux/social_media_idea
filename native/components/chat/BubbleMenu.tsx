@@ -1,4 +1,5 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, BackHandler, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../../lib/AppContext';
 import { ReactionArt } from '../Icon';
 import { EDIT_MS, MENU_W, type ChatMsg } from '../../lib/chat';
@@ -55,9 +56,38 @@ export default function ChatBubbleMenu({
     ? below
     : Math.max(8, Math.min(box.top - height - 6, screen.height - height - 8));
 
+  // The site's menu is a layer on the page, so opening it never disturbs the caret. This
+  // one used to be a `Modal`, and on Android a Modal is a window of its own: it takes the
+  // keyboard down the moment it appears, so a reader answering a message had to raise the
+  // keys again before the next word. The screen's own top layer answers the hold instead,
+  // and the keys stay exactly where they were put.
+  const rise = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(rise, {
+      toValue: 1,
+      duration: 140,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  }, [rise]);
+  // The layer is in the view tree rather than a dialog window, so nothing hands the back
+  // key over for free. This is the way out the site's Escape handler gives the same menu.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onClose]);
+
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.layer} onPress={onClose}>
+    <View pointerEvents="box-none" style={styles.layer}>
+      <Pressable style={styles.shade} onPress={onClose} accessibilityLabel="Close" />
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.pop, { opacity: rise }]}
+      >
         <Pressable
           accessibilityRole="menu"
           onPress={e => e.stopPropagation()}
@@ -102,13 +132,17 @@ export default function ChatBubbleMenu({
             </Pressable>
           ))}
         </Pressable>
-      </Pressable>
-    </Modal>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  layer: { flex: 1 },
+  // The thread's own top layer: the same full-window surface the `Modal` used to get,
+  // painted inside the screen so the phone has no reason to take the keys down.
+  layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  shade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  pop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   menu: {
     position: 'absolute',
     padding: 5,

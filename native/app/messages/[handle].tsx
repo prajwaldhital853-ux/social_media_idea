@@ -320,7 +320,10 @@ export default function ChatScreen() {
           ref={list}
           style={[styles.thread, { backgroundColor: theme.calm }]}
           contentContainerStyle={styles.threadBody}
-          keyboardShouldPersistTaps="handled"
+          // The list must not claim a touch that belongs to a bubble: under `handled` a
+          // ScrollView takes the press, blurs the composer to put the keys down, and the
+          // hold never reaches the message it began on.
+          keyboardShouldPersistTaps="always"
           onContentSizeChange={() => hold()}
           onScroll={e => {
             const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;

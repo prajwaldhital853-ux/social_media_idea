@@ -124,7 +124,13 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
       pressing.current = true;
       document.addEventListener('pointerup', () => { pressing.current = false; }, { once: true });
       timer.current = setTimeout(() => { held.current = true; open(); }, 400);
-    }} onPointerMove={e => { if (Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 10) cancel(); }} onPointerUp={release} onPointerCancel={() => {
+    }} onPointerMove={e => {
+      // A thumb is never still: it drifts a centimetre across the glass inside the
+      // 400ms a hold needs, and a travel limit cut to the mouse's tolerance threw every
+      // hold away before the tray could rise. A scroll still leaves, many times over.
+      const give = e.pointerType === 'mouse' ? 10 : 26;
+      if (Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > give) cancel();
+    }} onPointerUp={release} onPointerCancel={() => {
       // A cancel the browser starts under a thumb — the sheet jumping as the keys
       // shift — is not a reader letting go, so a hold already under way gets to
       // finish. Travel still gives it up, and a mouse's cancel answers for itself.
