@@ -101,35 +101,36 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact 
             </Pressable>
           </View>
         )}
-        <View
-          style={[
-            styles.bubble,
-            mine
-              ? { backgroundColor: theme.brand, borderBottomRightRadius: 4 }
-              : { backgroundColor: theme.paper, borderBottomLeftRadius: 4 },
-          ]}
-        >
-          {row.reply && (
-            <View style={[styles.quote, { borderLeftColor: theme.brand, backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteName, { color: on }]}>
-                {row.reply.from === meId ? t('you') : row.reply.name}
-              </Text>
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteText, { color: on }]}>
-                {row.reply.deleted ? t('messageDeleted') : row.reply.text}
-              </Text>
-            </View>
-          )}
-          {/* The hold belongs to the whole bubble and not to the glyphs: a finger that
-              slides a few millimetres off the end of a short sentence used to lose the
-              press it had already earned, which is why the menu came up sometimes and not
-              others. The retention band gives the thumb room to rest, and the delay is the
-              site's own 400ms rather than the platform's 500. */}
+          {/* The whole bubble is the hold, the way the comment row's Like is: anywhere
+              inside the message answers, and the padding means a thumb that lands beside
+              the words counts too. Three hundred milliseconds is shorter than the site's
+              400 because the target here is a sentence rather than a small button, and a
+              reader holds a sentence more warily than a face they can see. The retention
+              band is the room a resting thumb takes. The words carry no gesture of their
+              own: a press that began on a glyph used to end the moment the thumb slid off
+              the end of a short sentence. */}
           <Pressable
-            delayLongPress={400}
+            delayLongPress={300}
             disabled={row.deleted}
             onLongPress={() => onMenu(row, mark.current)}
-            pressRetentionOffset={{ top: 26, bottom: 26, left: 26, right: 26 }}
+            pressRetentionOffset={{ top: 30, bottom: 30, left: 30, right: 30 }}
+            style={[
+              styles.bubble,
+              mine
+                ? { backgroundColor: theme.brand, borderBottomRightRadius: 4 }
+                : { backgroundColor: theme.paper, borderBottomLeftRadius: 4 },
+            ]}
           >
+            {row.reply && (
+              <View style={[styles.quote, { borderLeftColor: theme.brand, backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
+                <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteName, { color: on }]}>
+                  {row.reply.from === meId ? t('you') : row.reply.name}
+                </Text>
+                <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteText, { color: on }]}>
+                  {row.reply.deleted ? t('messageDeleted') : row.reply.text}
+                </Text>
+              </View>
+            )}
             {row.deleted
               ? (
                 <Text allowFontScaling={false} style={[styles.text, { color: mine ? '#FFFFFF' : theme.muted }]}>
@@ -153,28 +154,28 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact 
                   ))}
                 </Text>
               )}
+            {shared && <ChatShareCard target={shared} mine={mine} />}
+            <View style={styles.meta}>
+              {!!row.edited && <Text allowFontScaling={false} style={[styles.edited, { color: on }]}>{t('edited')}</Text>}
+              <Text allowFontScaling={false} style={{ color: on, fontSize: 10.5 }}>{ago(row.ts, lang)}</Text>
+              {receipt && (
+                <Text
+                  allowFontScaling={false}
+                  style={[styles.tick, {
+                    color: receipt === 'read' ? TICK_READ : (mine ? 'rgba(255,255,255,0.62)' : theme.muted),
+                  }]}
+                >
+                  {receipt === 'sent' ? '✓' : '✓✓'}
+                </Text>
+              )}
+            </View>
           </Pressable>
-          {shared && <ChatShareCard target={shared} mine={mine} />}
-          <View style={styles.meta}>
-            {!!row.edited && <Text allowFontScaling={false} style={[styles.edited, { color: on }]}>{t('edited')}</Text>}
-            <Text allowFontScaling={false} style={{ color: on, fontSize: 10.5 }}>{ago(row.ts, lang)}</Text>
-            {receipt && (
-              <Text
-                allowFontScaling={false}
-                style={[styles.tick, {
-                  color: receipt === 'read' ? TICK_READ : (mine ? 'rgba(255,255,255,0.62)' : theme.muted),
-                }]}
-              >
-                {receipt === 'sent' ? '✓' : '✓✓'}
-              </Text>
-            )}
-          </View>
-        </View>
         {!!chips.length && (
           <View style={styles.reactions}>
             {chips.map(chip => {
-              // Only the seat that left the face may take it back off, and the ring is
-              // what says so: the rest are there to be read, not pressed.
+              // Only the seat that left the face may take it back off. The chip wears the
+              // same plain face the comment row does: whose reaction it was is not a thing
+              // the reader needs to see, and a ring around the emoji only hides the emoji.
               const own = row.mine === chip.kind;
               return (
                 <Pressable
@@ -186,12 +187,11 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact 
                   style={[
                     styles.chip,
                     { borderColor: theme.line, backgroundColor: theme.paper },
-                    own && { borderColor: theme.brand, backgroundColor: theme.brandTint },
                   ]}
                 >
                   <ReactionArt kind={chip.kind} size={17} />
                   {chip.n > 1 && (
-                    <Text allowFontScaling={false} style={[styles.chipCount, { color: own ? theme.ink : theme.muted }]}>
+                    <Text allowFontScaling={false} style={[styles.chipCount, { color: theme.muted }]}>
                       {chip.n}
                     </Text>
                   )}
