@@ -13,7 +13,7 @@ import { ReactionArt } from './Icon';
 import VerifiedBadge from './VerifiedBadge';
 import NoticeBanner from './NoticeBanner';
 import Popover, { type Anchor } from './Popover';
-import ReactionBar from './ReactionBar';
+import ReactionBar, { ReactionTrayLayer } from './ReactionBar';
 import ReportSheet from './ReportSheet';
 import useKeyboardBand from '../lib/useKeyboardBand';
 
@@ -166,9 +166,6 @@ export default function CommentSheet({
   const [bar, setBar] = useState(84);
   const onBar = useCallback((e: LayoutChangeEvent) => setBar(Math.round(e.nativeEvent.layout.height)), []);
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
-  // Whether a hold on a Like found the keys already up. The tray is a window of its own
-  // on Android and takes them down with it, so this is the only record of who had them.
-  const traySeat = useRef(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
   const live = useRef(true);
@@ -438,14 +435,6 @@ export default function CommentSheet({
               signedIn={!!me}
               lock={off}
               onToast={onToast}
-              onHold={() => { traySeat.current = true; }}
-              onTrayClose={() => {
-                if (!traySeat.current) return;
-                traySeat.current = false;
-                // Long enough for the tray's own window to be gone, or the field takes
-                // the seat back into a screen the keys are still being pulled down from.
-                setTimeout(() => box.current?.focus(), 260);
-              }}
               onNeedSignIn={() => onToast(t('needLogin'))}
               onReact={kind => void reactTo(c, kind)}
             />
@@ -723,26 +712,88 @@ export default function CommentSheet({
     // middle move, so the box is never the last row of a page long enough to be under
     // the reader's thumb already.
     return (
-      <View style={s.page} onLayout={onLayout}>
-        <ScrollView
-          ref={scroll}
-          style={s.list}
-          contentContainerStyle={[s.pageList, { paddingBottom: bar + pad }]}
-          keyboardShouldPersistTaps="always"
-          onScrollBeginDrag={() => { if (menu) setMenu(null); }}
-        >
-          {threadHeader}
-          {sortRow}
-          <View style={s.pageRows}>{body}</View>
-        </ScrollView>
-        {/* The site pins this box to the foot of the window at `bottom:
-            var(--keyboard-bottom)` and lets the thread keep its own scroller, so the
-            field holds still while the keys push the band up. The thread reserves the
-            bar's own measured height, because the suggestion row and the reply banner
-            make it taller than the 84px the site's stylesheet names. */}
-        <View style={[s.pin, { bottom: pad }]} onLayout={onBar}>
-          {composer}
+      // The tray a Like raises is painted on this layer rather than in a window of its
+      // own, which is the only way the keys stay standing under a half-written comment.
+      <ReactionTrayLayer>
+        <View style={s.page} onLayout={onLayout}>
+          <ScrollView
+            ref={scroll}
+            style={s.list}
+            contentContainerStyle={[s.pageList, { paddingBottom: bar + pad }]}
+            keyboardShouldPersistTaps="always"
+            onScrollBeginDrag={() => { if (menu) setMenu(null); }}
+          >
+            {threadHeader}
+            {sortRow}
+            <View style={s.pageRows}>{body}</View>
+          </ScrollView>
+          {/* The site pins this box to the foot of the window at `bottom:
+              var(--keyboard-bottom)` and lets the thread keep its own scroller, so the
+              field holds still while the keys push the band up. The thread reserves the
+              bar's own measured height, because the suggestion row and the reply banner
+              make it taller than the 84px the site's stylesheet names. */}
+          <View style={[s.pin, { bottom: pad }]} onLayout={onBar}>
+            {composer}
+          </View>
+          {reporting !== null && (
+            <ReportSheet
+              targetType="comment"
+              targetId={String(reporting)}
+              onClose={() => setReporting(null)}
+              onToast={onToast}
+            />
+          )}
         </View>
+      </ReactionTrayLayer>
+    );
+  }
+
+  return (
+    <Modal visible transparent animationType="none" onRequestClose={requestClose}>
+      <ReactionTrayLayer>
+        <Animated.View
+          pointerEvents={closing ? 'none' : 'auto'}
+          onLayout={onLayout}
+          style={[s.overlay, { opacity: shade.current, paddingBottom: pad }]}
+        >
+          <Pressable style={s.shade} onPress={requestClose} accessibilityLabel={t('close')} />
+          <Animated.View
+            style={[
+              s.sheet,
+              {
+                backgroundColor: theme.paper,
+                // The site's own sheet: full height of the band the keys leave, capped at
+                // 88% of it, so the grip and the close button stay under a thumb.
+                height: '88%',
+                opacity: rise.current,
+                // Only the way out travels: `commentSheetOut` pushes the panel down by its
+                // own height while the overlay fades. On the way in it does not move.
+                transform: [{ translateY: down.current.interpolate({ inputRange: [0, 1], outputRange: [0, Dimensions.get('screen').height] }) }],
+              },
+            ]}
+          >
+            <Pressable onPress={requestClose} accessibilityRole="button" accessibilityLabel={t('close')}>
+              <View style={[s.grip, { backgroundColor: theme.muted }]} />
+            </Pressable>
+            {heading}
+            {sortRow}
+            <ScrollView
+              ref={scroll}
+              style={s.list}
+              contentContainerStyle={s.listBody}
+              // `handled` lets the list claim a touch that is not on the field, and claiming
+              // it is how the field gets blurred: every hold on a Like, and every tap of a
+              // face already left on a comment, took the keys down before the tray could
+              // rise. `always` leaves the press with the row that was touched, which is what
+              // the site's own thread does with a caret already in the box.
+              keyboardShouldPersistTaps="always"
+              onScrollBeginDrag={() => { if (menu) setMenu(null); }}
+            >
+              {body}
+            </ScrollView>
+            {composer}
+          </Animated.View>
+        </Animated.View>
         {reporting !== null && (
           <ReportSheet
             targetType="comment"
@@ -751,63 +802,7 @@ export default function CommentSheet({
             onToast={onToast}
           />
         )}
-      </View>
-    );
-  }
-
-  return (
-    <Modal visible transparent animationType="none" onRequestClose={requestClose}>
-      <Animated.View
-        pointerEvents={closing ? 'none' : 'auto'}
-        onLayout={onLayout}
-        style={[s.overlay, { opacity: shade.current, paddingBottom: pad }]}
-      >
-        <Pressable style={s.shade} onPress={requestClose} accessibilityLabel={t('close')} />
-        <Animated.View
-          style={[
-            s.sheet,
-            {
-              backgroundColor: theme.paper,
-              // The site's own sheet: full height of the band the keys leave, capped at
-              // 88% of it, so the grip and the close button stay under a thumb.
-              height: '88%',
-              opacity: rise.current,
-              // Only the way out travels: `commentSheetOut` pushes the panel down by its
-              // own height while the overlay fades. On the way in it does not move.
-              transform: [{ translateY: down.current.interpolate({ inputRange: [0, 1], outputRange: [0, Dimensions.get('screen').height] }) }],
-            },
-          ]}
-        >
-          <Pressable onPress={requestClose} accessibilityRole="button" accessibilityLabel={t('close')}>
-            <View style={[s.grip, { backgroundColor: theme.muted }]} />
-          </Pressable>
-          {heading}
-          {sortRow}
-          <ScrollView
-            ref={scroll}
-            style={s.list}
-            contentContainerStyle={s.listBody}
-            // `handled` lets the list claim a touch that is not on the field, and claiming
-            // it is how the field gets blurred: every hold on a Like, and every tap of a
-            // face already left on a comment, took the keys down before the tray could
-            // rise. `always` leaves the press with the row that was touched, which is what
-            // the site's own thread does with a caret already in the box.
-            keyboardShouldPersistTaps="always"
-            onScrollBeginDrag={() => { if (menu) setMenu(null); }}
-          >
-            {body}
-          </ScrollView>
-          {composer}
-        </Animated.View>
-      </Animated.View>
-      {reporting !== null && (
-        <ReportSheet
-          targetType="comment"
-          targetId={String(reporting)}
-          onClose={() => setReporting(null)}
-          onToast={onToast}
-        />
-      )}
+      </ReactionTrayLayer>
     </Modal>
   );
 }

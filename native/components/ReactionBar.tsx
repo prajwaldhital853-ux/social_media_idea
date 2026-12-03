@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
   Easing,
   Modal,
   Pressable,
+  StyleProp,
   StyleSheet,
   Text,
   View,
+  ViewStyle,
 } from 'react-native';
 import { useApp } from '../lib/AppContext';
 import {
@@ -74,21 +76,27 @@ interface Props {
   lock?: { msg: string } | null;
   /** Where the lock's sentence is spoken. */
   onToast?: (message: string) => void;
-  /**
-   * The hold that raised the tray. A sheet with a compose field behind it wants the
-   * notice: the tray is a window of its own on Android, so the keys go down under it,
-   * and only the sheet knows whose seat to give them back to.
-   */
-  onHold?: () => void;
-  /**
-   * The tray going away, however it went: the sheet that lent it the hold answers for
-   * the keys the tray stood on, and it needs to hear about the way out the reader did
-   * not take.
-   */
-  onTrayClose?: () => void;
   onReact: (kind: ReactionKind) => void;
   onNeedSignIn: () => void;
 }
+
+/**
+ * A tray, asked for in window coordinates, with the five faces and the person who
+ * picked one. The same panel is painted inside the bar's own window or inside a sheet
+ * that hosts it, which is why everything it needs travels with it.
+ */
+type TraySpec = {
+  left: number;
+  top: number;
+  width: number;
+  dark: boolean;
+  kinds: ReactionKind[];
+  picked?: ReactionKind;
+  onPick: (kind: ReactionKind) => void;
+};
+
+type TrayHost = { show: (spec: TraySpec) => void; hide: () => void };
+const TrayLayer = createContext<TrayHost | null>(null);
 
 const TRAY_ITEM = 51;
 const TRAY_GAP = 2;
@@ -110,18 +118,17 @@ const ReactionBar = React.memo(function ReactionBar({
   signedIn,
   lock = null,
   onToast,
-  onHold,
-  onTrayClose,
   onReact,
   onNeedSignIn,
 }: Props) {
   const { theme, t } = useApp();
-  const [tray, setTray] = useState<{ left: number; top: number } | null>(null);
+  // A sheet that hosts a layer paints the tray there and keeps its keyboard standing;
+  // everywhere else the tray floats in a window of its own.
+  const host = useContext(TrayLayer);
+  const [tray, setTray] = useState<TraySpec | null>(null);
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const held = useRef(false);
-  const up = useRef(false);
   const punch = useRef(new Animated.Value(1)).current;
-  const trayRise = useRef(new Animated.Value(0)).current;
   const was = useRef<ReactionKind | undefined>(kind);
   const list = likeOnly ? REACTIONS.filter(r => r.kind === 'like') : REACTIONS;
   const trayWidth = list.length * (TRAY_ITEM + TRAY_GAP) - TRAY_GAP + 14;
@@ -150,7 +157,6 @@ const ReactionBar = React.memo(function ReactionBar({
   const open = useCallback(() => {
     if (lock) { onToast?.(lock.msg); return; }
     if (!signedIn || likeOnly || !box.current) return;
-    onHold?.();
     const screen = Dimensions.get('window');
     box.current.measureInWindow((x, y, _w, h) => {
       // The tray rides directly above the button it came from, and falls below it only
@@ -160,31 +166,24 @@ const ReactionBar = React.memo(function ReactionBar({
       const rawTop = y > 100 ? y - TRAY_HEIGHT - 4 : y + h + 8;
       const left = Math.max(8, Math.min(x - 8, screen.width - trayWidth - 8));
       const top = Math.max(8, Math.min(rawTop, screen.height - TRAY_HEIGHT - 14));
-      up.current = true;
-      setTray({ left, top });
+      const spec: TraySpec = {
+        left,
+        top,
+        width: trayWidth,
+        dark: rail,
+        kinds: list.map(r => r.kind),
+        picked: kind,
+        onPick: k => onReact(k),
+      };
+      // A sheet that hosts the tray in its own layer keeps the keys standing under it.
+      // Without a host the tray has to float over every card between it and the window,
+      // which only a window of its own can do.
+      if (host) { host.show(spec); return; }
+      setTray(spec);
     });
-  }, [signedIn, likeOnly, trayWidth, lock, onToast, onHold]);
+  }, [signedIn, likeOnly, trayWidth, lock, onToast, rail, list, kind, onReact, host]);
 
-  // The sheet that lent the hold its seat hears about the tray going away, whichever
-  // way it went: a reader who gave up on the tray still wants the keys back.
-  const close = () => {
-    if (!up.current) return;
-    up.current = false;
-    onTrayClose?.();
-    setTray(null);
-  };
-
-  // The tray itself arrives the way the site's does: faded up out of the button,
-  // a hair smaller than it settles at.
-  useEffect(() => {
-    if (!tray) { trayRise.setValue(0); return; }
-    Animated.timing(trayRise, {
-      toValue: 1,
-      duration: 180,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  }, [tray, trayRise]);
+  const close = () => setTray(null);
 
   // A plain like on the dark plate reads lifted toward the sky, and the other
   // four wear the pale rose the media page gives them.
@@ -269,34 +268,7 @@ const ReactionBar = React.memo(function ReactionBar({
         <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
           <View style={StyleSheet.absoluteFill}>
             <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
-            <Animated.View
-              style={[
-                s.tray,
-                {
-                  left: tray.left,
-                  top: tray.top,
-                  width: trayWidth,
-                  backgroundColor: rail ? '#15181E' : theme.paper,
-                  borderColor: rail ? 'rgba(255,255,255,.14)' : theme.line,
-                  opacity: trayRise,
-                  transform: [
-                    { translateY: trayRise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-                    { scale: trayRise.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
-                  ],
-                },
-              ]}
-            >
-              {list.map((r, i) => (
-                <TrayItem
-                  key={r.kind}
-                  index={i}
-                  kind={r.kind}
-                  picked={kind === r.kind}
-                  onDark={rail}
-                  onPick={() => { onReact(r.kind); close(); }}
-                />
-              ))}
-            </Animated.View>
+            <TrayPanel spec={tray} onClose={close} />
           </View>
         </Modal>
       )}
@@ -305,6 +277,94 @@ const ReactionBar = React.memo(function ReactionBar({
 });
 
 export default ReactionBar;
+
+/**
+ * The tray: the five faces, arriving the way the site's does. It carries its own
+ * position so it can be painted either in the bar's window or in a sheet's layer.
+ */
+function TrayPanel({ spec, onClose }: { spec: TraySpec; onClose: () => void }) {
+  const { theme } = useApp();
+  const rise = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(rise, {
+      toValue: 1,
+      duration: 180,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  }, [rise]);
+  return (
+    <Animated.View
+      style={[
+        s.tray,
+        {
+          left: spec.left,
+          top: spec.top,
+          width: spec.width,
+          backgroundColor: spec.dark ? '#15181E' : theme.paper,
+          borderColor: spec.dark ? 'rgba(255,255,255,.14)' : theme.line,
+          opacity: rise,
+          transform: [
+            { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+            { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+          ],
+        },
+      ]}
+    >
+      {spec.kinds.map((kind, i) => (
+        <TrayItem
+          key={kind}
+          index={i}
+          kind={kind}
+          picked={spec.picked === kind}
+          onDark={spec.dark}
+          onPick={() => { spec.onPick(kind); onClose(); }}
+        />
+      ))}
+    </Animated.View>
+  );
+}
+
+/**
+ * A surface a sheet hands to every reaction bar inside it, the site's portal onto the
+ * body. The tray a bar asks for is painted here instead of in a `Modal` of its own, and
+ * on Android that is the whole difference: a Modal is a second window, and the phone
+ * takes the keyboard down for it, so a reader choosing a face out of a half-written
+ * comment lost the keys they were typing with.
+ *
+ * The tray arrives in window coordinates, so the layer's own corner is measured and
+ * taken back out. A sheet that hosts this need not sit at that corner.
+ */
+export function ReactionTrayLayer({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const [tray, setTray] = useState<TraySpec | null>(null);
+  const surface = useRef<React.ComponentRef<typeof View> | null>(null);
+  const show = useCallback((spec: TraySpec) => {
+    const node = surface.current;
+    if (!node) { setTray(spec); return; }
+    node.measureInWindow((x, y) => setTray({ ...spec, left: spec.left - x, top: spec.top - y }));
+  }, []);
+  const hide = useCallback(() => setTray(null), []);
+  const host = useMemo(() => ({ show, hide }), [show, hide]);
+  return (
+    <TrayLayer.Provider value={host}>
+      <View ref={surface} style={style ? [s.layer, style] : s.layer} pointerEvents="box-none">
+        {children}
+        {tray && (
+          <>
+            <Pressable style={s.backdrop} onPress={hide} accessibilityLabel="Close" />
+            <TrayPanel spec={tray} onClose={hide} />
+          </>
+        )}
+      </View>
+    </TrayLayer.Provider>
+  );
+}
 
 function TrayItem({
   kind,
@@ -427,6 +487,9 @@ export function ReactionSummary({
 }
 
 const s = StyleSheet.create({
+  /** The sheet's own top layer: the whole surface, with the tray and its shade over it. */
+  layer: { flex: 1 },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   wrap: { alignItems: 'center', justifyContent: 'center' },
   summary: {
     flexDirection: 'row',
