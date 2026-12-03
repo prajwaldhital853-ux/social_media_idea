@@ -45,7 +45,10 @@ export default function WalletPromotionsPage() {
   const [packages, setPackages] = useState(SHIPPED_PACKAGES);
   const seat = String(me?.id ?? '');
   const all = promoRows();
-  const { limit, pending, hasMore, onScroll } = usePaged(seat, 'promos', all.length);
+  // A campaign card carries nineteen figures, so the page opens on five of them and the rest
+  // arrive as the reader travels, rather than the whole shelf being laid out before the
+  // screen is allowed to show anything.
+  const { limit, pending, hasMore, onScroll } = usePaged(seat, 'promos', all.length, 5);
   const promos = all.slice(0, limit);
 
   useEffect(() => {

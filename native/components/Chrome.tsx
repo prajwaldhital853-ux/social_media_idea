@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
   Easing,
@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
+import { useBadgeBeat, useChatStore } from '../lib/chatStore';
+import { useNewCount } from '../lib/newCount';
 import { useNotes } from '../lib/notifications';
 import Icon, { type IconName } from './Icon';
 
@@ -39,10 +41,12 @@ export function TopBar({
   onBell: () => void;
 }) {
   const { theme, mode, setMode, t } = useApp();
-  // The bell counts what the server says is waiting, not what one screen happens to
-  // hold, so it reads the shared store rather than a number the page handed it.
-  const { unread } = useNotes();
   const insets = useSafeAreaInsets();
+  // The bell reads the notification store, which knows the moment a read was asked
+  // for: a bar that waited on the badge beat would keep its number up for a quarter
+  // of a minute after the page had already been marked.
+  const { unread } = useNotes();
+  useBadgeBeat();
   return (
     <View
       style={[
@@ -135,18 +139,20 @@ const NAV_DARK = {
 export function BottomNav({
   active,
   onTab,
-  unreadMsg = 0,
-  feedNew = 0,
   onDark,
 }: {
   active: string;
   onTab: (key: string) => void;
-  unreadMsg?: number;
-  feedNew?: number;
   onDark?: boolean;
 }) {
   const { theme: base, t } = useApp();
-  const theme = onDark ? { ...base, ...NAV_DARK } : base;
+  // Both counters come out of the stores rather than the page's props: the tallies
+  // have to stay on the bar while the reader is anywhere else.
+  const unreadMsg = useChatStore().unread;
+  const feedNew = useNewCount('feed');
+  const reelsNew = useNewCount('reels');
+  useBadgeBeat();
+  const theme = useMemo(() => (onDark ? { ...base, ...NAV_DARK } : base), [base, onDark]);
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -161,7 +167,9 @@ export function BottomNav({
     >
       {TABS.map(tab => {
         const on = tab.key === active;
-        const fresh = tab.key === '/' && feedNew > 0 ? feedNew : 0;
+        const fresh = tab.key === '/' && feedNew > 0
+          ? feedNew
+          : tab.key === '/video' && reelsNew > 0 ? reelsNew : 0;
         const chat = tab.key === '/messages' ? unreadMsg : 0;
         return (
           <Pressable

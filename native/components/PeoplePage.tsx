@@ -441,8 +441,6 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => settle()} />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />

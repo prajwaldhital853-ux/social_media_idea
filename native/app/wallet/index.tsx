@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import WalletShell, { Empty, Figures, Section, Skels, StatusChip, useWalletToast } from '../../components/WalletShell';
+import PayCoins from '../../components/PayCoins';
 import { LedgerRows, ProofAskBanner, RequestRows } from '../../components/WalletLists';
 import { useApp } from '../../lib/AppContext';
 import { ago } from '../../lib/feed';
@@ -14,7 +15,8 @@ import {
  * is a summary of a page that holds the whole thing, so each stops at the newest five and
  * leaves "view all" as the only way onward. The four campaign figures answer for every
  * campaign the seat has, not the five on screen: a total that moved with the scroll would
- * sit a different number over the list it came from.
+ * sit a different number over the list it came from. Coins are bought on the website, so the
+ * plate that once held the bank and QR forms now holds the one door out.
  */
 
 const PREVIEW = 5;
@@ -50,29 +52,8 @@ export default function WalletPage() {
     <WalletShell active="overview" toast={toast} onToastClose={close}>
       <ProofAskBanner rows={asks} onOpen={(id) => nav(`/wallet/proof/${id}`)} />
 
-      <Section title={t('addCoins')} note={t('coinRate', { n: price })}>
-        <View style={s.choices}>
-          {[
-            { path: '/wallet/bank', head: t('bankTransfer'), sub: t('payBankSub') },
-            { path: '/wallet/qr', head: t('qrPay'), sub: t('payQrSub') },
-          ].map(choice => (
-            <Pressable
-              key={choice.path}
-              accessibilityRole="button"
-              accessibilityLabel={choice.head}
-              onPress={() => nav(choice.path)}
-              style={({ pressed }) => [s.choice, {
-                borderColor: theme.line, backgroundColor: theme.surface,
-              }, pressed ? { opacity: 0.9 } : null]}
-            >
-              <Text allowFontScaling={false} style={[s.choiceHead, { color: theme.ink }]}>{choice.head}</Text>
-              <Text allowFontScaling={false} style={[s.choiceSub, { color: theme.muted }]}>{choice.sub}</Text>
-              <Text allowFontScaling={false} style={[s.choiceGo, { color: theme.brand }]}>
-                {`${t('addCoins')} →`}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+      <Section title={t('payCoins')} note={t('coinRate', { n: price })}>
+        <PayCoins onToast={say} />
       </Section>
 
       <Section
@@ -132,14 +113,6 @@ export default function WalletPage() {
 }
 
 const s = StyleSheet.create({
-  // .wallet-choices at <=768px: the two doors stack, since there is no room beside them.
-  choices: { gap: 10 },
-  choice: { borderWidth: 1, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 13, gap: 4 },
-  choiceHead: { fontSize: 14, fontWeight: '700' },
-  choiceSub: { fontSize: 12.5, lineHeight: 18 },
-  // .wallet-choice-go
-  choiceGo: { fontSize: 12.5, fontWeight: '700', marginTop: 2 },
-
   entry: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1 },
   entryMain: { flex: 1, gap: 2, minWidth: 0 },
   entryTitle: { fontSize: 13.5, fontWeight: '600' },

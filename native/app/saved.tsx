@@ -429,8 +429,6 @@ export default function SavedScreen() {
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
       <MenuSheet
         open={drawer}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ApiError, api, mediaUrl } from './api';
+import { absorbPromos, patchPromoRow } from './promos';
 
 /**
  * The wallet's own rows, kept in one place the way the site keeps them in its store.
@@ -341,6 +342,10 @@ async function walk(which: Which, seatId: string, deeper: boolean): Promise<void
       loading: false,
       error: null,
     });
+    // The campaign list is also what the post menu reads before it offers a door, so a
+    // complete page answers both shelves at once. Only a complete one: a partial page would
+    // drop a held campaign and hand the reader an Edit button the server then refuses.
+    if (which === 'promos' && !page?.next_cursor) absorbPromos(page?.results || []);
   } catch (err) {
     const before = shelfOf(which);
     setShelf(which, {
@@ -403,9 +408,16 @@ interface ScrollEvent {
  * reader has seen all of them does the next page get asked for. A list that grows while the
  * reader is halfway down keeps its place, because the window is a count and not a slice of
  * the server's page.
+ *
+ * `pending` answers "is this list still filling in", which covers both halves of the wait:
+ * the rows on hand being revealed and the next page being on the wire. A foot that stops
+ * breathing the moment the reveal ends reads as a finished list while the door is still
+ * thinking. `initial` is how many the screen paints before it grows, so a heavy list (the
+ * campaign cards each carry nineteen figures) costs less to open.
  */
-export function usePaged(seatId: string, which: Which, count: number) {
-  const [limit, setLimit] = useState(WINDOW);
+export function usePaged(seatId: string, which: Which, count: number, initial = WINDOW) {
+  useWallet();
+  const [limit, setLimit] = useState(initial);
   const [pending, setPending] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -416,7 +428,7 @@ export function usePaged(seatId: string, which: Which, count: number) {
   useEffect(() => stop, [stop]);
 
   const reveal = useCallback(() => {
-    if (!seatId || pending) return;
+    if (!seatId || pending || isReading(which)) return;
     if (limit < count) {
       setPending(true);
       timer.current = setTimeout(() => {
@@ -434,18 +446,12 @@ export function usePaged(seatId: string, which: Which, count: number) {
     if (contentSize.height - contentOffset.y - layoutMeasurement.height < 600) reveal();
   }, [reveal]);
 
-  return { limit, pending, hasMore: hasMore(which), onScroll };
-}
-
-/** A purchase the member just filed goes at the head, as the site pushes it there. */
-export function rememberAsk(row: Ask): void {
-  asks = {
-    ...asks,
-    rows: [row, ...asks.rows.filter(r => r.id !== row.id)],
-    loaded: true,
-    error: null,
+  return {
+    limit,
+    pending: pending || isReading(which),
+    hasMore: hasMore(which),
+    onScroll,
   };
-  wake();
 }
 
 /** The answer the desk gave about one row, folded in without waiting for a re-read. */
@@ -463,6 +469,9 @@ export function settlePromo(row: Promo): void {
     loaded: true,
     error: null,
   };
+  // The post menu reads the same campaign off its own shelf, so an act taken here has to
+  // move there too: an ended run leaves the card free to edit and to be bought again.
+  patchPromoRow(row.id, row.status);
   wake();
 }
 

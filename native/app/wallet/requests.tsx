@@ -27,8 +27,8 @@ export default function WalletRequestsPage() {
     <WalletShell active="requests" toast={toast} onToastClose={close} onScroll={onScroll}>
       <Section
         title={t('requests')}
-        note={t('addCoins')}
-        onNote={() => router.push('/wallet/bank')}
+        note={t('payCoins')}
+        onNote={() => router.push('/wallet/pay')}
       >
         <Text allowFontScaling={false} style={[s.hint, { color: theme.muted }]}>
           {waiting > 0 ? t('coinWaitingNext', { n: waiting }) : t('bankHint')}

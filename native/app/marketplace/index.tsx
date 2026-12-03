@@ -592,8 +592,6 @@ export default function MarketplaceScreen() {
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           if (key !== '/marketplace') openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
 
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => { gen.current += 1; void ask(atRef.current, split(atRef.current, false), null); }} />

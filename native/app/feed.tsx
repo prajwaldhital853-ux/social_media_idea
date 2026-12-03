@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent,
   Pressable, RefreshControl, StyleSheet, Text, View,
@@ -18,7 +18,8 @@ import { API_BASE, ApiError, api, type Page, type Query } from '../lib/api';
 import { mapPost, type Post } from '../lib/feed';
 import { readSaves } from '../lib/graph';
 import { takePostDraft } from '../lib/draftMedia';
-import { pullBadge, startChat, useChatStore } from '../lib/chatStore';
+import { pullBadge, startChat } from '../lib/chatStore';
+import { bumpNew, clearNew } from '../lib/newCount';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -43,6 +44,8 @@ interface List {
 }
 
 const EMPTY: List = { rows: [], cursor: null, done: false, head: 0, deep: false };
+
+const rowKey = (item: Post): string => String(item.id);
 
 /** Moderation can take a row down after the page carrying it was written. */
 const live = (row: Record<string, unknown>): boolean =>
@@ -148,15 +151,11 @@ export default function FeedScreen() {
     if (params.flashed) showToast(String(params.flashed));
   }, [params.flashed, showToast]);
 
-  // The app has no live wire for the messenger, so the tab's count is asked for on a
-  // beat, the way the site's own bell reads it. A fresh seat owns a fresh count.
-  const chat = useChatStore();
+  // A fresh seat owns a fresh count; the beat the badges run on belongs to the chrome.
   useEffect(() => {
-    if (!me) return undefined;
+    if (!me) return;
     startChat(String(me.id));
     void pullBadge();
-    const id = setInterval(() => void pullBadge(), 15000);
-    return () => clearInterval(id);
   }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openWeb = useCallback((path: string) => {
@@ -191,6 +190,12 @@ export default function FeedScreen() {
         head: fresh.length,
         deep: rewrite ? false : before.deep,
       });
+      // A quiet re-read finds rows this reader has never seen. Away from the top they
+      // are news; a pull-and-rewrite is an explicit looking, so it never counts.
+      if (!rewrite && lastY.current > 24) {
+        const seen = new Set(before.rows.map(p => p.id));
+        bumpNew('feed', fresh.reduce((n, p) => (seen.has(p.id) ? n : n + 1), 0));
+      }
       setError('');
       if (want === 'following' && !fresh.length && me?.username) {
         api.get<Record<string, unknown>>(`/api/profiles/${me.username}/`)
@@ -263,6 +268,8 @@ export default function FeedScreen() {
     }
     if (Date.now() - pulledAt.current < 1500) return;
     flat.current?.scrollToOffset({ offset: 0, animated: false });
+    lastY.current = 0;
+    clearNew('feed');
     void pull(false);
   }, [pull, showToast]));
 
@@ -275,6 +282,8 @@ export default function FeedScreen() {
   useEffect(() => {
     if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
     flat.current?.scrollToOffset({ offset: 0, animated: false });
+    lastY.current = 0;
+    clearNew('feed');
     void pull(false);
   }, [wokeAt, pull]);
 
@@ -296,8 +305,13 @@ export default function FeedScreen() {
     setLifted(y > 24);
     // The Post button thins going down and opens again going up, and it only ever
     // answers a real move of six points or more.
-    if (y < 24) setCompact(false);
-    else if (Math.abs(y - lastY.current) >= 6) {
+    if (y < 24) {
+      setCompact(false);
+      // At the top the newest rows are on screen, so the tally is spent — and the
+      // recorded position has to say so, or the next re-read calls them news.
+      lastY.current = y;
+      clearNew('feed');
+    } else if (Math.abs(y - lastY.current) >= 6) {
       setCompact(y > lastY.current);
       lastY.current = y;
     }
@@ -337,7 +351,9 @@ export default function FeedScreen() {
   const rowFor = useCallback(({ item }: { item: Post }) => (
     <PostCard post={item} onToast={showToast} onNeedSignIn={signIn} onBlock={dropAuthor} onDeleted={forget} />
   ), [showToast, signIn, dropAuthor, forget]);
-  const rows = list.rows.slice(0, limit);
+  // A stable slice: FlatList compares its data by identity, and a fresh array every
+  // render hands every row to a new props object.
+  const rows = useMemo(() => list.rows.slice(0, limit), [list.rows, limit]);
   const fillingList = filling && rows.length === 0;
   const hasMore = limit < list.rows.length || !list.done;
 
@@ -411,7 +427,7 @@ export default function FeedScreen() {
       <FlatList
         ref={flat}
         data={rows}
-        keyExtractor={(item) => String(item.id)}
+        keyExtractor={rowKey}
         renderItem={rowFor}
         contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }]}
         // A modal above this list is still a React child of it, so Android's default
@@ -453,8 +469,6 @@ export default function FeedScreen() {
           if (key === '/marketplace') { router.push('/marketplace'); return; }
           if (key !== '/') openWeb(key);
         }}
-        unreadMsg={chat.unread}
-        feedNew={0}
       />
       <MenuSheet
         open={drawer}

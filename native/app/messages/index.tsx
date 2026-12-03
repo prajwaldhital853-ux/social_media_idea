@@ -39,13 +39,11 @@ export default function MessagesInbox() {
     void loadInbox(meId);
   }, [meId]);
 
-  // The app has no live wire the way the site does, so the badge is the one thing
-  // asked for on a beat: a number that grew pulls the rows the list has never seen.
+  // The badge is asked for once here; the beat it keeps itself fresh on belongs to
+  // the chrome, which is mounted on every screen that wears one.
   useEffect(() => {
-    if (!meId) return undefined;
+    if (!meId) return;
     void pullBadge();
-    const id = setInterval(() => void pullBadge(), 15000);
-    return () => clearInterval(id);
   }, [meId]);
 
   const { rows, paging } = store.inbox;
@@ -242,8 +240,6 @@ export default function MessagesInbox() {
             if (key === '/marketplace') { router.push('/marketplace'); return; }
             if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); }
           }}
-          unreadMsg={store.unread}
-          feedNew={0}
         />
       </SafeAreaView>
 

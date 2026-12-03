@@ -29,7 +29,7 @@ interface Props {
 export default function RefundForm({ request, onClose, onToast }: Props) {
   const { me, theme, t } = useApp();
   const insets = useSafeAreaInsets();
-  const { pad, onLayout } = useKeyboardBand();
+  const { pad, foot, onLayout } = useKeyboardBand();
   const [shot, setShot] = useState('');
   const [reference, setReference] = useState(request.reference || '');
   const [reason, setReason] = useState('');
@@ -99,7 +99,10 @@ export default function RefundForm({ request, onClose, onToast }: Props) {
         onLayout={onLayout}
         style={[s.overlay, {
           opacity: rise, backgroundColor: 'rgba(15,20,25,0.4)',
-          paddingBottom: Math.max(pad, insets.bottom),
+          // The band, not the whole keyboard: a window that already gave up room for the keys
+          // reports that room as its gap, and lifting by the key height again is what parked
+          // the sheet a hand's width above them.
+          paddingBottom: pad + foot,
         }]}
       >
         <Pressable style={s.shade} onPress={onClose} accessibilityLabel={t('close')} />
@@ -222,7 +225,7 @@ export default function RefundForm({ request, onClose, onToast }: Props) {
         {!!ask && (
           <ConfirmBar
             text={ask}
-            floor={Math.max(pad, insets.bottom) + 12}
+            floor={pad + foot + 12}
             onCancel={() => setAsk(null)}
             onYes={() => void send()}
           />

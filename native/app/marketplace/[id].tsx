@@ -744,8 +744,6 @@ export default function ListingDetailScreen() {
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
 
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => pull()} />

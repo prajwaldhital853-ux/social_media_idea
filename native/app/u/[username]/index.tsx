@@ -545,8 +545,6 @@ export default function ProfileScreen() {
             if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
             openWeb(key);
           }}
-          unreadMsg={0}
-          feedNew={0}
         />
         <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => loadPerson(true)} />
         <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
@@ -1123,8 +1121,6 @@ export default function ProfileScreen() {
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
       <MenuSheet open={drawer} onClose={() => setDrawer(false)} onToast={showToast} onSignedOut={() => loadPerson(true)} />
       <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />

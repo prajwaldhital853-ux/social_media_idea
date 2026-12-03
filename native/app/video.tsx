@@ -24,6 +24,7 @@ import {
   askGraph, cellFor, flipSave, isSaved, readSaves, setGraph, tapFollow, tapUnfollow, useGraph,
 } from '../lib/graph';
 import { useShare } from '../lib/ShareHost';
+import { bumpNew, clearNew } from '../lib/newCount';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -314,11 +315,21 @@ export default function ReelsScreen() {
       const fresh = (page.results || [])
         .filter(row => row.status !== 'hidden' && row.status !== 'removed')
         .map(mapPost);
+      const before = rowsRef.current;
       setRows(fresh);
       setCursor(page.next_cursor || null);
       setDone(page.has_more === false);
       setError('');
       setLoaded(true);
+      // A shelf the reader is halfway down keeps its place through a re-read, so the
+      // clips above them are ones they have not met. At the head there is nothing to
+      // save up: what landed is what they are watching.
+      if (before.length && indexRef.current > 0) {
+        const seen = new Set(before.map(p => p.id));
+        bumpNew('reels', fresh.reduce((n, p) => (seen.has(p.id) ? n : n + 1), 0));
+      } else {
+        clearNew('reels');
+      }
     } catch (err) {
       if (mine !== gen.current) return;
       setError(err instanceof ApiError ? err.detail : t('listFailed'));
@@ -397,6 +408,9 @@ export default function ReelsScreen() {
       setIndex(i);
       setComments(false);
       setMenuFor(null);
+      // The head of the shelf is the newest clip, so the tally is spent the moment it
+      // is on screen.
+      if (i === 0) clearNew('reels');
     }
     // Two slides of runway: the next page is already in flight before the reader
     // reaches the end of the one on screen.
@@ -796,8 +810,6 @@ export default function ReelsScreen() {
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
 
       {comments && current && (

@@ -7,6 +7,7 @@ import Icon from './Icon';
 import SelectField from './SelectField';
 import CityField from './CityField';
 import ConfirmBar from './ConfirmBar';
+import { ModalToast, useModalToast } from './ModalToast';
 import { useApp } from '../lib/AppContext';
 import { ApiError } from '../lib/api';
 import { findCity } from '../lib/cities';
@@ -44,7 +45,8 @@ interface Props {
 export default function PromotionEditor({ promo, onClose, onToast }: Props) {
   const { theme, t } = useApp();
   const insets = useSafeAreaInsets();
-  const { pad, onLayout } = useKeyboardBand();
+  const { pad, foot, onLayout } = useKeyboardBand();
+  const modal = useModalToast();
   const [packages, setPackages] = useState(SHIPPED_PACKAGES);
   const [categories, setCategories] = useState(CATEGORIES);
   const [category, setCategory] = useState(
@@ -110,7 +112,7 @@ export default function PromotionEditor({ promo, onClose, onToast }: Props) {
       onToast(t('promoUpdated'));
       onClose();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.detail : 'The promotion could not be saved.');
+      modal.say(err instanceof ApiError ? err.detail : 'The promotion could not be saved.');
     } finally {
       setBusy(false);
     }
@@ -298,11 +300,12 @@ export default function PromotionEditor({ promo, onClose, onToast }: Props) {
         {!!ask && (
           <ConfirmBar
             text={t('saveAudienceConfirm')}
-            floor={Math.max(pad, insets.bottom) + 12}
+            floor={pad + foot + 12}
             onCancel={() => setAsk(null)}
             onYes={() => { const pair = ask; setAsk(null); void send(pair.lo, pair.hi); }}
           />
         )}
+        <ModalToast message={modal.message} onClose={modal.close} />
       </Animated.View>
     </Modal>
   );
