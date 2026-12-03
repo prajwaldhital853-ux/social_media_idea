@@ -74,6 +74,18 @@ interface Props {
   lock?: { msg: string } | null;
   /** Where the lock's sentence is spoken. */
   onToast?: (message: string) => void;
+  /**
+   * The hold that raised the tray. A sheet with a compose field behind it wants the
+   * notice: the tray is a window of its own on Android, so the keys go down under it,
+   * and only the sheet knows whose seat to give them back to.
+   */
+  onHold?: () => void;
+  /**
+   * The tray going away, however it went: the sheet that lent it the hold answers for
+   * the keys the tray stood on, and it needs to hear about the way out the reader did
+   * not take.
+   */
+  onTrayClose?: () => void;
   onReact: (kind: ReactionKind) => void;
   onNeedSignIn: () => void;
 }
@@ -98,6 +110,8 @@ const ReactionBar = React.memo(function ReactionBar({
   signedIn,
   lock = null,
   onToast,
+  onHold,
+  onTrayClose,
   onReact,
   onNeedSignIn,
 }: Props) {
@@ -105,6 +119,7 @@ const ReactionBar = React.memo(function ReactionBar({
   const [tray, setTray] = useState<{ left: number; top: number } | null>(null);
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const held = useRef(false);
+  const up = useRef(false);
   const punch = useRef(new Animated.Value(1)).current;
   const trayRise = useRef(new Animated.Value(0)).current;
   const was = useRef<ReactionKind | undefined>(kind);
@@ -135,6 +150,7 @@ const ReactionBar = React.memo(function ReactionBar({
   const open = useCallback(() => {
     if (lock) { onToast?.(lock.msg); return; }
     if (!signedIn || likeOnly || !box.current) return;
+    onHold?.();
     const screen = Dimensions.get('window');
     box.current.measureInWindow((x, y, _w, h) => {
       // The tray rides directly above the button it came from, and falls below it only
@@ -144,11 +160,19 @@ const ReactionBar = React.memo(function ReactionBar({
       const rawTop = y > 100 ? y - TRAY_HEIGHT - 4 : y + h + 8;
       const left = Math.max(8, Math.min(x - 8, screen.width - trayWidth - 8));
       const top = Math.max(8, Math.min(rawTop, screen.height - TRAY_HEIGHT - 14));
+      up.current = true;
       setTray({ left, top });
     });
-  }, [signedIn, likeOnly, trayWidth, lock, onToast]);
+  }, [signedIn, likeOnly, trayWidth, lock, onToast, onHold]);
 
-  const close = () => setTray(null);
+  // The sheet that lent the hold its seat hears about the tray going away, whichever
+  // way it went: a reader who gave up on the tray still wants the keys back.
+  const close = () => {
+    if (!up.current) return;
+    up.current = false;
+    onTrayClose?.();
+    setTray(null);
+  };
 
   // The tray itself arrives the way the site's does: faded up out of the button,
   // a hair smaller than it settles at.

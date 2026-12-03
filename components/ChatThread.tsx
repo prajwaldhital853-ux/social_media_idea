@@ -585,7 +585,11 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   // A thumb that drifts is scrolling or swiping rather than holding, which is how the
   // post card's own trigger reads the same travel.
   const holdMove = (event: React.PointerEvent) => {
-    if (hold.current.at && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > 10) holdOff();
+    if (!hold.current.at) return;
+    // The same tolerance the post card's hold needs: a thumb rests on a bubble it means
+    // to hold while it drifts a centimetre, and a mouse that travels is aiming elsewhere.
+    const give = event.pointerType === 'mouse' ? 10 : 26;
+    if (Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > give) holdOff();
   };
   // Android's long press ends in the browser's own menu, offering to copy words the
   // reader was holding to react to. On a coarse pointer the bubble's hold owns that

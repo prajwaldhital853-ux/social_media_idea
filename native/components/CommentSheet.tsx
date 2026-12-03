@@ -166,6 +166,9 @@ export default function CommentSheet({
   const [bar, setBar] = useState(84);
   const onBar = useCallback((e: LayoutChangeEvent) => setBar(Math.round(e.nativeEvent.layout.height)), []);
   const box = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  // Whether a hold on a Like found the keys already up. The tray is a window of its own
+  // on Android and takes them down with it, so this is the only record of who had them.
+  const traySeat = useRef(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
   const live = useRef(true);
@@ -435,6 +438,14 @@ export default function CommentSheet({
               signedIn={!!me}
               lock={off}
               onToast={onToast}
+              onHold={() => { traySeat.current = true; }}
+              onTrayClose={() => {
+                if (!traySeat.current) return;
+                traySeat.current = false;
+                // Long enough for the tray's own window to be gone, or the field takes
+                // the seat back into a screen the keys are still being pulled down from.
+                setTimeout(() => box.current?.focus(), 260);
+              }}
               onNeedSignIn={() => onToast(t('needLogin'))}
               onReact={kind => void reactTo(c, kind)}
             />
@@ -717,7 +728,7 @@ export default function CommentSheet({
           ref={scroll}
           style={s.list}
           contentContainerStyle={[s.pageList, { paddingBottom: bar + pad }]}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
           onScrollBeginDrag={() => { if (menu) setMenu(null); }}
         >
           {threadHeader}
@@ -776,7 +787,12 @@ export default function CommentSheet({
             ref={scroll}
             style={s.list}
             contentContainerStyle={s.listBody}
-            keyboardShouldPersistTaps="handled"
+            // `handled` lets the list claim a touch that is not on the field, and claiming
+            // it is how the field gets blurred: every hold on a Like, and every tap of a
+            // face already left on a comment, took the keys down before the tray could
+            // rise. `always` leaves the press with the row that was touched, which is what
+            // the site's own thread does with a caret already in the box.
+            keyboardShouldPersistTaps="always"
             onScrollBeginDrag={() => { if (menu) setMenu(null); }}
           >
             {body}
