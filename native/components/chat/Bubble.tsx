@@ -53,8 +53,11 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact 
   const pan = useRef(
     PanResponder.create({
       // Only a sideways drag claims the bubble, so a tap and a scroll stay themselves.
+      // Eight pixels is well inside what a thumb does while it rests on a bubble to be
+      // held, and the claim cancelled the hold it was sitting under; sixteen is a drag
+      // and a release still needs twenty-eight to mean a reply.
       onMoveShouldSetPanResponderCapture: (_e, g) =>
-        Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => { moved.current = { dx: 0, dy: 0 }; },
       onPanResponderMove: (_e, g) => {
@@ -116,33 +119,41 @@ export default function ChatBubble({ row, meId, other, onReply, onMenu, onReact 
               </Text>
             </View>
           )}
-          {row.deleted
-            ? (
-              <Text allowFontScaling={false} style={[styles.text, { color: mine ? '#FFFFFF' : theme.muted }]}>
-                {t('messageDeleted')}
-              </Text>
-            )
-            : (
-              <Text
-                allowFontScaling={false}
-                onLongPress={() => onMenu(row, mark.current)}
-                style={[styles.text, { color: on }]}
-              >
-                {textParts(row.text).map((part, i) => (
-                  part.url
-                    ? (
-                      <Text
-                        key={i}
-                        style={{ textDecorationLine: 'underline', color: mine ? '#FFFFFF' : theme.brand }}
-                        onPress={() => void Linking.openURL(part.part)}
-                      >
-                        {part.part.replace(/^https?:\/\//, '')}
-                      </Text>
-                    )
-                    : <Text key={i}>{part.part}</Text>
-                ))}
-              </Text>
-            )}
+          {/* The hold belongs to the whole bubble and not to the glyphs: a finger that
+              slides a few millimetres off the end of a short sentence used to lose the
+              press it had already earned, which is why the menu came up sometimes and not
+              others. The retention band gives the thumb room to rest, and the delay is the
+              site's own 400ms rather than the platform's 500. */}
+          <Pressable
+            delayLongPress={400}
+            disabled={row.deleted}
+            onLongPress={() => onMenu(row, mark.current)}
+            pressRetentionOffset={{ top: 26, bottom: 26, left: 26, right: 26 }}
+          >
+            {row.deleted
+              ? (
+                <Text allowFontScaling={false} style={[styles.text, { color: mine ? '#FFFFFF' : theme.muted }]}>
+                  {t('messageDeleted')}
+                </Text>
+              )
+              : (
+                <Text allowFontScaling={false} style={[styles.text, { color: on }]}>
+                  {textParts(row.text).map((part, i) => (
+                    part.url
+                      ? (
+                        <Text
+                          key={i}
+                          style={{ textDecorationLine: 'underline', color: mine ? '#FFFFFF' : theme.brand }}
+                          onPress={() => void Linking.openURL(part.part)}
+                        >
+                          {part.part.replace(/^https?:\/\//, '')}
+                        </Text>
+                      )
+                      : <Text key={i}>{part.part}</Text>
+                  ))}
+                </Text>
+              )}
+          </Pressable>
           {shared && <ChatShareCard target={shared} mine={mine} />}
           <View style={styles.meta}>
             {!!row.edited && <Text allowFontScaling={false} style={[styles.edited, { color: on }]}>{t('edited')}</Text>}
