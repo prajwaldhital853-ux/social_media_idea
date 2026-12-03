@@ -74,6 +74,7 @@ export default function ChatScreen() {
   const list = useRef<ScrollView | null>(null);
   const field = useRef<TextInput | null>(null);
   const atFoot = useRef(true);
+  const beat = useRef<ReturnType<typeof setInterval> | null>(null);
   const paged = useRef(false);
   const wire = useRef<WebSocket | null>(null);
   const typed = useRef(0);
@@ -194,11 +195,48 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!atFoot.current) return undefined;
     const id = setTimeout(
-      () => list.current?.scrollToEnd({ animated: false }),
+      () => { if (atFoot.current) pin(); },
       Platform.OS === 'ios' ? 260 : 120,
     );
     return () => clearTimeout(id);
-  }, [keys, seat]);
+  }, [keys, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Walk the column back to its foot, and keep walking for a few frames. The phone
+   * answers with a content size before the new bubble is laid out inside it, and the
+   * anchor `maintainVisibleContentPosition` holds for older history pulls the offset
+   * back up behind that: one call is what lets a thread open in the middle of itself
+   * and leaves the line just sent standing under the composer. A reader who drags away
+   * mid-beat is left where they put themselves, because the beat reads the same foot
+   * the column does.
+   */
+  const pin = () => {
+    atFoot.current = true;
+    if (beat.current) clearInterval(beat.current);
+    let n = 0;
+    beat.current = setInterval(() => {
+      if (!atFoot.current || ++n > 6) {
+        if (beat.current) clearInterval(beat.current);
+        beat.current = null;
+        return;
+      }
+      list.current?.scrollToEnd({ animated: false });
+    }, 70);
+  };
+
+  useEffect(() => () => {
+    if (beat.current) clearInterval(beat.current);
+  }, []);
+
+  // A thread is opened at its newest line, the way the site's column lands. The page
+  // arrives after the first paint, so the foot is chased once the rows are drawn rather
+  // than trusting the one content-size answer the column gives on the way in.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current || !paging?.loaded || !rows.length) return;
+    landed.current = true;
+    pin();
+  }, [paging?.loaded, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The column is held by the distance between the reader and its foot, not by the
   // row that happens to be newest: inside FOOT_PIN the thread follows new messages
@@ -207,7 +245,7 @@ export default function ChatScreen() {
     // A page of older history lands above the foot and must not drag the reader down
     // with it; `maintainVisibleContentPosition` keeps that row on screen instead.
     if (paged.current) { paged.current = false; return; }
-    if (atFoot.current) list.current?.scrollToEnd({ animated: false });
+    if (atFoot.current) pin();
   };
 
   const submit = async () => {
@@ -217,7 +255,8 @@ export default function ChatScreen() {
       setText('');
       setReplyTo(null);
       setEmojiOpen(false);
-      atFoot.current = true;
+      // The writer's own line belongs on the last row, above the keys that sent it.
+      pin();
       // The field keeps the seat: a reader answering twice should not raise the
       // keyboard a second time.
       setTimeout(() => field.current?.focus(), 60);
@@ -461,7 +500,13 @@ export default function ChatScreen() {
               maxLength={WORD_CHARS}
               autoCapitalize="sentences"
               autoCorrect
-              submitBehavior="newline"
+              // The return key sends here. The site leaves that key as a line break on a
+              // touch screen and puts the sending in its arrow button; on the phone the
+              // key is the one already under the thumb at the end of a sentence, so it
+              // answers for the send and the arrow beside it does the same.
+              submitBehavior="submit"
+              returnKeyType="send"
+              onSubmitEditing={() => void submit()}
               style={[styles.input, { color: theme.ink, backgroundColor: theme.surface }]}
             />
             {!chatOff && (
