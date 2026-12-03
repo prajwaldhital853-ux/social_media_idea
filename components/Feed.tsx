@@ -63,6 +63,22 @@ export default function Feed() {
     if (serverMode) void feed.reload();
   });
 
+  // A horizontal swipe on the feed switches between For You and Following.
+  // The threshold is high enough that vertical scrolling never trips it.
+  const touchX = useRef(0);
+  const touchY = useRef(0);
+  const onTouchStart = (e: React.TouchEvent) => {
+    touchX.current = e.touches[0].clientX;
+    touchY.current = e.touches[0].clientY;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const dx = e.changedTouches[0].clientX - touchX.current;
+    const dy = e.changedTouches[0].clientY - touchY.current;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    if (dx < 0 && tab === 'foryou') setFeedTab('following');
+    else if (dx > 0 && tab === 'following') setFeedTab('foryou');
+  };
+
   // A refresh is a rewrite of the whole page, not a top-up: the reader is lifted
   // to the top, the rows they were looking at are traded for the skeleton, and
   // what appears underneath is the newest page. The shell's pull-to-refresh asks
@@ -77,7 +93,7 @@ export default function Feed() {
   );
 
   return (
-    <>
+    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <header className={`header home-header ${lifted ? 'lifted' : ''}`}>
         <div className="tabs" role="tablist" aria-label="Feed">
           <button type="button" role="tab" aria-selected={tab === 'foryou'} className={`tab ${tab === 'foryou' ? 'active' : ''}`} onClick={() => setFeedTab('foryou')}>{t('forYou')}</button>
@@ -106,6 +122,6 @@ export default function Feed() {
       })}
       {pending && hasMore && !filling && skeleton}
       {hasMore && <div ref={sentinel} className="feed-sentinel" aria-hidden="true" />}
-    </>
+    </div>
   );
 }
