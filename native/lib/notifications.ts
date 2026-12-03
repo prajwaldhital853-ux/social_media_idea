@@ -53,6 +53,9 @@ export type Landing =
   | { app: 'post'; id: string }
   | { app: 'listing'; id: string }
   | { app: 'profile'; handle: string }
+  | { app: 'wallet' }
+  | { app: 'walletProof'; id: string }
+  | { app: 'walletPromotions' }
   | { web: string };
 
 interface Snapshot {
@@ -99,10 +102,14 @@ function landingOf(kind: NoteKind, target: string, targetId: string, handle: str
   if (target === 'post') return { app: 'post', id: targetId };
   if (target === 'listing') return { app: 'listing', id: targetId };
   if (target === 'user') return handle ? { app: 'profile', handle } : { app: 'inbox' };
-  if (target === 'coin_proof') return { web: `/wallet/proof/${targetId}` };
+  // The three money rows have real pages in this app now, so they land there the way
+  // the site lands them. A request for proof is a question about one open purchase.
+  if (target === 'coin_proof') return { app: 'walletProof', id: targetId };
+  // The member answered the ask, and the proof sits in the console queue rather than
+  // on any member screen, so this one still belongs to the site.
   if (target === 'coin_request') return { web: '/admin' };
-  if (target === 'wallet') return { web: '/wallet' };
-  if (target === 'promotion') return { web: '/wallet/promotions' };
+  if (target === 'wallet') return { app: 'wallet' };
+  if (target === 'promotion') return { app: 'walletPromotions' };
   return undefined;
 }
 
@@ -202,7 +209,7 @@ export async function markAllRead(): Promise<boolean> {
 export async function markRead(id: number): Promise<void> {
   if (!id) return;
   const row = snap.rows.find(r => r.id === id);
-  if (row?.read) return;
+  if (!row || row.read) return;
   const wasUnread = snap.unread;
   quietUntil = Date.now() + 4000;
   emit({

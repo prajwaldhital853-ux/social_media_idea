@@ -135,14 +135,14 @@ const NAV_DARK = {
 export function BottomNav({
   active,
   onTab,
-  unreadMsg,
-  feedNew,
+  unreadMsg = 0,
+  feedNew = 0,
   onDark,
 }: {
   active: string;
   onTab: (key: string) => void;
-  unreadMsg: number;
-  feedNew: number;
+  unreadMsg?: number;
+  feedNew?: number;
   onDark?: boolean;
 }) {
   const { theme: base, t } = useApp();

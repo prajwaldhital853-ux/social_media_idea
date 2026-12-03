@@ -77,8 +77,8 @@ export default function NotificationsScreen() {
   }, [showToast, t]);
 
   const read = useCallback(() => {
-    void markAllRead().then((ok) => { if (!ok) showToast('Notifications are still unread.'); });
-  }, [showToast]);
+    void markAllRead().then((ok) => { if (!ok) showToast(t('markReadFailed')); });
+  }, [showToast, t]);
 
   const reRead = useCallback((pulling: boolean) => {
     if (!me) return;
@@ -142,8 +142,8 @@ export default function NotificationsScreen() {
    * by its own height instead. Grown past the viewport it is the thumb's business
    * again; without that test the page would walk every row the server has.
    */
-  const onContentSize = useCallback((e: { nativeEvent: { contentSize: { height: number } } }) => {
-    if (e.nativeEvent.contentSize.height < viewport.current) step();
+  const onContentSize = useCallback((_w: number, height: number) => {
+    if (height < viewport.current) step();
   }, [step]);
 
   const open = useCallback((note: Note) => {
@@ -155,6 +155,9 @@ export default function NotificationsScreen() {
     if (to.app === 'post') { router.push(`/post/${to.id}`); return; }
     if (to.app === 'listing') { router.push(`/marketplace/${to.id}`); return; }
     if (to.app === 'profile') { router.push(`/u/${to.handle}`); return; }
+    if (to.app === 'wallet') { router.push('/wallet'); return; }
+    if (to.app === 'walletProof') { router.push(`/wallet/proof/${to.id}`); return; }
+    if (to.app === 'walletPromotions') { router.push('/wallet/promotions'); return; }
     router.push('/messages');
   }, [openWeb, router]);
 
@@ -354,8 +357,6 @@ export default function NotificationsScreen() {
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);
         }}
-        unreadMsg={0}
-        feedNew={0}
       />
       <MenuSheet
         open={drawer}
