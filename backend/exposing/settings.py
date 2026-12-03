@@ -437,9 +437,27 @@ MEDIA_ROOT = Path(os.environ.get('MEDIA_DISK') or '') if os.environ.get('MEDIA_D
 # so a thousand people looking at one photo costs a thousand reads by the same four
 # processes that sign people in. Only a filesystem the proxy can read is asked not to.
 # A receipt stays in a row either way, because /media must never answer for it.
+# 'r2' keeps the bytes in Cloudflare R2 under the same key the URL names: the one
+# place a rebuild cannot erase and a CDN can serve without a request worker. The
+# bucket's public domain answers /media misses as a redirect. All five rows below
+# are required in that mode, so a half set cannot put uploads where nobody can
+# read them; a receipt PDF stays in its row either way, because /media must never
+# answer for a document.
 MEDIA_STORE = (os.environ.get('EXPOSING_MEDIA_STORE') or 'row').strip().lower()
-if MEDIA_STORE not in ('row', 'disk'):
-    raise RuntimeError(f'EXPOSING_MEDIA_STORE says {MEDIA_STORE!r}, which is neither row nor disk.')
+if MEDIA_STORE not in ('row', 'disk', 'r2'):
+    raise RuntimeError(f"EXPOSING_MEDIA_STORE says {MEDIA_STORE!r}, which is neither row, disk nor r2.")
+R2_ENDPOINT = (os.environ.get('EXPOSING_R2_ENDPOINT') or '').strip()
+R2_BUCKET = (os.environ.get('EXPOSING_R2_BUCKET') or '').strip()
+R2_ACCESS_KEY_ID = (os.environ.get('EXPOSING_R2_ACCESS_KEY_ID') or '').strip()
+R2_SECRET_ACCESS_KEY = (os.environ.get('EXPOSING_R2_SECRET_ACCESS_KEY') or '').strip()
+R2_PUBLIC_DOMAIN = (os.environ.get('EXPOSING_R2_PUBLIC_DOMAIN') or '').strip().rstrip('/')
+if MEDIA_STORE == 'r2' and not (
+    R2_ENDPOINT and R2_BUCKET and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY and R2_PUBLIC_DOMAIN
+):
+    raise RuntimeError(
+        'EXPOSING_MEDIA_STORE=r2 also needs EXPOSING_R2_ENDPOINT, EXPOSING_R2_BUCKET, '
+        'EXPOSING_R2_ACCESS_KEY_ID, EXPOSING_R2_SECRET_ACCESS_KEY and EXPOSING_R2_PUBLIC_DOMAIN.'
+    )
 # Off only when something in front of Django (a CDN, an nginx) owns /media.
 SERVE_MEDIA = (os.environ.get('DJANGO_SERVE_MEDIA') or '1') == '1'
 

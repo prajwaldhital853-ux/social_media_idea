@@ -27,3 +27,7 @@ channels_redis==4.3.0
 # is on the request path — apps/notifications/push.py runs them in a thread.
 pywebpush==2.5.0
 py-vapid==1.9.6
+# Media bytes in Cloudflare R2 (EXPOSING_MEDIA_STORE=r2). R2 is S3-flavoured, so
+# boto3 is the whole client; apps/common/r2_store.py imports it lazily, so the
+# row and disk stores never load it.
+boto3==1.44.16
