@@ -43,6 +43,21 @@ function setFeedQuiet(next: boolean): void {
   soundRoom.forEach(fn => fn(next));
 }
 
+/**
+ * The clips this page is running. A clip that starts is every *audible* clip's cue to
+ * stop, and a clip that leaves stops on its own way out: a browser keeps a `<video>`
+ * sounding after the page that held it is gone, until the collector happens to arrive,
+ * which is what makes a reel follow the reader onto the home feed. Quiet clips are left
+ * alone because two cards running side by side on the feed is the design there.
+ */
+const voices = new Set<HTMLVideoElement>();
+
+function hushExcept(keep: HTMLVideoElement): void {
+  voices.forEach(other => {
+    if (other !== keep && !other.muted && !other.paused) other.pause();
+  });
+}
+
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const m = Math.floor(seconds / 60);
@@ -97,6 +112,7 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
   const attemptPlay = useCallback(() => {
     const el = video.current;
     if (!el) return;
+    hushExcept(el);
     el.muted = mutedRef.current;
     void el.play().catch((err: unknown) => {
       const name = (err as DOMException | undefined)?.name;
@@ -112,6 +128,25 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
         setPlaying(false);
       }
     });
+  }, []);
+
+  // The shelf only ever has one clip being heard, and none that outlives its own page.
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return undefined;
+    voices.add(el);
+    return () => {
+      voices.delete(el);
+      el.pause();
+      // Pausing alone leaves the stream open and the decoder warm; dropping the source
+      // is what actually ends a clip the reader has walked away from. Only once the node
+      // is off the page: an element handed straight back in the same commit (the dev-mode
+      // double invoke) would otherwise come home with no picture to load.
+      if (!el.isConnected) {
+        el.removeAttribute('src');
+        el.load();
+      }
+    };
   }, []);
 
   useEffect(() => {

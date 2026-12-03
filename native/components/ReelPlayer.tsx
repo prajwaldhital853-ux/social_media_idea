@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import { useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
+import { claimVoice, hushExcept, releaseVoice } from '../lib/mediaVoice';
 
 /**
  * The clip inside a reel, ported from components/AutoVideo.tsx at the phone sizes:
@@ -74,11 +76,45 @@ export default function ReelPlayer({
   const buffering = useRef(onBuffering);
   buffering.current = onBuffering;
 
-  // The reel on screen is the reel being watched. A clip the reader stopped themselves
-  // stays stopped when they scroll back to it, as it does on the site.
+  // The clip is on the shelf's voice only while this slide is mounted, and it is off it,
+  // paused, the moment the slide is gone.
   useEffect(() => {
-    if (active && !failed && !userPaused.current) player.play();
-    else player.pause();
+    claimVoice(player);
+    return () => releaseVoice(player);
+  }, [player]);
+
+  /**
+   * Whether this slide would be running right now, read by the screen's own events.
+   * A stack leaves the screen it pushed past mounted, so walking to Home keeps the reel
+   * on the page and on the air; the blur event is the only hand that reaches it, since
+   * the frozen screen is not re-rendered to be told otherwise.
+   */
+  const want = useRef(false);
+  want.current = active && !failed && !userPaused.current;
+  const nav = useNavigation();
+
+  useEffect(() => {
+    const away = nav.addListener('blur', () => player.pause());
+    const back = nav.addListener('focus', () => {
+      if (!want.current) return;
+      hushExcept(player);
+      player.play();
+    });
+    return () => {
+      away();
+      back();
+    };
+  }, [nav, player]);
+
+  // The reel on screen is the reel being watched, and it is the only one with a voice.
+  // A clip the reader stopped themselves stays stopped when they scroll back to it.
+  useEffect(() => {
+    if (active && !failed && !userPaused.current) {
+      hushExcept(player);
+      player.play();
+    } else {
+      player.pause();
+    }
   }, [active, failed, player]);
 
   // A rate chosen on one reel is the shelf's rate, so it lands on a clip that is
@@ -138,6 +174,7 @@ export default function ReelPlayer({
     } else {
       userPaused.current = false;
       setFailed(false);
+      hushExcept(player);
       player.play();
       showFlash('play');
     }
