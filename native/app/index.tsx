@@ -9,7 +9,7 @@ import { dark as theme } from '../lib/theme';
 
 type Step =
   | { kind: 'form' }
-  | { kind: 'code'; challenge: string; expiresAt?: number; hint?: string };
+  | { kind: 'code'; challenge: string; expiresAt?: number; resendIn?: number; hint?: string };
 
 /** 4:59, or 6:20:00. A repeat guesser is told the truth about a longer wait. */
 const clock = (s: number) => {
@@ -82,6 +82,7 @@ export default function LoginScreen() {
         kind: 'code',
         challenge: res.challenge,
         expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        resendIn: res.resendIn,
         hint: res.emailHint,
       });
       return;
@@ -116,6 +117,7 @@ export default function LoginScreen() {
         kind: 'code',
         challenge: res.challenge,
         expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        resendIn: res.resendIn,
         hint: res.emailHint || email.trim(),
       });
       return;
@@ -146,7 +148,12 @@ export default function LoginScreen() {
       .then((res) => {
         if (res.ok && res.user) return done(res.user.name || res.user.username || '');
         if (res.ok && res.challenge) {
-          setStep({ ...step, challenge: res.challenge, expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : step.expiresAt });
+          setStep({
+            ...step,
+            challenge: res.challenge,
+            expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : step.expiresAt,
+            resendIn: res.resendIn ?? step.resendIn,
+          });
           return;
         }
         setError(res.attemptsLeft !== undefined && res.attemptsLeft > 0
@@ -157,18 +164,24 @@ export default function LoginScreen() {
       .finally(() => setBusy(false));
   };
 
+  /** The hold shown on the button is the server's number, so a moved clock cannot shorten it. */
   const resend = () => {
-    if (step.kind !== 'code') return;
+    if (step.kind !== 'code') return Promise.resolve(undefined);
     setBusy(true);
-    resendOtp(step.challenge)
+    return resendOtp(step.challenge)
       .then((res) => {
-        if (res.error) return setError(res.error);
+        if (res.error) {
+          setError(res.error);
+          return res.resendIn || res.retryIn;
+        }
         setStep({
           ...step,
           challenge: res.challenge || step.challenge,
           expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+          resendIn: res.resendIn,
         });
         setError('');
+        return res.resendIn;
       })
       .catch(() => setError(t('waking')))
       .finally(() => setBusy(false));
@@ -241,6 +254,7 @@ export default function LoginScreen() {
             detail={t('codeDetail')}
             hint={step.hint ? t('codeSentTo', { email: step.hint }) : undefined}
             expiresAt={step.expiresAt}
+            resendIn={step.resendIn}
             error={error}
             busy={busy}
             submitLabel={t('confirm')}

@@ -10,7 +10,7 @@ import GoogleButton from '@/components/GoogleButton';
 
 type Step =
   | { kind: 'form' }
-  | { kind: 'code'; challenge: string; expiresAt?: number; hint?: string };
+  | { kind: 'code'; challenge: string; expiresAt?: number; resendIn?: number; hint?: string };
 
 const GOOGLE_KEY = 'exposing-google';
 /** 4:59, or 6:20:00 — a repeat guesser is told the truth about a longer wait. */
@@ -86,6 +86,7 @@ export default function ModernLogin() {
         kind: 'code',
         challenge: res.challenge,
         expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        resendIn: res.resendIn,
         hint: res.emailHint || undefined,
       });
       return;
@@ -127,6 +128,7 @@ export default function ModernLogin() {
         kind: 'code',
         challenge: res.challenge,
         expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        resendIn: res.resendIn,
         hint: res.emailHint || email.trim(),
       });
       return;
@@ -174,7 +176,12 @@ export default function ModernLogin() {
       const res = await verifyCode(step.challenge, code);
       if (res.ok && res.user) return done(res.user.name || res.user.username);
       if (res.ok && res.challenge) {
-        setStep({ ...step, challenge: res.challenge, expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : step.expiresAt });
+        setStep({
+          ...step,
+          challenge: res.challenge,
+          expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : step.expiresAt,
+          resendIn: res.resendIn ?? step.resendIn,
+        });
         return;
       }
       setError(res.attemptsLeft !== undefined && res.attemptsLeft > 0
@@ -185,18 +192,28 @@ export default function ModernLogin() {
     }
   };
 
+  /**
+   * The number this screen shows is the number the server wrote. A refused ask
+   * hands back the seconds still held, so a tampered device clock only moves the
+   * label away from the truth and never shortens the real wait.
+   */
   const resend = async () => {
     if (step.kind !== 'code') return;
     setBusy(true);
     try {
       const res = await resendCode(step.challenge);
-      if (res.error) return setError(res.error);
+      if (res.error) {
+        setError(res.error);
+        return res.resendIn || res.retryIn;
+      }
       setStep({
         ...step,
         challenge: res.challenge || step.challenge,
         expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        resendIn: res.resendIn,
       });
       setError('');
+      return res.resendIn;
     } finally {
       setBusy(false);
     }
@@ -271,6 +288,7 @@ export default function ModernLogin() {
               detail={t('codeDetail')}
               hint={step.hint ? t('codeSentTo', { email: step.hint }) : undefined}
               expiresAt={step.expiresAt}
+              resendIn={step.resendIn}
               error={error}
               busy={busy}
               submitLabel={t('confirm')}

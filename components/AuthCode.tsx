@@ -10,15 +10,21 @@ interface AuthCodeProps {
   hint?: string;
   /** Epoch ms when the challenge stops working. */
   expiresAt?: number;
+  /** Seconds the server holds this address before it will carry another letter. */
+  resendIn?: number;
   error?: string;
   busy?: boolean;
   submitLabel?: string;
   resendLabel?: string;
   backLabel?: string;
   onCode: (code: string) => void | Promise<void>;
-  onResend?: () => void | Promise<void>;
+  /** Answers with the wait the server asked for, so the counter is its number. */
+  onResend?: () => number | void | Promise<number | void>;
   onBack?: () => void;
 }
+
+/** The hold every code door answers with, if an older server ever leaves it out. */
+const HOLD = 120;
 
 const clock = (ms: number) => {
   const left = Math.max(0, Math.round(ms / 1000));
@@ -26,14 +32,14 @@ const clock = (ms: number) => {
 };
 
 export default function AuthCode({
-  title, detail, hint, expiresAt, error, busy,
+  title, detail, hint, expiresAt, resendIn, error, busy,
   submitLabel = 'Confirm', resendLabel = 'Resend code', backLabel = 'Back',
   onCode, onResend, onBack,
 }: AuthCodeProps) {
   const { t } = useApp();
   const [code, setCode] = useState('');
   const [left, setLeft] = useState(expiresAt ? expiresAt - Date.now() : 0);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(Math.max(0, Math.ceil(resendIn ?? 0)));
   const input = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -47,11 +53,28 @@ export default function AuthCode({
     return () => clearInterval(timer);
   }, [expiresAt]);
 
+  // A send made while this step is already open arms the same counter.
   useEffect(() => {
-    if (left <= 0) return;
+    const next = Math.ceil(resendIn ?? 0);
+    if (next > 0) setCooldown(c => Math.max(c, next));
+  }, [resendIn]);
+
+  /**
+   * Counted down rather than read off a deadline, because the phone's own clock is not
+   * a witness: an instant here would go away the moment somebody set their time forward.
+   * The server holds the real wait and re-arms this counter whenever it refuses.
+   */
+  useEffect(() => {
+    if (cooldown <= 0) return;
     const timer = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000);
     return () => clearInterval(timer);
-  }, [left]);
+  }, [cooldown > 0]);
+
+  const ask = async () => {
+    const held = await onResend?.();
+    setCooldown(typeof held === 'number' && held > 0 ? Math.ceil(held) : HOLD);
+    setCode('');
+  };
 
   const submit = (value: string) => {
     if (value.length !== 6 || busy) return;
@@ -92,12 +115,8 @@ export default function AuthCode({
 
       <div className="auth-code-actions">
         {onResend ? (
-          <button type="button" className="auth-code-link" disabled={cooldown > 0 || busy} onClick={() => {
-            void onResend();
-            setCooldown(30);
-            setCode('');
-          }}>
-            {cooldown > 0 ? `${resendLabel} in ${cooldown}s` : resendLabel}
+          <button type="button" className="auth-code-link" disabled={cooldown > 0 || busy} onClick={() => { void ask(); }}>
+            {cooldown > 0 ? `${resendLabel} ${t('resendWait', { time: clock(cooldown * 1000) })}` : resendLabel}
           </button>
         ) : null}
         {onBack ? <button type="button" className="auth-code-link" onClick={onBack}>{backLabel}</button> : null}

@@ -23,17 +23,17 @@ export default function ForgotScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [resendAt, setResendAt] = useState(0);
+  // The hold is counted down rather than compared to a deadline: it came from the
+  // server, and a phone whose time is set forward would otherwise clear this
+  // screen's wait while the server still refused to send.
+  const [resendLeft, setResendLeft] = useState(0);
   const [expiresAt, setExpiresAt] = useState(0);
-  const [now, setNow] = useState(0);
 
   useEffect(() => {
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    if (resendLeft <= 0) return;
+    const id = setInterval(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(id);
-  }, []);
-
-  const resendLeft = resendAt > now ? Math.ceil((resendAt - now) / 1000) : 0;
+  }, [resendLeft > 0]);
 
   const send = () => {
     const value = email.trim();
@@ -51,7 +51,7 @@ export default function ForgotScreen() {
         if (!res.challenge) return;
         setChallenge(res.challenge);
         setExpiresAt(Date.now() + (res.expiresIn || 600) * 1000);
-        setResendAt(Date.now() + (res.resendIn || 120) * 1000);
+        setResendLeft(Math.max(0, res.resendIn ?? 120));
         setStep('code');
       })
       .catch(() => setError(t('waking')))
@@ -66,13 +66,14 @@ export default function ForgotScreen() {
       .then((res) => {
         // The server holds the real wait, so its number wins over this screen's.
         if (res.error) {
-          if (res.resendIn) setResendAt(Date.now() + res.resendIn * 1000);
+          const held = res.resendIn || res.retryIn;
+          if (held) setResendLeft(held);
           return setError(res.error);
         }
         if (!res.challenge) return;
         setChallenge(res.challenge);
         setExpiresAt(Date.now() + (res.expiresIn || 600) * 1000);
-        setResendAt(Date.now() + (res.resendIn || 120) * 1000);
+        setResendLeft(Math.max(0, res.resendIn ?? 120));
         setNotice(t('resetResent'));
       })
       .finally(() => setBusy(false));
@@ -168,12 +169,12 @@ export default function ForgotScreen() {
             onCode={verify}
             onBack={() => {
               setStep('ask'); setChallenge(''); setError(''); setNotice('');
-              setResendAt(0); setExpiresAt(0);
+              setResendLeft(0); setExpiresAt(0);
             }}
           />
           <Pressable style={s.actions} disabled={resendLeft > 0 || busy} onPress={resend}>
             <Text style={[s.link, resendLeft > 0 || busy ? s.linkOff : null]}>
-              {resendLeft > 0 ? `${t('resendCode')} in ${clock(resendLeft)}` : t('resendCode')}
+              {resendLeft > 0 ? `${t('resendCode')} ${t('resendWait', { time: clock(resendLeft) })}` : t('resendCode')}
             </Text>
           </Pressable>
         </View>

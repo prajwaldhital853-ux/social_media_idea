@@ -29,6 +29,8 @@ export interface AuthResult {
   user?: AuthUser;
   challenge?: string;
   expiresIn?: number;
+  /** Seconds the server holds this address before it will carry another code. */
+  resendIn?: number;
   emailHint?: string;
   emailNotVerified?: boolean;
   needsSignup?: boolean;
@@ -119,6 +121,8 @@ function authFromData(row: Record<string, unknown>, status: number): AuthResult 
   if (challenge) out.challenge = challenge;
   const expiresIn = num(row.expires_in);
   if (expiresIn !== undefined) out.expiresIn = expiresIn;
+  const resendIn = num(row.resend_in);
+  if (resendIn !== undefined) out.resendIn = resendIn;
   if (typeof row.email_hint === 'string') out.emailHint = row.email_hint;
   if (row.email_not_verified === true) out.emailNotVerified = true;
   if (row.needs_signup === true) out.needsSignup = true;

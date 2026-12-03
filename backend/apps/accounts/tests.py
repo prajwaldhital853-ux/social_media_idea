@@ -122,7 +122,18 @@ class SignupTests(TestCase):
     def test_otp_resend_invalidates_old_and_limits(self):
         resp = self.client.post('/api/auth/signup/', signup_payload('resendme'), format='json')
         old = resp.data['challenge']
+        self.assertEqual(resp.data['resend_in'], 120)
+        # The wait is the server's, not a number the browser picks: an ask straight
+        # after a send is refused with the seconds that address is still held for,
+        # and it spends none of the resend budget.
+        held = self.client.post('/api/auth/otp/resend/', {'challenge': old}, format='json')
+        self.assertEqual(held.status_code, 429)
+        self.assertGreater(held.data['retry_in'], 0)
+        self.assertEqual(held.data['challenge'], old)
         for _ in range(3):
+            # Stepping the send back past the hold is what the wait passing looks
+            # like from the outside.
+            EmailOTP.objects.filter(pk=old).update(created_at=timezone.now() - timedelta(seconds=121))
             resp = self.client.post('/api/auth/otp/resend/', {'challenge': old}, format='json')
             self.assertEqual(resp.status_code, 200)
             old = resp.data['challenge']

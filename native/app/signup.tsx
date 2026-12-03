@@ -29,6 +29,8 @@ const countryOptions = (current?: string): string[] =>
 interface CodeStep {
   challenge: string;
   expiresAt?: number;
+  /** Seconds the server holds this address before it will carry another letter. */
+  resendIn?: number;
 }
 
 export default function SignupScreen() {
@@ -106,7 +108,11 @@ export default function SignupScreen() {
       .then((res) => {
         if (res.ok && res.user) return done(res.user.name || res.user.username || '');
         if (res.ok && res.challenge) {
-          setCode({ challenge: res.challenge, expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined });
+          setCode({
+            challenge: res.challenge,
+            expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+            resendIn: res.resendIn,
+          });
           return;
         }
         setError(res.detail || t('e_email'));
@@ -127,17 +133,23 @@ export default function SignupScreen() {
       .finally(() => setBusy(false));
   };
 
+  /** The hold shown on the button is the server's number, so a moved clock cannot shorten it. */
   const resend = () => {
-    if (!code) return;
+    if (!code) return Promise.resolve(undefined);
     setBusy(true);
-    resendOtp(code.challenge)
+    return resendOtp(code.challenge)
       .then((res) => {
-        if (res.error) return setError(res.error);
+        if (res.error) {
+          setError(res.error);
+          return res.resendIn || res.retryIn;
+        }
         setCode({
           challenge: res.challenge || code.challenge,
           expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+          resendIn: res.resendIn,
         });
         setError('');
+        return res.resendIn;
       })
       .catch(() => setError(t('waking')))
       .finally(() => setBusy(false));
@@ -158,6 +170,7 @@ export default function SignupScreen() {
             detail={t('codeVerifyDetail', { email })}
             hint={t('codeSentTo', { email })}
             expiresAt={code.expiresAt}
+            resendIn={code.resendIn}
             error={error}
             busy={busy}
             submitLabel={t('confirm')}

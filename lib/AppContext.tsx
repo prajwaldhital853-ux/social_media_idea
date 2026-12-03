@@ -233,6 +233,8 @@ export interface AuthResult {
   challenge?: string;
   /** Seconds the challenge stays valid, so the UI can count it down. */
   expiresIn?: number;
+  /** Seconds the server holds this address before it will carry another code. */
+  resendIn?: number;
   emailHint?: string;
   newDevice?: boolean;
   /** Right password, address never confirmed: the code box is the way in. */
@@ -1058,6 +1060,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         requestId: err.requestId || undefined,
         challenge: err.data?.challenge ? idOf(err.data.challenge) : undefined,
         expiresIn: err.data?.expires_in ? Number(err.data.expires_in) : undefined,
+        resendIn: err.data?.resend_in === undefined ? undefined : Number(err.data.resend_in),
         emailHint: err.data?.email_hint,
         newDevice: !!err.data?.new_device,
         emailNotVerified: !!err.data?.email_not_verified,
@@ -1084,8 +1087,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setServerMode(true);
     const challenge = data?.challenge ? idOf(data.challenge) : undefined;
     const expiresIn = data?.expires_in ? Number(data.expires_in) : undefined;
+    const resendIn = data?.resend_in === undefined ? undefined : Number(data.resend_in);
     if (!data?.user) {
-      return { ok: true, status: 200, challenge, expiresIn, emailHint: data?.email_hint, newDevice: !!data?.new_device };
+      return { ok: true, status: 200, challenge, expiresIn, resendIn, emailHint: data?.email_hint, newDevice: !!data?.new_device };
     }
     // A sign-in the person just completed is the only thing that reopens the
     // cache after a sign-out, and it has to be reopened before the session is

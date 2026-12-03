@@ -57,7 +57,7 @@ export default function SignupPage() {
   const fields = useRef<Partial<Record<FieldName, HTMLElement | null>>>({});
   const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [code, setCode] = useState<{ challenge: string; expiresAt?: number } | null>(null);
+  const [code, setCode] = useState<{ challenge: string; expiresAt?: number; resendIn?: number } | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -179,6 +179,7 @@ export default function SignupPage() {
         setCode({
           challenge: res.challenge,
           expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+          resendIn: res.resendIn,
         });
         return;
       }
@@ -200,7 +201,11 @@ export default function SignupPage() {
         return;
       }
       if (res.ok && res.challenge) {
-        setCode({ challenge: res.challenge, expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : code.expiresAt });
+        setCode({
+          challenge: res.challenge,
+          expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : code.expiresAt,
+          resendIn: res.resendIn ?? code.resendIn,
+        });
         return;
       }
       setError(res.attemptsLeft !== undefined && res.attemptsLeft > 0
@@ -211,14 +216,23 @@ export default function SignupPage() {
     }
   };
 
+  /** The hold is the server's answer, so this page never invents the wait it shows. */
   const resend = async () => {
     if (!code) return;
     setBusy(true);
     try {
       const res = await resendCode(code.challenge);
-      if (res.error) return setError(res.error);
-      setCode({ challenge: res.challenge || code.challenge, expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined });
+      if (res.error) {
+        setError(res.error);
+        return res.resendIn || res.retryIn;
+      }
+      setCode({
+        challenge: res.challenge || code.challenge,
+        expiresAt: res.expiresIn ? Date.now() + res.expiresIn * 1000 : undefined,
+        resendIn: res.resendIn,
+      });
       setError('');
+      return res.resendIn;
     } finally {
       setBusy(false);
     }
@@ -241,6 +255,7 @@ export default function SignupPage() {
             detail={t('codeVerifyDetail', { email })}
             hint={t('codeSentTo', { email })}
             expiresAt={code.expiresAt}
+            resendIn={code.resendIn}
             error={error}
             busy={busy}
             submitLabel={t('confirm')}

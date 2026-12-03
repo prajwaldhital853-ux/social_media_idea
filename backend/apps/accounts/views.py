@@ -37,9 +37,10 @@ LOCK_THRESHOLD = 3
 LOCK_MINUTES = 5
 OTP_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
-# A reset code is the one letter worth waiting for: two minutes between sends, so
-# a scripted address cannot use the mailer as a firehose, and the counter is shown
-# rather than guessed at by the client.
+# Two minutes between sends, at every code door: a scripted address cannot use the
+# mailer as a firehose, and the wait is handed to the client as a number rather than
+# guessed at by it. It is always measured against the row's own created_at and the
+# server clock, so a phone whose time is set forward still waits it out.
 RESEND_SECONDS = 120
 # The window between proving the code and choosing the password. Long enough to
 # type twice, short enough that an abandoned reset is not a standing invitation.
@@ -303,8 +304,45 @@ def _purge_media(user):
     media.forget(keys)
 
 
+def _held(otp):
+    """Seconds this address is still held for. Zero means another letter may go out.
+
+    Only the row's own insert time and the server's now are read, which is what makes
+    the wait unshortenable: the client is shown a number it cannot argue with, and a
+    device clock moved to tomorrow changes nothing here.
+    """
+    return max(0, RESEND_SECONDS - int((timezone.now() - otp.created_at).total_seconds()))
+
+
+def _last_send(user_id, purpose, email=''):
+    """The newest code this door wrote, which is the one the hold runs on.
+
+    Read by the owner and purpose rather than by the challenge the client brought back:
+    a stale id from an older send would otherwise look like a free ask for a new letter.
+    """
+    rows = (EmailOTP.objects.filter(user__isnull=True, purpose=purpose, payload__email=email)
+            if user_id is None else EmailOTP.objects.filter(user_id=user_id, purpose=purpose))
+    return rows.order_by('-created_at', '-pk').first()
+
+
+def _hold_refusal(otp):
+    """Too soon: no letter went out, the code already on its way stays the live one,
+    and the answer carries the seconds the server still holds the address for."""
+    return Response({
+        'detail': f'You can ask for another code in {_held(otp)} seconds.',
+        'retry_in': _held(otp), **_otp_response(otp),
+    }, status=429)
+
+
 def _otp_response(otp):
-    return {'challenge': otp.pk, 'expires_in': OTP_MINUTES * 60}
+    """What a code step answers with: which row to prove, how long it lives, and how
+    long this address is held before another send is worth a letter."""
+    life = int((otp.expires_at - timezone.now()).total_seconds())
+    return {
+        'challenge': otp.pk,
+        'expires_in': max(0, min(OTP_MINUTES * 60, life)),
+        'resend_in': _held(otp),
+    }
 
 
 def _trust_device(request, user, device_id, label=''):
@@ -648,26 +686,22 @@ def otp_resend(request):
         payload = otp.payload or {}
         if otp.purpose != 'verify' or payload.get('kind') != 'signup':
             return Response({'detail': 'Unknown challenge.'}, status=400)
+        live = _last_send(None, otp.purpose, payload.get('email'))
+        if live is not None and _held(live) > 0:
+            return _hold_refusal(live)
         enforce(f"otp-resend:{payload.get('email')}", 3, 600)
         new_otp, _ = _make_pending_signup(payload, otp.device_id)
         return Response(_otp_response(new_otp))
     if otp.user.seeded:
         return Response({'detail': 'Unknown challenge.'}, status=400)
+    live = _last_send(otp.user_id, otp.purpose)
+    if live is not None and _held(live) > 0:
+        # Held on the server clock, asked for before the send budget is touched: an
+        # answer that only says "not yet" should not also spend a real resend.
+        return _hold_refusal(live)
     enforce(f'otp-resend:{otp.user_id}', 3, 600)
-    if otp.purpose == 'reset':
-        # Two minutes from the send that is still live, counted on the server clock
-        # so a reload cannot shorten it.
-        left = RESEND_SECONDS - int((timezone.now() - otp.created_at).total_seconds())
-        if left > 0:
-            return Response({
-                'detail': f'You can ask for another code in {left} seconds.',
-                'retry_in': left, 'resend_in': left,
-            }, status=429)
     new_otp, _ = _make_otp(otp.user, otp.purpose, otp.device_id)
-    body = _otp_response(new_otp)
-    if otp.purpose == 'reset':
-        body['resend_in'] = RESEND_SECONDS
-    return Response(body)
+    return Response(_otp_response(new_otp))
 
 
 @api_view(['POST'])
@@ -742,6 +776,9 @@ def unlock_request(request):
     user = User.objects.filter(email__iexact=email).order_by('id').first()
     if not user or user.seeded:
         return Response({'detail': 'If that email exists, an unlock code is on its way.'})
+    live = _last_send(user.pk, 'unlock')
+    if live is not None and _held(live) > 0:
+        return Response({'detail': 'Unlock code sent.', **_otp_response(live)})
     otp, _ = _make_otp(user, 'unlock')
     return Response({'detail': 'Unlock code sent.', **_otp_response(otp)})
 
@@ -774,10 +811,19 @@ def reset_request(request):
     user = User.objects.filter(email__iexact=email).order_by('id').first()
     if not user or user.seeded or user.is_suspended or _is_staff_member(user):
         return Response({'detail': 'If that email has an account, a reset code is on its way.'})
+    live = _last_send(user.pk, 'reset')
+    if live is not None and _held(live) > 0:
+        # Held, so no second letter goes out. The answer stays the neutral one and
+        # carries the code already on its way, because a refusal that explains itself
+        # would confirm the address has an account.
+        return Response({
+            'detail': 'If that email has an account, a reset code is on its way.',
+            **_otp_response(live),
+        })
     otp, _ = _make_otp(user, 'reset', _device_id(request))
     return Response({
         'detail': 'If that email has an account, a reset code is on its way.',
-        'resend_in': RESEND_SECONDS, **_otp_response(otp),
+        **_otp_response(otp),
     })
 
 
@@ -873,6 +919,9 @@ def account_delete_request(request):
     enforce(f'account-delete:{request.user.pk}', 5, 600)
     if str(request.data.get('confirm') or '').strip().upper() != 'DELETE':
         return Response({'detail': 'Type DELETE to confirm.'}, status=400)
+    live = _last_send(request.user.pk, 'delete')
+    if live is not None and _held(live) > 0:
+        return _hold_refusal(live)
     otp, _ = _make_otp(request.user, 'delete')
     return Response({'detail': 'A deletion code is on its way to your email.', **_otp_response(otp)})
 
