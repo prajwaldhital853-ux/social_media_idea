@@ -512,8 +512,7 @@ export default function ProfileScreen() {
         <TopBar
           onDrawer={() => setDrawer(true)}
           onSearch={() => router.push('/search')}
-          onBell={() => openWeb('/notifications')}
-          unread={0}
+          onBell={() => router.push('/notifications')}
         />
         <View style={s.missing}>
           {stage === 'error' ? (
@@ -603,8 +602,7 @@ export default function ProfileScreen() {
       <TopBar
         onDrawer={() => setDrawer(true)}
         onSearch={() => router.push('/search')}
-        onBell={() => openWeb('/notifications')}
-        unread={0}
+        onBell={() => router.push('/notifications')}
       />
 
       <ScrollView

@@ -378,8 +378,7 @@ export default function SavedScreen() {
       <TopBar
         onDrawer={() => setDrawer(true)}
         onSearch={() => router.push('/search')}
-        onBell={() => openWeb('/notifications')}
-        unread={0}
+        onBell={() => router.push('/notifications')}
       />
 
       {/* The phone site hides this page's own title row; the app keeps it, because the

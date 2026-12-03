@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
+import { useNotes } from '../lib/notifications';
 import Icon, { type IconName } from './Icon';
 
 /**
@@ -32,14 +33,15 @@ export function TopBar({
   onDrawer,
   onSearch,
   onBell,
-  unread,
 }: {
   onDrawer: () => void;
   onSearch: () => void;
   onBell: () => void;
-  unread: number;
 }) {
   const { theme, mode, setMode, t } = useApp();
+  // The bell counts what the server says is waiting, not what one screen happens to
+  // hold, so it reads the shared store rather than a number the page handed it.
+  const { unread } = useNotes();
   const insets = useSafeAreaInsets();
   return (
     <View

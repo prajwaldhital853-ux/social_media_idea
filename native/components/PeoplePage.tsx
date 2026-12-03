@@ -242,8 +242,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
       <TopBar
         onDrawer={() => setDrawer(true)}
         onSearch={() => router.push('/search')}
-        onBell={() => openWeb('/notifications')}
-        unread={0}
+        onBell={() => router.push('/notifications')}
       />
 
       <View style={[s.header, { borderBottomColor: theme.line }]}>

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
+import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
@@ -218,6 +219,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setBooted(true);
     })();
   }, []);
+
+  // The chime switch is the site's own preference, read back before the first bell.
+  useEffect(() => { void readSoundPreference(); }, []);
+
+  // The bell is one number for the whole app, so one wire keeps it: whatever bar the
+  // reader is looking at, it is counting the same waiting rows.
+  useEffect(() => {
+    if (!me?.username) {
+      clearNotes();
+      return undefined;
+    }
+    return startNotesWatch(me.username);
+  }, [me?.username]);
 
   const setLang = useCallback((next: 'en' | 'ne') => {
     setLangState(next);

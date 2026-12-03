@@ -380,8 +380,7 @@ export default function FeedScreen() {
       <TopBar
         onDrawer={() => setDrawer(true)}
         onSearch={() => router.push('/search')}
-        onBell={() => openWeb('/notifications')}
-        unread={0}
+        onBell={() => router.push('/notifications')}
       />
 
       {/* The tabs belong under the bar and stay there while the column scrolls beneath. */}

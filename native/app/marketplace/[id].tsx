@@ -717,8 +717,7 @@ export default function ListingDetailScreen() {
       <TopBar
         onDrawer={() => setDrawer(true)}
         onSearch={() => router.push('/search')}
-        onBell={() => openWeb('/notifications')}
-        unread={0}
+        onBell={() => router.push('/notifications')}
       />
 
       {/* `.detail-header` sticks under the top bar on a phone, so it lives outside the

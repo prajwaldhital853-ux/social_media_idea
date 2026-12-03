@@ -519,8 +519,7 @@ export default function MarketplaceScreen() {
       <TopBar
         onDrawer={() => setDrawer(true)}
         onSearch={() => router.push('/search')}
-        onBell={() => openWeb('/notifications')}
-        unread={0}
+        onBell={() => router.push('/notifications')}
       />
 
       {/* `.market-view .home-header-row` is the one header row the phone keeps, and it
