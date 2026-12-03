@@ -75,6 +75,7 @@ export default function ChatScreen() {
   const field = useRef<TextInput | null>(null);
   const atFoot = useRef(true);
   const beat = useRef<ReturnType<typeof setInterval> | null>(null);
+  const flying = useRef(false);
   const paged = useRef(false);
   const wire = useRef<WebSocket | null>(null);
   const typed = useRef(0);
@@ -250,17 +251,27 @@ export default function ChatScreen() {
 
   const submit = async () => {
     const body = text.trim();
-    if (!body || !person) return;
-    if (await sendText(meId, person, body, { promo: params.promo, replyTo })) {
-      setText('');
-      setReplyTo(null);
-      setEmojiOpen(false);
-      // The writer's own line belongs on the last row, above the keys that sent it.
-      pin();
-      // The field keeps the seat: a reader answering twice should not raise the
-      // keyboard a second time.
-      setTimeout(() => field.current?.focus(), 60);
+    if (!body || !person || flying.current) return;
+    // The words leave the field as they leave the phone. They used to wait for the
+    // answer, which read as a tap that did nothing: the line sat there a second or two,
+    // and a reader who tapped again sent the message twice. The bubble under the thumb is
+    // the answer now, and the field is free for the next line.
+    setText('');
+    setReplyTo(null);
+    setEmojiOpen(false);
+    flying.current = true;
+    const ok = await sendText(meId, person, body, { promo: params.promo, replyTo });
+    flying.current = false;
+    if (!ok) {
+      // A refused message gives its words back rather than costing the reader the sentence.
+      setText(prev => (prev.trim() ? `${body}\n${prev}` : body));
+      return;
     }
+    // The writer's own line belongs on the last row, above the keys that sent it.
+    pin();
+    // The field keeps the seat: a reader answering twice should not raise the
+    // keyboard a second time.
+    setTimeout(() => field.current?.focus(), 60);
   };
 
   const noteTyping = () => {
