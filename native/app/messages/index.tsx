@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, FlatList, KeyboardAvoidingView,
   Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { BOTTOM_BAR, BottomNav } from '../../components/Chrome';
 import ChatInboxRow from '../../components/chat/InboxRow';
 import ChatPeopleSheet from '../../components/chat/PeopleSheet';
@@ -32,12 +32,27 @@ export default function MessagesInbox() {
   const [fresh, setFresh] = useState(false);
   const meId = me ? String(me.id) : '';
 
+  // The last time this column was read, so an arrival that follows a cold open by a
+  // heartbeat does not ask the same question twice.
+  const pulledAt = useRef(Date.now());
+
   useEffect(() => {
     if (!meId) return;
     startChat(meId);
     void loadFeatureLock();
+    pulledAt.current = Date.now();
     void loadInbox(meId);
   }, [meId]);
+
+  // Every arrival at the inbox is a fresh reading, the way the site re-pulls the list
+  // when the route is entered: a message that landed while the reader stood in a thread
+  // belongs at the head of this column the moment they walk back out.
+  useFocusEffect(useCallback(() => {
+    if (!meId || Date.now() - pulledAt.current < 1500) return;
+    pulledAt.current = Date.now();
+    void loadInbox(meId, { refresh: true });
+    void pullBadge();
+  }, [meId]));
 
   // The badge is asked for once here; the beat it keeps itself fresh on belongs to
   // the chrome, which is mounted on every screen that wears one.
