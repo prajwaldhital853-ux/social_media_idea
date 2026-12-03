@@ -740,8 +740,8 @@ export default function ListingDetailScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/marketplace') { router.replace('/marketplace'); return; }
-          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
-          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
+          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/feed'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/feed'); return; }
           openWeb(key);
         }}
       />

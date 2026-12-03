@@ -238,7 +238,7 @@ export default function MessagesInbox() {
             if (key === '/') { router.push('/feed'); return; }
             if (key === '/video') { router.push('/video'); return; }
             if (key === '/marketplace') { router.push('/marketplace'); return; }
-            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); }
+            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/feed'); }
           }}
         />
       </SafeAreaView>

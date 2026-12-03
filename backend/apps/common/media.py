@@ -16,11 +16,13 @@ from django.core.exceptions import SuspiciousOperation
 from django.core.files.storage import default_storage
 from django.db import connection
 from django.http import (
-    Http404, HttpResponse, HttpResponseNotModified, StreamingHttpResponse,
+    Http404, HttpResponse, HttpResponseNotModified, HttpResponseRedirect,
+    StreamingHttpResponse,
 )
 from django.utils._os import safe_join
 from django.utils.http import http_date, parse_http_date
 
+from . import r2_store
 from .models import MediaBlob
 
 logger = logging.getLogger(__name__)
@@ -92,6 +94,17 @@ def save_upload(name, upload):
     Anything the upload endpoint does not recognise still goes to the storage backend.
     """
     if upload.content_type in BLOB_TYPES:
+        if upload.content_type != PDF_TYPE and r2_store.live():
+            # The bucket is the one place a rebuild cannot erase and a browser can
+            # reach without a request worker. The row loses its bytes and keeps its
+            # job: the inventory of what this account owns, which is what makes a
+            # deletion something the desk can prove. A receipt PDF never takes this
+            # branch, because /media must never answer for a document.
+            r2_store.put(name, upload.read(), upload.content_type)
+            MediaBlob.objects.create(
+                key=name, content_type=upload.content_type, size=upload.size, data=b'',
+            )
+            return name
         if _stores_on_disk(upload.content_type):
             saved = default_storage.save(name, upload)
             MediaBlob.objects.create(
@@ -122,18 +135,24 @@ def _blob_mime(blob):
 
 
 def blob_bytes(name):
-    """An upload's bytes out of its row, and what kind of file they turn out to be.
+    """An upload's bytes out of whichever store this box keeps them in.
 
     Most media leaves through `serve_media`, which looks in the row first. Anything
     read by hand instead has to make the same look: a picture sent after uploads
     moved into rows never reaches the disk, so a disk-only read reports a file the
-    database is holding as one that was lost. The answer runs the other way too, and
-    `None` here means look outside the table rather than that nothing was ever stored.
+    database is holding as one that was lost. In the bucket store the row holds no
+    bytes either, so the bucket is asked with the same key. `None` here means the
+    bytes are in no store this box can reach.
     """
     blob = MediaBlob.objects.filter(key=name).first()
-    if blob is None or not _holds_bytes(blob):
-        return None
-    return bytes(blob.data), _blob_mime(blob) or 'application/octet-stream'
+    if blob is not None and _holds_bytes(blob):
+        return bytes(blob.data), _blob_mime(blob) or 'application/octet-stream'
+    if r2_store.live():
+        data = r2_store.get(name)
+        if data is not None:
+            mime = _blob_mime(blob) if blob else ''
+            return data, mime or 'application/octet-stream'
+    return None
 
 
 def _drop_file(name):
@@ -160,6 +179,9 @@ def forget(names):
     if not keys:
         return
     MediaBlob.objects.filter(key__in=keys).delete()
+    if r2_store.live():
+        for key in keys:
+            r2_store.delete(key)
     for key in keys:
         _drop_file(key)
 
@@ -319,6 +341,22 @@ def _serve_blob(request, blob):
     return response
 
 
+def _r2_redirect(path):
+    """A disk miss handed to the bucket's public domain, not a request worker.
+
+    The extension whitelist holds for the bucket too: only the seven types the
+    upload door accepts are ever redirected, so nothing a browser would run on
+    this origin can arrive here, and no PDF was ever put in the bucket to find.
+    """
+    if CONTENT_TYPES.get(os.path.splitext(path)[-1].lower()) is None:
+        raise Http404
+    response = HttpResponseRedirect(f'{settings.R2_PUBLIC_DOMAIN}/{path}')
+    # A redirect cached past a deletion would keep pointing at an object the
+    # retention sweep already removed, so every miss asks this view again.
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 def serve_media(request, path):
     if request.method not in ('GET', 'HEAD'):
         raise Http404
@@ -343,10 +381,17 @@ def serve_media(request, path):
         raise Http404
     content_type = CONTENT_TYPES.get(os.path.splitext(target or '')[-1].lower())
     if not target or not content_type or not os.path.isfile(target):
+        # In the bucket store the bytes were never on this box's disk: the file
+        # lives under the same key in the bucket, whose public domain answers
+        # the browser itself.
+        if r2_store.live():
+            return _r2_redirect(path)
         raise Http404
     try:
         stat = os.stat(target)
     except OSError:
+        if r2_store.live():
+            return _r2_redirect(path)
         raise Http404
 
     size = stat.st_size

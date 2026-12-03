@@ -15,6 +15,7 @@ class Reaction(models.Model):
         POST = 'post', 'Post'
         MEDIA = 'media', 'Media'
         COMMENT = 'comment', 'Comment'
+        MESSAGE = 'message', 'Message'
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reactions')
     target_type = models.CharField(max_length=10, choices=Target.choices)
@@ -28,7 +29,12 @@ class Reaction(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['user', 'target_type', 'target_id'], name='one_reaction_per_user_target'),
         ]
-        indexes = [models.Index(fields=['target_type', 'target_id'], name='reaction_target_lookup')]
+        indexes = [
+            models.Index(fields=['target_type', 'target_id'], name='reaction_target_lookup'),
+            # A thread's live line asks "what moved on these rows since the last
+            # look", which is a target type and a stamp rather than an id.
+            models.Index(fields=['target_type', 'updated_at'], name='reaction_target_recent'),
+        ]
 
     def __str__(self):
         return f'{self.user.username} {self.kind} {self.target_type}:{self.target_id}'

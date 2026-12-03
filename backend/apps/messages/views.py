@@ -10,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import User
-from apps.common.api import person
+from apps.common.api import kind_counts, person, reaction_map
 from apps.common.features import notice as feature_notice
 from apps.common.pagination import KeysetPagination, decode_cursor
 from apps.common.rules import word_limit_error, write_gate
@@ -27,18 +27,56 @@ from .presence import is_watching, note_typing
 EDIT_WINDOW = timedelta(minutes=20)
 
 
+def _viewer(context):
+    """Whose seat the payload is cut for: a request's, or a stream's own user."""
+    request = context.get('request')
+    return getattr(request, 'user', None) if request is not None else context.get('user')
+
+
+class MessageListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        rows = list(data.all() if hasattr(data, 'all') else data)
+        ids = [m.pk for m in rows]
+        self.context['_message_reactions'] = reaction_map(_viewer(self.context), 'message', ids)
+        self.context['_message_kinds'] = kind_counts('message', ids)
+        return [self.child.to_representation(row) for row in rows]
+
+
 class MessageSerializer(serializers.ModelSerializer):
     sender_username = serializers.CharField(source='sender.username', read_only=True)
     reply_card = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
+    reactions = serializers.SerializerMethodField()
+    my_reaction = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
         fields = [
             'id', 'conversation', 'sender', 'sender_username', 'text', 'status',
             'read_at', 'created_at', 'edited_at', 'deleted_at', 'reply', 'reply_card',
+            'reactions', 'my_reaction',
         ]
         read_only_fields = ['id', 'conversation', 'sender', 'read_at', 'created_at']
+        list_serializer_class = MessageListSerializer
+
+    def get_reactions(self, obj):
+        # A retracted row shows no emoji: the words people answered are gone, and
+        # a heart floating over "this message was deleted" explains nothing.
+        if obj.deleted_at is not None:
+            return {}
+        # A thread page warms this once for every row; a single row reads its own.
+        if '_message_kinds' not in self.context:
+            self.context['_message_kinds'] = kind_counts('message', [obj.pk])
+        return self.context['_message_kinds'].get(str(obj.pk), {})
+
+    def get_my_reaction(self, obj):
+        if obj.deleted_at is not None:
+            return None
+        # A pushed frame is written for no reader in particular, so it answers
+        # with nothing: the client keeps the chip the person already tapped.
+        if '_message_reactions' not in self.context:
+            self.context['_message_reactions'] = reaction_map(_viewer(self.context), 'message', [obj.pk])
+        return self.context['_message_reactions'].get(str(obj.pk))
 
     def get_reply_card(self, obj):
         """The quoted row, drawn small: a name and the first line of what it said.
@@ -96,6 +134,14 @@ def _inbox_cards(request, ids):
     Message.objects.filter(conversation_id__in=ids, delivered_at__isnull=True).exclude(
         sender_id=me,
     ).update(delivered_at=timezone.now())
+    # The preview row carries its emoji too, so an unread heart shows up in the
+    # list rather than only once the thread is opened. One pair of grouped reads
+    # for the whole page, in the same spirit as the four above.
+    previews = [message for message in latest.values() if message is not None]
+    preview_context = {
+        '_message_kinds': kind_counts('message', [message.pk for message in previews]),
+        '_message_reactions': reaction_map(request.user, 'message', [message.pk for message in previews]),
+    }
     cards = []
     for conversation_id in ids:
         other = others.get(conversation_id)
@@ -103,7 +149,7 @@ def _inbox_cards(request, ids):
         cards.append({
             'conversation': conversation_id,
             'user': person(other) if other else None,
-            'last_message': MessageSerializer(message).data if message else None,
+            'last_message': MessageSerializer(message, context=dict(preview_context)).data if message else None,
             'unread': unread.get(conversation_id, 0) if other else 0,
             'mutual': False,
         })
@@ -242,7 +288,12 @@ def thread(request, username):
         if campaign is not None:
             promo_services.answer(request.user, campaign, PromoEvent.Kind.MESSAGE)
         broadcast_message(message, [request.user.pk, other.pk])
-        return Response(MessageSerializer(message).data, status=status.HTTP_201_CREATED)
+        # A row that landed this moment has nothing under it, so the maps arrive
+        # pre-warmed empty rather than asking the database to agree.
+        return Response(
+            MessageSerializer(message, context={'_message_kinds': {}, '_message_reactions': {}}).data,
+            status=status.HTTP_201_CREATED,
+        )
     conversation = Conversation.objects.filter(participants=request.user).filter(participants=other).first()
     if not conversation:
         return Response({'results': [], 'next_cursor': None, 'has_more': False, 'conversation': None})
@@ -264,7 +315,7 @@ def thread(request, username):
     from apps.common.pagination import encode_cursor
     return Response({
         'conversation': conversation.pk,
-        'results': MessageSerializer(rows, many=True).data,
+        'results': MessageSerializer(rows, many=True, context={'request': request}).data,
         'next_cursor': encode_cursor(rows[0]) if has_more and rows else None,
         'has_more': has_more,
     })
@@ -363,7 +414,7 @@ def edit_message(request, pk):
     message.edited_at = timezone.now()
     message.save(update_fields=['text', 'edited_at'])
     _announce(message)
-    return Response(MessageSerializer(message).data)
+    return Response(MessageSerializer(message, context={'request': request}).data)
 
 
 @api_view(['DELETE'])
@@ -385,4 +436,6 @@ def delete_message(request, pk):
     message.deleted_at = timezone.now()
     message.save(update_fields=['text', 'deleted_at'])
     _announce(message)
-    return Response(MessageSerializer(message).data)
+    # The tombstone carries no emoji mix, warmed or otherwise: a retracted row
+    # reads as empty whatever the reaction table still holds.
+    return Response(MessageSerializer(message, context={'_message_kinds': {}, '_message_reactions': {}}).data)

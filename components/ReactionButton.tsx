@@ -20,6 +20,9 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
   const origin = useRef({ x: 0, y: 0 });
   const held = useRef(false);
   const pressing = useRef(false);
+  // Whether the tray was raised by a thumb or by a hand on a keyboard, which is how
+  // closing knows whose seat to give the focus back to.
+  const hand = useRef<'mouse' | 'touch' | 'key'>('mouse');
   const button = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const mine = myReaction(targetType, targetId);
@@ -36,7 +39,7 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
   // A pointer that merely passes over the button on its way to something else
   // must not raise the tray, and one that steps off the button to reach the
   // tray must not drop it — so both edges wait a beat before deciding.
-  const hoverIn = () => { if (likeOnly) return; clearLeave(); if (position || hover.current) return; hover.current = setTimeout(open, 350); };
+  const hoverIn = () => { if (likeOnly) return; hand.current = 'mouse'; clearLeave(); if (position || hover.current) return; hover.current = setTimeout(open, 350); };
   const hoverOut = () => {
     clearHover();
     if (!position) return;
@@ -50,18 +53,31 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
     return () => clearTimeout(done);
   }, [mine]);
   useEffect(() => () => { clearHover(); clearLeave(); }, []);
+  /**
+   * The tray's place, read off the button as it stands now. Returning false is the
+   * tray's way of saying the button has no place left to hang one from.
+   */
+  const place = () => {
+    if (!button.current) return false;
+    const rect = button.current.getBoundingClientRect();
+    if (!rect.width || rect.bottom < 0 || rect.top > window.innerHeight) return false;
+    const rawTop = rect.top > 100 ? rect.top - 86 : rect.bottom + 8;
+    setPosition({ left: Math.max(8, Math.min(rect.left - 8, window.innerWidth - trayWidth - 8)), top: Math.max(8, Math.min(rawTop, window.innerHeight - 88)) });
+    return true;
+  };
   const open = () => {
     // A like-only control has no tray to raise, on any pointer or key.
     if (!me || likeOnly || !button.current) return;
     if (lock) { showToast(lock.msg); return; }
-    const rect = button.current.getBoundingClientRect();
-    const rawTop = rect.top > 100 ? rect.top - 86 : rect.bottom + 8;
-    setPosition({ left: Math.max(8, Math.min(rect.left - 8, window.innerWidth - trayWidth - 8)), top: Math.max(8, Math.min(rawTop, window.innerHeight - 88)) });
+    place();
   };
   const pick = (kind: ReactionKind) => {
     react(targetType, targetId, kind);
     setPosition(null);
-    button.current?.focus();
+    // A hand on a keyboard needs its focus back; a thumb needs the compose field to
+    // keep the seat it already holds, since moving the seat puts the keypad down and
+    // the next word would have to raise it again.
+    if (hand.current !== 'touch') button.current?.focus();
   };
   useEffect(() => () => cancel(), []);
   useEffect(() => {
@@ -75,15 +91,32 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
     // of scroll after opening is the app finishing the trip, not the reader
     // leaving it.
     const onScroll = () => { if (performance.now() - openedAt > 320) close(); };
+    // The on-screen keypad is a resize as far as the page can tell: it takes the
+    // height away and hands it back, while the button under the thumb has not moved
+    // an inch. A tray that fell over there could never be reached from the field it
+    // is meant to answer, so a height change only asks the tray to move with its
+    // button. A width change is the device turning, and then the button really has
+    // gone somewhere the tray cannot follow.
+    let width = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth !== width) { width = window.innerWidth; close(); return; }
+      if (!place()) close();
+    };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', key);
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', close);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close); };
+    window.addEventListener('resize', onResize);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', onResize); };
   }, [position]);
   return <div className={`react-wrap ${small ? 'small' : ''}`}>
     <button ref={button} type="button" className={`action-btn reaction-trigger ${mine ? 'reacted' : ''} ${mine === 'like' ? 'is-like' : ''} ${pop ? 'pop' : ''}${lock ? ' f-off' : ''}`} aria-label={likeOnly ? t('like') : (openOnClick ? 'Choose reaction' : t(mine || 'like'))} aria-pressed={!!mine} aria-haspopup={likeOnly ? false : 'dialog'} aria-expanded={!!position} title={likeOnly ? (mine ? 'Tap to remove your like' : 'Tap to like') : (openOnClick ? 'Tap to choose a reaction' : 'Press and hold for reactions')} onPointerEnter={e => { if (e.pointerType === 'mouse') hoverIn(); }} onPointerDown={e => {
       if (likeOnly || e.button !== 0) return;
+      hand.current = e.pointerType === 'mouse' ? 'mouse' : 'touch';
+      // The press is for the tray, not for the focus. Taking the seat away from the
+      // compose field is what puts a keypad down, and a keypad going down moves the
+      // whole sheet this button sits in — so a thumb keeps its hold off the focus,
+      // while a mouse still gets its ordinary click-through.
+      if (e.pointerType !== 'mouse') e.preventDefault();
       cancel(); clearHover(); held.current = false; origin.current = { x: e.clientX, y: e.clientY };
       // A press that began here may end on an emoji the tray offers, and the
       // browser sends that release to the emoji, not here — so the tray needs to
@@ -91,7 +124,13 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
       pressing.current = true;
       document.addEventListener('pointerup', () => { pressing.current = false; }, { once: true });
       timer.current = setTimeout(() => { held.current = true; open(); }, 400);
-    }} onPointerMove={e => { if (Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 10) cancel(); }} onPointerUp={release} onPointerCancel={release} onPointerLeave={e => { cancel(); if (e.pointerType === 'mouse') hoverOut(); }} onContextMenu={e => { e.preventDefault(); if (likeOnly) return; cancel(); held.current = true; open(); }} onKeyDown={e => { if (e.key === 'ArrowUp') { e.preventDefault(); open(); } }} onClick={e => {
+    }} onPointerMove={e => { if (Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 10) cancel(); }} onPointerUp={release} onPointerCancel={() => {
+      // A cancel the browser starts under a thumb — the sheet jumping as the keys
+      // shift — is not a reader letting go, so a hold already under way gets to
+      // finish. Travel still gives it up, and a mouse's cancel answers for itself.
+      if (hand.current === 'touch') { pressing.current = false; return; }
+      release();
+    }} onPointerLeave={e => { cancel(); if (e.pointerType === 'mouse') hoverOut(); }} onContextMenu={e => { e.preventDefault(); if (likeOnly) return; hand.current = 'mouse'; cancel(); held.current = true; open(); }} onKeyDown={e => { if (e.key === 'ArrowUp') { e.preventDefault(); hand.current = 'key'; open(); } }} onClick={e => {
       e.preventDefault(); e.stopPropagation();
       if (held.current) { held.current = false; return; }
       if (!me) { router.push('/login'); return; }
@@ -105,7 +144,7 @@ export default function ReactionButton({ targetType, targetId, small, kinds, ext
       {showMix && mix.length ? <span className="reaction-mix">{mix.slice(0, 3).map(m => <ReactionIcon key={m.kind} kind={m.kind} />)}</span> : mine && mine !== 'like' && !likeOnly ? <ReactionIcon kind={mine} /> : IC.thumb}
       <span>{count > 0 ? compact(count) : emptyLabel}</span>
     </button>
-    {position && createPortal(<div ref={picker} className="reaction-tray" role="dialog" aria-label="Choose reaction" style={{ ...position, width: trayWidth }} onPointerEnter={clearLeave} onPointerLeave={hoverOut} onClick={e => e.stopPropagation()}>
+    {position && createPortal(<div ref={picker} className="reaction-tray" role="dialog" aria-label="Choose reaction" style={{ ...position, width: trayWidth }} onPointerEnter={clearLeave} onPointerLeave={hoverOut} onPointerDown={e => { if (e.pointerType !== 'mouse') e.preventDefault(); }} onClick={e => e.stopPropagation()}>
       {list.map((r, index) => <button key={r.kind} type="button" aria-label={t(r.kind)} aria-pressed={mine === r.kind} style={{ animationDelay: `${index * 35}ms` }} onPointerUp={e => { if (!pressing.current) return; e.preventDefault(); e.stopPropagation(); pressing.current = false; pick(r.kind); }} onClick={() => pick(r.kind)}><ReactionIcon kind={r.kind}/><span>{t(r.kind)}</span></button>)}
     </div>, document.body)}
   </div>;

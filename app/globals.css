@@ -2601,7 +2601,9 @@ a.trend-item:hover { text-decoration: none; }
     border-top: 1px solid var(--line);
     padding: 4px 6px calc(6px + env(safe-area-inset-bottom));
     justify-content: space-around; align-items: stretch;
+    transition: transform .2s ease, opacity .2s ease;
   }
+  .mobile-nav.kb-hide { transform: translateY(100%); opacity: 0; pointer-events: none; }
   .mnav-tab {
     flex: 1; display: flex; align-items: center; justify-content: center; position: relative;
     color: var(--muted); padding: 10px 0 14px; min-height: 48px;
@@ -7029,6 +7031,44 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .wallet-quiet.danger { color: var(--red); }
 .wallet-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 
+/* ---------- Coin purchase wizard ---------- */
+.cpw { display: flex; flex-direction: column; gap: 16px; max-width: 560px; }
+.cpw-steps { position: relative; display: flex; justify-content: space-between; padding-bottom: 14px; }
+.cpw-step { display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 1; }
+.cpw-dot {
+  width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--line); background: var(--paper); color: var(--muted);
+  font-size: 12px; font-weight: 700; transition: border-color .2s, background .2s, color .2s;
+}
+.cpw-dot svg { width: 14px; height: 14px; }
+.cpw-step.on .cpw-dot { border-color: var(--brand); background: var(--brand); color: #fff; }
+.cpw-step.done .cpw-dot { border-color: var(--brand); background: var(--brand-tint); color: var(--brand); }
+.cpw-lbl { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.cpw-step.on .cpw-lbl { color: var(--brand); }
+.cpw-bar { position: absolute; bottom: 6px; left: 14%; right: 14%; height: 3px; border-radius: 3px; background: var(--line); z-index: 0; }
+.cpw-fill { height: 100%; border-radius: 3px; background: var(--brand); transition: width .3s ease; }
+.cpw-method-toggle { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cpw-mtab {
+  flex: 1; padding: 10px 14px; border: 0; background: var(--paper); color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: background .15s, color .15s;
+}
+.cpw-mtab:not(:last-child) { border-right: 1px solid var(--line); }
+.cpw-mtab.on { background: var(--brand-tint); color: var(--brand); font-weight: 750; }
+.cpw-panel { display: flex; flex-direction: column; gap: 14px; }
+.cpw-ref { margin-top: 4px; }
+.cpw-summary {
+  display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--tint);
+  font-size: 13px; font-weight: 650; color: var(--ink);
+}
+.cpw-nav { display: flex; gap: 10px; align-items: center; }
+.cpw-back {
+  padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.cpw-back:hover { border-color: var(--muted); }
+.cpw-nav .wallet-submit { margin-left: auto; }
+
 /* ---------- Promotion analytics ---------- */
 .promo-card { border-top: 1px solid var(--line); padding: 16px 0; }
 .promo-card:first-of-type { border-top: 0; padding-top: 0; }
@@ -7529,6 +7569,41 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
    was measured with are the ones it is placed by, and above the compose sheet. */
 .chat-menu { position: fixed; top: auto; right: auto; z-index: 1700; }
 .chat-menu .post-menu-item { cursor: pointer; background: none; border: 0; font: inherit; }
+/* The emoji a bubble earned, printed under it rather than inside it: the words keep
+   their width, and the chip is the thing the reader taps to take their own back. */
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 1px; }
+.chat-reaction {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px 2px 2px;
+  border: 1px solid var(--line); border-radius: 9999px; background: var(--paper);
+  color: var(--muted); font-size: 10.5px; font-weight: 700; line-height: 1;
+  animation: reactionPop .22s cubic-bezier(.2, .8, .3, 1.3) both;
+}
+.chat-reaction .reaction-art { width: 17px; height: 17px; }
+.chat-reaction:disabled { cursor: default; }
+/* Only the seat that cast an emoji may lift it, and the ring is what says so. */
+.chat-reaction.own { border-color: var(--brand); background: var(--brand-tint); cursor: pointer; }
+/* The picker rides the bubble's own menu instead of a second popover, so one sheet
+   answers the hold and emoji sits first: what a reader wants before "Copy" is what
+   they think of the sentence. */
+.chat-menu-react {
+  display: flex; justify-content: space-between; gap: 2px;
+  padding: 2px 0 7px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.chat-menu-react button {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; cursor: pointer;
+  animation: reactionPop .28s cubic-bezier(.2, .8, .3, 1.3) both;
+}
+.chat-menu-react .reaction-art { width: 24px; height: 24px; filter: drop-shadow(0 1px 1px #0002); transition: transform .16s ease; }
+.chat-menu-react button:hover { background: var(--tint); }
+.chat-menu-react button:hover .reaction-art, .chat-menu-react button:focus-visible .reaction-art { transform: translateY(-3px) scale(1.12); }
+.chat-menu-react button.on { background: var(--brand-tint); }
+/* A phone's hold belongs to the message and not to the browser: no selection handles
+   and no callout over a bubble. Desktop keeps both, where dragging across the words is
+   how a reader copies them, and the mouse never starts this gesture. */
+@media (pointer: coarse) {
+  .chat-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
 /* The answer the composer is carrying, shown before anything is sent. It rides in
    the composer's own band so the words being written point back at them. */
 .chat-reply-bar {

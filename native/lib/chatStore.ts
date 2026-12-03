@@ -1,9 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError } from './api';
 import {
-  BAND_ROWS, chat, mapMessage, mapPerson, mergePerson, uid,
+  BAND_ROWS, chat, mapMessage, mapPerson, mergePerson, shiftKinds, uid,
   type ChatMsg, type ChatPerson, type Receipt,
 } from './chat';
+import type { ReactionKind } from './feed';
 
 export interface InboxRow {
   person: ChatPerson;
@@ -401,6 +402,50 @@ export async function retractText(otherId: string, id: string): Promise<boolean>
 }
 
 /**
+ * A frame off the wire carries the row's whole mix rather than one vote, so it is
+ * written rather than merged: a face somebody else lifted off has to disappear, and
+ * the same frame read twice must not count the emoji twice. The seat's own chip stays
+ * where the reader left it, since the server sends no `my_reaction` on a pushed frame.
+ */
+export function applyReaction(otherId: string, id: string, kinds: Record<string, unknown>): void {
+  const rows = threadOf(otherId).rows;
+  if (!rows.some(m => m.id === id)) return;
+  const mix: Partial<Record<ReactionKind, number>> = {};
+  for (const [kind, value] of Object.entries(kinds || {})) {
+    const n = Number(value) || 0;
+    if (n > 0) mix[kind as ReactionKind] = n;
+  }
+  setThread(otherId, { rows: rows.map(m => (m.id === id ? { ...m, reactions: mix } : m)) });
+}
+
+/**
+ * Optimistic reaction: the chip lands under the bubble the moment the face is tapped,
+ * and the same face tapped again lifts it off. Only this seat's own answer moves; the
+ * other half of the pair hears about it over their own wire.
+ */
+export async function reactMessage(otherId: string, id: string, kind: ReactionKind): Promise<boolean> {
+  const rows = threadOf(otherId).rows;
+  const before = rows.find(m => m.id === id);
+  if (!before) return false;
+  const off = before.mine === kind;
+  const nextKind = off ? undefined : kind;
+  setThread(otherId, {
+    rows: rows.map(m => (m.id === id
+      ? { ...m, mine: nextKind, reactions: shiftKinds(m.reactions, m.mine, nextKind) }
+      : m)),
+  });
+  try {
+    if (off) await chat.unreact(id);
+    else await chat.react(id, kind);
+    return true;
+  } catch (err) {
+    setThread(otherId, { rows: threadOf(otherId).rows.map(m => (m.id === id ? before : m)) });
+    showToast(errText(err, 'Could not react to that.'));
+    return false;
+  }
+}
+
+/**
  * Opening a thread is the read receipt, and the server decides how far it reaches.
  * Receipts are cosmetic: a failed mark still reads locally and never interrupts.
  */
@@ -461,12 +506,27 @@ const BADGE_BEAT = 15000;
  * The one heartbeat the badges run on. Every screen wears the chrome, so the beat
  * belongs to the chrome rather than to the two pages that used to keep their own.
  */
+// The badge poll runs on a single interval no matter how many components call this.
+// TopBar and BottomNav both ask, and two intervals at 15s each was polling the door
+// every 7.5s, which is what the reader felt as a regular background hitch.
+let beatId: ReturnType<typeof setInterval> | null = null;
+let beatRefs = 0;
+
 export function useBadgeBeat(): void {
   const owner = useChatStore().owner;
   useEffect(() => {
     if (!owner) return undefined;
-    const id = setInterval(() => void pullBadge(), BADGE_BEAT);
-    return () => clearInterval(id);
+    beatRefs++;
+    if (!beatId) {
+      beatId = setInterval(() => void pullBadge(), BADGE_BEAT);
+    }
+    return () => {
+      beatRefs--;
+      if (beatRefs <= 0) {
+        beatRefs = 0;
+        if (beatId) { clearInterval(beatId); beatId = null; }
+      }
+    };
   }, [owner]);
 }
 

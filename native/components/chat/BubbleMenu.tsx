@@ -1,6 +1,8 @@
-import { Modal, Pressable, StyleSheet, Text } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../../lib/AppContext';
+import { ReactionArt } from '../Icon';
 import { EDIT_MS, MENU_W, type ChatMsg } from '../../lib/chat';
+import { REACTIONS, type ReactionKind } from '../../lib/feed';
 
 interface Props {
   row: ChatMsg;
@@ -13,10 +15,13 @@ interface Props {
   onCopy: () => void;
   onEdit: () => void;
   onRetract: () => void;
+  onReact: (kind: ReactionKind) => void;
 }
 
 // One row of the site's `.post-menu`: 10px of padding above and below 13px of text.
 const ITEM_H = 38;
+// The picker's own band: 2px over the faces, 7 under them, the hairline and its 4px gap.
+const REACT_H = 44;
 
 /**
  * The bubble's own menu. The site portals it onto the body and measures it against
@@ -24,9 +29,12 @@ const ITEM_H = 38;
  * it sits in. The app has no body to portal into, so the same numbers are used to
  * place a transparent layer over the screen, and the menu flips above its mark when
  * there is no room under it.
+ *
+ * The five faces sit at its head rather than in a second popover: what a reader wants
+ * before "Copy" is what they think of the sentence, and one sheet answers the hold.
  */
 export default function ChatBubbleMenu({
-  row, meId, box, screen, onClose, onReply, onCopy, onEdit, onRetract,
+  row, meId, box, screen, onClose, onReply, onCopy, onEdit, onRetract, onReact,
 }: Props) {
   const { t, theme } = useApp();
   const own = row.from === meId;
@@ -40,7 +48,7 @@ export default function ChatBubbleMenu({
   }
   if (own && !row.deleted) items.push({ key: 'delete', label: t('deleteMessage'), danger: true, run: onRetract });
 
-  const height = items.length * ITEM_H + 10;
+  const height = items.length * ITEM_H + 10 + (row.deleted ? 0 : REACT_H);
   const left = Math.max(8, Math.min(box.x, screen.width - MENU_W - 8));
   const below = box.bottom + 6;
   const top = below + height <= screen.height - 8
@@ -58,6 +66,25 @@ export default function ChatBubbleMenu({
             { left, top, width: MENU_W, backgroundColor: theme.paper, borderColor: theme.line },
           ]}
         >
+          {!row.deleted && (
+            <View style={[styles.react, { borderBottomColor: theme.line }]}>
+              {REACTIONS.map(r => (
+                <Pressable
+                  key={r.kind}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(r.kind)}
+                  onPress={() => { onClose(); onReact(r.kind); }}
+                  style={({ pressed }) => [
+                    styles.face,
+                    row.mine === r.kind ? { backgroundColor: theme.brandTint } : null,
+                    pressed ? { opacity: 0.7 } : null,
+                  ]}
+                >
+                  <ReactionArt kind={r.kind} size={24} />
+                </Pressable>
+              ))}
+            </View>
+          )}
           {items.map(item => (
             <Pressable
               key={item.key}
@@ -95,4 +122,11 @@ const styles = StyleSheet.create({
   },
   item: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 7 },
   itemText: { fontSize: 13 },
+  // `.chat-menu-react`: the picker at the head of the sheet, not a popover of its own.
+  react: {
+    flexDirection: 'row', justifyContent: 'space-between', gap: 2,
+    paddingTop: 2, paddingBottom: 7, marginBottom: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  face: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
 });

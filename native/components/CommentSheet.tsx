@@ -5,7 +5,7 @@ import {
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
 import {
-  Comment, REACTIONS, ReactionKind, ago, capWords, compact, mapComment, num, reactionEmoji, WORD_CHARS,
+  Comment, REACTIONS, ReactionKind, ago, capWords, mapComment, num, reactionEmoji, WORD_CHARS,
 } from '../lib/feed';
 import Avatar from './Avatar';
 import Icon from './Icon';
@@ -13,6 +13,7 @@ import { ReactionArt } from './Icon';
 import VerifiedBadge from './VerifiedBadge';
 import NoticeBanner from './NoticeBanner';
 import Popover, { type Anchor } from './Popover';
+import ReactionBar from './ReactionBar';
 import ReportSheet from './ReportSheet';
 import useKeyboardBand from '../lib/useKeyboardBand';
 
@@ -276,15 +277,23 @@ export default function CommentSheet({
 
   const likeOf = (c: Comment) => likes[c.id] || { kind: c.myReaction, n: c.likeCount };
 
-  const toggleLike = async (c: Comment) => {
+  /**
+   * The site's `react` for a comment row: the same face twice lifts it off, another
+   * face moves the seat's chip over, and the tally only moves when the row goes from
+   * nothing to something or back, since one person never holds two reactions.
+   */
+  const reactTo = async (c: Comment, kind: ReactionKind) => {
     if (!me) { onToast(t('needLogin')); return; }
     const now = likeOf(c);
-    const nextKind = now.kind ? undefined : ('like' as ReactionKind);
-    const optimistic = { kind: nextKind, n: Math.max(0, now.n + (nextKind ? 1 : -1)) };
-    setLikes(prev => ({ ...prev, [c.id]: optimistic }));
+    const off = now.kind === kind;
+    const nextKind = off ? undefined : kind;
+    setLikes(prev => ({
+      ...prev,
+      [c.id]: { kind: nextKind, n: Math.max(0, now.n + ((nextKind ? 1 : 0) - (now.kind ? 1 : 0))) },
+    }));
     try {
-      if (nextKind) await api.post('/api/reactions/', { target_type: 'comment', target_id: String(c.id), kind: 'like' });
-      else await api.del('/api/reactions/toggle/', { target_type: 'comment', target_id: String(c.id) });
+      if (off) await api.del('/api/reactions/toggle/', { target_type: 'comment', target_id: String(c.id) });
+      else await api.post('/api/reactions/', { target_type: 'comment', target_id: String(c.id), kind });
     } catch (err) {
       setLikes(prev => ({ ...prev, [c.id]: now }));
       onToast(err instanceof ApiError ? err.detail : t('listFailed'));
@@ -418,20 +427,17 @@ export default function CommentSheet({
           </View>
           <View style={s.meta}>
             <Text style={[s.time, { color: theme.muted }]}>{ago(c.ts, lang)}</Text>
-            <Pressable
-              onPress={() => {
-                if (off) { onToast(off.msg); return; }
-                void toggleLike(c);
-              }}
-              style={({ pressed }) => [s.metaBtn, pressed ? s.pressed : null, off ? s.dim : null]}
-              accessibilityRole="button"
-              accessibilityLabel={t('like')}
-            >
-              <Icon name="thumb" size={17} color={liked.kind ? theme.like : theme.muted} />
-              <Text style={[s.metaText, { color: liked.kind ? theme.like : theme.muted }]}>
-                {liked.n > 0 ? compact(liked.n) : t('like')}
-              </Text>
-            </Pressable>
+            <ReactionBar
+              small
+              kind={liked.kind}
+              count={liked.n}
+              emptyLabel={t('like')}
+              signedIn={!!me}
+              lock={off}
+              onToast={onToast}
+              onNeedSignIn={() => onToast(t('needLogin'))}
+              onReact={kind => void reactTo(c, kind)}
+            />
             <Pressable
               onPress={() => {
                 if (off) { onToast(off.msg); return; }

@@ -2,7 +2,9 @@ from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase
 
 from apps.common.testutils import auth_client, make_user, run_threads
+from apps.comments.models import Comment
 from apps.follows.models import Follow
+from apps.messages.models import Message
 from apps.posts.models import Post, PostMedia
 from apps.reactions.models import Reaction
 
@@ -138,6 +140,134 @@ class ReactionConcurrencyTests(TransactionTestCase):
         self.assertEqual(codes.count(200), 1)
         self.post.refresh_from_db()
         self.assertEqual(self.post.like_count, 0)
+
+class MessageReactionTests(TestCase):
+    """Emoji under a chat bubble: the pair sees them, and no one else does.
+
+    A message carries no tally column and has no room of readers, so the rules
+    here are narrower than a post's: two people may answer, one emoji each, and
+    the only one who can take it back is the one who cast it.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.sender = make_user('mrsender')
+        self.peer = make_user('mrpeer')
+        self.cs = auth_client(self.sender)
+        self.cp = auth_client(self.peer)
+        self.cs.post('/api/messages/mrpeer/', {'text': 'react to this'}, format='json')
+        self.message = Message.objects.get(conversation__participants=self.sender)
+        self.outsider = auth_client(make_user('mroutsider'))
+
+    def react(self, client, kind='love', message=None):
+        return client.post('/api/reactions/', {
+            'target_type': 'message',
+            'target_id': str((message or self.message).pk),
+            'kind': kind,
+        }, format='json')
+
+    def thread(self, client=None):
+        return (client or self.cs).get('/api/messages/mrpeer/').data['results']
+
+    def test_only_the_pair_in_the_thread_may_react(self):
+        self.assertEqual(self.react(self.cp).status_code, 201)
+        self.assertEqual(self.react(self.outsider).status_code, 404)
+        self.assertEqual(
+            Reaction.objects.filter(target_type='message', target_id=str(self.message.pk)).count(), 1,
+        )
+
+    def test_the_thread_payload_carries_the_mix_to_both_readers(self):
+        self.react(self.cs, 'love')
+        self.react(self.cp, 'like')
+        mine = self.thread()[0]
+        theirs = self.cp.get('/api/messages/mrsender/').data['results'][0]
+        self.assertEqual(mine['reactions'], {'love': 1, 'like': 1})
+        self.assertEqual(theirs['reactions'], {'love': 1, 'like': 1})
+        self.assertEqual(mine['my_reaction'], 'love')
+        self.assertEqual(theirs['my_reaction'], 'like')
+
+    def test_one_person_holds_one_emoji_and_can_only_take_theirs_back(self):
+        self.react(self.cs, 'love')
+        self.react(self.cp, 'love')
+        self.react(self.cs, 'haha')
+        self.assertEqual(
+            Reaction.objects.filter(target_type='message', target_id=str(self.message.pk)).count(), 2,
+        )
+        self.assertEqual(self.thread()[0]['reactions'], {'haha': 1, 'love': 1})
+        self.cp.delete('/api/reactions/toggle/', {'target_type': 'message', 'target_id': str(self.message.pk)}, format='json')
+        self.assertEqual(self.thread()[0]['reactions'], {'haha': 1})
+        self.assertEqual(self.thread()[0]['my_reaction'], 'haha')
+        theirs = self.cp.get('/api/messages/mrsender/').data['results'][0]
+        self.assertIsNone(theirs['my_reaction'])
+        self.assertEqual(theirs['reactions'], {'haha': 1})
+
+    def test_a_retracted_message_answers_with_nothing(self):
+        self.react(self.cp, 'love')
+        self.cs.delete(f"/api/messages/item/{self.message.pk}/delete/")
+        row = self.thread()[0]
+        self.assertEqual(row['reactions'], {})
+        self.assertIsNone(row['my_reaction'])
+        fresh = self.cs.post('/api/messages/mrpeer/', {'text': 'second'}, format='json').data
+        self.assertEqual(self.react(self.cp, 'wow', message=Message.objects.get(pk=fresh['id'])).status_code, 201)
+        self.assertEqual(self.react(self.cp, 'wow', message=self.message).status_code, 404)
+
+    def test_a_chat_reaction_rings_no_bell(self):
+        self.react(self.cp, 'love')
+        self.assertEqual(self.sender.notifications.count(), 0)
+
+    def test_the_pair_can_read_who_reacted_and_no_one_else(self):
+        self.react(self.cp, 'love')
+        rows = self.cs.get('/api/reactions/people/', {'target_type': 'message', 'target_id': str(self.message.pk)}).data
+        self.assertEqual([r['username'] for r in rows['results']], ['mrpeer'])
+        resp = self.outsider.get('/api/reactions/people/', {'target_type': 'message', 'target_id': str(self.message.pk)})
+        self.assertEqual(resp.status_code, 404)
+
+
+class CommentReactionTests(TestCase):
+    """The emoji under a comment line, which used to be a single heart."""
+
+    def setUp(self):
+        cache.clear()
+        self.author = make_user('crauthor')
+        self.fan = make_user('crfan')
+        self.other = make_user('crother')
+        self.post = Post.objects.create(author=self.author, text='react under me', audience='public')
+        self.comment = Comment.objects.create(post=self.post, author=self.author, text='a line')
+        self.cf = auth_client(self.fan)
+        self.co = auth_client(self.other)
+
+    def react(self, client, kind):
+        return client.post('/api/reactions/', {
+            'target_type': 'comment', 'target_id': str(self.comment.pk), 'kind': kind,
+        }, format='json')
+
+    def rows(self, client=None):
+        return (client or self.cf).get(f'/api/comments/?post={self.post.pk}').data['results']
+
+    def test_the_row_carries_the_mix_and_the_viewers_own_emoji(self):
+        self.react(self.cf, 'love')
+        self.react(self.co, 'love')
+        self.react(self.co, 'haha')
+        row = next(r for r in self.rows() if r['id'] == self.comment.pk)
+        self.assertEqual(row['reaction_kinds'], {'love': 1, 'haha': 1})
+        self.assertEqual(row['my_reaction'], 'love')
+        self.comment.refresh_from_db()
+        self.assertEqual(self.comment.like_count, 2)
+        # A reader who never answered sees the mix all the same.
+        anon = self.client.get(f'/api/comments/?post={self.post.pk}').data['results']
+        grows = next(r for r in anon if r['id'] == self.comment.pk)
+        self.assertEqual(grows['reaction_kinds'], {'love': 1, 'haha': 1})
+        self.assertIsNone(grows['my_reaction'])
+
+    def test_only_the_person_who_cast_it_can_take_it_back(self):
+        self.react(self.cf, 'love')
+        self.react(self.co, 'wow')
+        self.co.delete('/api/reactions/toggle/', {'target_type': 'comment', 'target_id': str(self.comment.pk)}, format='json')
+        row = next(r for r in self.rows() if r['id'] == self.comment.pk)
+        self.assertEqual(row['reaction_kinds'], {'love': 1})
+        self.comment.refresh_from_db()
+        self.assertEqual(self.comment.like_count, 1)
+
 
 class ReactorListTests(TestCase):
     """The sheet behind a card's reaction row: who, in what order, one page at a time."""

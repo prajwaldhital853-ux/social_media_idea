@@ -83,7 +83,9 @@ const TRAY_GAP = 2;
 /** The tray's own height: 9+7+2 of padding and border, the 40px face, its 13px label. */
 const TRAY_HEIGHT = 74;
 
-export default function ReactionBar({
+// Memoised: renders inside every PostCard, which wakes on every graph broadcast.
+// Without memo the tray and its animated values rebuild on every card re-render.
+const ReactionBar = React.memo(function ReactionBar({
   kind,
   count,
   mix = [],
@@ -276,7 +278,9 @@ export default function ReactionBar({
       )}
     </View>
   );
-}
+});
+
+export default ReactionBar;
 
 function TrayItem({
   kind,

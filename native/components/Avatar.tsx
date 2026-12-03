@@ -22,7 +22,10 @@ export interface AvatarPerson {
   avatar?: string;
 }
 
-export default function Avatar({ person, size = 44 }: { person: AvatarPerson; size?: number }) {
+// Memoised: Avatar renders inside every PostCard, every menu row, every chat row.
+// Without memo, a graph broadcast that wakes ten cards re-renders ten Avatars even
+// though their person prop has not moved.
+const Avatar = React.memo(function Avatar({ person, size = 44 }: { person: AvatarPerson; size?: number }) {
   const src = mediaUrl(person.avatar);
   if (src) {
     return (
@@ -61,4 +64,6 @@ export default function Avatar({ person, size = 44 }: { person: AvatarPerson; si
       </Text>
     </View>
   );
-}
+});
+
+export default Avatar;

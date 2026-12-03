@@ -6,10 +6,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Avatar from './Avatar';
 import VerifiedBadge from './VerifiedBadge';
+import ReactionIcon from './ReactionIcon';
 import { useApp } from '@/lib/AppContext';
 import { api } from '@/lib/api';
 import { IC } from '@/lib/icons';
-import { ago, capWords, WORD_CHARS } from '@/lib/utils';
+import { ago, capWords, WORD_CHARS, REACTIONS } from '@/lib/utils';
 import { useBackClose } from '@/lib/useBackClose';
 import { pushListRow, threadFragment, useList } from '@/lib/lists';
 import { merge as applyFragment } from '@/lib/store';
@@ -142,7 +143,7 @@ function ShareCard({ target, preview }: { target: LinkTarget; preview?: boolean 
  */
 export default function ChatThread({ other, seed, promo, reply }: { other: User; seed?: string; promo?: string; reply?: boolean }) {
   const router = useRouter();
-  const { db, me, t, setDb, markThreadRead, sendMessage, editMessage, deleteMessage, serverMode, featureLock, showToast } = useApp();
+  const { db, me, t, setDb, markThreadRead, sendMessage, editMessage, deleteMessage, serverMode, featureLock, showToast, react, myReaction, reactionMix } = useApp();
   const chatOff = featureLock('messages');
   const lang = db.lang;
   const [text, setText] = useState(seed || '');
@@ -240,6 +241,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     message: (_row: any) => {},
     receipt: (_state: 'delivered' | 'read') => {},
     typing: () => {},
+    reaction: (_frame: any) => {},
   });
 
   sink.current.message = (row: any) => {
@@ -275,6 +277,24 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     typingFade.current = setTimeout(() => setTyping(false), 3000);
   };
 
+  /**
+   * An emoji cast on a row of this thread. The frame carries the whole mix rather
+   * than the change, so the seat that cast it, a second tab of the same person and
+   * the peer all land on the server's number whatever order their frames arrive in.
+   * Nobody's own chip is touched here: only the seat that cast an emoji may take it
+   * back, and that seat already moved its own answer the moment it was tapped.
+   */
+  sink.current.reaction = (frame: any) => {
+    const id = String(frame?.message ?? '');
+    if (!id) return;
+    const kinds = (frame.kinds || {}) as Record<string, number>;
+    setDb(prev => {
+      const row = prev.messages.find(m => m.id === id);
+      if (!row) return prev;
+      return applyFragment(prev, { messages: [{ ...row, reactionKinds: kinds }] });
+    });
+  };
+
   // The event stream is the wire every proxy carries: the same first-party
   // request as the rest of the API, one row a second after it is written.
   useEffect(() => {
@@ -306,6 +326,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         try { sink.current.receipt(JSON.parse((ev as MessageEvent).data).state); } catch { /* ignore */ }
       });
       source.addEventListener('typing', () => sink.current.typing());
+      source.addEventListener('reaction', ev => {
+        try { sink.current.reaction(JSON.parse((ev as MessageEvent).data)); } catch { /* a frame that is not a mix is not a reaction */ }
+      });
       source.addEventListener('error', () => {
         if (es !== source) return;
         source.close();
@@ -368,6 +391,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         if (data.kind === 'message') sink.current.message(data.message);
         else if (data.kind === 'typing') sink.current.typing();
         else if (data.kind === 'read') sink.current.receipt('read');
+        else if (data.kind === 'reaction') sink.current.reaction(data);
       };
       ws.onclose = () => {
         wires.current.socket = false;
@@ -400,6 +424,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
 
   useEffect(() => () => {
     if (typingFade.current) clearTimeout(typingFade.current);
+    holdOff();
   }, []);
 
   // A draft that names a post, a reel or somebody's advert previews the card the sent
@@ -511,25 +536,94 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
    * menu think it had no room, flip upward, and land it on the header of a thread
    * that had plenty of space underneath its bubble.
    */
+  // The mark the menu hangs from, its node, and whether the field was being typed in.
+  // A menu that forgets its mark cannot follow it, and a phone's keypad going down is
+  // a resize — so a menu measured once died on the way to the emoji it opened with.
+  const menuMark = useRef<HTMLElement | null>(null);
+  const menuBox = useRef<HTMLDivElement | null>(null);
+  const wasWriting = useRef(false);
   const openMenu = (row: Message, button: HTMLElement) => {
     if (menu?.id === row.id) { setMenu(null); return; }
     const rect = button.getBoundingClientRect();
+    menuMark.current = button;
+    // Whether the compose field held the seat when the press began. Picking an emoji
+    // hands it back in the same gesture, which is the only moment a phone will take.
+    wasWriting.current = document.activeElement === inputRef.current;
     setMenu({ id: row.id, left: rect.left, top: rect.top, bottom: rect.bottom });
+  };
+
+  // A thumb's hold on a bubble raises the same menu its chevron does. The mark is a
+  // 28x16 patch above the words, which is an easy target on a desktop and a hard one
+  // on a phone, and the hold is the gesture a reader already knows from the feed.
+  // Touch only: a mouse that comes to rest on a bubble is somebody choosing text.
+  const hold = useRef<{ at: ReturnType<typeof setTimeout> | null; x: number; y: number }>({ at: null, x: 0, y: 0 });
+  const holdOff = () => { if (hold.current.at) clearTimeout(hold.current.at); hold.current.at = null; };
+  const holdStart = (row: Message, node: HTMLElement, event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse' || event.button !== 0) return;
+    holdOff();
+    if (row.deleted) return;
+    // Read before anything can move the seat: the hold is asked for while the field is
+    // still being typed in, and a blur that follows would hide that from the menu.
+    wasWriting.current = document.activeElement === inputRef.current;
+    // The hold belongs to the message, so it stays off the focus. A press that takes
+    // the seat from the compose field puts the keypad down, and the keys going down
+    // move every bubble in the thread — including the one under the thumb. A tap that
+    // began on a link or a card is left to that control, which answers for itself.
+    if (!(event.target as HTMLElement).closest('a, button')) event.preventDefault();
+    hold.current = {
+      at: setTimeout(() => {
+        hold.current.at = null;
+        // The hold became the menu, so the drag it grew out of is over. Left alive,
+        // its release would answer with a reply under a menu that just opened.
+        clearSwipe();
+        openMenu(row, node);
+      }, 400),
+      x: event.clientX,
+      y: event.clientY,
+    };
+  };
+  // A thumb that drifts is scrolling or swiping rather than holding, which is how the
+  // post card's own trigger reads the same travel.
+  const holdMove = (event: React.PointerEvent) => {
+    if (hold.current.at && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > 10) holdOff();
+  };
+  // Android's long press ends in the browser's own menu, offering to copy words the
+  // reader was holding to react to. On a coarse pointer the bubble's hold owns that
+  // moment; a desktop right-click keeps the browser's answer.
+  const holdCallout = (event: React.MouseEvent) => {
+    if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault();
+  };
+
+  /**
+   * The menu's place, read off its mark as the mark stands now rather than as it was
+   * when the press began, which is what lets the menu ride the thread instead of
+   * being left behind by it. False is the menu's way of saying its mark has no room
+   * left in the page, and a menu with nothing to hang from is a menu to let go of.
+   */
+  const positionMenu = () => {
+    const node = menuBox.current;
+    const mark = menuMark.current;
+    if (!node || !mark) return false;
+    const rect = mark.getBoundingClientRect();
+    if (!rect.width || rect.bottom < 0 || rect.top > window.innerHeight) return false;
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+    node.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+    const below = rect.bottom + 6;
+    node.style.top = `${
+      below + height <= window.innerHeight - 8
+        ? below
+        : Math.max(8, Math.min(rect.top - height - 6, window.innerHeight - height - 8))
+    }px`;
+    return true;
   };
 
   // Called while the portal is being committed, so the first painted frame already
   // carries the position the menu's real height was worked out from.
   const placeMenu = (node: HTMLDivElement | null) => {
-    if (!node || !menu) return;
-    const width = node.offsetWidth;
-    const height = node.offsetHeight;
-    node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth - width - 8))}px`;
-    const below = menu.bottom + 6;
-    node.style.top = `${
-      below + height <= window.innerHeight - 8
-        ? below
-        : Math.max(8, Math.min(menu.top - height - 6, window.innerHeight - height - 8))
-    }px`;
+    if (!node) { menuBox.current = null; return; }
+    menuBox.current = node;
+    positionMenu();
   };
 
   const startReply = (row: Message) => {
@@ -600,16 +694,27 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
       setMenu(null);
     };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(null); };
-    const moved = () => setMenu(null);
+    // A phone's keypad is a resize as far as the page can tell: it takes the height
+    // away and hands it back while the bubble under the thumb has not moved an inch.
+    // A menu that fell over there was never reachable from the words it opened on, so
+    // it follows its mark instead. A width change is the device turning round, and
+    // then the thread really has been laid out again somewhere else.
+    let width = window.innerWidth;
+    const moved = () => { if (!positionMenu()) setMenu(null); };
+    const turned = () => {
+      if (window.innerWidth === width) { moved(); return; }
+      width = window.innerWidth;
+      setMenu(null);
+    };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key);
     window.addEventListener('scroll', moved, true);
-    window.addEventListener('resize', moved);
+    window.addEventListener('resize', turned);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', key);
       window.removeEventListener('scroll', moved, true);
-      window.removeEventListener('resize', moved);
+      window.removeEventListener('resize', turned);
     };
   }, [menu]);
 
@@ -758,6 +863,11 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
           const receipt = mine ? m.status || (m.read ? 'read' : 'delivered') : null;
           const linked = m.deleted ? null : m.text.match(/https?:\/\/[^\s]+/);
           const shared = linked ? shareTarget(linked[0]) : null;
+          // A retracted row keeps no emoji: the mix the server hands back for it is
+          // empty, and nothing the reader holds should offer to answer a bubble that
+          // has no words left under it.
+          const mix = m.deleted ? [] : reactionMix('message', m.id);
+          const held = m.deleted ? null : myReaction('message', m.id);
           return (
             <div key={m.id} className="chat-turn">
               {separator && (
@@ -785,6 +895,12 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                   <div
                     className={`chat-bubble ${mine ? 'mine' : 'theirs'}`}
                     data-msg={m.id}
+                    onPointerDown={e => holdStart(m, e.currentTarget, e)}
+                    onPointerMove={holdMove}
+                    onPointerUp={holdOff}
+                    onPointerCancel={holdOff}
+                    onPointerLeave={holdOff}
+                    onContextMenu={holdCallout}
                   >
                     {m.reply && (
                       <span className="chat-quote">
@@ -802,6 +918,30 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                       {receipt && <span className={`chat-receipt ${receipt}`}>{receipt === 'sent' ? '✓' : '✓✓'}</span>}
                     </span>
                   </div>
+                  {mix.length > 0 && (
+                    <span className="chat-reactions">
+                      {mix.map(r => {
+                        const own = held === r.kind;
+                        return (
+                          <button
+                            key={r.kind}
+                            type="button"
+                            className={`chat-reaction${own ? ' own' : ''}`}
+                            // Only the seat that cast an emoji may take it back, so a
+                            // stranger's chip shows the answer and asks for nothing.
+                            disabled={!own}
+                            aria-label={t(r.kind)}
+                            aria-pressed={own}
+                            onPointerDown={e => { if (own) e.preventDefault(); }}
+                            onClick={() => { if (own) react('message', m.id, r.kind); }}
+                          >
+                            <ReactionIcon kind={r.kind} />
+                            {r.n > 1 && <small>{r.n}</small>}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -919,6 +1059,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         const row = thread.find(m => m.id === menu.id);
         if (!row) return null;
         const own = row.from === me?.id;
+        const held = row.deleted ? null : myReaction('message', row.id);
         return createPortal(
           <div
             ref={placeMenu}
@@ -926,6 +1067,34 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
             style={{ width: MENU_W }}
             onClick={e => e.stopPropagation()}
           >
+            {!row.deleted && me && (
+              <div className="chat-menu-react" role="group" aria-label={t('reactorsTitle')}>
+                {REACTIONS.map(r => (
+                  <button
+                    key={r.kind}
+                    type="button"
+                    className={held === r.kind ? 'on' : ''}
+                    aria-label={t(r.kind)}
+                    aria-pressed={held === r.kind}
+                    title={t(r.kind)}
+                    // The hold that opened this menu is still under the finger on a
+                    // phone, and the focus a tap would move is the compose field's.
+                    onPointerDown={e => e.preventDefault()}
+                    onClick={() => {
+                      react('message', row.id, r.kind);
+                      setMenu(null);
+                      // The seat goes back to the words in the same gesture that picked the
+                      // emoji, which is the only moment a phone will hold a keypad up for a
+                      // field. Only when the reader was writing: nobody asks for a keyboard
+                      // they never had.
+                      if (wasWriting.current) inputRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <ReactionIcon kind={r.kind} />
+                  </button>
+                ))}
+              </div>
+            )}
             <button type="button" role="menuitem" onClick={() => { const r = row; setMenu(null); startReply(r); }}>
               {t('reply')}
             </button>

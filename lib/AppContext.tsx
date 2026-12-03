@@ -20,7 +20,7 @@ import { emitLive, onLive } from './live';
 import { autoPush, disablePush, pushSupported } from './push';
 import { bumpNew } from './newCount';
 
-type Target = 'post' | 'comment' | 'media';
+type Target = 'post' | 'comment' | 'media' | 'message';
 
 /** The doors the Admin can shut, and what the member is told when one is shut. */
 const OFF_KEYS = {
@@ -726,7 +726,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setDb(prev => {
             const row = prev.comments.find(c => c.id === String(p.id));
             if (!row) return prev;
-            return applyFragment(prev, { comments: [{ ...row, likes: Number(p.likes) || 0 }] });
+            return applyFragment(prev, {
+              comments: [{ ...row, likes: Number(p.likes) || 0, reactionKinds: p.kinds || undefined }],
+            });
           });
           return;
         }
@@ -1420,7 +1422,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Keep the per-kind maps in step with the totals so the emoji mix moves with the tap. */
   const bumpKinds = (targetType: Target, targetId: string, removed: ReactionKind | null, added: ReactionKind | null) => {
-    if (targetType === 'comment' || (!removed && !added)) return;
+    if (targetType === 'message' || (!removed && !added)) return;
     const adjust = (map?: Record<string, number>) => {
       const next = { ...(map || {}) };
       if (removed) {
@@ -1431,6 +1433,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     };
     setDb(prev => {
+      if (targetType === 'comment') {
+        return { ...prev, comments: prev.comments.map(c => (c.id === targetId ? { ...c, reactionKinds: adjust(c.reactionKinds) } : c)) };
+      }
       if (targetType === 'media') {
         const [postId, position] = targetId.split('#m');
         return { ...prev, posts: prev.posts.map(p => (p.id === postId
@@ -1826,6 +1831,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const [postId, position] = targetId.split('#m');
       return db.posts.find(p => p.id === postId)?.myMediaReactions?.[Number(position)] || null;
     }
+    if (targetType === 'message') return db.messages.find(m => m.id === targetId)?.myReaction || null;
     return db.comments.find(c => c.id === targetId)?.myReaction || null;
   };
 
@@ -1843,6 +1849,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const [postId, position] = targetId.split('#m');
       const media = db.posts.find(p => p.id === postId)?.media?.[Number(position)];
       if (media?.likes !== undefined) return media.likes;
+    }
+    if (targetType === 'message') {
+      const row = db.messages.find(m => m.id === targetId);
+      // A bubble keeps no tally of its own: the mix under it is the count.
+      if (row?.reactionKinds) return Object.values(row.reactionKinds).reduce((sum, n) => sum + (n || 0), 0);
     }
     return db.reactions.filter(r => r.targetType === targetType && r.targetId === targetId).length;
   };
@@ -1869,6 +1880,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const media = db.posts.find(p => p.id === postId)?.media?.[Number(position)];
       if (media?.reactionKinds) add(media.reactionKinds);
       else for (const r of db.reactions) if (r.targetType === 'media' && r.targetId === targetId) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
+    } else if (targetType === 'comment' || targetType === 'message') {
+      // The row answers with its own mix in API mode; a demo cache has no mix and
+      // counts the reactions this seat wrote.
+      const row = targetType === 'comment'
+        ? db.comments.find(c => c.id === targetId)
+        : db.messages.find(m => m.id === targetId);
+      if (row?.reactionKinds) add(row.reactionKinds);
+      else for (const r of db.reactions) if (r.targetType === targetType && r.targetId === targetId) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
     } else {
       for (const r of db.reactions) if (r.targetType === targetType && r.targetId === targetId) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
     }
@@ -1936,7 +1955,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const nextKind: ReactionKind | null = off ? null : kind;
     // The row's own answer moves with the tap, so an un-reaction is not undone
     // by the older page still wearing the reaction the reader just took off.
-    const stamp = (prev: Database, kindNow: ReactionKind | null): Database => {
+    const stamp = (prev: Database, kindNow: ReactionKind | null, lifted: ReactionKind | null): Database => {
+      if (targetType === 'message') {
+        // A bubble keeps its mix on the row itself, so the emoji and the mix move
+        // in one write: an undo puts both back exactly as the server had them.
+        const shift = (map?: Record<string, number>) => {
+          const next = { ...(map || {}) };
+          if (lifted) {
+            const left = (next[lifted] || 0) - 1;
+            if (left > 0) next[lifted] = left; else delete next[lifted];
+          }
+          if (kindNow) next[kindNow] = (next[kindNow] || 0) + 1;
+          return next;
+        };
+        return {
+          ...prev,
+          messages: prev.messages.map(m => (m.id !== targetId ? m : {
+            ...m, myReaction: kindNow || undefined, reactionKinds: shift(m.reactionKinds),
+          })),
+        };
+      }
       if (targetType === 'post') {
         return { ...prev, posts: prev.posts.map(p => (p.id === targetId ? { ...p, myReaction: kindNow || undefined } : p)) };
       }
@@ -1955,8 +1993,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(prev => stamp({
       ...prev,
       reactions: nextKind ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: nextKind, ts: Date.now() }] : mine(prev),
-    }, nextKind));
+    }, nextKind, existing));
     if (!API_ENABLED) return;
+    if (targetType === 'message') {
+      // No tally column under a bubble and no room to shout to: the row carries it.
+      try {
+        if (off) await api.del('/api/reactions/toggle/', { target_type: targetType, target_id: targetId });
+        else await api.post('/api/reactions/', { target_type: targetType, target_id: targetId, kind });
+      } catch (err) {
+        setDb(prev => stamp({
+          ...prev,
+          reactions: existing
+            ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: existing, ts: Date.now() }]
+            : mine(prev)
+        }, existing, nextKind));
+        showToast(errText(err, 'Sign in to react.'));
+      }
+      return;
+    }
     bumpCount(targetType, targetId, (nextKind ? 1 : 0) - (existing ? 1 : 0));
     bumpKinds(targetType, targetId, existing, nextKind);
     try {
@@ -1968,7 +2022,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         reactions: existing
           ? [...mine(prev), { id: uid(), targetType, targetId, uid: self.id, kind: existing, ts: Date.now() }]
           : mine(prev)
-      }, existing));
+      }, existing, nextKind));
       bumpCount(targetType, targetId, (existing ? 1 : 0) - (nextKind ? 1 : 0));
       bumpKinds(targetType, targetId, nextKind, existing);
       showToast(errText(err, 'Sign in to react.'));

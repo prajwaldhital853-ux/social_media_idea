@@ -1,4 +1,5 @@
 import { api, mediaUrl, type Page, type Query } from './api';
+import { reactionKind, reactionRank, type ReactionKind } from './feed';
 
 // The same ceilings the site's composer and the backend both enforce.
 export const WORD_LIMIT = 1000;
@@ -49,6 +50,10 @@ export interface ChatMsg {
   reply?: ChatQuote | null;
   /** The conversation's unread count, which the inbox row rides on. */
   unread?: number;
+  /** How the pair answered this sentence, in emoji rather than a number. */
+  reactions?: Partial<Record<ReactionKind, number>>;
+  /** This seat's own face. A frame off the wire never moves it. */
+  mine?: ReactionKind;
 }
 
 export interface InboxRow {
@@ -161,6 +166,46 @@ export function mergePerson(prev: ChatPerson | undefined, next: ChatPerson): Cha
   };
 }
 
+/**
+ * One seat's own move on a row's mix: the face it drops loses one and the face it
+ * takes gains one, so the pill under the bubble reads correctly a half-second before
+ * the server agrees. A face that runs out leaves rather than sitting there at zero.
+ */
+export function shiftKinds(
+  kinds: Partial<Record<ReactionKind, number>> | undefined,
+  from: ReactionKind | undefined,
+  to: ReactionKind | undefined,
+): Partial<Record<ReactionKind, number>> {
+  const out: Partial<Record<ReactionKind, number>> = { ...kinds };
+  if (from) out[from] = Math.max(0, (out[from] || 0) - 1);
+  if (to) out[to] = (out[to] || 0) + 1;
+  for (const kind of Object.keys(out) as ReactionKind[]) {
+    if (!out[kind]) delete out[kind];
+  }
+  return out;
+}
+
+/** The chips under a bubble, in the tray's own order, the way the site cuts its mix. */
+export function mixOf(
+  kinds: Partial<Record<ReactionKind, number>> | undefined,
+): { kind: ReactionKind; n: number }[] {
+  return Object.entries(kinds || {})
+    .map(([kind, n]) => ({ kind: reactionKind(kind), n: Number(n) || 0 }))
+    .filter(row => row.n > 0)
+    .sort((a, b) => reactionRank(a.kind) - reactionRank(b.kind));
+}
+
+const kindMap = (row: unknown): Partial<Record<ReactionKind, number>> => {
+  const out: Partial<Record<ReactionKind, number>> = {};
+  if (row && typeof row === 'object') {
+    for (const [kind, value] of Object.entries(row as Record<string, unknown>)) {
+      const n = Number(value) || 0;
+      if (n > 0) out[reactionKind(kind)] = n;
+    }
+  }
+  return out;
+};
+
 export function mapMessage(row: unknown, meId: string, otherId: string): ChatMsg {
   const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
   const sender = idOf(r.sender);
@@ -176,6 +221,8 @@ export function mapMessage(row: unknown, meId: string, otherId: string): ChatMsg
     status: status === 'sent' || status === 'delivered' || status === 'read' ? status : undefined,
     edited: r.edited_at ? at(r.edited_at) : undefined,
     deleted: !!r.deleted_at,
+    reactions: kindMap(r.reactions),
+    mine: r.my_reaction ? reactionKind(r.my_reaction) : undefined,
     reply: quote
       ? {
         id: idOf(quote.id),
@@ -275,6 +322,8 @@ export interface ChatDoors {
   typing(username: string): Promise<unknown>;
   edit(id: string, body: string, meId: string, otherId: string): Promise<ChatMsg>;
   retract(id: string): Promise<unknown>;
+  react(id: string, kind: ReactionKind): Promise<unknown>;
+  unreact(id: string): Promise<unknown>;
   hide(username: string): Promise<unknown>;
   people(q: string): Promise<ChatPerson[]>;
   person(username: string): Promise<ChatPerson | null>;
@@ -334,6 +383,12 @@ export const chat: ChatDoors = {
   },
   retract(id) {
     return api.del(`/api/messages/item/${id}/delete/`);
+  },
+  react(id, kind) {
+    return api.post('/api/reactions/', { target_type: 'message', target_id: id, kind });
+  },
+  unreact(id) {
+    return api.del('/api/reactions/toggle/', { target_type: 'message', target_id: id });
   },
   hide(username) {
     return api.del(`/api/messages/${username}/conversation/`);

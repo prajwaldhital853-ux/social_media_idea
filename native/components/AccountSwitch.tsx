@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Dimensions, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
@@ -106,6 +106,9 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
 
   const screen = Dimensions.get('window');
   const full = rows.length >= 3;
+  // The row currently being switched into. The overlay shows immediately on tap so
+  // the reader knows the click landed before the network answer arrives.
+  const switching = rows.find(r => r.id === busy);
 
   return (
     <>
@@ -173,6 +176,25 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
           </View>
         </Popover>
       )}
+
+      {/* The switching overlay: a full-screen dark sheet with the avatar and name of
+          the account being switched to, shown immediately on tap so the reader has
+          confirmation the click landed before the network round-trip completes. */}
+      <Modal visible={!!switching} transparent animationType="fade">
+        <View style={[s.switchOverlay, { backgroundColor: 'rgba(0,0,0,0.75)' }]}>
+          {switching && (
+            <View style={s.switchCard}>
+              <Avatar
+                person={{ id: -1, name: switching.name, username: switching.username, avatar: mediaUrl(switching.avatar) || undefined }}
+                size={64}
+              />
+              <Text allowFontScaling={false} style={s.switchName}>@{switching.username}</Text>
+              <ActivityIndicator size="small" color="#FFFFFF" style={s.switchSpinner} />
+              <Text allowFontScaling={false} style={s.switchHint}>{t('switching')}</Text>
+            </View>
+          )}
+        </View>
+      </Modal>
     </>
   );
 }
@@ -209,4 +231,9 @@ const s = StyleSheet.create({
     marginTop: 2,
   },
   addRowText: { fontSize: 13.5, fontWeight: '600' },
+  switchOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  switchCard: { alignItems: 'center', gap: 12 },
+  switchName: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
+  switchSpinner: { marginTop: 8 },
+  switchHint: { fontSize: 13, color: 'rgba(255,255,255,0.7)' },
 });

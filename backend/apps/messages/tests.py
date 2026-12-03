@@ -1,3 +1,4 @@
+import asyncio
 from unittest import mock
 
 from asgiref.sync import async_to_sync, sync_to_async
@@ -324,6 +325,36 @@ class ThreadBroadcastTests(TransactionTestCase):
         self.assertEqual(frames[0]['by'], self.b.pk)
         self.assertEqual(frames[0]['read'], 1)
 
+    def react(self, client, kind, row):
+        return client.post('/api/reactions/', {
+            'target_type': 'message', 'target_id': str(row.pk), 'kind': kind,
+        }, format='json')
+
+    def test_an_emoji_cast_on_a_row_lands_on_the_threads_wire(self):
+        self.ca.post('/api/messages/bcb/', {'text': 'react to me'}, format='json')
+        row = Message.objects.get(text='react to me')
+        self.frames.clear()
+        self.assertEqual(self.react(self.cb, 'love', row).status_code, 201)
+        frames = [f for f in self.chats() if f['type'] == 'chat.reaction']
+        self.assertEqual(len(frames), 1, 'the mix belongs on the pair\'s wire alone')
+        sent = frames[0]['frame']
+        self.assertEqual(sent['message'], str(row.pk))
+        self.assertEqual(sent['kinds'], {'love': 1})
+        self.assertEqual(sent['by'], self.b.pk)
+        self.assertEqual(sent['reaction'], 'love')
+        # One person switching emoji is the same count re-shipped, not a second
+        # one stacked on it, so a client that saw both frames lands in the same
+        # place as one that saw only the last.
+        self.frames.clear()
+        self.react(self.cb, 'haha', row)
+        sent = [f for f in self.chats() if f['type'] == 'chat.reaction'][0]['frame']
+        self.assertEqual(sent['kinds'], {'haha': 1})
+        self.frames.clear()
+        self.cb.delete('/api/reactions/toggle/', {'target_type': 'message', 'target_id': str(row.pk)}, format='json')
+        sent = [f for f in self.chats() if f['type'] == 'chat.reaction'][0]['frame']
+        self.assertEqual(sent['kinds'], {})
+        self.assertIsNone(sent['reaction'])
+
 
 class ThreadStreamTests(TestCase):
     """The thread's own stream: the rows it carries, the receipts, and the
@@ -380,6 +411,56 @@ class ThreadStreamTests(TestCase):
         self.assertIn('"state":"read"', body)
         self.assertIn('event: typing', body)
         self.assertIn('"by":"sseb"', body)
+
+    @override_settings(CHAT_SSE_INTERVAL=0.05, SSE_MAX_LIFE=0.2)
+    async def test_the_stream_carries_an_emoji_cast_on_a_row(self):
+        """Emoji stamp their own row, never the message under them.
+
+        The page cursor walks `created_at`, so a reaction that landed a second
+        ago is invisible to it: the thread needs its third cursor or the other
+        person's screen keeps the bubble with nothing under it.
+        """
+        def seed():
+            self.ca.post('/api/messages/sseb/', {'text': 'react to this'}, format='json')
+            row = Message.objects.get(text='react to this')
+            self.cb.post('/api/reactions/', {
+                'target_type': 'message', 'target_id': str(row.pk), 'kind': 'love',
+            }, format='json')
+            return row
+
+        row = await sync_to_async(seed)()
+        body = await self._drain(await self._client().get('/api/messages/sseb/stream/'))
+        self.assertIn('event: reaction', body)
+        self.assertIn(f'"message":"{row.pk}"', body)
+        self.assertIn('"kinds":{"love":1}', body)
+        self.assertIn('"reaction":"love"', body)
+
+    @override_settings(CHAT_SSE_INTERVAL=0.05, SSE_MAX_LIFE=0.3)
+    async def test_an_emoji_lifted_off_a_row_lands_on_the_threads_wire(self):
+        """The doorbell carries what no cursor can read.
+
+        Taking an emoji back deletes the reaction row, so the cursor above — which
+        walks the rows that exist — finds nothing to report and the peer's screen
+        keeps an answer nobody holds any more. The write rings the thread's group
+        with the mix as it now stands, and the stream hands that frame over.
+        """
+        from channels.layers import get_channel_layer
+
+        lo, hi = sorted((self.a.pk, self.b.pk))
+
+        async def ring():
+            await asyncio.sleep(0.08)
+            await get_channel_layer().group_send(f'chat.{lo}.{hi}', {
+                'type': 'chat.reaction',
+                'frame': {'target': 'message', 'message': '41', 'kinds': {}, 'by': self.b.pk, 'reaction': None},
+            })
+
+        rung = asyncio.ensure_future(ring())
+        body = await self._drain(await self._client().get('/api/messages/sseb/stream/'))
+        await rung
+        self.assertIn('event: reaction', body)
+        self.assertIn('"message":"41"', body)
+        self.assertIn('"kinds":{}', body)
 
     @override_settings(CHAT_SSE_INTERVAL=0.05, SSE_MAX_LIFE=0.5)
     async def test_an_open_stream_is_a_reader_watching(self):
