@@ -3,6 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
+import { useApp } from '../lib/AppContext';
 
 /**
  * The clip inside a reel, ported from components/AutoVideo.tsx at the phone sizes:
@@ -44,6 +45,7 @@ type Zone = 'left' | 'right';
 export default function ReelPlayer({
   src, duration, active, rate = 1, onLongPress, onSurfaceTap, onBuffering,
 }: Props) {
+  const { t } = useApp();
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(src, p => {
     p.loop = true;
@@ -55,6 +57,9 @@ export default function ReelPlayer({
   const [total, setTotal] = useState(duration || 0);
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<Zone | null>(null);
+  // A clip whose bytes will not arrive (a file the last deploy left behind) is said out
+  // loud instead of left as a black slide that spins forever.
+  const [failed, setFailed] = useState(false);
   const box = useRef({ w: 0, h: 0 });
   const userPaused = useRef(false);
   const held = useRef(false);
@@ -72,9 +77,9 @@ export default function ReelPlayer({
   // The reel on screen is the reel being watched. A clip the reader stopped themselves
   // stays stopped when they scroll back to it, as it does on the site.
   useEffect(() => {
-    if (active && !userPaused.current) player.play();
+    if (active && !failed && !userPaused.current) player.play();
     else player.pause();
-  }, [active, player]);
+  }, [active, failed, player]);
 
   // A rate chosen on one reel is the shelf's rate, so it lands on a clip that is
   // already running rather than only on the next one to start.
@@ -87,8 +92,14 @@ export default function ReelPlayer({
   useEffect(() => {
     const status = player.addListener('statusChange', e => {
       buffering.current?.(e.status === 'loading');
+      if (e.status === 'error') {
+        setFailed(true);
+        // The skeleton is lifted; the slide says what is wrong with it instead.
+        buffering.current?.(false);
+      }
     });
     const load = player.addListener('sourceLoad', e => {
+      setFailed(false);
       setTotal(e.duration || duration || 0);
       setCurrent(0);
     });
@@ -126,6 +137,7 @@ export default function ReelPlayer({
       showFlash('pause');
     } else {
       userPaused.current = false;
+      setFailed(false);
       player.play();
       showFlash('play');
     }
@@ -202,16 +214,25 @@ export default function ReelPlayer({
         delayLongPress={500}
         style={StyleSheet.absoluteFill}
       >
-        <VideoView
-          player={player}
-          nativeControls={false}
-          contentFit="contain"
-          surfaceType="textureView"
-          fullscreenOptions={{ enable: false }}
-          onFirstFrameRender={() => buffering.current?.(false)}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
+        {!failed && (
+          <VideoView
+            player={player}
+            nativeControls={false}
+            contentFit="contain"
+            surfaceType="textureView"
+            fullscreenOptions={{ enable: false }}
+            onFirstFrameRender={() => buffering.current?.(false)}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        )}
+
+        {failed && (
+          <View style={s.gone} pointerEvents="none">
+            <Text allowFontScaling={false} style={s.goneText}>{t('clipGone')}</Text>
+            <Text allowFontScaling={false} style={s.goneHint}>{t('clipRetry')}</Text>
+          </View>
+        )}
 
         {flash && (
           <Animated.View
@@ -241,7 +262,7 @@ export default function ReelPlayer({
           </Animated.View>
         )}
 
-        {!playing && (
+        {!playing && !failed && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Play video"
@@ -363,6 +384,19 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255,255,255,.2)',
   },
   badgeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+
+  // A clip that will not load keeps the slide's black and says so in the middle of it.
+  gone: {
+    position: 'absolute',
+    left: 28,
+    right: 28,
+    top: '50%',
+    marginTop: -34,
+    alignItems: 'center',
+    gap: 6,
+  },
+  goneText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  goneHint: { color: 'rgba(255,255,255,.62)', fontSize: 12.5, textAlign: 'center' },
 
   // `.video-progress`
   progress: {

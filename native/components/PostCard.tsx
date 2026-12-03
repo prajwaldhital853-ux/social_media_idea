@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
@@ -249,11 +249,6 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const track = (kind: 'click' | 'profile') => {
     if (!promoId || own) return;
     void api.post(`/api/promotions/${promoId}/track/`, { event: kind }).catch(() => { /* the tap happened anyway */ });
-  };
-
-  /** The doors the app has no page behind yet: the site's own, opened as they stand. */
-  const openWeb = (path: string) => {
-    Linking.openURL(`${API_BASE}${path}`).catch(() => onToast(t('opensWeb')));
   };
 
   const applyReact = (target: Target, kind: ReactionKind) => {
@@ -577,7 +572,13 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
           <MediaMosaic
             media={media}
             onOpen={(i) => { track('click'); setViewer(i); }}
-            onOpenClip={(i) => { track('click'); onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
+            onOpenClip={(i) => {
+              track('click');
+              // A lone clip is a reel the card is showing: the site sends that tap to
+              // the reel shelf. A clip tiled among pictures stays in the gallery.
+              if (media.length === 1) router.push(`/video?reel=${post.id}-${i}`);
+              else setViewer(i);
+            }}
           />
         </View>
       )}
@@ -753,7 +754,6 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
           onReact={(i, kind) => applyReact(i, kind)}
           onComment={(_, delta) => setAdded(a => a + delta)}
           onShare={() => { setViewer(null); void doShare(); }}
-          onOpenClip={(i) => { onToast(t('opensWeb')); openWeb(`/post/${post.id}/media/${i}`); }}
           onClose={() => setViewer(null)}
           onToast={onToast}
         />

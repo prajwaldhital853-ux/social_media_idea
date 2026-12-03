@@ -256,9 +256,15 @@ export const api = {
     }),
 };
 
-/** Media urls arrive relative to the site origin; an Image needs the whole address. */
+/**
+ * Media urls arrive relative to the site origin; an Image needs the whole address.
+ * A bare storage key is the file's own name and is hung under `/media/`, the door
+ * the site serves it from, because a player handed `uploads/x.mp4` reads the API's
+ * root as the origin and asks for a file that is not there.
+ */
 export function mediaUrl(url?: string | null): string | null {
   if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+  if (/^(https?:|data:|file:|blob:)/i.test(url)) return url;
+  const path = url.replace(/^\/+/, '');
+  return `${API_BASE}/media/${path.startsWith('media/') ? path.slice(6) : path}`;
 }

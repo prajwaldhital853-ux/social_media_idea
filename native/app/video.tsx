@@ -4,7 +4,7 @@ import {
   Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Defs, LinearGradient, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { BottomNav, Toast } from '../components/Chrome';
@@ -239,6 +239,7 @@ function ReelMenu({
 export default function ReelsScreen() {
   const { me, theme, t, featureLock } = useApp();
   const router = useRouter();
+  const params = useLocalSearchParams<{ reel?: string }>();
   const insets = useSafeAreaInsets();
   const share = useShare();
   useGraph();
@@ -266,6 +267,10 @@ export default function ReelsScreen() {
   const pager = useRef<FlatList<Slide>>(null);
   const indexRef = useRef(0);
   const viewedKey = useRef<string | null>(null);
+  // The feed hands a lone clip over as `?reel=<postId>-<mediaIndex>`, the same key the
+  // site's shelf opens on. Held in a ref, not state: it is spent once, on the page that
+  // carries it, and a later pull must not snap the reader back to it.
+  const want = useRef<string>(typeof params.reel === 'string' ? params.reel : '');
   const countedKey = useRef<string | null>(null);
   const signatureRef = useRef('');
   const gen = useRef(0);
@@ -392,12 +397,26 @@ export default function ReelsScreen() {
   useEffect(() => {
     if (!height || signatureRef.current === signature) return;
     signatureRef.current = signature;
-    const kept = viewedKey.current ? slides.findIndex(s => s.key === viewedKey.current) : -1;
-    const target = Math.max(0, kept);
+    let target = viewedKey.current ? slides.findIndex(s => s.key === viewedKey.current) : -1;
+    // A clip named on the way in is the page to open on. If the first page does not
+    // hold it, the shelf keeps reading until it does or the pages run out.
+    if (want.current) {
+      const at = slides.findIndex(s => s.key === want.current);
+      if (at >= 0) {
+        target = at;
+        want.current = '';
+      } else if (doneRef.current) {
+        want.current = '';
+      } else {
+        void more();
+      }
+    }
+    target = Math.max(0, target);
     indexRef.current = target;
+    viewedKey.current = slides[target]?.key ?? null;
     setIndex(target);
     pager.current?.scrollToOffset({ offset: target * height, animated: false });
-  }, [signature, height, slides]);
+  }, [signature, height, slides, more]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!height || !slides.length) return;
@@ -805,9 +824,9 @@ export default function ReelsScreen() {
         onTab={(key) => {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') return;
-          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/feed'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
-          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/feed'); return; }
           openWeb(key);
         }}
       />

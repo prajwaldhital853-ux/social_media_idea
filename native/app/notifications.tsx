@@ -21,18 +21,17 @@ import useAppWake from '../lib/useAppWake';
  * what is still unread first, then the rows this calendar day wrote, then everything
  * older, which is exactly how /notifications and the top-bar tray cut the same list.
  *
- * Opening the page reads it. The site only reads a row when the reader taps it, so a
- * bell that was rung while the phone was in a pocket stays unread there until somebody
- * looks; here the look is the visit, and the read lands a beat after the first page so
- * the reader sees what was waiting before it settles.
+ * A row keeps its unread ink until the thing it rang about has actually been looked at.
+ * Walking into this list is not the look: the tap hands the reader to the thread, the
+ * post or the wallet, and it is that page arriving which stamps the row as read. The rows
+ * that only the site carries, a warning among them, are stamped when the browser is
+ * opened, because the browser is where their notice lives.
  */
 
 /** Ten at a time, which is the cut the server pages by, so a step is one round trip. */
 const WINDOW = 10;
 /** The site's PAGED_WINDOW dwell: long enough for a page to show itself as a page. */
 const DWELL = 260;
-/** Long enough to read the list that arrived before it is marked as read. */
-const READ_AFTER = 900;
 
 const dayStart = () => {
   const d = new Date();
@@ -52,9 +51,7 @@ export default function NotificationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [toast, setToast] = useState('');
-  const [visit, setVisit] = useState(0);
 
-  const readOnce = useRef(false);
   const pulledAt = useRef(0);
   const viewport = useRef(0);
   const stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,7 +81,6 @@ export default function NotificationsScreen() {
     if (!me) return;
     if (!pulling && Date.now() - pulledAt.current < 1500) return;
     pulledAt.current = Date.now();
-    readOnce.current = false;
     setLimit(WINDOW);
     if (pulling) setRefreshing(true);
     void loadNotes(me.username, { refresh: true }).finally(() => setRefreshing(false));
@@ -92,8 +88,6 @@ export default function NotificationsScreen() {
 
   // Arrival, and every return to a page the reader walked away from.
   useFocusEffect(useCallback(() => {
-    readOnce.current = false;
-    setVisit(n => n + 1);
     void pullNotesBadge();
     reRead(false);
     return () => { /* the list is the app's, not the page's: it outlives this screen */ };
@@ -109,15 +103,6 @@ export default function NotificationsScreen() {
   useEffect(() => {
     if (!me) clearNotes();
   }, [me]);
-
-  // The visit reads the page. Held back a beat so the Unread section is seen first.
-  useEffect(() => {
-    if (!me || !notes.loaded || readOnce.current) return;
-    if (!notes.unread && !notes.rows.some(r => !r.read)) return;
-    readOnce.current = true;
-    const at = setTimeout(read, READ_AFTER);
-    return () => clearTimeout(at);
-  }, [visit, me, notes.loaded, notes.unread, notes.rows, read]);
 
   const step = useCallback(() => {
     if (pending) return;
@@ -146,9 +131,14 @@ export default function NotificationsScreen() {
     if (height < viewport.current) step();
   }, [step]);
 
+  /**
+   * A tap only stamps the rows whose notice lives outside this app: the pageless one,
+   * which the row itself is, and the site's own. Everything with a page here waits for
+   * that page to arrive, so a bell the reader never reached stays inked in the list.
+   */
   const open = useCallback((note: Note) => {
-    void markRead(note.id);
     const to = note.to;
+    if (!to || 'web' in to) void markRead(note.id);
     if (!to) return;
     if ('web' in to) { openWeb(to.web); return; }
     if (to.app === 'thread') { router.push(`/messages/${to.handle}`); return; }
@@ -353,8 +343,8 @@ export default function NotificationsScreen() {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
-          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
-          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
+          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/feed'); return; }
+          if (key === '/messages') { if (me) router.push('/messages'); else router.push('/feed'); return; }
           openWeb(key);
         }}
       />
