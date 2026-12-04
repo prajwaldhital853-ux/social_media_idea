@@ -16,7 +16,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#101114"
+        "backgroundColor": "#FFFFFF"
       }
     },
     "plugins": [
@@ -24,10 +24,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#101114"
         }
       ],
       [
@@ -38,6 +35,17 @@
           "enableRemoteNotifications": true
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "5016fc8d-bfdb-4732-8a62-d5c95e5efd36"
+      }
+    },
+    "owner": "ipo_ipo"
   }
 }

@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ApiError, api, forgetSession, loadIdentity } from './api';
+import { ApiError, api, adoptSession, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
+import { startGoogleSignIn, type GoogleHandoff } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
 import { dark, light, type Mode, type Theme } from './theme';
@@ -178,6 +179,13 @@ interface AppCtx {
    * re-read to learn what it just changed.
    */
   mergeMe(patch: Record<string, unknown>): void;
+  /**
+   * Leaves for the browser to finish a Google sign-in, then takes the seat it carries
+   * back. Returns 'seat' when a member is sitting in the app, 'signup' when Google knew
+   * the address but this server did not, and 'none' when nothing arrived.
+   */
+  googleSignIn(): Promise<'open' | 'failed'>;
+  adoptGoogle(hand: GoogleHandoff | null): Promise<'seat' | 'signup' | 'none'>;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -297,6 +305,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       throw err;
     }
   }, [withSeat]);
+
+  /**
+   * Google's credential is only ever handed to a page Google recognises, and the app is
+   * not one of them, so the member finishes in the browser and the seat walks back on the
+   * app's own link. Nothing is stored here: that is what the handoff screen does.
+   */
+  const googleSignIn = useCallback(async (): Promise<'open' | 'failed'> => {
+    try {
+      await startGoogleSignIn();
+      return 'open';
+    } catch {
+      return 'failed';
+    }
+  }, []);
+
+  /**
+   * Keeps the seat the browser carried home before anything is asked of the server,
+   * because the read that names the member is itself a call that needs it. A member the
+   * app could not name this launch is still a member: the seat is kept, and the next boot
+   * reads who holds it.
+   */
+  const adoptGoogle = useCallback(async (hand: GoogleHandoff | null): Promise<'seat' | 'signup' | 'none'> => {
+    if (!hand) return 'none';
+    if (hand.signup?.ticket) return 'signup';
+    if (!hand.access && !hand.refresh) return 'none';
+    await adoptSession({ access: hand.access, refresh: hand.refresh, csrf: hand.csrf });
+    try {
+      await readSession();
+    } catch { /* the seat stands on its own */ }
+    return 'seat';
+  }, [readSession]);
 
   const confirmOtp = useCallback(async (challenge: string, code: string): Promise<AuthResult> => {
     try {
@@ -421,7 +460,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(() => ({
     booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock,
     signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe,
-  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe]);
+    googleSignIn, adoptGoogle,
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe, googleSignIn, adoptGoogle]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
