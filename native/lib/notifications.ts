@@ -18,7 +18,8 @@ import { mapPerson, type Person } from './feed';
  */
 
 export type NoteKind =
-  | 'follow' | 'reaction' | 'comment' | 'message' | 'coins' | 'promotion' | 'warning' | 'system';
+  | 'follow' | 'reaction' | 'comment' | 'message' | 'coins' | 'promotion' | 'warning' | 'system'
+  | 'group_added' | 'group_removed' | 'group_admin';
 
 // The same folding the site's dto.ts applies: three server kinds are one shape on a
 // row, and a kind this app has never met still has to paint something.
@@ -27,6 +28,7 @@ const KINDS: Record<string, NoteKind> = {
   reaction: 'reaction', comment: 'comment', reply: 'comment',
   message: 'message', system: 'system', promotion: 'promotion',
   coins: 'coins', warning: 'warning',
+  group_added: 'group_added', group_removed: 'group_removed', group_admin: 'group_admin',
 };
 
 /** The site's own localStorage name, so a preference reads the same in both places. */
@@ -49,6 +51,7 @@ export interface Note {
  */
 export type Landing =
   | { app: 'thread'; handle: string }
+  | { app: 'room'; id: string }
   | { app: 'inbox' }
   | { app: 'post'; id: string }
   | { app: 'listing'; id: string }
@@ -96,6 +99,10 @@ export function useNotes(): Snapshot {
 
 /** The site's `hrefOf`, in the routes this app actually has. */
 function landingOf(kind: NoteKind, target: string, targetId: string, handle: string): Landing | undefined {
+  // A word said in a room is read in the room, and all three bells about it — the added,
+  // the taken out, the handed over — carry the group as their target. Read before the
+  // message branch, or a room's bell would walk you to the sender's private thread.
+  if (target === 'group') return targetId ? { app: 'room', id: targetId } : { app: 'inbox' };
   // A message bell names its sender as target_type='user', so it is read first:
   // the row has to land in the thread, not on the sender's profile.
   if (kind === 'message') return handle ? { app: 'thread', handle } : { app: 'inbox' };
@@ -232,6 +239,7 @@ export function landingPath(to?: Landing): string {
   if (!to) return '';
   if ('web' in to) return '';
   if (to.app === 'thread') return `/messages/${to.handle}`;
+  if (to.app === 'room') return `/messages/g/${to.id}`;
   if (to.app === 'inbox') return '/messages';
   if (to.app === 'post') return `/post/${to.id}`;
   if (to.app === 'listing') return `/marketplace/${to.id}`;
