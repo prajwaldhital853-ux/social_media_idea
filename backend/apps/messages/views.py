@@ -798,6 +798,11 @@ def group_add(request, pk):
     if groups.blocked(request.user, [user.pk for user in picked]):
         return Response({'detail': 'You cannot group with this account.'}, status=403)
     conversation.participants.add(*picked)
+    # Being put inside a room is the invitation to write there, so it also opens a door
+    # the member had once closed on it. A deleted thread is a quiet inbox, not a ban,
+    # and one left hidden would answer the very ask this row is here to serve with
+    # silence. Same rule the room's own message applies when it crosses.
+    ConversationHide.objects.filter(conversation=conversation, user__in=picked).delete()
     mine = person(request.user)['name']
     for user in picked:
         notify(user, request.user, 'group_added',
