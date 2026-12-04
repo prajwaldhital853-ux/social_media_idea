@@ -6,8 +6,8 @@ import AppShell from '@/components/AppShell';
 import Avatar from '@/components/Avatar';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import { GroupAvatar } from '@/components/ConversationRow';
+import GroupAddSheet from '@/components/GroupAddSheet';
 import GroupTransferSheet from '@/components/GroupTransferSheet';
-import PeoplePicker from '@/components/PeoplePicker';
 import { useApp } from '@/lib/AppContext';
 import { IC } from '@/lib/icons';
 
@@ -23,7 +23,7 @@ export default function GroupInfoPage() {
   const params = useParams();
   const router = useRouter();
   const {
-    db, me, t, serverMode, readGroup, groupAdd, groupRemove, groupTransfer, groupLeave,
+    db, me, t, serverMode, readGroup, groupRemove, groupTransfer, groupLeave,
     showToast, showConfirm,
   } = useApp();
   const [missing, setMissing] = useState(false);
@@ -185,15 +185,7 @@ export default function GroupInfoPage() {
     </div>
 
     {adding && (
-      <PeoplePicker
-        title={t('addPeople')}
-        exclude={[...crowd.map(u => u.id), me.id]}
-        onClose={() => setAdding(false)}
-        onSelect={async u => {
-          const done = await groupAdd(roomId, [u.id]);
-          if (done) showToast(t('groupAddedOk'));
-        }}
-      />
+      <GroupAddSheet roomId={roomId} exclude={crowd.map(u => u.id)} onClose={() => setAdding(false)} />
     )}
 
     {transferring && (
