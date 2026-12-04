@@ -1,4 +1,4 @@
-import { Database, User } from './types';
+import { Database, Group, User } from './types';
 
 /**
  * The client cache that components render from.
@@ -14,7 +14,7 @@ export type Fragment = Partial<Pick<
   Database,
   | 'users' | 'posts' | 'comments' | 'listings' | 'reactions' | 'promotions'
   | 'notifications' | 'messages' | 'follows' | 'reports' | 'audit' | 'ledger'
-  | 'coinRequests' | 'saves' | 'listingSaves'
+  | 'coinRequests' | 'saves' | 'listingSaves' | 'groups'
 >> & {
   /** The account row this seat just wrote, blanks and all. */
   saved?: User[];
@@ -43,6 +43,22 @@ function keepProfile(current: User, incoming: User): User {
     merged[key] = value;
   }
   return merged as User;
+}
+
+/**
+ * A room's record is answered at three different depths, and the shallowest of
+ * them must not throw away the deepest: an inbox card carries four faces, the
+ * info page carries the crowd, and the column re-reads itself while the reader is
+ * looking at the list. So an answer that says nothing about the members keeps what
+ * the cache already learned.
+ */
+function keepRoom(current: Group, incoming: Group): Group {
+  const merged: Group = { ...current, ...incoming };
+  if (!incoming.faces) merged.faces = current.faces;
+  if (!incoming.members) merged.members = current.members;
+  if (!incoming.name) merged.name = current.name;
+  if (incoming.count === undefined) merged.count = current.count;
+  return merged;
 }
 
 function upsertBy<T extends Record<string, any>>(existing: T[], incoming: T[], keys: string[]): T[] {
@@ -103,5 +119,6 @@ export function merge(db: Database, frag: Fragment): Database {
   // Upserted, not replaced: the ledger arrives one keyset page at a time, and
   // page two must not drop the rows page one already showed.
   if (frag.ledger) next.ledger = byId(db.ledger, frag.ledger);
+  if (frag.groups) next.groups = byId(db.groups || [], frag.groups, keepRoom) as Group[];
   return next;
 }

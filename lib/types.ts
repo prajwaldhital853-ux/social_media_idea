@@ -182,7 +182,8 @@ export interface ListingSave {
 
 export type NotificationKind =
   | 'follow' | 'reaction' | 'comment' | 'message'
-  | 'system' | 'promotion' | 'coins' | 'warning';
+  | 'system' | 'promotion' | 'coins' | 'warning'
+  | 'group_added' | 'group_removed' | 'group_admin';
 
 export interface Notification {
   id: string;
@@ -214,6 +215,10 @@ export interface Message {
   status?: 'sent' | 'delivered' | 'read';
   /** Only the inbox answers this: how many messages are still unread in the thread. */
   unread?: number;
+  /** The room this word was said in, when it was said in one. A pair has no room. */
+  room?: string;
+  /** Who said it, as the server titled it. A room needs the name; a pair already knows. */
+  senderName?: string;
   /** When I reworded this one. The bubble says "edited" from here, both ends see it. */
   edited?: number;
   /** Retracted by its sender: the row stays, its words are gone, the bubble says so. */
@@ -224,6 +229,47 @@ export interface Message {
   reactionKinds?: Record<string, number>;
   /** This seat's own emoji on the row, so a reload keeps the chip it painted. */
   myReaction?: ReactionKind;
+}
+
+/**
+ * A room, as the inbox and the info page answer it. `faces` are the members the
+ * server picked to stand for the whole list (the avatars the row draws), and
+ * `count` is how many people are really in there, the writer included.
+ */
+export interface Group {
+  id: string;
+  name: string;
+  /** Who runs the room. A room whose admin signed away has none. */
+  admin?: string;
+  /** The admin's card, so the info page can name and link them without a second read. */
+  adminCard?: User | null;
+  mine?: boolean;
+  faces?: User[];
+  /** Everyone inside, read from the group info page. A card only carries faces. */
+  members?: User[];
+  count?: number;
+}
+
+/**
+ * One row of the inbox, which is a thread with a person or a room at the other
+ * end. `key` is what the column files it under — the member id, or `g<roomId>` —
+ * and it is the same string the server's inbox page answers with, so a row that
+ * arrived on the live wire lands in the place the list already gave it.
+ */
+export interface Conversation {
+  key: string;
+  href: string;
+  /** What the row is called and what the inbox search reads. */
+  title: string;
+  /** The person's handle, for the row's second line. A room has none. */
+  handle: string;
+  /** The person at the other end. A room has no single one, only its faces. */
+  other: User | null;
+  group?: Group;
+  last: Message | null;
+  unread: number;
+  /** I follow them but we have never spoken — the band above the conversations. */
+  suggested?: boolean;
 }
 
 export interface Listing {
@@ -447,6 +493,8 @@ export interface Database {
   personStats?: Record<string, { posts: number; followers: number; following: number }>;
   /** User ids whose threads this seat deleted from its inbox; a new message from them puts the thread back. */
   hiddenConversations?: string[];
+  /** Group rooms this seat is in, as the inbox and the info page answered them. */
+  groups?: Group[];
 }
 
 export type ThemeMode = 'light' | 'dark';

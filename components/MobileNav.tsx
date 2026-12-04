@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/lib/AppContext';
 import type { FeatureName } from '@/lib/AppContext';
 import { useNewCount } from '@/lib/newCount';
+import { useTabTap } from '@/lib/usePageRefresh';
 import { IC } from '@/lib/icons';
 import ThemeToggle from './ThemeToggle';
 import BrandLogo from './BrandLogo';
@@ -16,6 +17,8 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { me, db, openDrawer, t, featureLock, openCreateChooser } = useApp();
+  // Tapping the tab the reader is standing on is the site's refresh, not a trip.
+  const tap = useTabTap();
   const focusedPage = pathname.startsWith('/post/') || pathname === '/explore' || pathname === '/create';
   const inChat = /^\/messages\/[^/]+/.test(pathname);
   const [compactPost, setCompactPost] = useState(false);
@@ -89,7 +92,7 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
     const fresh = badgeFor(tab.href);
     const chat = tab.href === '/messages' ? unreadMsg : 0;
     const lock = tab.gate ? featureLock(tab.gate) : null;
-    return <Link key={tab.href} href={tab.href} aria-label={tab.label} aria-current={active ? 'page' : undefined} title={lock ? lock.msg : tab.label}
+    return <Link key={tab.href} href={tab.href} onClick={tap(tab.href)} aria-label={tab.label} aria-current={active ? 'page' : undefined} title={lock ? lock.msg : tab.label}
       className={`mnav-tab ${active ? 'active' : ''}${lock ? ' f-off' : ''}`} {...(lock ? lock.props : {})}>
       {tab.icon}
       {fresh > 0 && !lock && <span className="mnav-new">{fresh > 99 ? '99+' : `+${fresh}`}</span>}
@@ -110,8 +113,8 @@ export default function MobileNav({ barOnly = false }: { barOnly?: boolean }) {
       <header className="m-top">
         <button type="button" className="mnav-circle m-drawer" onClick={openDrawer} aria-label="Open menu">{IC.menu}</button>
         <BrandLogo height={30} className="m-brand" />
-        <Link className="m-search" href="/explore" aria-label="Search Exposing">{IC.search}<span>Search Exposing</span></Link>
-        <Link href="/notifications" className="mnav-circle" aria-label={t('notifications')}>
+        <Link className="m-search" href="/explore" onClick={tap('/explore')} aria-label="Search Exposing">{IC.search}<span>Search Exposing</span></Link>
+        <Link href="/notifications" onClick={tap('/notifications')} className="mnav-circle" aria-label={t('notifications')}>
           {IC.bell}
           {unread > 0 && <span className="mnav-badge">{unread > 9 ? '9+' : unread}</span>}
         </Link>

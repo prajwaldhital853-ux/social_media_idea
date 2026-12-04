@@ -495,6 +495,9 @@ export default function FeedScreen() {
       <BottomNav
         active="/"
         onTab={(key) => {
+          // The tab the reader is standing on is the page's own refresh: back to the
+          // head of the shelf and a new reading of page one.
+          if (key === '/') { refresh(); return; }
           if (key === '/video') { router.push('/video'); return; }
           if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }

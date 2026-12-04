@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useNavigation } from 'expo-router';
 import Icon from './Icon';
@@ -136,6 +136,10 @@ export default function ClipTile({
    */
   const want = useRef(false);
   want.current = live && !failed && !userPaused.current;
+  /** Whether the screen holding this tile is the one the reader is on. */
+  const onScreen = useRef(true);
+  /** Whether the app itself is in front, which is the phone's tab being on screen. */
+  const inFront = useRef(true);
   const nav = useNavigation();
 
   // The clip holds the shelf's voice only while it is mounted, and it loses it, paused,
@@ -146,8 +150,17 @@ export default function ClipTile({
   }, [player]);
 
   useEffect(() => {
-    const away = nav.addListener('blur', () => player.pause());
+    const away = nav.addListener('blur', () => {
+      onScreen.current = false;
+      player.pause();
+      // The shelf's sound is a choice made while standing on it. A reader who turned it on,
+      // walked to their messages and came back did not ask for it again, so the tile goes
+      // quiet on the way out and the flag moves with it for the next clip to mount.
+      feedQuiet = true;
+      setMuted(true);
+    });
     const back = nav.addListener('focus', () => {
+      onScreen.current = true;
       if (!want.current) return;
       hushExcept(player);
       player.play();
@@ -158,8 +171,46 @@ export default function ClipTile({
     };
   }, [nav, player]);
 
+  /**
+   * The phone's own version of a tab sent to the back. Android lets the decoder run on
+   * while the app is not in front, so a feed clip keeps speaking from behind whatever the
+   * reader opened next and comes back a minute past the frame they left. The clip stops
+   * with the app and is asked again at the second it left off; a card the reader stopped
+   * themselves stays stopped, because the ask reads the same want the page does.
+   */
   useEffect(() => {
-    if (live && !failed && !userPaused.current) {
+    const sub = AppState.addEventListener('change', next => {
+      inFront.current = next === 'active';
+      if (!inFront.current) player.pause();
+      else if (want.current) {
+        hushExcept(player);
+        player.play();
+      }
+    });
+    return () => sub.remove();
+  }, [player]);
+
+  /**
+   * A clip the page wants and does not have gets asked again. The first ask can be refused
+   * by a decoder that has not finished loading the source, or answered by a hush that landed
+   * in between, and nothing else ever asks twice: the card holds its first frame for the
+   * rest of the visit, which is what reads as a video that never started. Only the screen
+   * the reader is standing on is re-asked; a clip they walked away from stays walked away
+   * from, however long the phone is left on the page they landed on. Nor is a clip the app
+   * itself stopped above re-asked, which is what keeps a backgrounded feed quiet.
+   */
+  useEffect(() => {
+    if (!live) return undefined;
+    const id = setInterval(() => {
+      if (!inFront.current || !onScreen.current || !want.current || player.playing) return;
+      hushExcept(player);
+      player.play();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [live, player]);
+
+  useEffect(() => {
+    if (live && onScreen.current && !failed && !userPaused.current) {
       hushExcept(player);
       player.play();
     } else {

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api, API_ENABLED } from './api';
 import {
-  mapCoinRequest, mapComment, mapLedger, mapListing, mapMessage, mapNotification, mapPerson,
+  mapCoinRequest, mapComment, mapGroup, mapLedger, mapListing, mapMessage, mapNotification, mapPerson,
   mapPost, mapPromotion, reactionsOfComment, reactionsOfPost, idOf,
 } from './dto';
 import { Fragment } from './store';
@@ -26,6 +26,12 @@ export interface ListDef {
   path: string;
   frag: (rows: any[]) => Fragment;
   ids?: (rows: any[]) => string[];
+  /**
+   * What the page says outside its rows — a room's name, who runs it. The rows
+   * alone cannot answer that, and a thread screen that had to ask for the head
+   * separately would paint a nameless header for one frame on every open.
+   */
+  envelope?: (page: any) => Fragment;
 }
 
 export interface ListState {
@@ -143,7 +149,10 @@ async function runPage(key: string, def: ListDef, query: Query | undefined, curs
       { ...(query || {}), cursor: cursor || undefined },
     );
     const rows = page.results || [];
-    if (apply) apply(def.frag(rows));
+    if (apply) {
+      if (def.envelope) apply(def.envelope(page));
+      apply(def.frag(rows));
+    }
     const ids = (def.ids || (r => r.map(row => idOf(row.id))))(rows);
     const state = snapshot(key);
     const prev = state.ids;
@@ -253,10 +262,26 @@ function release(sk: string): void {
   if (entry.owners <= 0) held.delete(sk);
 }
 
+/**
+ * The lists a wake from another tab must not rebuild. A reader who left the page for a
+ * minute and came back to it did not ask for a new reading, and a list whose rows move
+ * under a live thing on the screen — a reel still playing, a scroll position still held —
+ * costs them more than the few seconds of staleness they were handed. Only the wake skips
+ * these; a pull at the shell and a tap on the tab still rebuild whatever is listed.
+ */
+const sleepers = new Set<string>();
+
+export function sleepThroughWake(key: string): () => void {
+  sleepers.add(key);
+  return () => { sleepers.delete(key); };
+}
+
 /** Re-pull every list on screen, each from page one. */
-export function refreshHeldLists(): Promise<void> {
-  return Promise.all(Array.from(held.entries(), ([sk, entry]) => rebuildAt(sk, entry.def, entry.query)))
-    .then(() => undefined);
+export function refreshHeldLists(wake = false): Promise<void> {
+  const jobs = Array.from(held.entries())
+    .filter(([sk]) => !wake || !sleepers.has(sk.split('?')[0]))
+    .map(([sk, entry]) => rebuildAt(sk, entry.def, entry.query));
+  return Promise.all(jobs).then(() => undefined);
 }
 
 /**
@@ -265,20 +290,20 @@ export function refreshHeldLists(): Promise<void> {
  * at the shell re-reads it too. Whatever it returns is waited on, and one screen
  * that fails does not stop the rest of the page.
  */
-const pullers = new Set<() => unknown>();
+const pullers = new Set<(wake: boolean) => unknown>();
 
-export function refreshPullers(): Promise<void> {
-  return Promise.all(Array.from(pullers, fn => Promise.resolve().then(fn).catch(() => undefined)))
+export function refreshPullers(wake = false): Promise<void> {
+  return Promise.all(Array.from(pullers, fn => Promise.resolve().then(() => fn(wake)).catch(() => undefined)))
     .then(() => undefined);
 }
 
 /** Re-read what this screen holds outside of a list when the page is pulled open. */
-export function usePull(fn: () => unknown, enabled = true): void {
+export function usePull(fn: (wake: boolean) => unknown, enabled = true): void {
   const run = useRef(fn);
   run.current = fn;
   useEffect(() => {
     if (!enabled) return;
-    const job = () => run.current();
+    const job = (wake: boolean) => run.current(wake);
     pullers.add(job);
     return () => { pullers.delete(job); };
   }, [enabled]);
@@ -484,16 +509,33 @@ export function threadFragment(meId: string, otherId: string): (rows: any[]) => 
 
 /**
  * The inbox answers one row per conversation, and its unread count describes the
- * conversation — so the count rides along on that row's last message.
+ * conversation — so the count rides along on that row's last message. A room's row
+ * carries a `group` instead of a `user`, and its words belong to the room rather
+ * than to a pair, so the message row is mapped with the room id and no `to`.
  */
 export function inboxFragment(meId: string): (rows: any[]) => Fragment {
   return rows => ({
-    messages: rows.filter(row => row.last_message && row.user).map(row => ({
-      ...mapMessage(row.last_message, meId, idOf(row.user.id)),
+    messages: rows.filter(row => row.last_message && (row.user || row.group)).map(row => ({
+      ...mapMessage(
+        row.last_message, meId,
+        row.group ? '' : idOf(row.user && row.user.id),
+        row.group ? idOf(row.group.id) : undefined,
+      ),
       unread: Number(row.unread) || 0,
     })),
     users: cards(rows, row => row.user),
+    groups: rows.filter(row => row.group).map(row => mapGroup(row.group)),
   });
+}
+
+/**
+ * The inbox row's name. A thread is filed under the person, a room under its own
+ * row with a `g` in front, because the two id spaces overlap completely and a
+ * room numbered 7 would otherwise be the same row as member 7.
+ */
+export function inboxKey(row: any): string {
+  if (row.group) return `g${idOf(row.group.id)}`;
+  return idOf(row.user && row.user.id);
 }
 
 /**
@@ -505,7 +547,40 @@ export function inboxListDef(meId: string): ListDef {
   return {
     path: '/messages/inbox/',
     frag: inboxFragment(meId),
-    ids: rows => rows.map(row => idOf(row.user && row.user.id)),
+    ids: rows => rows.map(inboxKey),
+  };
+}
+
+/**
+ * One page of a room. The members arrive with the room's own info read, so a
+ * page of words carries no person cards — the same rule the pair's thread keeps.
+ */
+export function groupThreadFragment(meId: string, roomId: string): (rows: any[]) => Fragment {
+  return rows => ({ messages: rows.map(row => mapMessage(row, meId, '', roomId)) });
+}
+
+/** The def for one room's thread, name and all: the page's own `group` row is the head. */
+export function groupThreadListDef(meId: string, roomId: string): ListDef {
+  return {
+    path: `/messages/groups/${roomId}/`,
+    frag: groupThreadFragment(meId, roomId),
+    envelope: page => (page && page.group ? { groups: [mapGroup(page.group)] } : {}),
+  };
+}
+
+/**
+ * What a room's own page says: every member, and who runs it. The add, remove,
+ * hand-over and leave doors all answer with the same envelope, so one read of it
+ * settles the whole member list rather than only the faces a card shows.
+ */
+export function groupInfoFragment(page: any): Fragment {
+  if (!page || !page.group) return {};
+  const members = Array.isArray(page.members) ? page.members : null;
+  const group = mapGroup(page.group, members);
+  return {
+    groups: [group],
+    users: [...(members || []).map(mapPerson), ...(group.faces || []), ...(group.adminCard ? [group.adminCard] : [])]
+      .filter((u: User) => u && u.username),
   };
 }
 

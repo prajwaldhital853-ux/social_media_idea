@@ -14,9 +14,15 @@ interface PeoplePickerProps {
   exclude?: string[];
   onSelect: (user: User) => void;
   onClose: () => void;
+  /**
+   * The right-hand door of the same section: the sheet that adds people to a chat
+   * is where a crowd is asked for, so opening a room lives beside it rather than
+   * behind a second icon the reader has to go and find.
+   */
+  onCreateGroup?: () => void;
 }
 
-export default function PeoplePicker({ title, exclude = [], onSelect, onClose }: PeoplePickerProps) {
+export default function PeoplePicker({ title, exclude = [], onSelect, onClose, onCreateGroup }: PeoplePickerProps) {
   const { db, t } = useApp();
   const [q, setQ] = useState('');
   useBackClose(true, onClose);
@@ -39,6 +45,12 @@ export default function PeoplePicker({ title, exclude = [], onSelect, onClose }:
       <div className="modal-content people-modal" onClick={e => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="modal-header">
           <b>{title}</b>
+          {onCreateGroup && (
+            <button type="button" className="people-group-btn" onClick={onCreateGroup}>
+              {IC.users}
+              <span>{t('createGroup')}</span>
+            </button>
+          )}
           <button type="button" className="modal-close" onClick={onClose} aria-label={t('close')}>{IC.x}</button>
         </div>
         <div className="people-search">

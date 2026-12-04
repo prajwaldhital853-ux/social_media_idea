@@ -36,6 +36,8 @@ interface AutoVideoProps {
  */
 const soundRoom = new Set<(muted: boolean) => void>();
 let feedQuiet = true;
+/** How many clips answer to that one choice, so its last exit can undo it. */
+let sharedClips = 0;
 
 function setFeedQuiet(next: boolean): void {
   if (feedQuiet === next) return;
@@ -192,6 +194,62 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
     soundRoom.add(follow);
     return () => { soundRoom.delete(follow); };
   }, [shared, attemptPlay]);
+
+  /**
+   * The feed's sound is a choice made while standing in the feed. A reader who turned it
+   * on, walked to their messages and came back did not ask for it again, so the room
+   * returns to quiet the moment its last clip leaves and the next one starts the way the
+   * first one did. A clip that keeps its own choice is not counted, because it is not the
+   * room's to reset.
+   */
+  useEffect(() => {
+    if (!shared) return undefined;
+    sharedClips += 1;
+    return () => {
+      sharedClips -= 1;
+      if (sharedClips > 0) return;
+      sharedClips = 0;
+      setFeedQuiet(true);
+    };
+  }, [shared]);
+
+  /**
+   * A tab nobody is looking at is a clip nobody is watching, and the browser keeps both
+   * running: the reader goes to another page and the reel they left speaks from it, then
+   * comes back to a slide that has run on past the one on the screen. So the clip stops on
+   * the way out and is asked again on the way in. What it wanted is left alone, which is
+   * what keeps it the same clip at the second it was left rather than a restarted one, and
+   * a pause the reader made themselves is not undone.
+   */
+  useEffect(() => {
+    const onVisibility = () => {
+      const el = video.current;
+      if (!el) return;
+      if (document.visibilityState === 'hidden') el.pause();
+      else if (wantPlay.current) attemptPlay();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [attemptPlay]);
+
+  /**
+   * A clip the page wants and does not have gets asked again. The first ask can be refused
+   * by a decoder that has not finished the load, a network that stalled before the first
+   * frame, or a hush that landed between the ask and the answer, and nothing else ever asks
+   * a second time: the card sits on its poster for the rest of the visit, which is what
+   * reads as a video that never started. A deliberate pause is not re-asked. Nor is a tab
+   * that is not on screen, whose pause above is the page's own ask.
+   */
+  useEffect(() => {
+    if (!active || !inView) return undefined;
+    const id = setInterval(() => {
+      if (document.hidden) return;
+      const el = video.current;
+      if (!el || !wantPlay.current || el.ended || !el.paused) return;
+      attemptPlay();
+    }, 900);
+    return () => clearInterval(id);
+  }, [active, inView, attemptPlay]);
 
   useEffect(() => {
     if (!observe) return;

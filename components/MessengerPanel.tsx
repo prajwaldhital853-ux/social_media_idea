@@ -4,10 +4,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ConversationRow from './ConversationRow';
+import GroupComposer from './GroupComposer';
 import PeoplePicker from './PeoplePicker';
 import { useApp } from '@/lib/AppContext';
 import { closeLayerWithoutBack } from '@/lib/useBackClose';
-import { useInbox } from '@/lib/useInbox';
+import { Conversation, useInbox } from '@/lib/useInbox';
 import { IC } from '@/lib/icons';
 
 // The popover is a jump list, not the inbox: twelve threads, then the screen.
@@ -20,21 +21,22 @@ export default function MessengerPanel({ close }: { close: () => void }) {
   const { me, t, serverMode, ready } = useApp();
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
+  const [composer, setComposer] = useState(false);
   const { conversations, inbox } = useInbox();
 
   const needle = q.trim().toLowerCase();
   const matching = conversations.filter(c =>
-    !needle || c.other.name.toLowerCase().includes(needle) || c.other.username.toLowerCase().includes(needle)
+    !needle || c.title.toLowerCase().includes(needle) || c.handle.toLowerCase().includes(needle)
   );
   const band = matching.filter(c => c.suggested).slice(0, PANEL_BAND);
   // The threads lead here too: a message that landed a second ago is what the
   // reader opened this panel for, and the band only offers a place to start.
   const shown = [...matching.filter(c => !c.suggested), ...band].slice(0, PANEL_ROWS);
 
-  const go = (username: string) => {
+  const go = (c: Conversation) => {
     closeLayerWithoutBack();
     close();
-    router.push(`/messages/${username}`);
+    router.push(c.href);
   };
 
   return (
@@ -102,7 +104,7 @@ export default function MessengerPanel({ close }: { close: () => void }) {
         ) : (
           <div className="inbox-list">
             {shown.map(c => (
-              <ConversationRow key={c.other.id} c={c} avatarSize={44} onOpen={go} />
+              <ConversationRow key={c.key} c={c} avatarSize={44} onOpen={go} />
             ))}
           </div>
         )}
@@ -116,8 +118,16 @@ export default function MessengerPanel({ close }: { close: () => void }) {
         <PeoplePicker
           title={t('newMessage')}
           exclude={[me.id]}
-          onClose={() => setPicker(false)}
-          onSelect={u => go(u.username)}
+          onClose={() => { setComposer(false); setPicker(false); }}
+          onSelect={u => { closeLayerWithoutBack(); close(); router.push(`/messages/${u.username}`); }}
+          onCreateGroup={() => setComposer(true)}
+        />
+      )}
+
+      {picker && composer && me && (
+        <GroupComposer
+          onClose={() => setComposer(false)}
+          onCreated={() => { setPicker(false); setComposer(false); close(); }}
         />
       )}
     </div>

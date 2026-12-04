@@ -25,7 +25,6 @@ import {
 } from '../lib/graph';
 import { useShare } from '../lib/ShareHost';
 import { bumpNew, clearNew } from '../lib/newCount';
-import useAppWake from '../lib/useAppWake';
 
 /**
  * The reels shelf, ported from components/ReelsFeed.tsx at the sizes the phone
@@ -267,6 +266,11 @@ export default function ReelsScreen() {
   const pager = useRef<FlatList<Slide>>(null);
   const indexRef = useRef(0);
   const viewedKey = useRef<string | null>(null);
+  /**
+   * Set by a tap on the Reels tab the reader is already standing on. A re-read normally
+   * keeps their place in the shelf; this says the place they asked for is the head of it.
+   */
+  const toTop = useRef(false);
   // The feed hands a lone clip over as `?reel=<postId>-<mediaIndex>`, the same key the
   // site's shelf opens on. Held in a ref, not state: it is spent once, on the page that
   // carries it, and a later pull must not snap the reader back to it.
@@ -381,23 +385,50 @@ export default function ReelsScreen() {
     void pull();
   }, [pull]));
 
-  const wokeAt = useAppWake();
-  useEffect(() => {
-    if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
-    void pull();
-  }, [wokeAt, pull]);
+  /**
+   * The shelf is deliberately silent about the app coming back to the foreground.
+   * `lib/useAppWake.ts` is the phone's `visibilitychange`, and every other screen re-reads
+   * on it, but a reel is still on the air while the app is away, and a re-read under it
+   * moves the stack: the reader returns to another person's clip with the sound of the one
+   * they left. Arrival at the shelf above still reads fresh, and so does the tab.
+   */
 
   useEffect(() => {
     if (!me) return;
     for (const post of rows) askGraph(post.username);
   }, [me, rows]);
 
+  /**
+   * A tap on the tab the reader is already standing on: the shelf goes back to its head
+   * and is re-read from there, the way the site's own pull answers.
+   */
+  const atHead = useCallback(() => {
+    toTop.current = true;
+    want.current = '';
+    indexRef.current = 0;
+    viewedKey.current = null;
+    setIndex(0);
+    pager.current?.scrollToOffset({ offset: 0, animated: false });
+    void pull();
+  }, [pull]);
+
   // A re-read can prepend clips. The reader keeps their place in the shelf rather
   // than being carried back to the top of a list they were halfway down.
   useEffect(() => {
-    if (!height || signatureRef.current === signature) return;
+    if (!height) return;
+    if (signatureRef.current === signature) {
+      // Nothing new arrived, so there is no reading to carry the ask into.
+      toTop.current = false;
+      return;
+    }
     signatureRef.current = signature;
     let target = viewedKey.current ? slides.findIndex(s => s.key === viewedKey.current) : -1;
+    // A tap on the tab outranks the place the reader had reached: the head of the new
+    // reading is the place they asked for.
+    if (toTop.current) {
+      toTop.current = false;
+      target = -1;
+    }
     // A clip named on the way in is the page to open on. If the first page does not
     // hold it, the shelf keeps reading until it does or the pages run out.
     if (want.current) {
@@ -823,7 +854,7 @@ export default function ReelsScreen() {
         onDark
         onTab={(key) => {
           if (key === '/') { router.push('/feed'); return; }
-          if (key === '/video') return;
+          if (key === '/video') { atHead(); return; }
           if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/feed'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/feed'); return; }

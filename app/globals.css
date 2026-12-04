@@ -6616,6 +6616,124 @@ textarea {
 .people-pick { border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
 .people-pick > svg { width: 16px; height: 16px; color: var(--muted); margin-left: auto; flex-shrink: 0; transform: rotate(180deg); }
 
+/* Create-group door: the right-hand half of the new-chat sheet, and the two-step
+   composer it opens. */
+.people-group-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto;
+  padding: 8px 13px; border: 0; border-radius: 999px;
+  background: var(--brand); color: var(--on-brand); font: inherit; font-size: 12.5px;
+  font-weight: 750; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 4px 14px var(--brand-ring); transition: background .15s ease, transform .15s ease;
+}
+.people-group-btn svg { width: 16px; height: 16px; color: var(--on-brand); flex-shrink: 0; }
+.people-group-btn:hover { background: var(--brand-d); transform: translateY(-1px); }
+.group-modal .modal-header { gap: 8px; }
+.group-back { flex-shrink: 0; }
+.group-hint { margin: 6px 18px 0; font-size: 12px; color: var(--muted); }
+.group-section-label {
+  margin: 10px 8px 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted);
+}
+.people-pick.on { background: var(--brand-tint); }
+.group-tick {
+  margin-inline-start: auto; flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid var(--line); display: grid; place-items: center; color: transparent;
+}
+.group-tick svg { width: 14px; height: 14px; }
+.people-pick.on .group-tick { background: var(--brand); border-color: var(--brand); color: #fff; }
+.group-more {
+  width: 100%; margin-top: 4px; padding: 9px; border: 0; border-radius: 12px;
+  background: none; color: var(--brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.group-more:disabled { color: var(--muted); }
+.group-bar {
+  display: flex; align-items: center; gap: 10px; padding: 10px 16px 14px;
+  border-top: 1px solid var(--line); margin-top: 6px;
+}
+.group-chosen { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; max-height: 64px; overflow-y: auto; }
+.group-chosen-empty { font-size: 12px; color: var(--muted); }
+.group-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 3px;
+  border-radius: 999px; background: var(--surface); font-size: 12px; max-width: 130px;
+}
+.group-chip em { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-bar-right { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; flex-shrink: 0; }
+.group-count { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+/* The sheet's own forward step. The console's `.btn primary` does not exist here,
+   so the bar carries its own red rather than shipping an unstyled grey box. */
+.group-go {
+  padding: 10px 20px; border-radius: 9999px; border: 0; background: var(--brand);
+  color: var(--on-brand); font: inherit; font-size: 14px; font-weight: 750; cursor: pointer;
+  box-shadow: 0 4px 14px var(--brand-ring); transition: background .15s ease, opacity .15s ease;
+}
+.group-go:hover:not(:disabled) { background: var(--brand-d); }
+.group-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.group-member-row { cursor: default; display: flex; align-items: center; gap: 8px; }
+.group-member-row .people-meta { flex: 1; }
+@media (max-width: 520px) {
+  /* The words stay on a phone: the door is named, and an icon alone reads as
+     another close button. The header wraps instead of crushing the title. */
+  .people-modal .modal-header { flex-wrap: wrap; row-gap: 8px; }
+  .people-group-btn { font-size: 12px; padding: 7px 11px; }
+}
+
+/* A room's row in the column: two members stand in for the crowd. */
+.inbox-row-group-avatar {
+  position: relative; flex-shrink: 0; border-radius: 50%; background: var(--surface);
+  border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center;
+}
+.inbox-row-group-face { position: absolute; display: block; border-radius: 50%; overflow: hidden; }
+.inbox-row-group-face:first-child { left: 4%; top: 12%; }
+.inbox-row-group-face:nth-child(2) { right: 4%; bottom: 12%; }
+.inbox-row-group-mark { color: var(--muted); display: grid; place-items: center; }
+.inbox-row-group-mark svg { width: 55%; height: 55%; }
+
+/* The room's own page: who runs it and who is inside, with the admin's doors under
+   the crowd and the member's one. It is a page rather than a sheet because the list
+   it carries is the one thing a member keeps coming back to. */
+.group-info { max-width: 620px; margin: 0 auto; animation: fadeIn .2s ease; }
+.group-info-head {
+  display: flex; align-items: center; gap: 8px; padding: 6px 0 12px;
+  font-size: 16px; font-weight: 800;
+}
+.group-info-head .icon-btn { width: 34px; height: 34px; }
+.group-info-head svg { width: 18px; height: 18px; transform: rotate(180deg); }
+.group-info-card {
+  display: flex; align-items: center; gap: 14px; padding: 18px 16px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--paper);
+}
+.group-info-name { min-width: 0; }
+.group-info-name h1 { margin: 0; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.group-info-name p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+.group-info-note { margin: 12px 2px 0; font-size: 12.5px; color: var(--muted); }
+.group-info-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.group-member-open {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; flex: 1; padding: 8px;
+  border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.group-member-open:hover { background: var(--tint); }
+.group-admin-chip {
+  flex-shrink: 0; padding: 3px 9px; border-radius: 999px; background: var(--brand-tint);
+  color: var(--brand); font-size: 11.5px; font-weight: 700; letter-spacing: .02em;
+}
+.group-drop {
+  flex-shrink: 0; margin-inline-start: 6px; padding: 6px 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12.5px;
+  font-weight: 600; cursor: pointer;
+}
+.group-drop:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+.group-drop:disabled { opacity: .5; cursor: default; }
+.group-acts { display: flex; flex-direction: column; gap: 2px; margin-top: 14px; }
+.group-act {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 12px;
+  border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit;
+  font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.group-act:hover { background: var(--tint); }
+.group-act svg { width: 19px; height: 19px; color: var(--muted); flex-shrink: 0; }
+.group-act.danger, .group-act.danger svg { color: var(--red); }
+.group-act:disabled { opacity: .5; cursor: default; }
+
 /* ---------- Profile ---------- */
 .profile-view { animation: fadeIn .2s ease; }
 .profile-cover { position: relative; height: 220px; background: var(--surface); overflow: hidden; }
@@ -7257,6 +7375,10 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .notif-icon.kind-promotion { background: var(--brand-tint); color: var(--brand); }
 .notif-icon.kind-warning { background: rgba(228, 1, 4, .1); color: var(--red); }
 .notif-icon.kind-system { background: var(--tint); color: var(--muted); }
+/* A room speaks in the brand the chat already wears; the door that closed does not. */
+.notif-icon.kind-group_added { background: rgba(0, 163, 108, .12); color: var(--green); }
+.notif-icon.kind-group_removed { background: var(--tint); color: var(--muted); }
+.notif-icon.kind-group_admin { background: var(--brand-tint); color: var(--brand); }
 .notif-icon-badge {
   position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
   background: var(--paper); border: 1px solid var(--line); display: grid; place-items: center; color: var(--brand);
@@ -7471,6 +7593,7 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .chat-intro b { font-size: 17px; display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; }
 .chat-intro > span { font-size: 13px; color: var(--muted); }
+.chat-intro-note { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
 .chat-wave {
   margin-top: 10px; display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 20px; border-radius: 9999px; border: 1px solid var(--line); background: var(--paper);
@@ -7543,6 +7666,12 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .chat-turn-side.mine { align-items: flex-end; }
 .chat-turn-side.theirs { align-items: flex-start; }
 .chat-turn-side .chat-bubble { max-width: 100%; }
+/* The name over a room's bubble. In a pair the side the words sit on says who wrote
+   them; in a crowd it does not, so the row signs itself. */
+.chat-sender {
+  font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .chat-bubble-menu {
   width: 28px; height: 16px; padding: 0; border: 0; background: none;
   display: grid; place-items: center; color: var(--muted); opacity: .5; cursor: pointer;
@@ -7581,8 +7710,14 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .chat-reaction .reaction-art { width: 17px; height: 17px; }
 .chat-reaction:disabled { cursor: default; }
-/* Only the seat that cast an emoji may lift it, and the ring is what says so. */
-.chat-reaction.own { border-color: var(--brand); background: var(--brand-tint); cursor: pointer; }
+/* Only the seat that cast an emoji may lift it. The chip still wears the plain face:
+   whose reaction it was is not a thing the reader needs to see, and a ring around the
+   emoji only ever hid the emoji. */
+.chat-reaction.own { cursor: pointer; }
+/* In a crowd the chip is also a question: whose names stand behind this emoji. Only
+   somebody else's reaction opens the list, since one's own is already known. */
+.chat-reaction.who { cursor: pointer; }
+.chat-reaction.who:hover { border-color: var(--brand-ring); color: var(--ink); }
 /* The picker rides the bubble's own menu instead of a second popover, so one sheet
    answers the hold and emoji sits first: what a reader wants before "Copy" is what
    they think of the sentence. */

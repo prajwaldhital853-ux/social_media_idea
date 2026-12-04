@@ -23,7 +23,8 @@ from apps.common.api import person
 from apps.common.pagination import KeysetPagination
 from apps.common.stream import acquire, release, stream_user
 from apps.marketplace.models import Listing
-from apps.messages.models import ConversationHide, Message
+from apps.messages.groups import group_unread
+from apps.messages.models import Conversation, ConversationHide, Message
 from apps.posts.models import Post
 from .models import PushSubscription
 from apps.posts.views import visible_posts
@@ -47,7 +48,7 @@ class NotificationSerializer(serializers.ModelSerializer):
         return person(obj.actor)
 
 
-def warning_target(kind, target_id):
+def warning_target(kind, target_id, recipient=None):
     if not str(target_id or '').isdigit():
         return None
     pk = int(target_id)
@@ -97,6 +98,20 @@ def warning_target(kind, target_id):
             'created_at': row.date_joined, 'text': '', 'author': person(row),
             'href': f'/u/{row.username}',
         }
+    if kind == 'group':
+        # A room is only ever a target to the people inside it, so a member who left
+        # or was taken out gets no link back into it: the bell row still says what
+        # happened, and the thread it happened in is no longer theirs to open.
+        row = Conversation.objects.filter(
+            pk=pk, kind=Conversation.Kind.GROUP, participants=recipient,
+        ).select_related('admin__profile').first() if recipient is not None else None
+        if row is None:
+            return None
+        return {
+            'kind': kind, 'id': row.pk, 'status': 'active',
+            'created_at': row.created_at, 'text': row.name,
+            'author': person(row.admin), 'href': f'/messages/g/{row.pk}',
+        }
     return None
 
 
@@ -127,7 +142,7 @@ def notification_detail(request, pk):
     target_id = notice.target_id if notice is not None else row.target_id
     data.update({
         'notice_detail': notice_data,
-        'target': warning_target(kind, target_id),
+        'target': warning_target(kind, target_id, request.user),
     })
     if row.read_at is None:
         Notification.objects.filter(pk=row.pk, recipient=request.user).update(read_at=timezone.now())
@@ -160,8 +175,10 @@ def unread_count(request):
     return Response({
         'unread': Notification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
         'messages': Message.objects.filter(
-            read_at__isnull=True, conversation__participants=request.user
-        ).exclude(sender=request.user).exclude(conversation_id__in=hidden).count(),
+            read_at__isnull=True, conversation__participants=request.user,
+            conversation__kind=Conversation.Kind.DIRECT,
+        ).exclude(sender=request.user).exclude(conversation_id__in=hidden).count()
+        + group_unread(request.user),
     })
 
 

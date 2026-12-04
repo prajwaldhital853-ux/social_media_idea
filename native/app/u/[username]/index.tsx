@@ -383,6 +383,16 @@ export default function ProfileScreen() {
     setTimeout(() => setRefreshing(false), 600);
   };
 
+  /**
+   * A tap on the Profile tab while standing on one's own page. The re-read is the whole
+   * point, and the head of the column is where the counts it re-reads live, so the reader
+   * is carried up to it rather than left halfway down their own grid.
+   */
+  const toHead = () => {
+    scroller.current?.scrollTo({ y: 0, animated: false });
+    refresh();
+  };
+
   /** The window opens ten rows or twelve tiles at a time, then the cursor is asked. */
   const onEndReached = () => {
     const shelf = tab === 'posts' ? posts : tab === 'reels' ? reels : tab === 'photos' ? photos : listings;
@@ -540,7 +550,7 @@ export default function ProfileScreen() {
           onTab={(key) => {
             if (key === '/') { router.push('/feed'); return; }
             if (key === '/video') { router.push('/video'); return; }
-            if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+            if (key === '/me') { if (own) { toHead(); return; } if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
             if (key === '/marketplace') { router.push('/marketplace'); return; }
             if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
             openWeb(key);
@@ -1116,7 +1126,7 @@ export default function ProfileScreen() {
         onTab={(key) => {
           if (key === '/') { router.push('/feed'); return; }
           if (key === '/video') { router.push('/video'); return; }
-          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
+          if (key === '/me') { if (own) { toHead(); return; } if (me) router.push(`/u/${me.username}`); else router.push('/'); return; }
           if (key === '/marketplace') { router.push('/marketplace'); return; }
           if (key === '/messages') { if (me) router.push('/messages'); else router.push('/'); return; }
           openWeb(key);

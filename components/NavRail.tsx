@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/lib/AppContext';
 import type { FeatureName } from '@/lib/AppContext';
 import { useNewCount } from '@/lib/newCount';
+import { useTabTap } from '@/lib/usePageRefresh';
 import Avatar from './Avatar';
 import { IC } from '@/lib/icons';
 
@@ -15,6 +16,8 @@ export default function NavRail() {
   const { me, db, logout, t, featureLock, openCreateChooser } = useApp();
   const pathname = usePathname();
   const router = useRouter();
+  // The icon of the page already on screen refreshes it instead of walking to it again.
+  const tap = useTabTap();
 
   // The top bar owns these counts on a phone; on a desktop the rail is the only
   // column that never scrolls away, so the unread threads belong here too.
@@ -41,6 +44,7 @@ export default function NavRail() {
           <Link
             key={item.href}
             href={item.href}
+            onClick={tap(item.href)}
             className={`nav-item ${pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href + '/')) ? 'active' : ''}${lock ? ' f-off' : ''}`}
             {...(lock ? lock.props : {})}
           >
@@ -59,15 +63,15 @@ export default function NavRail() {
       </nav>
 
       <div className="rail-foot">
-        <Link href="/saved" className={`nav-item ${pathname.startsWith('/saved') ? 'active' : ''}`}>
+        <Link href="/saved" onClick={tap('/saved')} className={`nav-item ${pathname.startsWith('/saved') ? 'active' : ''}`}>
           {IC.bookmark}
           <span>{t('saved')}</span>
         </Link>
-        <Link href="/wallet" className={`nav-item ${pathname.startsWith('/wallet') ? 'active' : ''}${walletOff ? ' f-off' : ''}`} {...(walletOff ? walletOff.props : {})}>
+        <Link href="/wallet" onClick={tap('/wallet')} className={`nav-item ${pathname.startsWith('/wallet') ? 'active' : ''}${walletOff ? ' f-off' : ''}`} {...(walletOff ? walletOff.props : {})}>
           {IC.wallet}
           <span>{t('wallet')}</span>
         </Link>
-        <Link href="/settings" className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}>
+        <Link href="/settings" onClick={tap('/settings')} className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}>
           {IC.gear}
           <span>{t('settings')}</span>
         </Link>
@@ -84,7 +88,7 @@ export default function NavRail() {
         <div className="rail-bottom">
           {me && (
             <div className="rail-user">
-              <Link href={`/u/${me.username}`} className="rail-user-link">
+              <Link href={`/u/${me.username}`} onClick={tap(`/u/${me.username}`)} className="rail-user-link">
                 <Avatar user={me} size={40} />
                 <span className="rail-user-meta">
                   <span className="rail-user-name">{me.name || me.username}</span>

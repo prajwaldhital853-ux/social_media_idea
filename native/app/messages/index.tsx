@@ -16,6 +16,7 @@ import {
   hideConversation, loadFeatureLock, loadInbox, loadInboxMore, pullBadge,
   showToast, startChat, useChatStore,
 } from '../../lib/chatStore';
+import type { InboxRow } from '../../lib/chatStore';
 
 /**
  * The inbox, same column the site paints at /messages: a title that counts what is
@@ -35,6 +36,21 @@ export default function MessagesInbox() {
   // The last time this column was read, so an arrival that follows a cold open by a
   // heartbeat does not ask the same question twice.
   const pulledAt = useRef(Date.now());
+  const column = useRef<FlatList<InboxRow>>(null);
+
+  /**
+   * The column read again from its head: what releasing a pull means, and what a tap on
+   * the Chat tab the reader is already standing on means. The lift is not animated
+   * because the site's own refresh is not — the newest thread is simply what is up.
+   */
+  const reload = useCallback(async () => {
+    column.current?.scrollToOffset({ offset: 0, animated: false });
+    pulledAt.current = Date.now();
+    setFresh(true);
+    await loadInbox(meId, { refresh: true });
+    void pullBadge();
+    setFresh(false);
+  }, [meId]);
 
   useEffect(() => {
     if (!meId) return;
@@ -154,6 +170,7 @@ export default function MessagesInbox() {
             </View>
 
             <FlatList
+              ref={column}
               data={threads}
               keyExtractor={row => row.person.id}
               style={styles.scroll}
@@ -232,12 +249,7 @@ export default function MessagesInbox() {
               refreshControl={(
                 <RefreshControl
                   refreshing={fresh}
-                  onRefresh={async () => {
-                    setFresh(true);
-                    await loadInbox(meId, { refresh: true });
-                    void pullBadge();
-                    setFresh(false);
-                  }}
+                  onRefresh={() => void reload()}
                   tintColor={theme.brand}
                   colors={[theme.brand]}
                 />
@@ -251,7 +263,7 @@ export default function MessagesInbox() {
         <BottomNav
           active="/messages"
           onTab={(key) => {
-            if (key === '/messages') return;
+            if (key === '/messages') { void reload(); return; }
             if (key === '/') { router.push('/feed'); return; }
             if (key === '/video') { router.push('/video'); return; }
             if (key === '/marketplace') { router.push('/marketplace'); return; }

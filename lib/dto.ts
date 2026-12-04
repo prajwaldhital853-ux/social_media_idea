@@ -1,5 +1,5 @@
 import {
-  Audit, CoinRequest, Comment, Follow, LedgerEntry, Listing, Media, Message,
+  Audit, CoinRequest, Comment, Follow, Group, LedgerEntry, Listing, Media, Message,
   Notice, Notification, NotificationKind, Post, Promotion, Reaction, ReactionKind, Report,
   Settings, User,
 } from './types';
@@ -45,6 +45,7 @@ const NOTE_KIND: Record<string, NotificationKind> = {
   reaction: 'reaction', comment: 'comment', reply: 'comment',
   message: 'message', system: 'system', promotion: 'promotion',
   coins: 'coins', warning: 'warning',
+  group_added: 'group_added', group_removed: 'group_removed', group_admin: 'group_admin',
 };
 
 export function mapMe(p: any): User {
@@ -253,6 +254,11 @@ export function mapListing(row: any): Listing {
 }
 
 export function hrefOf(kind: string, targetType: string, targetId: string, actorUsername?: string): string | undefined {
+  // A word said in a room is read in the room, and both bells about it — the one
+  // that says you were added and the one that says somebody spoke — carry the
+  // group as their target. Read before the message branch, or a room's bell would
+  // walk you to the sender's private thread instead of the crowd.
+  if (targetType === 'group') return `/messages/g/${targetId}`;
   // A message bell carries its sender as target_type='user', so this has to be
   // read before the user branch or the notification walks you to a profile
   // instead of the thread the message is waiting in.
@@ -289,13 +295,21 @@ export function mapNotification(row: any): Notification {
   };
 }
 
-export function mapMessage(row: any, meId: string, otherId: string): Message {
+/**
+ * One row of a thread. `room` is the group id the word was said in; a pair passes
+ * nothing and keeps its second participant as the other end of the row. A room
+ * leaves `to` blank on purpose: it is a column for a person, and a group id parked
+ * there would be read as one by every badge that counts `m.to === me.id`.
+ */
+export function mapMessage(row: any, meId: string, otherId: string, room?: string): Message {
   const sender = idOf(row.sender);
   const quote = row.reply_card;
   return {
     id: idOf(row.id),
     from: sender,
-    to: sender === meId ? otherId : meId,
+    to: room ? '' : (sender === meId ? otherId : meId),
+    room: room || undefined,
+    senderName: row.sender_name || undefined,
     text: row.text || '',
     ts: at(row.created_at),
     read: !!row.read_at,
@@ -313,6 +327,29 @@ export function mapMessage(row: any, meId: string, otherId: string): Message {
         deleted: !!quote.deleted,
       }
       : null,
+  };
+}
+
+/**
+ * A room, as the inbox card, the thread page and the info screen answer it.
+ *
+ * `members` is the whole list and only arrives where a page answers it (the info
+ * screen and every door that changes the crowd); `faces` is the handful the server
+ * picked to stand for the room on a card. `count` is the crowd besides this seat,
+ * which is what a row needs to say "7 others" without a second read.
+ */
+export function mapGroup(row: any, members?: any[]): Group {
+  const faces = Array.isArray(row.members) ? row.members.map(mapPerson) : undefined;
+  const everyone = Array.isArray(members) ? members.map(mapPerson) : undefined;
+  return {
+    id: idOf(row.id),
+    name: row.name || '',
+    admin: row.admin ? idOf(row.admin.id) : '',
+    adminCard: row.admin ? mapPerson(row.admin) : null,
+    mine: !!row.mine,
+    faces,
+    members: everyone || faces,
+    count: Number(row.count) || 0,
   };
 }
 

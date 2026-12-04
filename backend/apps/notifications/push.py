@@ -127,19 +127,23 @@ def _preview_on(user):
     return bool(getattr(profile, 'notify_message_preview', True))
 
 
-def _latest_words(recipient, actor):
+def _latest_words(recipient, actor, conversation=None):
     """What the sender last wrote, oldest line first, empty when they wrote nothing.
 
     Read off the thread instead of the bell row: that row is deliberately one per
     conversation and carries the sender's name, never the message.
+
+    A room's card names its own row, because two people who share a bed and a group
+    have two threads between them and the words belong to whichever one rang.
     """
     from apps.messages.models import Conversation
 
-    conversation = (
-        Conversation.objects.filter(participants=recipient)
-        .filter(participants=actor)
-        .first()
-    )
+    if conversation is None:
+        conversation = (
+            Conversation.objects.filter(participants=recipient, kind=Conversation.Kind.DIRECT)
+            .filter(participants=actor)
+            .first()
+        )
     if conversation is None:
         return []
     rows = list(
@@ -156,20 +160,32 @@ def _message_card(row):
     The receiver decides how much of their own inbox a stranger's lock screen
     shows, so the words are quoted only while their switch is on; with it off the
     card says a message arrived and lets the thread be read in the app.
+
+    A room's card opens the room, not the sender's DM. Nothing is passed to the
+    worker's mark-read hop for it, because that door is a pair's: arriving in the
+    group is what reads it, and the thread clears its own bell when it opens.
     """
+    from apps.messages.models import Conversation
+
     name = _name(row.actor)
     preview = _preview_on(row.recipient)
-    lines = _latest_words(row.recipient, row.actor) if preview else []
+    room = None
+    if row.target_type == 'group' and str(row.target_id or '').isdigit():
+        room = Conversation.objects.filter(
+            pk=int(row.target_id), kind=Conversation.Kind.GROUP, participants=row.recipient,
+        ).first()
+    lines = _latest_words(row.recipient, row.actor, room) if preview else []
     username = row.actor.username
+    group_name = (room.name if room is not None else '') or ''
     return {
-        'title': name[:60],
+        'title': (group_name or name)[:60],
         'body': '\n'.join(lines) if lines else (row.text or f'{name} sent you a message.')[:300],
-        'tag': f'message:{row.actor.pk}'[:120],
+        'tag': (f'message:g{room.pk}:{row.actor.pk}' if room is not None else f'message:{row.actor.pk}')[:120],
         'renotify': True,
         # Straight to the thread, so the tap lands where the answer is typed rather
         # than on a bell row that would then send the reader there anyway. Opening
         # the thread marks the row read, so the tray clears behind the card.
-        'url': f'/messages/{username}',
+        'url': (f'/messages/g/{room.pk}' if room is not None else f'/messages/{username}'),
         'icon': _absolute(getattr(getattr(row.actor, 'profile', None), 'avatar_url', '')),
         'actions': [
             {'action': 'reply', 'title': 'Reply'},
@@ -178,7 +194,7 @@ def _message_card(row):
         # Whose thread the card belongs to, so a worker can clear the bell without
         # a page load. It is a username and nothing else: no token rides a card,
         # because the push service is a third party holding the sealed bytes.
-        'read': username,
+        'read': '' if room is not None else username,
     }
 
 

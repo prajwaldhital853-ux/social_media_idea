@@ -164,6 +164,42 @@ function sameKinds(
   });
 }
 
+/**
+ * The bubbles this seat wrote that the server has not answered for yet. A page of the
+ * thread is read on its own clock, and a page fetched after the send carries the server's
+ * own row while the draft of it is still on screen: left unmatched, the two stand side by
+ * side, which is what reads as a message sent twice. The draft gives its place to the row
+ * that says the same words to the same person.
+ */
+const drafts = new Map<string, { otherId: string; text: string; ts: number }>();
+const DRAFT_MATCH_MS = 90000;
+
+function pruneDrafts(): void {
+  const cut = Date.now() - DRAFT_MATCH_MS;
+  drafts.forEach((d, id) => {
+    if (d.ts >= cut) return;
+    drafts.delete(id);
+    // A draft nobody ever answered is not allowed to haunt the thread for the rest of
+    // the visit: it leaves with the window that was holding it open.
+    const rows = threadOf(d.otherId).rows;
+    if (rows.some(m => m.id === id)) setThread(d.otherId, { rows: rows.filter(m => m.id !== id) });
+  });
+}
+
+/** The draft, if any, that this row from this seat is the answer to. */
+function draftFor(row: ChatMsg): string | null {
+  const meId = snapshot.owner;
+  if (!meId || row.from !== meId || drafts.has(row.id)) return null;
+  const near: { id: string; gap: number }[] = [];
+  drafts.forEach((d, id) => {
+    if (d.otherId !== row.to || d.text !== row.text) return;
+    near.push({ id, gap: Math.abs(d.ts - row.ts) });
+  });
+  if (!near.length) return null;
+  near.sort((a, b) => a.gap - b.gap);
+  return near[0].gap < DRAFT_MATCH_MS ? near[0].id : null;
+}
+
 /** A row lands where its moment belongs, and a repeat of the same id is rewritten. */
 function placeRow(rows: ChatMsg[], row: ChatMsg): ChatMsg[] {
   const at = rows.findIndex(m => m.id === row.id);
@@ -178,6 +214,18 @@ function placeRow(rows: ChatMsg[], row: ChatMsg): ChatMsg[] {
     }
     next[at] = row;
     return next;
+  }
+  // A page that carries the answer to a bubble still standing takes that bubble's place
+  // rather than landing beside it.
+  const draft = draftFor(row);
+  if (draft) {
+    const seat = rows.findIndex(m => m.id === draft);
+    drafts.delete(draft);
+    if (seat >= 0) {
+      const next = rows.slice();
+      next[seat] = row;
+      return next;
+    }
   }
   if (!rows.length || row.ts >= rows[rows.length - 1].ts) return [...rows, row];
   return [...rows, row].sort((a, b) => a.ts - b.ts);
@@ -323,8 +371,11 @@ export async function loadThread(
   try {
     const page = await chat.thread(other.username, meId, other.id);
     rememberAll([other]);
-    // A draft the reader sent a second ago keeps its seat; the page fills around it.
-    const merged = page.rows.reduce((rows, row) => placeRow(rows, row), state.rows);
+    // The page is folded into whatever the thread holds now, not into the rows read
+    // before it was asked for: a line the reader sent while the page was on the wire
+    // would otherwise come back beside its own draft, and the thread would show the
+    // same sentence twice until the phone was reloaded.
+    const merged = page.rows.reduce((rows, row) => placeRow(rows, row), threadOf(other.id).rows);
     setThread(other.id, {
       rows: merged.sort((a, b) => a.ts - b.ts),
       paging: {
@@ -347,7 +398,9 @@ export async function loadOlder(meId: string, other: ChatPerson): Promise<void> 
   setThread(other.id, { paging: { ...state.paging, loading: true, error: '' } });
   try {
     const page = await chat.thread(other.username, meId, other.id, state.paging.cursor);
-    const below = state.rows.filter(m => !page.rows.some(p => p.id === m.id));
+    // Older history joins the rows the thread holds now, so a line sent while this page
+    // was on the wire is not dropped along with the snapshot taken before it.
+    const below = threadOf(other.id).rows.filter(m => !page.rows.some(p => p.id === m.id));
     setThread(other.id, {
       rows: [...page.rows, ...below].sort((a, b) => a.ts - b.ts),
       paging: { ...state.paging, cursor: page.next, hasMore: page.hasMore, loading: false, error: '' },
@@ -397,10 +450,13 @@ export async function sendText(
     }
     : null;
   const temp = uid();
+  const ts = Date.now();
+  pruneDrafts();
+  drafts.set(temp, { otherId: other.id, text: body, ts });
   rememberAll([other]);
   setThread(other.id, {
     rows: placeRow(threadOf(other.id).rows, {
-      id: temp, from: meId, to: other.id, text: body, ts: Date.now(), read: false,
+      id: temp, from: meId, to: other.id, text: body, ts, read: false,
       status: 'sent', reply: card,
     }),
   });
@@ -409,6 +465,7 @@ export async function sendText(
     const row = await chat.send(other.username, body, opts?.promo, quoted?.id);
     const real = mapMessage(row, meId, other.id);
     if (!real.reply) real.reply = card;
+    drafts.delete(temp);
     const prev = threadOf(other.id).rows;
     // A live wire can beat this response to the same row. Whichever lands second
     // must not leave the bubble on screen twice under two ids.
@@ -420,6 +477,15 @@ export async function sendText(
     pushInbox(other.id);
     return true;
   } catch (err) {
+    // A refusal takes the bubble back, the way the site does. A silence takes nothing
+    // back: the sentence may well be on the server, and a reader told to send again a
+    // bubble that already went is how one line becomes two. The draft stays matched for
+    // its window, so the page that carries the server's row takes this bubble's place.
+    if (err instanceof ApiError && err.status === 0) {
+      showToast(errText(err, 'Message not sent.'));
+      return true;
+    }
+    drafts.delete(temp);
     setThread(other.id, { rows: threadOf(other.id).rows.filter(m => m.id !== temp) });
     showToast(errText(err, 'Message not sent.'));
     return false;

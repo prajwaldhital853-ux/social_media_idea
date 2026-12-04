@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.accounts.auth import decode_token
 from apps.accounts.models import User
 
+from .groups import room
 from .presence import mark_watching, stop_watching
 
 
@@ -98,8 +99,10 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
 
     def _mark_read(self):
         from apps.messages.models import Conversation
+        # The socket is a pair's door: a room's readers are marked by the room's own
+        # endpoint, because one member's read cannot answer for the rest of them.
         conversation = Conversation.objects.filter(
-            participants=self.user).filter(participants=self.other).first()
+            kind=Conversation.Kind.DIRECT, participants=self.user).filter(participants=self.other).first()
         if not conversation:
             return 0
         conversation.messages.exclude(sender=self.user).filter(delivered_at__isnull=True).update(
@@ -125,13 +128,16 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json({'kind': 'reaction', **event['frame']})
 
 
-def broadcast_message(message, participant_ids):
+def broadcast_message(message):
     """The REST send pushes the row to whoever holds the thread open.
 
     Held until the send commits, on purpose. The publish is a round trip to Redis, and a
     thread's send already holds a lock on the row it appended: a Redis that slows down
     would slow down every writer in that thread with it, and a send that rolls back after
     the frame went out leaves the other person looking at a message that was never stored.
+
+    The door is the thread's own, so a room of nine is addressed by its row rather than
+    by a pair of numbers that cannot name more than two people.
     """
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
@@ -142,8 +148,7 @@ def broadcast_message(message, participant_ids):
     from .views import MessageSerializer
 
     payload = MessageSerializer(message).data
-    lo, hi = sorted(participant_ids)
-    group = f'chat.{lo}.{hi}'
+    group = room(message.conversation)
 
     def deliver():
         try:
@@ -155,14 +160,13 @@ def broadcast_message(message, participant_ids):
     transaction.on_commit(deliver)
 
 
-def broadcast_read(reader_id, participant_ids, count):
+def broadcast_read(reader_id, conversation, count):
     """A receipt that flips via REST still belongs on the open thread's wire."""
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
     from django.db import transaction
 
-    lo, hi = sorted(participant_ids)
-    group = f'chat.{lo}.{hi}'
+    group = room(conversation)
 
     def deliver():
         try:
@@ -172,6 +176,29 @@ def broadcast_read(reader_id, participant_ids, count):
             pass
 
     transaction.on_commit(deliver)
+
+
+def broadcast_typing(conversation, user):
+    """One member's keystroke, aimed at everybody else in the room.
+
+    The pair's typing beat lives in the cache because two readers is all a stream
+    has to ask. A room's beat goes straight down its own wire instead: nobody
+    polls ninety flags once a second to find out that one person is thinking.
+    """
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
+
+    def deliver():
+        try:
+            async_to_sync(get_channel_layer().group_send)(room(conversation), {
+                'type': 'chat.typing', 'by': user.pk, 'name': user.username,
+            })
+        except Exception:  # noqa: BLE001 - a keystroke nobody saw costs nothing
+            pass
+
+    # Nothing is stored and no transaction is held, so the frame goes now: a beat
+    # that waited for a commit would land after the person had stopped typing.
+    deliver()
 
 
 def broadcast_reaction(message_id, kinds, by=None, reaction=None):
@@ -185,18 +212,12 @@ def broadcast_reaction(message_id, kinds, by=None, reaction=None):
     from channels.layers import get_channel_layer
     from django.db import transaction
 
-    from .models import Conversation, Message
+    from .models import Message
 
-    conversation_id = Message.objects.filter(pk=message_id).values_list('conversation_id', flat=True).first()
-    if conversation_id is None:
+    row = Message.objects.filter(pk=message_id).select_related('conversation').first()
+    if row is None:
         return
-    pair = list(Conversation.participants.through.objects.filter(
-        conversation_id=conversation_id,
-    ).values_list('user_id', flat=True))
-    if len(pair) < 2:
-        return
-    lo, hi = sorted(pair)
-    group = f'chat.{lo}.{hi}'
+    group = room(row.conversation)
     frame = {
         'target': 'message',
         'message': str(message_id),

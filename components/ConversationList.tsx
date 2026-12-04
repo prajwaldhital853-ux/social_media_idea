@@ -3,11 +3,13 @@
 import { ReactNode, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ConversationRow from './ConversationRow';
+import GroupComposer from './GroupComposer';
 import PeoplePicker from './PeoplePicker';
 import { useApp } from '@/lib/AppContext';
 import { useInbox } from '@/lib/useInbox';
 import { useWindowed } from '@/lib/useWindowed';
 import { closeLayerWithoutBack } from '@/lib/useBackClose';
+import { Conversation } from '@/lib/useInbox';
 import { IC } from '@/lib/icons';
 
 interface ConversationListProps {
@@ -29,12 +31,13 @@ export default function ConversationList({ head, activeId }: ConversationListPro
   const { me, t, serverMode } = useApp();
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
+  const [composer, setComposer] = useState(false);
 
   const { conversations, inbox, selfId } = useInbox();
 
   const needle = q.trim().toLowerCase();
   const shown = conversations.filter(c =>
-    !needle || c.other.name.toLowerCase().includes(needle) || c.other.username.toLowerCase().includes(needle)
+    !needle || c.title.toLowerCase().includes(needle) || c.handle.toLowerCase().includes(needle)
   );
   // The band is short on purpose: it is a starting point, and it has no history
   // to page through. The conversations above it — where a message that just
@@ -47,7 +50,7 @@ export default function ConversationList({ head, activeId }: ConversationListPro
       loaded: inbox.loaded, error: inbox.error, retry: inbox.reload,
     } : undefined);
 
-  const openThread = (username: string) => router.push(`/messages/${username}`);
+  const openThread = (c: Conversation) => router.push(c.href);
 
   return (
     <div className="inbox-column">
@@ -102,9 +105,9 @@ export default function ConversationList({ head, activeId }: ConversationListPro
           <div className="inbox-list">
             {threads.slice(0, limit).map(c => (
               <ConversationRow
-                key={c.other.id}
+                key={c.key}
                 c={c}
-                active={c.other.id === activeId}
+                active={c.key === activeId}
                 onOpen={openThread}
               />
             ))}
@@ -121,9 +124,9 @@ export default function ConversationList({ head, activeId }: ConversationListPro
               <div className="inbox-list">
                 {band.map(c => (
                   <ConversationRow
-                    key={c.other.id}
+                    key={c.key}
                     c={c}
-                    active={c.other.id === activeId}
+                    active={c.key === activeId}
                     onOpen={openThread}
                   />
                 ))}
@@ -137,8 +140,16 @@ export default function ConversationList({ head, activeId }: ConversationListPro
         <PeoplePicker
           title={t('newMessage')}
           exclude={[me.id]}
-          onClose={() => setPicker(false)}
-          onSelect={u => { closeLayerWithoutBack(); setPicker(false); openThread(u.username); }}
+          onClose={() => { setComposer(false); setPicker(false); }}
+          onSelect={u => { closeLayerWithoutBack(); setPicker(false); router.push(`/messages/${u.username}`); }}
+          onCreateGroup={() => setComposer(true)}
+        />
+      )}
+
+      {picker && composer && me && (
+        <GroupComposer
+          onClose={() => setComposer(false)}
+          onCreated={() => { setPicker(false); setComposer(false); void inbox.reload(); }}
         />
       )}
     </div>
