@@ -27,6 +27,13 @@ import { claimVoice, hushExcept, releaseVoice } from '../lib/mediaVoice';
 const SCREEN = Dimensions.get('window').height;
 /** The share of the tile that has to be showing for the clip to run: the site's 0.55. */
 const IN_VIEW = 0.55;
+/**
+ * The share that has to be showing for the clip to exist at all. A player is a decoder
+ * and a buffer the phone has to hold, and a list keeps its rows mounted for many screens
+ * either side of the reader: one player per mounted tile is what takes the app down with
+ * the feed open. A tile off the glass holds nothing.
+ */
+const NEAR = 0.02;
 
 type Watch = () => void;
 
@@ -54,12 +61,12 @@ function setFeedQuiet(next: boolean): void {
  */
 type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
 
-function follow(box: Box, on: (seen: boolean) => void): () => void {
+function follow(box: Box, on: (seen: number) => void): () => void {
   const check: Watch = () => {
     box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
       if (!(h > 0)) return;
       const shown = Math.min(y + h, SCREEN) - Math.max(y, 0);
-      on(shown / h >= IN_VIEW);
+      on(shown / h);
     });
   };
   watches.push(check);
@@ -93,17 +100,46 @@ interface Props {
 
 type Zone = 'left' | 'right';
 
-export default function ClipTile({
-  src, duration, active, onOpen, seek = false, timecode = true, onTap, onBuffering,
-}: Props) {
-  const { t } = useApp();
+/**
+ * The tile's own frame. It watches itself and nothing else: the clip is only built while
+ * some of the tile is on the glass, so a list may keep its rows mounted without keeping a
+ * decoder alive for each of them.
+ */
+export default function ClipTile(props: Props) {
+  const { active } = props;
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
+  const [shown, setShown] = useState(true);
+  const [near, setNear] = useState(true);
+
+  // The page that knows which row is up answers for itself; a card in a feed watches
+  // its own box. Both have to agree before the decoder runs.
+  useEffect(() => {
+    if (active !== undefined && !active) return undefined;
+    return follow(box, (ratio) => {
+      setShown(ratio >= IN_VIEW);
+      setNear(ratio > NEAR);
+    });
+  }, [active]);
+
+  const on = active === undefined || active;
+
+  return (
+    <View ref={box} collapsable={false} style={styles.wrap}>
+      {on && near ? <ClipStage {...props} live={on && shown} /> : null}
+    </View>
+  );
+}
+
+/** The clip itself, built when the tile comes near the glass and dropped when it leaves. */
+function ClipStage({
+  src, duration, live, onOpen, seek = false, timecode = true, onTap, onBuffering,
+}: Props & { live: boolean }) {
+  const { t } = useApp();
   const player = useVideoPlayer(src, p => {
     p.loop = true;
     p.muted = feedQuiet;
     p.timeUpdateEventInterval = 0.25;
   });
-  const [shown, setShown] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(feedQuiet);
   const [current, setCurrent] = useState(0);
@@ -118,15 +154,6 @@ export default function ClipTile({
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reveal = useRef(new Animated.Value(0)).current;
-
-  // The page that knows which row is up answers for itself; a card in a feed watches
-  // its own box. Both have to agree before the decoder runs.
-  useEffect(() => {
-    if (active !== undefined && !active) return undefined;
-    return follow(box, setShown);
-  }, [active]);
-
-  const live = (active === undefined || active) && shown;
 
   /**
    * Whether the tile would be running, read by the screen's own events. A stack leaves
@@ -326,92 +353,86 @@ export default function ClipTile({
   const progress = total > 0 ? Math.min(100, (current / total) * 100) : 0;
 
   return (
-    <View
-      ref={box}
-      collapsable={false}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={onOpen ? 'Open video' : 'Play video'}
+      onPress={onTapPress}
       onLayout={e => { frame.current = { w: e.nativeEvent.layout.width }; }}
-      style={styles.wrap}
+      style={StyleSheet.absoluteFill}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={onOpen ? 'Open video' : 'Play video'}
-        onPress={onTapPress}
-        style={StyleSheet.absoluteFill}
-      >
-        {!failed && (
-          <VideoView
-            player={player}
-            nativeControls={false}
-            contentFit="contain"
-            fullscreenOptions={{ enable: false }}
-            onFirstFrameRender={() => onBuffering?.(false)}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        )}
+      {!failed && (
+        <VideoView
+          player={player}
+          nativeControls={false}
+          contentFit="contain"
+          fullscreenOptions={{ enable: false }}
+          onFirstFrameRender={() => onBuffering?.(false)}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      )}
 
-        {failed && (
-          <View style={styles.unavailable}>
-            <Text allowFontScaling={false} style={styles.unavailableText}>
-              {t('clipGone')}
+      {failed && (
+        <View style={styles.unavailable}>
+          <Text allowFontScaling={false} style={styles.unavailableText}>
+            {t('clipGone')}
+          </Text>
+        </View>
+      )}
+
+      {flash && !failed && (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.flash, { opacity: reveal }]}
+        >
+          <Icon name={flash === 'play' ? 'reelPlay' : 'pause'} size={flash === 'play' ? 28 : 26} color="#FFFFFF" />
+        </Animated.View>
+      )}
+
+      {badge && !failed && (
+        <View pointerEvents="none" style={[styles.badge, badge === 'left' ? styles.badgeLeft : styles.badgeRight]}>
+          <Icon name={badge === 'left' ? 'seekBack' : 'seekFwd'} size={20} color="#FFFFFF" />
+          <Text allowFontScaling={false} style={styles.badgeText}>10s</Text>
+        </View>
+      )}
+
+      {!playing && !failed && (
+        <View pointerEvents="none" style={styles.play}>
+          <Icon name="reelPlay" size={28} color="#FFFFFF" />
+        </View>
+      )}
+
+      {!failed && (
+        <View style={styles.hud} pointerEvents="box-none">
+          <View style={styles.duration}>
+            <Text allowFontScaling={false} style={styles.durationText}>
+              {timecode ? `${fmtDur(current)} / ${fmtDur(total || duration || 0)}` : fmtDur(duration || total)}
             </Text>
           </View>
-        )}
-
-        {flash && !failed && (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.flash, { opacity: reveal }]}
-          >
-            <Icon name={flash === 'play' ? 'reelPlay' : 'pause'} size={flash === 'play' ? 28 : 26} color="#FFFFFF" />
-          </Animated.View>
-        )}
-
-        {badge && !failed && (
-          <View pointerEvents="none" style={[styles.badge, badge === 'left' ? styles.badgeLeft : styles.badgeRight]}>
-            <Icon name={badge === 'left' ? 'seekBack' : 'seekFwd'} size={20} color="#FFFFFF" />
-            <Text allowFontScaling={false} style={styles.badgeText}>10s</Text>
-          </View>
-        )}
-
-        {!playing && !failed && (
-          <View pointerEvents="none" style={styles.play}>
-            <Icon name="reelPlay" size={28} color="#FFFFFF" />
-          </View>
-        )}
-
-        {!failed && (
-          <View style={styles.hud} pointerEvents="box-none">
-            <View style={styles.duration}>
-              <Text allowFontScaling={false} style={styles.durationText}>
-                {timecode ? `${fmtDur(current)} / ${fmtDur(total || duration || 0)}` : fmtDur(duration || total)}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={muted ? 'Unmute' : 'Mute'}
-              onPress={() => { onTap?.(); setFeedQuiet(!muted); }}
-              hitSlop={6}
-              style={styles.mute}
-            >
-              <Icon name={muted ? 'soundOff' : 'sound'} size={15} color="#FFFFFF" />
-            </Pressable>
-          </View>
-        )}
-
-        {!failed && seek && (
           <Pressable
-            accessibilityRole="adjustable"
-            accessibilityLabel="Seek"
-            onPress={e => { onTap?.(); scrub(e); }}
-            hitSlop={{ top: 14, bottom: 4, left: 0, right: 0 }}
-            style={styles.progress}
+            accessibilityRole="button"
+            accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+            onPress={() => { onTap?.(); setFeedQuiet(!muted); }}
+            hitSlop={6}
+            style={styles.mute}
           >
-            <View style={[styles.fill, { width: `${progress}%` }]} />
+            <Icon name={muted ? 'soundOff' : 'sound'} size={15} color="#FFFFFF" />
           </Pressable>
-        )}
-      </Pressable>
-    </View>
+        </View>
+      )}
+
+      {!failed && seek && (
+        <Pressable
+          accessibilityRole="adjustable"
+          accessibilityLabel="Seek"
+          onPress={e => { onTap?.(); scrub(e); }}
+          hitSlop={{ top: 14, bottom: 4, left: 0, right: 0 }}
+          style={styles.progress}
+        >
+          <View style={[styles.fill, { width: `${progress}%` }]} />
+        </Pressable>
+      )}
+    </Pressable>
   );
 }
 

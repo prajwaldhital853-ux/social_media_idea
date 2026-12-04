@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import GoogleButton from '@/components/GoogleButton';
-import { IC } from '@/lib/icons';
 
 /**
  * The Google door for the phone app.
@@ -174,7 +173,13 @@ export default function AppGooglePage() {
   return (
     <main style={page}>
       <div style={card}>
-        <div style={{ width: 132, marginBottom: 6 }}>{IC.logo}</div>
+        {/* The same lockup the site paints, not a redrawn mark: the phone reads this page
+            before it reads the app. */}
+        <img
+          src="/exposing-logo-dark.png"
+          alt="Exposing"
+          style={{ height: 64, width: 'auto', marginBottom: 6 }}
+        />
         <p style={kicker}>Exposing for Android</p>
         <h1 style={title}>Sign in with Google</h1>
         <p style={lead}>

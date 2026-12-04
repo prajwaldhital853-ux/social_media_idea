@@ -118,7 +118,7 @@ export default function ForgotScreen() {
 
   return (
     <AuthScreen>
-      <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
+      <Image source={require('../assets/logo-dark.png')} style={s.brand} resizeMode="contain" />
       <Text style={s.title}>{t('forgotTitle')}</Text>
       {step === 'ask' ? <Text style={s.detail}>{t('forgotDetail')}</Text> : null}
 
@@ -244,7 +244,7 @@ export default function ForgotScreen() {
 
 const s = StyleSheet.create({
   block: { width: '100%' },
-  brand: { width: 230, height: 56, alignSelf: 'center', marginBottom: 20 },
+  brand: { width: 141, height: 64, alignSelf: 'center', marginBottom: 20 },
   title: { fontSize: 30, fontWeight: '800', color: theme.ink, marginBottom: 16, textAlign: 'center' },
   detail: { fontSize: 14, color: theme.muted, textAlign: 'center', marginBottom: 16 },
   errorBox: {

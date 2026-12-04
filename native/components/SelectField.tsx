@@ -46,7 +46,10 @@ export default function SelectField({ label, options, value, onPick, invalid, pa
       <Pressable
         style={[
           s.box,
-          { borderColor: theme.line, backgroundColor: theme.paper },
+          // A sign-in page paints its fields on true black, so a box filled with the
+          // page's own colour has nothing to see: the country was a black hole with a
+          // hairline round it. The sheet's colour is what tells the reader it is a box.
+          { borderColor: theme.line, backgroundColor: palette ? theme.surface : theme.paper },
           invalid && { borderColor: theme.red },
         ]}
         onPress={enter}
@@ -65,7 +68,10 @@ export default function SelectField({ label, options, value, onPick, invalid, pa
           onPress={() => setOpen(false)}
         >
           <Pressable
-            style={[s.sheet, { backgroundColor: theme.surface, borderColor: theme.line }]}
+            style={[
+              s.sheet,
+              { backgroundColor: theme.surface, borderColor: palette ? theme.muted : theme.line },
+            ]}
             onPress={(e) => e.stopPropagation()}
           >
             <Text style={[s.head, { color: theme.muted }]}>{label}</Text>
@@ -73,7 +79,11 @@ export default function SelectField({ label, options, value, onPick, invalid, pa
               {options.map((option) => (
                 <Pressable
                   key={option}
-                  style={[s.row, option === value && { backgroundColor: theme.brandTint }]}
+                  style={[
+                    s.row,
+                    { borderBottomColor: theme.line },
+                    option === value && { backgroundColor: theme.brandTint },
+                  ]}
                   onPress={() => { onPick(option); setOpen(false); }}
                 >
                   <Text
@@ -118,10 +128,11 @@ const s = StyleSheet.create({
     fontSize: 13, fontWeight: '700',
     paddingHorizontal: 16, paddingBottom: 8, paddingTop: 4,
   },
-  list: { maxHeight: 180 },
+  list: { maxHeight: 220 },
   row: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingVertical: 13, gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowText: { fontSize: 15, flex: 1 },
   cancel: { paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },

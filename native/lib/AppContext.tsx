@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, adoptSession, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
-import { startGoogleSignIn, type GoogleHandoff } from './google';
+import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
 import { dark, light, type Mode, type Theme } from './theme';
@@ -57,6 +57,12 @@ export interface SignupPayload {
   city?: string;
   ticket?: string;
 }
+
+/** What a tap on Google's button came back with. */
+export type GoogleTry =
+  | { kind: 'result'; res: AuthResult }
+  | { kind: 'cancelled' }
+  | { kind: 'unavailable' };
 
 export interface OtpResend {
   challenge?: string;
@@ -185,6 +191,8 @@ interface AppCtx {
    * the address but this server did not, and 'none' when nothing arrived.
    */
   googleSignIn(): Promise<'open' | 'failed'>;
+  /** Google's own sheet inside the app, spent at the server's Google door. */
+  googleToken(): Promise<GoogleTry>;
   adoptGoogle(hand: GoogleHandoff | null): Promise<'seat' | 'signup' | 'none'>;
 }
 
@@ -307,9 +315,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [withSeat]);
 
   /**
-   * Google's credential is only ever handed to a page Google recognises, and the app is
-   * not one of them, so the member finishes in the browser and the seat walks back on the
-   * app's own link. Nothing is stored here: that is what the handoff screen does.
+   * Google's own sheet, opened inside the app. The credential is spent at the same door
+   * the website's button spends it at, so the answer is an ordinary auth answer: a seat,
+   * a code step for a new device, or a signup the server has not seen before.
+   */
+  const googleToken = useCallback(async (): Promise<GoogleTry> => {
+    const attempt = await signInWithGoogle();
+    if (attempt.kind === 'cancelled') return { kind: 'cancelled' };
+    if (attempt.kind === 'unavailable') return { kind: 'unavailable' };
+    try {
+      const row = rowOf(await api.post<unknown>('/api/auth/google/', {
+        id_token: attempt.idToken, device_id: api.deviceId(),
+      }));
+      if (challengeOf(row)) return { kind: 'result', res: authFromData(row, 200) };
+      return { kind: 'result', res: await withSeat(row, 200) };
+    } catch (err) {
+      if (err instanceof ApiError) return { kind: 'result', res: authFromData(rowOf(err.data), err.status) };
+      return { kind: 'unavailable' };
+    }
+  }, [withSeat]);
+
+  /**
+   * Google's credential is only ever handed to a page Google recognises, and a phone
+   * without Google's own sheet has none, so the member finishes in the browser and the
+   * seat walks back on the app's own link. Nothing is stored here: that is what the
+   * handoff screen does.
    */
   const googleSignIn = useCallback(async (): Promise<'open' | 'failed'> => {
     try {
@@ -432,6 +462,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // door is scoped to the caller, so after the tokens are gone nobody can reach it.
     await forgetPush();
     await forgetSession();
+    // The Google account this phone picked is let go too, so the next tap on the
+    // button shows the chooser instead of walking straight back into the last one.
+    await forgetGoogle();
     setMe(null);
   }, []);
 
@@ -460,8 +493,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(() => ({
     booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock,
     signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe,
-    googleSignIn, adoptGoogle,
-  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe, googleSignIn, adoptGoogle]);
+    googleSignIn, googleToken, adoptGoogle,
+  }), [booted, me, lang, mode, theme, setLang, setMode, t, featureLock, suspensionLock, signIn, confirmOtp, resendOtp, signUp, requestReset, verifyReset, confirmReset, signOut, readSession, mergeMe, googleSignIn, googleToken, adoptGoogle]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

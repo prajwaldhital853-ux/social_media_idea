@@ -1,9 +1,52 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
+import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import { API_BASE, api } from './api';
 
 /**
- * The round trip this app cannot avoid.
+ * Google's own sheet, inside the app.
+ *
+ * The credential comes back signed for the web client the server already verifies, so
+ * nothing on the server changes: the app asks Google for an id token and posts it at
+ * the same door the website's button posts at. A phone without Google's services, or a
+ * build whose Android client is not registered, cannot run this, and says so rather
+ * than leaving the button dead.
+ */
+export type GoogleAttempt =
+  | { kind: 'token'; idToken: string }
+  | { kind: 'cancelled' }
+  | { kind: 'unavailable' };
+
+export async function signInWithGoogle(): Promise<GoogleAttempt> {
+  let clientId = '';
+  try {
+    const meta = await api.get<{ googleClientId?: string; features?: Record<string, unknown> }>('/api/meta/');
+    if (meta?.features?.googleLogin !== false && typeof meta?.googleClientId === 'string') {
+      clientId = meta.googleClientId;
+    }
+  } catch { /* the server is away, so there is no door to open */ }
+  if (!clientId) return { kind: 'unavailable' };
+  try {
+    GoogleSignin.configure({ webClientId: clientId });
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const res = await GoogleSignin.signIn();
+    const idToken = res.type === 'success' ? res.data?.idToken : null;
+    return idToken ? { kind: 'token', idToken } : { kind: 'cancelled' };
+  } catch (err) {
+    if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) return { kind: 'cancelled' };
+    return { kind: 'unavailable' };
+  }
+}
+
+/** Lets go of the Google account this phone picked, so the next tap shows the chooser again. */
+export async function forgetGoogle(): Promise<void> {
+  try {
+    if (GoogleSignin.hasPreviousSignIn()) await GoogleSignin.signOut();
+  } catch { /* nothing was held */ }
+}
+
+/**
+ * The round trip for a phone that cannot run Google's own sheet.
  *
  * Google only hands its credential to a page Google has been told about, and the one
  * client id the server verifies against is the website's. So the member leaves the app

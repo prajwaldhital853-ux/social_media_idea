@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AuthCode from '../components/AuthCode';
-import AuthScreen, { AuthInput } from '../components/AuthScreen';
+import AuthScreen, { AuthInput, useLift } from '../components/AuthScreen';
 import CityField from '../components/CityField';
 import DatePicker, { todayIso } from '../components/DatePicker';
 import SelectField from '../components/SelectField';
@@ -59,6 +59,15 @@ export default function SignupScreen() {
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState<CodeStep | null>(null);
   const [toast, setToast] = useState('');
+  const lift = useLift();
+  const errorBox = useRef<React.ComponentRef<typeof View> | null>(null);
+
+  // The site's page scrolls the refusal into view because the browser does it for a
+  // focused field; a phone has no such thing, so a card painted under the keys is a
+  // refusal nobody reads.
+  useEffect(() => {
+    if (error && !code) lift(errorBox.current, 40);
+  }, [error, code, lift]);
 
   const done = (nameValue: string) => {
     setToast(t('welcome', { name: nameValue }));
@@ -159,7 +168,7 @@ export default function SignupScreen() {
 
   return (
     <AuthScreen toast={toast}>
-      <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
+      <Image source={require('../assets/logo-dark.png')} style={s.brand} resizeMode="contain" />
       <Text style={s.title}>{t('signupTitle')}</Text>
       <Text style={s.sub}>{t('signupSub')}</Text>
 
@@ -280,7 +289,9 @@ export default function SignupScreen() {
           </Pressable>
 
           {error ? (
-            <View style={s.errorBox}><Text style={s.error}>{error}</Text></View>
+            <View ref={errorBox} style={s.errorBox}>
+              <Text style={s.error}>{error}</Text>
+            </View>
           ) : null}
           <Pressable style={[s.submit, !busy ? s.submitOn : null]} disabled={busy} onPress={submit}>
             <Text style={[s.submitText, !busy ? s.submitTextOn : null]}>
@@ -300,7 +311,7 @@ export default function SignupScreen() {
 
 const s = StyleSheet.create({
   block: { width: '100%' },
-  brand: { width: 230, height: 56, alignSelf: 'center', marginBottom: 20 },
+  brand: { width: 141, height: 64, alignSelf: 'center', marginBottom: 20 },
   title: { fontSize: 30, fontWeight: '800', color: theme.ink, marginBottom: 8, textAlign: 'center' },
   sub: { fontSize: 14, color: theme.muted, marginBottom: 24, textAlign: 'center' },
   label: { fontSize: 12, fontWeight: '700', color: theme.muted, marginBottom: 6 },

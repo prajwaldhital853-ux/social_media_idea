@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import AuthCode from '../components/AuthCode';
 import AuthScreen, { AuthInput } from '../components/AuthScreen';
+import GoogleMark from '../components/GoogleMark';
 import { useApp, type AuthResult } from '../lib/AppContext';
 import { dark as theme } from '../lib/theme';
 
@@ -22,7 +23,7 @@ const clock = (s: number) => {
 const GOOGLE_HINT = 'No browser on this phone opened, so Google could not finish. Sign in with your email instead.';
 
 export default function LoginScreen() {
-  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn } = useApp();
+  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn, googleToken } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ flashed?: string }>();
   const [email, setEmail] = useState('');
@@ -196,15 +197,24 @@ export default function LoginScreen() {
   };
 
   /**
-   * The Google door is a browser door: the credential only ever lands on a page Google
-   * recognises, so this hands off to the site and waits for the seat to come back on the
-   * app's own link. The only answer given here is whether the phone has a browser at all.
+   * Google opens its own sheet inside the app and the seat it earns is spent at the
+   * server's Google door, so the answer is an ordinary auth answer. A phone that cannot
+   * run that sheet falls back to the browser round trip, and a tap that was simply
+   * dismissed does nothing at all.
    */
   const withGoogle = async () => {
     setBusy(true);
-    const out = await googleSignIn();
-    setBusy(false);
-    if (out === 'failed') showToast(GOOGLE_HINT);
+    setError('');
+    setNotice('');
+    try {
+      const tried = await googleToken();
+      if (tried.kind === 'result') { afterAuth(tried.res); return; }
+      if (tried.kind === 'cancelled') return;
+      const out = await googleSignIn();
+      if (out === 'failed') showToast(GOOGLE_HINT);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !busy;
@@ -215,7 +225,7 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen toast={toast}>
-      <Image source={require('../assets/splash-icon.png')} style={s.brand} resizeMode="contain" />
+      <Image source={require('../assets/logo-dark.png')} style={s.brand} resizeMode="contain" />
       <Text style={s.title}>{t('loginTitle')}</Text>
 
       {step.kind === 'form' && lockedFor === null ? (
@@ -227,8 +237,8 @@ export default function LoginScreen() {
           <Text style={s.guestNote}>{t('guestDetail')}</Text>
 
           <Pressable style={s.google} disabled={busy} onPress={() => { void withGoogle(); }}>
-            <Ionicons name="logo-google" size={18} color={theme.ink} />
-            <Text style={s.googleText}>{busy ? 'Opening Google…' : 'Sign in with Google'}</Text>
+            <GoogleMark size={20} />
+            <Text style={s.googleText}>{busy ? 'Waiting for Google…' : 'Sign in with Google'}</Text>
           </Pressable>
           <View style={s.divider}>
             <View style={s.dividerLine} />
@@ -326,14 +336,16 @@ export default function LoginScreen() {
 
 const s = StyleSheet.create({
   block: { width: '100%' },
-  brand: { width: 230, height: 56, alignSelf: 'center', marginBottom: 20 },
+  brand: { width: 141, height: 64, alignSelf: 'center', marginBottom: 20 },
   title: { fontSize: 30, fontWeight: '800', color: theme.ink, marginBottom: 28, textAlign: 'center' },
+  // Google's own outline pill, the one the site lets Google draw: white, hairline
+  // border, the four-colour mark and the dark label.
   google: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    minHeight: 40, borderRadius: 9999, borderWidth: 1, borderColor: theme.line,
-    paddingHorizontal: 16, paddingVertical: 10, marginBottom: 8,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
+    minHeight: 40, borderRadius: 9999, borderWidth: 1, borderColor: '#DADCE0',
+    backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 10, marginBottom: 8,
   },
-  googleText: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  googleText: { fontSize: 15, fontWeight: '500', color: '#3C4043' },
   guest: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
     minHeight: 40, borderRadius: 9999, borderWidth: 1, borderColor: theme.line,
