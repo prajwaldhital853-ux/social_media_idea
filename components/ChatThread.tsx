@@ -162,7 +162,10 @@ export default function ChatThread({
   const chatOff = featureLock('messages');
   const lang = db.lang;
   const [text, setText] = useState(seed || '');
-  const [typing, setTyping] = useState(false);
+  // Who is writing, filed per hand rather than per thread: a room has more than one
+  // keyboard, and one flag could only ever report that *somebody* was thinking.
+  const [typing, setTyping] = useState<Record<string, { id: string; username: string }>>({});
+  const typers = Object.values(typing);
   const [menu, setMenu] = useState<{ id: string; left: number; top: number; bottom: number } | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [editText, setEditText] = useState('');
@@ -225,6 +228,15 @@ export default function ChatThread({
   };
   const nameOf = (m: Message): string =>
     m.from === meId ? t('you') : (m.senderName || (isRoom ? faceOf(m).name : other?.name) || '');
+  /** The face of somebody who is writing right now, from whichever half of their
+   *  identity the wire carried. A pair's stream has only ever named the peer. */
+  const typerFace = (row: { id: string; username: string }): User => {
+    if (!row.id && !row.username) return { id: '', username: '', name: '' } as User;
+    const known = db.users.find(u => (row.id && u.id === row.id) || (row.username && u.username === row.username));
+    if (known) return known;
+    if (!isRoom && other && (other.id === row.id || other.username === row.username)) return other;
+    return { id: row.id, username: row.username, name: row.username } as User;
+  };
   const memberCount = group?.count || group?.members?.length || (group?.faces?.length || 0);
 
   /**
@@ -337,11 +349,14 @@ export default function ChatThread({
   markReadRef.current = markThreadRead;
   const markRoomReadRef = useRef(markGroupRead);
   markRoomReadRef.current = markGroupRead;
-  const typingFade = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // One fade per hand: a member who stopped typing two minutes ago is not still
+  // thinking, and a single shared timer would keep the whole row lit for the last
+  // person who touched a key.
+  const typingFade = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const sink = useRef({
     message: (_row: any) => {},
     receipt: (_state: 'delivered' | 'read') => {},
-    typing: () => {},
+    typing: (_row: any) => {},
     reaction: (_frame: any) => {},
   });
 
@@ -378,10 +393,23 @@ export default function ChatThread({
     }));
   };
 
-  sink.current.typing = () => {
-    setTyping(true);
-    if (typingFade.current) clearTimeout(typingFade.current);
-    typingFade.current = setTimeout(() => setTyping(false), 3000);
+  sink.current.typing = (row: any) => {
+    const username = String(row?.by ?? '');
+    const id = String(row?.id ?? '');
+    // The id is what a room's crowd needs and the handle what a pair has always
+    // carried, so either one files the beat and neither one is demanded.
+    const key = id || username;
+    if (!key || key === meId) return;
+    setTyping(prev => ({ ...prev, [key]: { id, username } }));
+    if (typingFade.current[key]) clearTimeout(typingFade.current[key]);
+    typingFade.current[key] = setTimeout(() => {
+      delete typingFade.current[key];
+      setTyping(prev => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }, 3000);
   };
 
   /**
@@ -433,7 +461,9 @@ export default function ChatThread({
       source.addEventListener('receipt', ev => {
         try { sink.current.receipt(JSON.parse((ev as MessageEvent).data).state); } catch { /* ignore */ }
       });
-      source.addEventListener('typing', () => sink.current.typing());
+      source.addEventListener('typing', ev => {
+        try { sink.current.typing(JSON.parse((ev as MessageEvent).data)); } catch { /* ignore */ }
+      });
       source.addEventListener('reaction', ev => {
         try { sink.current.reaction(JSON.parse((ev as MessageEvent).data)); } catch { /* a frame that is not a mix is not a reaction */ }
       });
@@ -499,7 +529,7 @@ export default function ChatThread({
         let data: any;
         try { data = JSON.parse(ev.data); } catch { return; }
         if (data.kind === 'message') sink.current.message(data.message);
-        else if (data.kind === 'typing') sink.current.typing();
+        else if (data.kind === 'typing') sink.current.typing(data);
         else if (data.kind === 'read') sink.current.receipt('read');
         else if (data.kind === 'reaction') sink.current.reaction(data);
       };
@@ -533,7 +563,8 @@ export default function ChatThread({
   }, [serverMode, meId, otherId, handle]);
 
   useEffect(() => () => {
-    if (typingFade.current) clearTimeout(typingFade.current);
+    for (const key of Object.keys(typingFade.current)) clearTimeout(typingFade.current[key]);
+    typingFade.current = {};
     holdOff();
   }, []);
 
@@ -1121,6 +1152,21 @@ export default function ChatThread({
             </div>
           );
         })}
+        {typers.length > 0 && (
+          // The foot of the bubbles is where the reader is already looking, and the
+          // face beside the dots is the whole answer: who, not merely that. Two hands
+          // on the keys is two faces, and a crowd larger than that is capped rather
+          // than turned into a wall of avatars.
+          <div className="chat-bubble-row theirs chat-typing-row">
+            {typers.slice(0, 2).map(row => (
+              <Avatar key={row.id || row.username} user={typerFace(row)} size={28} />
+            ))}
+            <div className="chat-typing" aria-hidden="true">
+              <span className="chat-typing-dots"><span /><span /><span /></span>
+              <em>{t('typing')}</em>
+            </div>
+          </div>
+        )}
       </div>
 
       {draft && <div className="chat-draft-card"><ShareCard target={draft} preview/></div>}
@@ -1222,12 +1268,6 @@ export default function ChatThread({
           >{IC.send}</button>
         </form>
       </div>
-      {typing && (
-        <div className="chat-typing" aria-hidden="true">
-          <span /><span /><span />
-          <em>{t('typing')}</em>
-        </div>
-      )}
 
       {reactors && (
         <ReactorsSheet kind="message" postId={reactors} onClose={() => setReactors(null)} />

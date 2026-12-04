@@ -46,6 +46,7 @@ const NOTE_KIND: Record<string, NotificationKind> = {
   message: 'message', system: 'system', promotion: 'promotion',
   coins: 'coins', warning: 'warning',
   group_added: 'group_added', group_removed: 'group_removed', group_admin: 'group_admin',
+  group_deleted: 'group_deleted',
 };
 
 export function mapMe(p: any): User {

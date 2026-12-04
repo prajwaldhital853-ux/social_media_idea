@@ -47,7 +47,7 @@ export function GroupAvatar({ group, size }: { group: Group; size: number }) {
  * aside, a name is the only thing that tells two rows of words apart.
  */
 export default function ConversationRow({ c, active, avatarSize = 52, onOpen }: ConversationRowProps) {
-  const { db, me, t, deleteConversation, showToast } = useApp();
+  const { db, me, t, deleteConversation, groupHide, showToast } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const last = c.last;
   const receipt = last && !c.group && last.from === me?.id ? last.status || (last.read ? 'read' : 'delivered') : null;
@@ -83,7 +83,7 @@ export default function ConversationRow({ c, active, avatarSize = 52, onOpen }: 
         </span>
         {c.unread > 0 && <span className="inbox-badge">{c.unread}</span>}
       </button>
-      {me && !c.suggested && !c.group && c.other && (
+      {me && !c.suggested && (!!c.group || !!c.other) && (
         <div className="inbox-row-menu-wrap">
           <button
             type="button"
@@ -101,7 +101,13 @@ export default function ConversationRow({ c, active, avatarSize = 52, onOpen }: 
                 onClick={e => {
                   e.stopPropagation();
                   setMenuOpen(false);
-                  void deleteConversation(c.other!.id).then(ok => { if (ok) showToast(t('chatDeleted')); });
+                  // A room's delete is this column's door only — the crowd keeps their
+                  // rows and a word said inside brings it back — so it asks a different
+                  // door than a pair's thread does.
+                  const done = c.group
+                    ? groupHide(c.group.id)
+                    : deleteConversation(c.other!.id);
+                  void done.then(ok => { if (ok) showToast(t('chatDeleted')); });
                 }}
               >
                 {t('delChat')}

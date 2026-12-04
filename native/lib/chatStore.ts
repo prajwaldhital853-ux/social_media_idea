@@ -1010,6 +1010,59 @@ export async function groupLeave(meId: string, roomId: string): Promise<boolean>
 }
 
 /**
+ * Taking the room out of this one inbox. The crowd keeps their rows and the room keeps its
+ * words, so the drawer is left alone: a sentence said inside puts the row back, and the
+ * thread underneath it should already be readable rather than pulled from scratch.
+ */
+export async function groupHide(meId: string, roomId: string): Promise<boolean> {
+  const key = roomKey(roomId);
+  if (!meId || !roomId) return false;
+  const row = snapshot.inbox.rows.find(r => r.key === key);
+  const unreads = threadOf(key).rows
+    .filter(m => m.room === roomId && m.from !== meId && !m.read).length;
+  setInbox({ rows: snapshot.inbox.rows.filter(r => r.key !== key) });
+  emit({ unread: Math.max(0, snapshot.unread - unreads) });
+  try {
+    await chat.groupHide(roomId);
+    void pullBadge();
+    return true;
+  } catch (err) {
+    if (row) setInbox({ rows: [...snapshot.inbox.rows, row] });
+    showToast(errText(err, 'The conversation could not be deleted.'));
+    void loadInbox(meId, { refresh: true });
+    void pullBadge();
+    return false;
+  }
+}
+
+/**
+ * Ending the room for everybody. The words go with the row, so the drawer is emptied and the
+ * group record dropped rather than left to answer a read that now says "No such group.".
+ */
+export async function groupDelete(meId: string, roomId: string): Promise<boolean> {
+  const key = roomKey(roomId);
+  if (!meId || !roomId) return false;
+  const before = { ...threadOf(key) };
+  const row = snapshot.inbox.rows.find(r => r.key === key);
+  setThread(key, { rows: [], paging: idle() });
+  setInbox({ rows: snapshot.inbox.rows.filter(r => r.key !== key) });
+  emit({ groups: Object.fromEntries(Object.entries(snapshot.groups).filter(([k]) => k !== key)) });
+  try {
+    await chat.groupDelete(roomId);
+    void pullBadge();
+    return true;
+  } catch (err) {
+    setThread(key, before);
+    if (row) setInbox({ rows: [...snapshot.inbox.rows, row] });
+    void loadGroupThread(meId, roomId).catch(() => {});
+    showToast(errText(err, 'The group could not be deleted.'));
+    void loadInbox(meId, { refresh: true });
+    void pullBadge();
+    return false;
+  }
+}
+
+/**
  * The badge is the inbox's own count; a number that grew means rows no list has seen.
  * "Grew" is measured against the last answer, not against a number above zero: a seat
  * that starts quiet and is written to for the first time is exactly the message a
@@ -1106,7 +1159,9 @@ export async function searchPeople(q: string, limit?: number): Promise<ChatPerso
 export interface RoomWire {
   message(row: unknown): void;
   reaction(frame: Record<string, unknown>): void;
-  typing(): void;
+  /** A keystroke, with the hand that made it: the id when the server carried one and
+   *  the handle always, so a room can show which of its crowd is thinking. */
+  typing(row?: { by?: string; id?: string | number } | null): void;
   /** Whether the line is holding the room. While it is, the poll stays quiet. */
   live(on: boolean): void;
 }
@@ -1177,7 +1232,7 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
       try { row = JSON.parse(data) as Record<string, unknown>; } catch { continue; }
       if (name === 'chat') wire.message(row.message);
       else if (name === 'reaction') wire.reaction(row);
-      else if (name === 'typing') wire.typing();
+      else if (name === 'typing') wire.typing(row as { by?: string; id?: string | number });
     }
     cutting = false;
   };

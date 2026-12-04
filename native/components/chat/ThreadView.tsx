@@ -83,7 +83,9 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
   const menuId = useRef<string | null>(null);
   const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [typing, setTyping] = useState(false);
+  // Who is writing, filed per hand rather than per thread: a room has more than one
+  // keyboard, and one flag could only ever report that *somebody* was thinking.
+  const [typing, setTyping] = useState<Record<string, { id: string; username: string }>>({});
   const [screen, setScreen] = useState({ width: 0, height: 0 });
   const [asked, setAsked] = useState(false);
   /** Which row's crowd of faces is being read, by its own id rather than by a number. */
@@ -111,7 +113,28 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
   /** Whether the room's live line is holding it, which is what keeps the poll quiet. */
   const streaming = useRef(false);
   const typed = useRef(0);
-  const faded = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // One fade per hand: a member who stopped typing two minutes ago is not still
+  // thinking, and a single shared timer would keep the row lit for whoever typed last.
+  const faded = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** File a keystroke under the person who made it, and let it go stale on its own. */
+  const heardTyping = useCallback((row?: { by?: string; id?: string | number } | null) => {
+    const username = String(row?.by ?? '');
+    const id = String(row?.id ?? '');
+    // The id is what a room's crowd needs and the handle what a pair has always
+    // carried, so either one files the beat and neither one is demanded.
+    const key = id || username;
+    if (!key || key === meId) return;
+    setTyping(prev => ({ ...prev, [key]: { id, username } }));
+    if (faded.current[key]) clearTimeout(faded.current[key]);
+    faded.current[key] = setTimeout(() => {
+      delete faded.current[key];
+      setTyping(prev => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }, 3000);
+  }, [meId]);
   /** Read after the answer lands, when the render's own `kb` is a snapshot of before. */
   const keysUp = useRef(false);
   keysUp.current = !!kb;
@@ -170,24 +193,21 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     let attempts = 0;
     let again: ReturnType<typeof setTimeout> | null = null;
 
-    const showTyping = () => {
-      setTyping(true);
-      if (faded.current) clearTimeout(faded.current);
-      faded.current = setTimeout(() => setTyping(false), 3000);
-    };
-
     const connect = () => {
       if (stopped || socket) return;
       const ws = new WebSocket(`${API_BASE.replace(/^http/, 'ws')}/ws/chat/${person.username}/`);
       socket = ws;
       wire.current = ws;
       ws.onmessage = ev => {
-        let data: { kind?: string; message?: unknown; state?: 'delivered' | 'read'; kinds?: Record<string, unknown> };
+        let data: {
+          kind?: string; message?: unknown; state?: 'delivered' | 'read';
+          kinds?: Record<string, unknown>; by?: string; id?: string | number;
+        };
         try {
           data = JSON.parse(String(ev.data));
         } catch { return; }
         if (data.kind === 'message') ingest(meId, person.id, data.message);
-        else if (data.kind === 'typing') showTyping();
+        else if (data.kind === 'typing') heardTyping(data);
         else if (data.kind === 'read') applyReceipt(person.id, 'read');
         else if (data.kind === 'delivered') applyReceipt(person.id, 'delivered');
         else if (data.kind === 'reaction') applyReaction(person.id, String(data.message ?? ''), data.kinds || {});
@@ -206,7 +226,8 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     return () => {
       stopped = true;
       if (again) clearTimeout(again);
-      if (faded.current) clearTimeout(faded.current);
+      for (const key of Object.keys(faded.current)) clearTimeout(faded.current[key]);
+      faded.current = {};
       if (socket) { socket.onclose = null; socket.close(); }
       wire.current = null;
     };
@@ -214,11 +235,6 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
 
   useEffect(() => {
     if (!meId || !isRoom || !roomId) return undefined;
-    const showTyping = () => {
-      setTyping(true);
-      if (faded.current) clearTimeout(faded.current);
-      faded.current = setTimeout(() => setTyping(false), 3000);
-    };
     return openRoomStream(roomId, {
       message: row => {
         ingestRoom(meId, roomId, row);
@@ -226,7 +242,7 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
         void markGroupRead(meId, roomId, true);
       },
       reaction: frame => applyReaction(roomKey(roomId), String(frame?.message ?? ''), (frame.kinds || {}) as Record<string, unknown>),
-      typing: showTyping,
+      typing: heardTyping,
       // A room has no receipt: one stamp cannot speak for the crowd, so the door sends
       // none and the pair's `applyReceipt` is simply never reached here.
       live: on => { streaming.current = on; },
@@ -445,6 +461,17 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
   const faceOf = useCallback((row: ChatMsg): ChatPerson | null => (
     row.from === meId ? null : (store.persons[row.from] || null)
   ), [store.persons, meId]);
+
+  const typers = Object.values(typing);
+  /** The face of a hand on the keys. The crowd the thread already holds answers for a
+   *  room, and a pair has the one face it is talking to. */
+  const typerFace = useCallback((row: { id: string; username: string }): ChatPerson | null => {
+    const known = (row.id ? store.persons[row.id] : undefined)
+      || Object.values(store.persons).find(p => p.username === row.username);
+    if (known) return known;
+    if (!isRoom && person && (person.id === row.id || person.username === row.username)) return person;
+    return row.username || row.id ? { id: row.id, username: row.username, name: row.username } : null;
+  }, [store.persons, isRoom, person]);
 
   const memberCount = group?.count || group?.members?.length || (group?.faces?.length || 0);
   const title = isRoom ? (group?.name || t('groupUntitled')) : (person?.name || handle);
@@ -684,6 +711,22 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
                 )
             ))
           )}
+
+          {/* The hands at work, told where the words land rather than under the field, and
+              wearing the face of each person typing. Two hands, two faces. */}
+          {typers.length > 0 && (
+            <View style={styles.typing}>
+              {typers.slice(0, 2).map(row => (
+                <ChatAvatar key={row.id || row.username} person={typerFace(row)} size={28} />
+              ))}
+              <View style={[styles.typingBubble, { backgroundColor: theme.tint }]}>
+                <Dot delay={0} />
+                <Dot delay={180} />
+                <Dot delay={360} />
+                <Text allowFontScaling={false} style={[styles.typingText, { color: theme.muted }]}>{t('typing')}</Text>
+              </View>
+            </View>
+          )}
         </ScrollView>
 
         {!!draftTarget && (
@@ -770,15 +813,6 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
             </Pressable>
           </View>
         </View>
-
-        {typing && (
-          <View style={[styles.typing, { backgroundColor: theme.paper }]}>
-            <Dot delay={0} />
-            <Dot delay={180} />
-            <Dot delay={360} />
-            <Text allowFontScaling={false} style={[styles.typingText, { color: theme.muted }]}>{t('typing')}</Text>
-          </View>
-        )}
 
         {/* A thread carries no tab strip, the way the site drops its own rail once a
             conversation is open: the back arrow at the head is the way out. All that sits
@@ -999,7 +1033,15 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   off: { opacity: 0.45 },
-  typing: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingBottom: 8, flexShrink: 0 },
+  typing: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2, flexShrink: 0 },
+  typingBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 16,
+  },
   typingText: { fontSize: 12, marginLeft: 4 },
   missing: { position: 'absolute', left: 12, right: 12, top: 70, alignItems: 'center' },
 });

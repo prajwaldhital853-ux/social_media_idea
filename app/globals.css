@@ -7455,6 +7455,8 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .notif-icon.kind-group_added { background: rgba(0, 163, 108, .12); color: var(--green); }
 .notif-icon.kind-group_removed { background: var(--tint); color: var(--muted); }
 .notif-icon.kind-group_admin { background: var(--brand-tint); color: var(--brand); }
+/* The room is gone, so the bell wears the grey the closed door already uses. */
+.notif-icon.kind-group_deleted { background: var(--tint); color: var(--muted); }
 .notif-icon-badge {
   position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
   background: var(--paper); border: 1px solid var(--line); display: grid; place-items: center; color: var(--brand);
@@ -7722,17 +7724,23 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .chat-compose textarea::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .chat-compose textarea:focus { box-shadow: 0 0 0 2px var(--brand-ring); }
+/* Who is writing, drawn as a row of the thread rather than a strip under the compose
+   field: the reader's eye already sits at the foot of the bubbles, and the faces beside
+   the dots name which hands are on the keyboard. Two typers is two faces. */
+.chat-typing-row { margin-top: 2px; }
 .chat-typing {
-  display: flex; align-items: center; gap: 4px; padding: 0 16px 8px;
+  display: inline-flex; align-items: center; gap: 6px; line-height: 1.4;
+  padding: 10px 13px; border-radius: 16px; background: var(--tint);
   font-size: 12px; color: var(--muted);
 }
-.chat-typing span {
+.chat-typing-dots { display: inline-flex; align-items: center; gap: 4px; }
+.chat-typing-dots span {
   width: 5px; height: 5px; border-radius: 50%; background: var(--muted);
   animation: typingDot 1.1s ease-in-out infinite;
 }
-.chat-typing span:nth-child(2) { animation-delay: .18s; }
-.chat-typing span:nth-child(3) { animation-delay: .36s; }
-.chat-typing em { margin-left: 4px; font-style: normal; }
+.chat-typing-dots span:nth-child(2) { animation-delay: .18s; }
+.chat-typing-dots span:nth-child(3) { animation-delay: .36s; }
+.chat-typing em { font-style: normal; }
 @keyframes typingDot {
   0%, 60%, 100% { transform: translateY(0); opacity: .45; }
   30% { transform: translateY(-3px); opacity: 1; }
@@ -7780,10 +7788,12 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 }
 .chat-bubble-menu svg { width: 14px; height: 14px; transform: rotate(180deg); }
 .chat-bubble-menu:hover, .chat-bubble-menu:focus-visible { opacity: 1; color: var(--ink); }
-/* The row this message answers, quoted inside the bubble. */
+/* The row this message answers, quoted inside the bubble. No side rule: the tint
+   alone says "this is the line being answered", and a brand-red bar reads as a
+   warning stuck to somebody's words. */
 .chat-quote {
   display: block; margin: 0 0 6px; padding: 5px 9px; border-radius: 8px;
-  border-left: 3px solid var(--brand); background: rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .18);
 }
 .chat-bubble.theirs .chat-quote { background: var(--tint); }
 .chat-quote b {

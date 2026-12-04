@@ -107,6 +107,10 @@ interface AppContextType {
   groupRemove: (roomId: string, memberId: string) => Promise<boolean>;
   groupTransfer: (roomId: string, memberId: string) => Promise<boolean>;
   groupLeave: (roomId: string) => Promise<boolean>;
+  /** Take the room out of my column only; a word said inside brings it back. */
+  groupHide: (roomId: string) => Promise<boolean>;
+  /** End the room for everybody. The admin's door, and the server's to refuse. */
+  groupDelete: (roomId: string) => Promise<boolean>;
   addReport: (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => Promise<void>;
   logAudit: (action: string, target: string, reason: string) => void;
   requestPromotion: (targetType: 'post' | 'listing', targetId: string, cfg: PromoConfig) => Promise<boolean>;
@@ -716,15 +720,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // /messages never reaches anyone who is not already there.
         void refreshList('inbox', inboxListDef(selfId));
       }
-      if (row.kind === 'group_added' || row.kind === 'group_removed' || row.kind === 'group_admin') {
+      if (row.kind === 'group_added' || row.kind === 'group_removed' || row.kind === 'group_admin'
+        || row.kind === 'group_deleted') {
         // A room the reader was just put in — or took out of, or handed over —
         // is a row of the column, and the bell is the only wire that says so.
         // A removal takes the row down with it: the door is shut, and an inbox
         // that kept offering it would only answer with a refusal on the tap.
+        // A deletion goes further: the room's words are gone from the server, so
+        // the cache lets them go too rather than holding a thread nobody can open.
         if (row.target_type === 'group') {
           const key = `g${idOf(row.target_id)}`;
-          if (row.kind === 'group_removed') removeListRow('inbox', undefined, key);
+          if (row.kind === 'group_removed' || row.kind === 'group_deleted') removeListRow('inbox', undefined, key);
           else pushListRow('inbox', undefined, key);
+          if (row.kind === 'group_deleted') {
+            setDb(prev => ({
+              ...prev,
+              groups: (prev.groups || []).filter(g => `g${g.id}` !== key),
+              messages: prev.messages.filter(m => `g${m.room}` !== key),
+            }));
+          }
           void refreshList('inbox', inboxListDef(selfId));
         }
       }
@@ -2754,6 +2768,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [pullBadges, readGroup, showToast]);
 
+  /**
+   * Take a room out of my own column. The crowd keeps their rows and the room keeps its
+   * words: this is the same quiet delete a pair's thread gets, not an exit. A sentence
+   * said inside puts it back, which is the server's rule, so nothing is cached away
+   * here that a later read would need.
+   */
+  const groupHide = useCallback(async (roomId: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self || !roomId) return false;
+    const key = `g${roomId}`;
+    removeListRow('inbox', undefined, key);
+    void pullBadges();
+    if (!API_ENABLED) return true;
+    try {
+      await api.post(`/api/messages/groups/${roomId}/conversation/`, {});
+      return true;
+    } catch (err) {
+      showToast(errText(err, 'Could not delete the conversation.'));
+      void refreshList('inbox', inboxListDef(self.id));
+      return false;
+    }
+  }, [pullBadges, showToast]);
+
+  /**
+   * End a room for everybody. Only the admin is handed this door, and the server refuses
+   * it for anyone else; the words go with the row, so the cache drops them rather than
+   * waiting for a read that would answer with a 404.
+   */
+  const groupDelete = useCallback(async (roomId: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self || !roomId) return false;
+    setDb(prev => ({
+      ...prev,
+      groups: (prev.groups || []).filter(g => g.id !== roomId),
+      messages: prev.messages.filter(m => m.room !== roomId),
+    }));
+    removeListRow('inbox', undefined, `g${roomId}`);
+    if (!API_ENABLED) return true;
+    try {
+      await api.post(`/api/messages/groups/${roomId}/delete/`, {});
+      void pullBadges();
+      return true;
+    } catch (err) {
+      showToast(errText(err, 'Could not delete the group.'));
+      void refreshList('inbox', inboxListDef(self.id));
+      return false;
+    }
+  }, [pullBadges, showToast]);
+
   const addReport = async (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => {
     const self = currentMe();
     if (!self) return;
@@ -3079,6 +3142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
         notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead,
         readGroup, createGroup, sendGroupMessage, markGroupRead, groupAdd, groupRemove, groupTransfer, groupLeave,
+        groupHide, groupDelete,
         addReport, logAudit,
         requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, suspensionLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,

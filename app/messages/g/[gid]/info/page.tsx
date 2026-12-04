@@ -23,7 +23,7 @@ export default function GroupInfoPage() {
   const params = useParams();
   const router = useRouter();
   const {
-    db, me, t, serverMode, readGroup, groupRemove, groupTransfer, groupLeave,
+    db, me, t, serverMode, readGroup, groupRemove, groupTransfer, groupLeave, groupDelete,
     showToast, showConfirm,
   } = useApp();
   const [missing, setMissing] = useState(false);
@@ -95,6 +95,19 @@ export default function GroupInfoPage() {
       setBusy(false);
       if (!done) return;
       showToast(t('leftGroup'));
+      router.push('/messages');
+    });
+  };
+
+  // Ending the room is not walking out of it: the words, the crowd and the row go for
+  // everybody at once, which is why the asking says so before it lets the button through.
+  const wipe = () => {
+    showConfirm(t('deleteGroupAsk'), async () => {
+      setBusy(true);
+      const done = await groupDelete(roomId);
+      setBusy(false);
+      if (!done) return;
+      showToast(t('groupDeleted'));
       router.push('/messages');
     });
   };
@@ -173,6 +186,14 @@ export default function GroupInfoPage() {
             <button type="button" className="group-act" onClick={() => setTransferring(true)}>
               {IC.shield}
               <span>{t('transferAdmin')}</span>
+            </button>
+            <button type="button" className="group-act danger" disabled={busy} onClick={wipe}>
+              {IC.x}
+              <span>{t('deleteGroup')}</span>
+            </button>
+            <button type="button" className="group-act" disabled={busy} onClick={leave}>
+              {IC.logout}
+              <span>{t('leaveGroup')}</span>
             </button>
           </>
         ) : (

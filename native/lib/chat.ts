@@ -441,6 +441,10 @@ export interface ChatDoors {
   groupRemove(id: string, memberId: string): Promise<{ group: ChatGroup | null; members: ChatPerson[] }>;
   groupTransfer(id: string, memberId: string): Promise<{ group: ChatGroup | null; members: ChatPerson[] }>;
   groupLeave(id: string): Promise<unknown>;
+  /** Take the room out of this inbox only. A word said inside puts it back. */
+  groupHide(id: string): Promise<unknown>;
+  /** End the room for everybody. The admin's door; the server refuses the rest. */
+  groupDelete(id: string): Promise<unknown>;
   roomStream(id: string): { url: string; headers: Record<string, string> } | null;
 }
 
@@ -653,6 +657,12 @@ export const chat: ChatDoors = {
   },
   groupLeave(id) {
     return api.post(`/api/messages/groups/${id}/leave/`, {});
+  },
+  groupHide(id) {
+    return api.post(`/api/messages/groups/${id}/conversation/`, {});
+  },
+  groupDelete(id) {
+    return api.post(`/api/messages/groups/${id}/delete/`, {});
   },
   roomStream(id) {
     // The door reads the same seat the REST views decode, but it reads it out of a

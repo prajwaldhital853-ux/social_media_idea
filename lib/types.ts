@@ -185,7 +185,7 @@ export interface ListingSave {
 export type NotificationKind =
   | 'follow' | 'reaction' | 'comment' | 'message'
   | 'system' | 'promotion' | 'coins' | 'warning'
-  | 'group_added' | 'group_removed' | 'group_admin';
+  | 'group_added' | 'group_removed' | 'group_admin' | 'group_deleted';
 
 export interface Notification {
   id: string;

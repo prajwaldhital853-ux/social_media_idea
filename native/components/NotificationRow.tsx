@@ -32,6 +32,7 @@ const GLYPH: Record<NoteKind, IconName> = {
   group_added: 'users',
   group_removed: 'logout',
   group_admin: 'shield',
+  group_deleted: 'x',
 };
 
 /** `.notif-icon.kind-*`: the tint and the ink every kind is painted in. */

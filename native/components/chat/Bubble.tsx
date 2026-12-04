@@ -161,7 +161,7 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
               </Text>
             )}
             {row.reply && (
-              <View style={[styles.quote, { borderLeftColor: theme.brand, backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
+              <View style={[styles.quote, { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
                 <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteName, { color: on }]}>
                   {row.reply.from === meId ? t('you') : row.reply.name}
                 </Text>
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   text: { fontSize: 14, lineHeight: 20 },
-  quote: { marginBottom: 6, paddingVertical: 5, paddingHorizontal: 9, borderRadius: 8, borderLeftWidth: 3 },
+  quote: { marginBottom: 6, paddingVertical: 5, paddingHorizontal: 9, borderRadius: 8 },
   quoteName: { fontSize: 11.5, fontWeight: '700' },
   quoteText: { fontSize: 12, opacity: 0.9 },
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 3, opacity: 0.75 },

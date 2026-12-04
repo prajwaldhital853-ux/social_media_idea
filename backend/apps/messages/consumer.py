@@ -115,7 +115,10 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
 
     async def chat_typing(self, event):
         if event['by'] != self.user.pk:
-            await self.send_json({'kind': 'typing', 'by': event['name']})
+            # Both halves of the typer travel: the id is what a client files the beat
+            # under, and a room that showed two people typing needs the face each one
+            # belongs to rather than a bare "somebody is typing".
+            await self.send_json({'kind': 'typing', 'by': event['name'], 'id': event['by']})
 
     async def chat_read(self, event):
         if event['by'] != self.user.pk:

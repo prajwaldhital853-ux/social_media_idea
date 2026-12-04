@@ -97,9 +97,9 @@ export default function ChatInboxRow({ row, active, onOpen, onOpenRoom, onDelete
           </View>
         )}
       </Pressable>
-      {/* A room is hidden by walking out of it on its own page, not by a row menu: the
-          thread belongs to the crowd, so deleting it here would silently act on their copy. */}
-      {!row.suggested && !group && (
+      {/* A row's own ⋮ takes it out of this column. For a room that is the reader's copy
+          only: the crowd keeps theirs, and a word said inside brings the row back. */}
+      {!row.suggested && (!!group || !!person) && (
         <View style={styles.menuWrap}>
           <Pressable
             hitSlop={8}

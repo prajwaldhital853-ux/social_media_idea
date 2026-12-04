@@ -675,7 +675,11 @@ def group_thread(request, pk):
                 conversation=conversation, sender=request.user, text=text, reply=reply,
             )
             Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
-            ConversationHide.objects.filter(conversation=conversation, user=request.user).delete()
+            # A word said in the room puts it back in every inbox it was deleted from,
+            # not only the writer's — the same rule a pair's message applies. A room
+            # that stayed hidden for the nine who did not send it would be a block
+            # nobody agreed to.
+            ConversationHide.objects.filter(conversation=conversation).delete()
             # A room writes its own reader's mark forward with the row, or the
             # author's badge keeps counting a sentence they are looking at.
             groups.stamp(conversation, request.user, message.created_at)
@@ -911,6 +915,68 @@ def group_leave(request, pk):
         notify(successor, request.user, 'group_admin',
                f'You are now the admin of the group "{conversation.name}".', 'group', conversation.pk)
     return Response({'group': _room(request, conversation), 'members': groups.members(conversation)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_conversation(request, pk):
+    """Take a room out of this member's inbox. The room, its words and its crowd stay.
+
+    A delete that destroyed the thread would be a decision nine people never made, so
+    this writes the same quiet hide the pair's door does: the row leaves the column and
+    the unread tally stops counting it. A sentence sent into the room puts it back for
+    everybody, because an inbox that permanently swallowed a room would be a block only
+    one member can see.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    ConversationHide.objects.get_or_create(conversation=conversation, user=request.user)
+    # The bells of a room this reader just asked not to see are the same noise, and
+    # leaving them unread would keep the tab lit over an empty column.
+    Notification.objects.filter(
+        recipient=request.user, target_type='group', target_id=str(conversation.pk),
+        read_at__isnull=True,
+    ).update(read_at=timezone.now())
+    return Response({'detail': 'Conversation deleted.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_delete(request, pk):
+    """Close a room for good. The door is the admin's alone, and nothing survives it.
+
+    A leave shuts one person's door and a remove shuts another's; this shuts the room,
+    so its words, its marks and its hides go with it by cascade. The members are then
+    told from a row that outlives the thread by one number, because a room that simply
+    vanishes reads as a bug to everybody but the person who pressed the button.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    if conversation.admin_id != request.user.pk:
+        return Response({'detail': 'Only the admin can delete the group.'}, status=403)
+    name = conversation.name
+    room_id = conversation.pk
+    mine = person(request.user)['name']
+    crowd = list(conversation.participants.exclude(pk=request.user.pk))
+    with transaction.atomic():
+        conversation.delete()
+    # Every bell that named the room goes first: a tray card pointing at a row that no
+    # longer exists is a door that only answers "No such group.".
+    Notification.objects.filter(
+        target_type='group', target_id=str(room_id),
+    ).delete()
+    for user in crowd:
+        notify(user, request.user, 'group_deleted',
+               f'{mine} deleted the group "{name}".', 'group', room_id)
+    return Response({'deleted': room_id})
 
 
 @api_view(['POST'])
