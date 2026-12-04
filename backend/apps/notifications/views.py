@@ -176,6 +176,11 @@ def unread_count(request):
     tab somebody is looking at, and a room that says who is online should say it
     off traffic that already arrives rather than a poll every client would have to
     be made to run.
+
+    The room tally is the third number because a room is the one arrival a count of
+    words cannot announce. Being added to a group sends no message, so both clients
+    would sit on an inbox that has a new door behind it until the reader re-pulled
+    the page themselves.
     """
     presence.beat(request.user)
     hidden = ConversationHide.objects.filter(user=request.user).values_list('conversation_id', flat=True)
@@ -186,6 +191,9 @@ def unread_count(request):
             conversation__kind=Conversation.Kind.DIRECT,
         ).exclude(sender=request.user).exclude(conversation_id__in=hidden).count()
         + group_unread(request.user),
+        'rooms': Conversation.objects.filter(
+            kind=Conversation.Kind.GROUP, participants=request.user,
+        ).exclude(pk__in=hidden).count(),
     })
 
 

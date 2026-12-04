@@ -155,6 +155,7 @@ export function clearToast(id?: number): void {
 export function startChat(meId: string): void {
   if (snapshot.owner === meId) return;
   badgeSeen = false;
+  roomsSeen = -1;
   emit({
     persons: {},
     groups: {},
@@ -1013,17 +1014,27 @@ export async function groupLeave(meId: string, roomId: string): Promise<boolean>
  * "Grew" is measured against the last answer, not against a number above zero: a seat
  * that starts quiet and is written to for the first time is exactly the message a
  * reader is waiting for, and that was the one the column never learned about.
+ *
+ * The room tally is watched alongside it because a room is the arrival a count of
+ * unread lines cannot announce. Being added sends no message, so a phone that only
+ * moves its column on a growing dot never learns the new door was put in it.
  */
 let badgeSeen = false;
+let roomsSeen = -1;
 
 export async function pullBadge(): Promise<void> {
-  if (!snapshot.owner) return;
+  const owner = snapshot.owner;
+  if (!owner) return;
   const before = snapshot.unread;
   try {
     const next = await chat.badge();
     emit({ unread: next.messages, notices: next.notifications });
-    if (badgeSeen && next.messages > before) void loadInbox(snapshot.owner, { refresh: true });
+    // Either direction: a room gained is a row to draw, and one lost is a row to take
+    // down. The beat already asked the question, so the re-read costs nothing new.
+    const moved = roomsSeen >= 0 && roomsSeen !== next.rooms;
+    if ((badgeSeen && next.messages > before) || moved) void loadInbox(owner, { refresh: true });
     badgeSeen = true;
+    roomsSeen = next.rooms;
   } catch { /* a badge a beat behind is not worth interrupting anyone for */ }
 }
 

@@ -166,28 +166,51 @@ def unread(user, conversations):
     return {row['conversation_id']: row['total'] for row in rows}
 
 
+def joined(user):
+    """Which rooms this member stands in, minus the ones they hid from their inbox.
+
+    The member list, not the read mark, is what answers this. A room somebody was
+    added to exists for them from the moment the invite lands, whether or not they
+    have ever opened it, and a tally that walked the marks instead would be blind to
+    exactly the newcomer the create door made the room for.
+    """
+    hidden = ConversationHide.objects.filter(user=user).values_list('conversation_id', flat=True)
+    return list(
+        Conversation.objects.filter(
+            kind=Conversation.Kind.GROUP, participants=user,
+        ).exclude(pk__in=hidden).values_list('pk', flat=True)
+    )
+
+
 def group_unread(user):
     """Every unread group word this member holds, for the bell on the tab.
 
     The direct threads answer from the stamp on the message itself. A room has no such
     column, because one reader's answer is not another's, so the count walks the marks.
+    A room with no mark yet is read from its first line: being added is the invitation
+    to write, and a bell that stayed shut until the member opened the room would hide
+    the very message that gives them a reason to.
     A member who walked out, or hid the room from their inbox, has no door left to read
     it through and stops counting — the same rule the badge already applies to threads.
     """
-    hidden = ConversationHide.objects.filter(user=user).values_list('conversation_id', flat=True)
-    marks = list(ConversationRead.objects.filter(
-        user=user, conversation__kind=Conversation.Kind.GROUP, conversation__participants=user,
-    ).exclude(conversation_id__in=hidden).values_list('conversation_id', 'at'))
-    if not marks:
+    held = joined(user)
+    if not held:
         return 0
+    marks = {
+        row['conversation_id']: row['at']
+        for row in ConversationRead.objects.filter(user=user, conversation_id__in=held)
+        .values('conversation_id', 'at')
+    }
     query = Q()
-    for conversation_id, at in marks[:UNREAD_ROOMS]:
-        query |= Q(conversation_id=conversation_id, created_at__gt=at)
-    if len(marks) > UNREAD_ROOMS:
-        # A member of more rooms than this is counted from the oldest mark they hold,
-        # which can only over-report: a bell that says two when it is one is honest
-        # enough to answer, and a bell that stays shut hides the message entirely.
-        query = Q(conversation_id__in=[conversation_id for conversation_id, _ in marks])
+    for conversation_id in held[:UNREAD_ROOMS]:
+        at = marks.get(conversation_id)
+        query |= Q(conversation_id=conversation_id) if at is None else Q(
+            conversation_id=conversation_id, created_at__gt=at)
+    if len(held) > UNREAD_ROOMS:
+        # A member of more rooms than this is counted across all of them with no
+        # timestamp at all, which can only over-report: a bell that says two when it is
+        # one is honest enough to answer, and a bell that stays shut hides the message.
+        query = Q(conversation_id__in=held)
     return Message.objects.filter(query).exclude(sender=user).count()
 
 

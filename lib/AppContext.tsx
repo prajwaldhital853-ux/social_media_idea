@@ -589,7 +589,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /**
    * Badges are the one thing that has to age in place: both counters are
    * re-pulled when the tab wakes and when the reader moves, not only at boot.
+   *
+   * The room tally rides along for the one arrival no message count can announce:
+   * being added to a group sends no words, so a column that only moves when a number
+   * of unread lines grows never learns the new door was put in it.
    */
+  const roomsSeen = useRef<{ me: string; rooms: number }>({ me: '', rooms: -1 });
+  /** True when this beat answers a different number of rooms than the last one for the
+   *  same seat. A first read only records the tally: nothing has moved yet to chase. */
+  const roomsHeld = (me: string, rooms: number) => {
+    const seen = roomsSeen.current;
+    roomsSeen.current = { me, rooms };
+    return seen.me === me && seen.rooms >= 0 && seen.rooms !== rooms;
+  };
   const pullBadges = useCallback(async () => {
     if (!API_ENABLED || !dbRef.current.meId) return;
     const before = dbRef.current.unread;
@@ -606,6 +618,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (before && next.notifications > before.notifications) {
         void refreshList('notifications', { path: '/notifications/', frag: notificationsFragment });
       }
+      // Either direction: a room added is a row to show, and one lost is a row to
+      // take down. Held against the seat so a new sign-in gets one quiet read.
+      const rooms = Number(row.rooms) || 0;
+      if (roomsHeld(me, rooms)) void refreshList('inbox', inboxListDef(me || ''));
     } catch { /* a badge a beat behind is not worth interrupting anyone for */ }
   }, []);
 

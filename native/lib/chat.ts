@@ -401,10 +401,13 @@ export async function loadShareCard(target: ShareTarget): Promise<ShareCardData 
   };
 }
 
-/** Both halves of the badge door: the chat dot and the bell. */
+/** The badge door's three counts: the chat dot, the bell, and how many rooms the
+ *  reader stands in. Being added to a group sends no message, so the third number is
+ *  the only news an empty room ever gets. */
 export interface BadgeCounts {
   messages: number;
   notifications: number;
+  rooms: number;
 }
 
 export interface ChatDoors {
@@ -542,9 +545,13 @@ export const chat: ChatDoors = {
     return mapPerson(row);
   },
   async badge() {
-    // One door answers both counts, so the bell travels with the chat dot.
+    // One door answers every count, so the bell travels with the chat dot.
     const row = await api.get<Record<string, unknown>>('/api/notifications/unread/');
-    return { messages: Number(row?.messages) || 0, notifications: Number(row?.unread) || 0 };
+    return {
+      messages: Number(row?.messages) || 0,
+      notifications: Number(row?.unread) || 0,
+      rooms: Number(row?.rooms) || 0,
+    };
   },
   async groupInfo(id) {
     const page = await api.get<Record<string, unknown>>(`/api/messages/groups/${id}/info/`);
