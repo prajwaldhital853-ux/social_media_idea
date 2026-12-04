@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   Image,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -136,6 +137,10 @@ const NAV_DARK = {
   tint: 'rgba(255,255,255,.06)',
 };
 
+// The strip's own height without the phone's bar: 4 of air over the 48 a tab needs,
+// the hairline, and the 6 below it. `BOTTOM_BAR` is the room a page leaves for it.
+const RAIL = 4 + 48 + 1 + 6;
+
 export function BottomNav({
   active,
   onTab,
@@ -154,14 +159,39 @@ export function BottomNav({
   useBadgeBeat();
   const theme = useMemo(() => (onDark ? { ...base, ...NAV_DARK } : base), [base, onDark]);
   const insets = useSafeAreaInsets();
+  // The site drops its tab strip the moment a field takes the phone's keys, and the
+  // reader types over the list instead of over five faces they cannot reach
+  // (`components/MobileNav.tsx`, painted by `.mobile-nav.kb-hide`). The strip here sits
+  // in the flow rather than floating over it, so its height has to go with it: leaving
+  // the band standing is what pushed the search box up under the keypad.
+  const [keys, setKeys] = useState(false);
+  const away = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', e => setKeys((e.endCoordinates?.height || 0) > 0));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeys(false));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
+  useEffect(() => {
+    Animated.timing(away, {
+      toValue: keys ? 1 : 0,
+      duration: 200,
+      easing: Easing.inOut(Easing.quad),
+      // The height is a layout property, so the whole fade rides the JS driver.
+      useNativeDriver: false,
+    }).start();
+  }, [keys, away]);
   return (
-    <View
+    <Animated.View
+      pointerEvents={keys ? 'none' : 'auto'}
       style={[
         s.nav,
         {
           backgroundColor: theme.paper,
           borderTopColor: theme.line,
           paddingBottom: 6 + insets.bottom,
+          height: away.interpolate({ inputRange: [0, 1], outputRange: [RAIL + insets.bottom, 0] }),
+          opacity: away.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+          overflow: 'hidden',
         },
       ]}
     >
@@ -199,7 +229,7 @@ export function BottomNav({
           </Pressable>
         );
       })}
-    </View>
+    </Animated.View>
   );
 }
 

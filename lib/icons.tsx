@@ -50,6 +50,13 @@ export const IC = {
       <path d="M17.5 3.5a3 3 0 0 1 .2 6H17a3 3 0 0 1-2.45-1.25l-5.2 2.6a3.05 3.05 0 0 1 0 1.3l5.2 2.6A3 3 0 1 1 14 18.5a3 3 0 0 1 .05-.55l-5.2-2.6A3 3 0 1 1 8.5 9a3 3 0 0 1 .05.55l5.2-2.6A3 3 0 0 1 17.5 3.5z" />
     </svg>
   ),
+  download: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v11" />
+      <path d="M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M4 18.5v1a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-1" />
+    </svg>
+  ),
   comment: (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
       <path d="M1.75 10c0-4.42 3.58-8 8-8h4.37c4.49 0 8.13 3.64 8.13 8.13 0 2.96-1.61 5.68-4.2 7.11l-8.05 4.46v-3.69h-.07c-4.49.1-8.18-3.51-8.18-8.01zm8-6C6.43 4 3.75 6.69 3.75 10c0 3.37 2.77 6.08 6.14 6.01l.35-.01h1.76v2.3l5.09-2.81c1.95-1.08 3.16-3.13 3.16-5.36 0-3.39-2.74-6.13-6.13-6.13H9.75z" />

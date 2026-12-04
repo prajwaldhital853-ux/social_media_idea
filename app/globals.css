@@ -7100,6 +7100,7 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
   font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
 }
 .wallet-copy:hover { color: var(--ink); border-color: var(--muted); }
+.wallet-copy[disabled] { opacity: .6; cursor: default; }
 .wallet-copy svg { width: 13px; height: 13px; }
 .wallet-qr-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .wallet-qr { width: 148px; height: 148px; border-radius: 10px; border: 1px solid var(--line); padding: 8px; background: #fff; flex-shrink: 0; }

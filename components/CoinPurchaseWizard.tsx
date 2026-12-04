@@ -6,7 +6,7 @@ import DemoQr from '@/components/DemoQr';
 import { useRequestRows } from '@/components/WalletLists';
 import { useApp } from '@/lib/AppContext';
 import { api, API_ENABLED } from '@/lib/api';
-import { mapCoinRequest } from '@/lib/dto';
+import { mapCoinRequest, mediaUrl } from '@/lib/dto';
 import { pushListRow } from '@/lib/lists';
 import { MAX_PDF_MB, mediaFromFile, pdfFromFile } from '@/lib/mediaFile';
 import { IC } from '@/lib/icons';
@@ -17,6 +17,75 @@ const PRESETS = [50, 100, 200, 500, 1000];
 const CEILING = 10000;
 
 type Method = 'bank' | 'qr';
+
+const QR_PX = 640;
+
+/** A picture a phone can keep: square, on white, so the code never lands on a dark page. */
+const toPng = (source: CanvasImageSource) => new Promise<Blob>((resolve, reject) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = QR_PX;
+  canvas.height = QR_PX;
+  const g = canvas.getContext('2d');
+  if (!g) { reject(new Error('no canvas')); return; }
+  g.fillStyle = '#FFFFFF';
+  g.fillRect(0, 0, QR_PX, QR_PX);
+  g.drawImage(source, 0, 0, QR_PX, QR_PX);
+  canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('no blob'))), 'image/png');
+});
+
+const picture = (src: string, crossOrigin = false) => new Promise<HTMLImageElement>((resolve, reject) => {
+  const img = new Image();
+  if (crossOrigin) img.crossOrigin = 'anonymous';
+  img.onload = () => resolve(img);
+  img.onerror = () => reject(new Error('unreadable'));
+  img.src = src;
+});
+
+/**
+ * The demo code is drawn in the page, so its own markup is the file. The copy carries
+ * the size as an attribute: the 148px the reader sees comes from CSS the exported
+ * picture never reads, and a width-less SVG is what taints some browsers' canvas.
+ */
+async function pngFromSvg(svg: SVGSVGElement) {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  copy.setAttribute('width', String(QR_PX));
+  copy.setAttribute('height', String(QR_PX));
+  copy.removeAttribute('class');
+  const xml = new XMLSerializer().serializeToString(copy);
+  return toPng(await picture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`));
+}
+
+/**
+ * The bank's QR is one picture the admin uploaded, so the bytes are fetched rather than
+ * the pixels scraped off the screen: a cross-origin image taints a canvas, and the page's
+ * own `/media/` door is the origin that draws freely.
+ */
+async function pngFromUrl(src: string) {
+  const first = mediaUrl(src);
+  try {
+    const res = await fetch(first);
+    if (!res.ok) throw new Error('refused');
+    const url = URL.createObjectURL(await res.blob());
+    try {
+      return await toPng(await picture(url));
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    return toPng(await picture(first, true));
+  }
+}
+
+const saveFile = (blob: Blob, name: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+};
 
 /**
  * Three steps: pick the coins, make the payment and copy the reference, then
@@ -39,8 +108,10 @@ export default function CoinPurchaseWizard() {
   const [pdfName, setPdfName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const { rows } = useRequestRows();
   const refInput = useRef<HTMLInputElement>(null);
+  const qrRow = useRef<HTMLDivElement>(null);
 
   if (!me) return null;
 
@@ -81,6 +152,28 @@ export default function CoinPurchaseWizard() {
       showToast(t('linkCopied'));
     } catch {
       showToast(value);
+    }
+  };
+
+  /**
+   * The code has to leave the page to be scanned by a banking app, and a picture on a
+   * screen is not that: the QR goes out as a PNG the phone keeps in its own gallery.
+   */
+  const saveQr = async () => {
+    if (saving) return;
+    const row = qrRow.current;
+    const svg = row?.querySelector('svg');
+    const img = row?.querySelector('img');
+    if (!svg && !img) return;
+    setSaving(true);
+    try {
+      const png = svg ? await pngFromSvg(svg as SVGSVGElement) : await pngFromUrl((img as HTMLImageElement).src);
+      saveFile(png, 'exposing-payment-qr.png');
+      showToast(t('qrSaved'));
+    } catch {
+      showToast(t('qrSaveFailed'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -245,21 +338,27 @@ export default function CoinPurchaseWizard() {
               <div><dt>{t('amount')}</dt><dd className="wallet-mono">NPR {amount.toLocaleString('en-US')}</dd></div>
             </dl>
           ) : db.settings.qrImage ? (
-            <div className="wallet-qr-row">
+            <div className="wallet-qr-row" ref={qrRow}>
               <img src={db.settings.qrImage} alt={t('qrPay')} className="wallet-qr" />
               <div className="wallet-qr-copy">
                 <b>{t('qrPay')}</b>
                 <p className="wallet-hint">{t('scanHint')}</p>
                 <p className="wallet-hint wallet-mono">NPR {amount.toLocaleString('en-US')}</p>
+                <button type="button" className="wallet-copy" onClick={() => void saveQr()} disabled={saving} aria-busy={saving}>
+                  {IC.download}{t('saveQr')}
+                </button>
               </div>
             </div>
           ) : (
-            <div className="wallet-qr-row">
+            <div className="wallet-qr-row" ref={qrRow}>
               <DemoQr seed={`exposing-pay-${me.id}-${coins}`} />
               <div className="wallet-qr-copy">
                 <b>{t('demoQr')}</b>
                 <p className="wallet-hint">{t('scanHint')}</p>
                 <p className="wallet-hint wallet-mono">NPR {amount.toLocaleString('en-US')}</p>
+                <button type="button" className="wallet-copy" onClick={() => void saveQr()} disabled={saving} aria-busy={saving}>
+                  {IC.download}{t('saveQr')}
+                </button>
               </div>
             </div>
           )}
