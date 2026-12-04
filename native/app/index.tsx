@@ -19,10 +19,10 @@ const clock = (s: number) => {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 };
 
-const GOOGLE_HINT = 'Google sign-in for the app is not wired yet. It needs the app\'s own Google client IDs and a built app; Expo Go cannot finish a Google sign-in.';
+const GOOGLE_HINT = 'No browser on this phone opened, so Google could not finish. Sign in with your email instead.';
 
 export default function LoginScreen() {
-  const { t, signIn, confirmOtp, resendOtp } = useApp();
+  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ flashed?: string }>();
   const [email, setEmail] = useState('');
@@ -68,6 +68,14 @@ export default function LoginScreen() {
     showToast(t('welcome', { name }));
     router.replace('/feed');
   };
+
+  // A phone that kept its seat is not a stranger at the door. The boot read names the
+  // member before this screen ever paints, so the only honest thing left to do is walk
+  // them to the feed they closed the app on: showing a form to somebody already signed
+  // in is what made every reopen look like a sign-out.
+  useEffect(() => {
+    if (booted && me) router.replace('/feed');
+  }, [booted, me, router]);
 
   const attemptsLeftText = (n: number) => t(n === 1 ? 'attemptLeftOne' : 'attemptsLeft', { n });
   const triesLeft = (n: number) => t(n === 1 ? 'codeTryOne' : 'codeTriesLeft', { n });
@@ -187,6 +195,18 @@ export default function LoginScreen() {
       .finally(() => setBusy(false));
   };
 
+  /**
+   * The Google door is a browser door: the credential only ever lands on a page Google
+   * recognises, so this hands off to the site and waits for the seat to come back on the
+   * app's own link. The only answer given here is whether the phone has a browser at all.
+   */
+  const withGoogle = async () => {
+    setBusy(true);
+    const out = await googleSignIn();
+    setBusy(false);
+    if (out === 'failed') showToast(GOOGLE_HINT);
+  };
+
   const canSubmit = email.trim().length > 0 && password.length > 0 && !busy;
   const banTitle = banScope === 'ip' ? t('banIpTitle') : banScope === 'device' ? t('banDeviceTitle') : t('lockedTitle');
   const banDetail = banScope === 'ip' ? t('banIpDetail') : banScope === 'device' ? t('banDeviceDetail') : t('lockedDetail');
@@ -200,9 +220,15 @@ export default function LoginScreen() {
 
       {step.kind === 'form' && lockedFor === null ? (
         <View style={s.block}>
-          <Pressable style={s.google} onPress={() => showToast(GOOGLE_HINT)}>
+          <Pressable style={s.guest} onPress={() => router.replace('/feed')}>
+            <Ionicons name="eye-outline" size={17} color={theme.muted} />
+            <Text style={s.guestText}>{t('guestModeCta')}</Text>
+          </Pressable>
+          <Text style={s.guestNote}>{t('guestDetail')}</Text>
+
+          <Pressable style={s.google} disabled={busy} onPress={() => { void withGoogle(); }}>
             <Ionicons name="logo-google" size={18} color={theme.ink} />
-            <Text style={s.googleText}>Sign in with Google</Text>
+            <Text style={s.googleText}>{busy ? 'Opening Google…' : 'Sign in with Google'}</Text>
           </Pressable>
           <View style={s.divider}>
             <View style={s.dividerLine} />
@@ -308,6 +334,13 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 10, marginBottom: 8,
   },
   googleText: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  guest: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    minHeight: 40, borderRadius: 9999, borderWidth: 1, borderColor: theme.line,
+    paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4,
+  },
+  guestText: { fontSize: 15, fontWeight: '600', color: theme.muted },
+  guestNote: { fontSize: 12.5, color: theme.muted, textAlign: 'center', marginBottom: 14 },
   divider: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   dividerLine: { flex: 1, height: 1, backgroundColor: theme.line },
   dividerText: { fontSize: 14, color: theme.muted, marginHorizontal: 12 },

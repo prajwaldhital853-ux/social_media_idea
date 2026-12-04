@@ -110,6 +110,23 @@ export async function forgetSession(): Promise<void> {
   await AsyncStorage.multiRemove([ACCESS_KEY, REFRESH_KEY, CSRF_KEY]);
 }
 
+/**
+ * Keeps a seat this app did not earn at its own door. Google hands its credential to a
+ * page Google already knows, so the browser finishes that sign-in and sends the pair
+ * back over this app's own link. Written before anything else is asked, because the
+ * read that names the member is itself a call that needs the seat.
+ */
+export async function adoptSession(seat: { access?: string; refresh?: string; csrf?: string }): Promise<void> {
+  access = seat.access || '';
+  refreshTok = seat.refresh || '';
+  csrf = seat.csrf || '';
+  await AsyncStorage.multiSet([
+    [ACCESS_KEY, access],
+    [REFRESH_KEY, refreshTok],
+    [CSRF_KEY, csrf],
+  ] as [string, string][]);
+}
+
 function withQuery(path: string, query?: Query): string {
   if (!query) return path;
   const parts: string[] = [];

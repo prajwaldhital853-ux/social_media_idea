@@ -5,8 +5,49 @@ import { AppProvider, useApp } from '../lib/AppContext';
 import BootSplash from '../components/BootSplash';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ShareProvider } from '../lib/ShareHost';
+import { readGoogleHandoff, type GoogleHandoff } from '../lib/google';
 import { readLandedOn, useNotes } from '../lib/notifications';
 import { syncBadge, watchTaps } from '../lib/push';
+
+/**
+ * The end of the Google round trip. The app cannot hold a Google credential, so the
+ * browser signs the member in on the site and the seat comes back on this app's own link.
+ *
+ * It is a host and not a screen because the app is in one of three shapes when that link
+ * lands: still open behind the browser, cold-started by it, or still reading its own
+ * session. A route only exists in the first two, and a waiting screen only answers in the
+ * last one. This sits beside the navigator, takes the link whenever it arrives, and hands
+ * the reader to the feed once the seat is kept.
+ */
+function GoogleHandoffHost() {
+  const router = useRouter();
+  const { booted, adoptGoogle } = useApp();
+  const [pending, setPending] = useState<GoogleHandoff | null>(null);
+
+  useEffect(() => {
+    const take = (raw?: string | null) => {
+      void readGoogleHandoff(raw || null).then(row => { if (row) setPending(row); });
+    };
+    const sub = Linking.addEventListener('url', event => take(event.url));
+    void Linking.getInitialURL().then(take);
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!booted || !pending) return;
+    const hand = pending;
+    setPending(null);
+    void adoptGoogle(hand).then(out => {
+      if (out === 'signup' && hand.signup) {
+        router.replace({ pathname: '/signup', params: hand.signup });
+        return;
+      }
+      if (out === 'seat') router.replace('/feed');
+    });
+  }, [booted, pending, adoptGoogle, router]);
+
+  return null;
+}
 
 /**
  * A bell is read by the page it opened, not by the list that showed it. Each arrival
@@ -144,6 +185,7 @@ function Screens() {
       )}
       <NoteReader />
       <PushHost />
+      <GoogleHandoffHost />
       <PaletteVeil />
       <BootSplash />
     </View>

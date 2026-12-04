@@ -16,7 +16,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#101114"
+        "backgroundColor": "#FFFFFF"
       }
     },
     "plugins": [
