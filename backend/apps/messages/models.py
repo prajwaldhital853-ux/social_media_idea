@@ -20,6 +20,9 @@ class Conversation(models.Model):
     # The name is a group's only title, and it is what its members see at the top of
     # the thread, so it is kept short enough to sit on one line on a phone.
     name = models.CharField(max_length=60, blank=True)
+    # The room's own face, chosen by whoever opened it. A room without one is stood for
+    # by two of its members' faces, so this is a picture rather than a required one.
+    avatar_url = models.URLField(blank=True)
     # One member answers for who joins and who is taken out. A transfer moves this
     # pointer and nothing else, so the thread, its rows and its history never move.
     admin = models.ForeignKey(

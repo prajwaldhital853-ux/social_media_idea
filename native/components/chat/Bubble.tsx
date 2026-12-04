@@ -105,13 +105,6 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
         style={[styles.side, mine ? styles.sideMine : styles.sideTheirs, { transform: [{ translateX: shift }] }]}
         {...pan.panHandlers}
       >
-        {/* `.chat-sender`: inside a crowd the name is the only thing that tells two rows
-            of words apart, so it stands over the bubble rather than being folded into it. */}
-        {isRoom && !mine && !!sender && (
-          <Text allowFontScaling={false} numberOfLines={1} style={[styles.sender, { color: theme.muted }]}>
-            {sender}
-          </Text>
-        )}
         {!row.deleted && (
           <View ref={mark} style={styles.markWrap}>
             <Pressable
@@ -145,6 +138,15 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
                 : { backgroundColor: theme.paper, borderBottomLeftRadius: 4 },
             ]}
           >
+            {/* `.chat-sender`, inside the card rather than over it: in a crowd the name is
+                the only thing that tells two rows of words apart, and it is held a step
+                under the sentence's own size so who spoke does not compete with what was
+                said. A pair needs no signature: the side the words sit on already says it. */}
+            {isRoom && !mine && !!sender && (
+              <Text allowFontScaling={false} numberOfLines={1} style={[styles.sender, { color: theme.ink }]}>
+                {sender}
+              </Text>
+            )}
             {row.reply && (
               <View style={[styles.quote, { borderLeftColor: theme.brand, backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
                 <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteName, { color: on }]}>

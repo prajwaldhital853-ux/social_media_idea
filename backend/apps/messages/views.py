@@ -567,6 +567,20 @@ def _room(request, conversation, members=None):
     return head
 
 
+def _room_face(request, raw):
+    """A room's own picture, kept only when it is one this site serves.
+
+    A profile's face arrives the same way: the bytes go to /api/uploads/ first and the
+    URL that comes back is what the JSON body carries. An address from anywhere else is
+    dropped rather than stored, because a room's face is drawn inside every member's
+    page and a foreign one would be fetched by all of them.
+    """
+    url = str(raw or '').strip()
+    if not url or '/media/' not in url or len(url) > 200:
+        return ''
+    return url
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def group_create(request):
@@ -598,9 +612,10 @@ def group_create(request):
         if refused:
             return refused
     mine = person(request.user)['name']
+    face = _room_face(request, request.data.get('avatar_url'))
     with transaction.atomic():
         conversation = Conversation.objects.create(
-            kind=Conversation.Kind.GROUP, name=name, admin=request.user,
+            kind=Conversation.Kind.GROUP, name=name, admin=request.user, avatar_url=face,
             # The inbox walks this column and a room starts empty. Left null it
             # would sit above every thread forever, since Postgres reads a missing
             # stamp as the newest one, so it opens at the moment it was made.

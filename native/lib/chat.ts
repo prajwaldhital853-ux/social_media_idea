@@ -79,6 +79,8 @@ export interface ChatGroup {
   faces: ChatPerson[];
   members: ChatPerson[];
   count: number;
+  /** The room's own picture. An empty one is stood for by two member faces. */
+  avatar: string;
 }
 
 /**
@@ -311,6 +313,7 @@ export function mapGroup(row: unknown, members?: unknown[]): ChatGroup | null {
     adminCard: admin ? mapPerson(admin) : null,
     mine: !!r.mine,
     faces,
+    avatar: typeof r.avatar_url === 'string' ? r.avatar_url : '',
     members: everyone.length ? everyone : faces,
     count: Number(r.count) || 0,
   };
@@ -413,7 +416,7 @@ export interface ChatDoors {
   groupInfo(id: string): Promise<{ group: ChatGroup | null; members: ChatPerson[]; unread: number }>;
   /** One page of a room's words, with the room itself at its head. */
   groupThread(id: string, meId: string, cursor?: string): Promise<{ group: ChatGroup | null; rows: ChatMsg[]; next: string | null; hasMore: boolean; unread: number }>;
-  groupCreate(name: string, memberIds: string[], text?: string): Promise<{ group: ChatGroup | null; card: InboxCard | null; message: Record<string, unknown> | null }>;
+  groupCreate(name: string, memberIds: string[], text?: string, avatarUrl?: string): Promise<{ group: ChatGroup | null; card: InboxCard | null; message: Record<string, unknown> | null }>;
   groupSend(id: string, body: string, replyTo?: string): Promise<Record<string, unknown>>;
   groupRead(id: string): Promise<number>;
   groupTyping(id: string): Promise<unknown>;
@@ -546,10 +549,12 @@ export const chat: ChatDoors = {
       unread: Number(page.unread) || 0,
     };
   },
-  async groupCreate(name, memberIds, text) {
+  async groupCreate(name, memberIds, text, avatarUrl) {
     const first = (text || '').trim();
+    const face = (avatarUrl || '').trim();
     const page = await api.post<Record<string, unknown>>('/api/messages/groups/', {
-      name, members: memberIds, ...(first ? { text: first } : {}),
+      name, members: memberIds,
+      ...(first ? { text: first } : {}), ...(face ? { avatar_url: face } : {}),
     });
     const room = (page.group as Record<string, unknown> | undefined) || null;
     const roster = room?.members;

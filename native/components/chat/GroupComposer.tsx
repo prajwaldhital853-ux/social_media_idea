@@ -6,13 +6,21 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ChatAvatar from './Avatar';
+import ChatGroupAvatar from './GroupAvatar';
 import { useApp } from '../../lib/AppContext';
+import { AVATAR_EDGE, pickPicture } from '../../lib/pickMedia';
 import useKeyboardBand from '../../lib/useKeyboardBand';
-import { NAME_LIMIT, type ChatPerson } from '../../lib/chat';
+import { NAME_LIMIT, ON_BRAND, type ChatGroup, type ChatPerson } from '../../lib/chat';
 import { createGroup, groupAdd, searchPeople, showToast } from '../../lib/chatStore';
 
 /** A handful of names, not a directory: the sheet is there to start a room. */
 const ROSTER = 24;
+
+/** The draft room the picture row previews: a face, two faces, or the mark. */
+const draft = (name: string, faces: ChatPerson[], avatar: string): ChatGroup => ({
+  id: 'draft', name, admin: '', adminCard: null, mine: true,
+  faces, members: faces, count: faces.length, avatar,
+});
 
 interface Props {
   /** `create` asks for a name and opens the room; `add` only puts people inside one. */
@@ -46,6 +54,8 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const [busy, setBusy] = useState(true);
   const [sending, setSending] = useState(false);
+  const [face, setFace] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const needle = q.trim().toLowerCase();
   // Suggested people until the field is typed into; past that the whole roster is
@@ -78,6 +88,25 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
   const toggle = (id: string) =>
     setPicked(prev => (prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]));
 
+  /**
+   * The room's own face, shrunk on the phone before it leaves it. `pickPicture` is the
+   * app's own profile-picture path: the picked photo is stepped down to the edge this disc
+   * is ever drawn at and re-encoded once, and only the url that comes back from
+   * /api/uploads/ is what the create body carries.
+   */
+  const pickPhoto = async () => {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const taken = await pickPicture(AVATAR_EDGE, 'group');
+      if (taken) setFace(taken.url);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('groupPhotoFailed'));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const run = async () => {
     if (sending) return;
     setSending(true);
@@ -90,7 +119,7 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
       }
       return;
     }
-    const group = await createGroup(meId, name, picked);
+    const group = await createGroup(meId, name, picked, undefined, face);
     setSending(false);
     if (!group) return;
     onClose();
@@ -194,6 +223,44 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
               </>
             ) : (
               <>
+                {/* `.group-pp`: the disc is the button, so the room's face is chosen the same
+                    way a member's own is, and the words beside it say what will happen. */}
+                <View style={[styles.pp, { borderColor: theme.line, backgroundColor: theme.surface }]}>
+                  <Pressable
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={face ? t('groupPhotoChange') : t('groupPhotoAdd')}
+                    onPress={() => void pickPhoto()}
+                    style={styles.ppDisc}
+                  >
+                    <ChatGroupAvatar group={draft(name, chosen, face)} size={62} />
+                    <View style={[styles.ppCam, { backgroundColor: theme.brand }]}>
+                      {photoBusy
+                        ? <ActivityIndicator size="small" color={ON_BRAND} />
+                        : <Ionicons name="camera" size={12} color={ON_BRAND} />}
+                    </View>
+                  </Pressable>
+                  <View style={styles.ppCopy}>
+                    <Text allowFontScaling={false} numberOfLines={1} style={[styles.ppTitle, { color: theme.ink }]}>
+                      {t('groupPhoto')}
+                    </Text>
+                    <Text allowFontScaling={false} numberOfLines={2} style={[styles.ppHint, { color: theme.muted }]}>
+                      {photoBusy ? t('groupPhotoBusy') : t('groupPhotoHint')}
+                    </Text>
+                  </View>
+                  {!!face && !photoBusy && (
+                    <Pressable
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      onPress={() => setFace('')}
+                      style={styles.ppClear}
+                    >
+                      <Text allowFontScaling={false} style={[styles.ppClearText, { color: theme.brand }]}>
+                        {t('groupPhotoRemove')}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
                 <View style={[styles.search, { backgroundColor: theme.surface }]}>
                   <TextInput
                     value={name}
@@ -269,7 +336,7 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
                     {picked.length} {picked.length === 1 ? t('groupOneSelected') : t('groupSelected')}
                   </Text>
                 )}
-                {step === 'pick' ? (
+                {step === 'pick' && mode === 'create' ? (
                   <Pressable
                     accessibilityRole="button"
                     disabled={!picked.length}
@@ -284,11 +351,11 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
                 ) : (
                   <Pressable
                     accessibilityRole="button"
-                    disabled={sending || (mode === 'create' ? !name.trim() : !picked.length)}
+                    disabled={sending || photoBusy || (mode === 'create' ? !name.trim() : !picked.length)}
                     onPress={() => void run()}
                     style={({ pressed }) => [
                       styles.go, { backgroundColor: theme.brand },
-                      (sending || (mode === 'create' ? !name.trim() : !picked.length)) && styles.off,
+                      (sending || photoBusy || (mode === 'create' ? !name.trim() : !picked.length)) && styles.off,
                       pressed && { transform: [{ scale: 0.97 }] },
                     ]}
                   >
@@ -345,6 +412,32 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   searchInput: { flex: 1, minWidth: 0, fontSize: 14, padding: 0 },
+  pp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 14,
+    marginTop: 12,
+    padding: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+  },
+  ppDisc: { width: 62, height: 62, flexShrink: 0 },
+  ppCam: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ppCopy: { flex: 1, minWidth: 0, gap: 2 },
+  ppTitle: { fontSize: 13.5, fontWeight: '700' },
+  ppHint: { fontSize: 12 },
+  ppClear: { paddingHorizontal: 4, paddingVertical: 8, flexShrink: 0 },
+  ppClearText: { fontSize: 12.5, fontWeight: '700' },
   hint: { paddingHorizontal: 16, paddingTop: 8, fontSize: 12.5 },
   section: { paddingHorizontal: 8, paddingTop: 10, paddingBottom: 4, fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3, textTransform: 'uppercase' },
   list: { flexGrow: 0, minHeight: 160, paddingHorizontal: 8, paddingTop: 4 },

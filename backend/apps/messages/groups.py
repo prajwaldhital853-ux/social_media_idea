@@ -70,6 +70,9 @@ def head(conversation, viewer=None):
     return {
         'id': conversation.pk,
         'name': conversation.name or 'Group',
+        # The room's own face, when whoever opened it gave it one. Every client falls
+        # back to two member faces, so an empty string is a pictureless room, not an error.
+        'avatar_url': conversation.avatar_url or '',
         'admin': person(admin) if admin else None,
         'mine': bool(admin and viewer is not None and admin.pk == viewer.pk),
     }

@@ -863,12 +863,12 @@ export async function hideConversation(meId: string, other: ChatPerson): Promise
  * list is re-read rather than a beat after it.
  */
 export async function createGroup(
-  meId: string, name: string, memberIds: string[], first?: string,
+  meId: string, name: string, memberIds: string[], first?: string, avatarUrl?: string,
 ): Promise<ChatGroup | null> {
   const title = name.trim();
   if (!meId || !title || !memberIds.length) return null;
   try {
-    const page = await chat.groupCreate(title, memberIds, first);
+    const page = await chat.groupCreate(title, memberIds, first, avatarUrl);
     const group = page.group;
     if (!group) return null;
     rememberGroup(group);

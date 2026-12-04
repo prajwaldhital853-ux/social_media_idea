@@ -245,6 +245,8 @@ export interface Group {
   adminCard?: User | null;
   mine?: boolean;
   faces?: User[];
+  /** The room's own picture. Empty stands for none, and two faces speak for it. */
+  avatar?: string;
   /** Everyone inside, read from the group info page. A card only carries faces. */
   members?: User[];
   count?: number;
