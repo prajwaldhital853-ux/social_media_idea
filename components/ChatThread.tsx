@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Avatar from './Avatar';
+import { GroupAvatar } from './ConversationRow';
+import ReactorsSheet from './ReactorsSheet';
 import VerifiedBadge from './VerifiedBadge';
 import ReactionIcon from './ReactionIcon';
 import { useApp } from '@/lib/AppContext';
@@ -12,10 +14,10 @@ import { api } from '@/lib/api';
 import { IC } from '@/lib/icons';
 import { ago, capWords, WORD_CHARS, REACTIONS } from '@/lib/utils';
 import { useBackClose } from '@/lib/useBackClose';
-import { pushListRow, threadFragment, useList } from '@/lib/lists';
+import { pushListRow, threadFragment, groupThreadListDef, useList } from '@/lib/lists';
 import { merge as applyFragment } from '@/lib/store';
 import { mapMessage } from '@/lib/dto';
-import { Message, User } from '@/lib/types';
+import { Group, Message, User } from '@/lib/types';
 
 // The same faces the comment box offers, so a reply is picked from one list and
 // not two that can drift apart.
@@ -130,9 +132,16 @@ function ShareCard({ target, preview }: { target: LinkTarget; preview?: boolean 
 }
 
 /**
- * One thread, addressed by the other person. It is the whole chat screen on
- * phones and the right pane of the desktop messenger, and the read receipt,
- * history paging and scroll anchoring have to behave the same in both.
+ * One thread, addressed by the other person or by the room it belongs to. It is
+ * the whole chat screen on phones and the right pane of the desktop messenger,
+ * and the read receipt, history paging and scroll anchoring have to behave the
+ * same in both.
+ *
+ * A room is the same screen with a crowd at the other end: the words are filed
+ * under the room rather than under a pair, every row says who wrote it, and the
+ * receipt that tells a sender their message was seen is a two-person thing, so a
+ * room's bubble carries none. Replying, editing, retracting and reacting all ride
+ * the same rows the pair uses.
  *
  * `seed` is a sentence the reader arrived with — an advert's "Message now"
  * button writes the question so the first thing they do is send it, not invent
@@ -141,9 +150,14 @@ function ShareCard({ target, preview }: { target: LinkTarget; preview?: boolean 
  * actually leaves the composer, which is the only thing worth billing an advert
  * for.
  */
-export default function ChatThread({ other, seed, promo, reply }: { other: User; seed?: string; promo?: string; reply?: boolean }) {
+export default function ChatThread({
+  other, group, seed, promo, reply,
+}: { other?: User; group?: Group; seed?: string; promo?: string; reply?: boolean }) {
   const router = useRouter();
-  const { db, me, t, setDb, markThreadRead, sendMessage, editMessage, deleteMessage, serverMode, featureLock, showToast, react, myReaction, reactionMix } = useApp();
+  const {
+    db, me, t, setDb, markThreadRead, markGroupRead, sendMessage, sendGroupMessage,
+    editMessage, deleteMessage, serverMode, featureLock, showToast, react, myReaction, reactionMix,
+  } = useApp();
   const chatOff = featureLock('messages');
   const lang = db.lang;
   const [text, setText] = useState(seed || '');
@@ -153,6 +167,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   const [editText, setEditText] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  // Which row's emoji row was tapped. A chip that is not mine answers with the list
+  // of people who cast it rather than a second copy of my own reaction.
+  const [reactors, setReactors] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
@@ -186,35 +203,55 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   }, [text]);
 
   const meId = me?.id;
-  const otherId = other.id;
+  const isRoom = !!group;
+  const roomId = group?.id || '';
+  const otherId = other?.id || '';
+  const handle = other?.username || '';
+  // What the thread is filed under on every wire and in every list: the person's
+  // id, or the room's own key with a `g` in front so a room numbered 7 is never
+  // read as member 7.
+  const peer = isRoom ? `g${roomId}` : otherId;
+  /** The name a row of this thread is signed with, and the face it wears. */
+  const faceOf = (m: Message): User => {
+    const known = db.users.find(u => u.id === m.from);
+    if (known) return known;
+    return { id: m.from, username: m.from, name: m.senderName || t('groupUntitled') } as User;
+  };
+  const nameOf = (m: Message): string =>
+    m.from === meId ? t('you') : (m.senderName || (isRoom ? faceOf(m).name : other?.name) || '');
+  const memberCount = group?.count || group?.members?.length || (group?.faces?.length || 0);
 
-  // Server pages land in the cache; the thread itself is always the pair's
-  // messages in time order, so a message typed a second ago sits where it sent.
-  const page = threadFragment(meId || '', otherId);
+  // Server pages land in the cache; the thread itself is always the rows in time
+  // order, so a message typed a second ago sits where it sent.
+  const def = isRoom
+    ? groupThreadListDef(meId || '', roomId)
+    : { path: `/messages/${handle}/`, frag: threadFragment(meId || '', otherId) };
   const stream = useList(
-    `thread:${otherId}`,
-    { path: `/messages/${other.username}/`, frag: page },
+    `thread:${peer}`,
+    def,
     undefined,
-    serverMode && !!me,
+    serverMode && !!me && !!peer,
   );
 
   const thread = useMemo<Message[]>(() => {
-    if (!meId) return [];
-    return db.messages
-      .filter(m => (m.from === meId && m.to === otherId) || (m.from === otherId && m.to === meId))
-      .sort((a, b) => a.ts - b.ts);
-  }, [db.messages, meId, otherId]);
+    if (!meId || !peer) return [];
+    const rows = isRoom
+      ? db.messages.filter(m => m.room === roomId)
+      : db.messages.filter(m => (m.from === meId && m.to === otherId) || (m.from === otherId && m.to === meId));
+    return rows.sort((a, b) => a.ts - b.ts);
+  }, [db.messages, meId, isRoom, roomId, otherId, peer]);
 
   // Opening the thread is the read receipt — for every message in it, not just
   // the page this screen loaded, so the server decides what the receipt covers.
   // Keyed on the handle, never on the `other` object: marking read refreshes
   // the inbox, the inbox rebuilds every person card in the cache, and a new
   // object for the same person would fire this effect again forever.
-  const otherName = other.username;
+  const otherName = handle;
   useEffect(() => {
-    if (!meId) return;
-    void markThreadRead(otherName);
-  }, [meId, otherName, markThreadRead]);
+    if (!meId || !peer) return;
+    if (isRoom) void markGroupRead(roomId);
+    else void markThreadRead(otherName);
+  }, [meId, peer, isRoom, roomId, otherName, markThreadRead, markGroupRead]);
 
   // Receipts and replies arrive while the thread sits open. The poll is the last
   // of the three wires and runs only while neither live one is holding the
@@ -236,6 +273,8 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   // matter which transport carried it, because both are trusted and neither alone.
   const markReadRef = useRef(markThreadRead);
   markReadRef.current = markThreadRead;
+  const markRoomReadRef = useRef(markGroupRead);
+  markRoomReadRef.current = markGroupRead;
   const typingFade = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sink = useRef({
     message: (_row: any) => {},
@@ -245,20 +284,26 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   });
 
   sink.current.message = (row: any) => {
-    if (!meId) return;
-    const mapped = mapMessage(row, meId, otherId);
+    if (!meId || !peer) return;
+    const mapped = mapMessage(row, meId, otherId, isRoom ? roomId : undefined);
     setDb(prev => applyFragment(prev, { messages: [mapped] }));
-    pushListRow(`thread:${otherId}`, undefined, mapped.id);
+    pushListRow(`thread:${peer}`, undefined, mapped.id);
     // The inbox holds a row for anybody the thread has a message for — including
     // the person written to for the first time a second ago, whose conversation
     // did not exist when the column was read.
-    pushListRow('inbox', undefined, otherId);
+    pushListRow('inbox', undefined, peer);
     // The thread is open, so an incoming row is read as it lands.
     // force is required: dbRef still holds the pre-message db here.
-    if (mapped.from !== meId) void markReadRef.current(other.username, { force: true });
+    if (mapped.from !== meId) {
+      if (isRoom) void markRoomReadRef.current(roomId, { force: true });
+      else void markReadRef.current(otherName, { force: true });
+    }
   };
 
   sink.current.receipt = state => {
+    // A room answers with no receipt: one stamp on a row cannot speak for the
+    // dozen people who may have seen it, so the server never sends one.
+    if (isRoom) return;
     const rank = { sent: 0, delivered: 1, read: 2 };
     setDb(prev => ({
       ...prev,
@@ -298,7 +343,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
   // The event stream is the wire every proxy carries: the same first-party
   // request as the rest of the API, one row a second after it is written.
   useEffect(() => {
-    if (!serverMode || !meId || !otherId) return;
+    if (!serverMode || !meId || !peer) return;
     let es: EventSource | null = null;
     let stopped = false;
     let again: ReturnType<typeof setTimeout> | null = null;
@@ -309,9 +354,10 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
 
     const open = () => {
       if (stopped || es || document.visibilityState !== 'visible') return;
-      es = new EventSource(
-        `/api/messages/${other.username}/stream/${lastId ? `?last_event_id=${encodeURIComponent(lastId)}` : ''}`,
-      );
+      // A room has no handle to hold the door by, so its line is addressed by the
+      // row itself. Everything else about the wire is the same.
+      const door = isRoom ? `/api/messages/groups/${roomId}/stream/` : `/api/messages/${handle}/stream/`;
+      es = new EventSource(`${door}${lastId ? `?last_event_id=${encodeURIComponent(lastId)}` : ''}`);
       const source = es;
       source.addEventListener('open', () => {
         delay = 2000;
@@ -358,15 +404,17 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
       wires.current.stream = false;
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [serverMode, meId, otherId, other.username]);
+  }, [serverMode, meId, peer, isRoom, roomId, handle]);
 
   // The socket is the faster wire where a proxy carries the upgrade. Three
   // handshakes that never complete is a hop that will never make one, so it stops
   // trying rather than filling the server log all day — the stream has the thread.
+  // A room keeps to the stream: its frames are one doorbell per member, and the
+  // pair's socket is addressed by two names and cannot carry a crowd.
   const wsRef = useRef<WebSocket | null>(null);
   const typingSent = useRef(0);
   useEffect(() => {
-    if (!serverMode || !meId || !otherId) return;
+    if (!serverMode || !meId || !otherId || isRoom) return;
     let stopped = false;
     let socket: WebSocket | null = null;
     let attempts = 0;
@@ -376,7 +424,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
 
     const connect = () => {
       if (stopped || socket) return;
-      const ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws/chat/${other.username}/`);
+      const ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws/chat/${handle}/`);
       socket = ws;
       wsRef.current = ws;
       ws.onopen = () => {
@@ -420,7 +468,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
       if (socket) { socket.onclose = null; socket.close(); }
       wsRef.current = null;
     };
-  }, [serverMode, meId, otherId, other.username]);
+  }, [serverMode, meId, otherId, handle]);
 
   useEffect(() => () => {
     if (typingFade.current) clearTimeout(typingFade.current);
@@ -474,8 +522,8 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     const el = threadRef.current;
     if (!el) return;
     // Opening a different inbox is a fresh foot, whatever the last one was left at.
-    if (otherSeen.current !== otherId) {
-      otherSeen.current = otherId;
+    if (otherSeen.current !== peer) {
+      otherSeen.current = peer;
       foot.current = 0;
     }
     if (foot.current <= FOOT_PIN) {
@@ -484,7 +532,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     } else {
       el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - foot.current);
     }
-  }, [newest, thread.length, otherId, hasDraft]);
+  }, [newest, thread.length, peer, hasDraft]);
 
   // The same watcher, pointed at the bottom row instead of the column: whatever the
   // newest message grows into after it is on screen moves the foot with it.
@@ -511,7 +559,8 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     e.preventDefault();
     if (!me || !text.trim()) return;
     if (chatOff) { showToast(chatOff.msg); return; }
-    void sendMessage(other.id, text, promo, replyTo?.id);
+    if (isRoom) void sendGroupMessage(roomId, text, replyTo?.id);
+    else void sendMessage(otherId, text, promo, replyTo?.id);
     setText('');
     setReplyTo(null);
     // Sending is the one moment the reader's own place in the history stops mattering:
@@ -803,7 +852,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     }
     if (!wires.current.stream) return;
     typingSent.current = Date.now();
-    void api.post(`/api/messages/${other.username}/typing/`, {}).catch(() => {});
+    void api.post(isRoom ? `/api/messages/groups/${roomId}/typing/` : `/api/messages/${handle}/typing/`, {}).catch(() => {});
   };
 
   const todayStart = dayStart(Date.now());
@@ -816,11 +865,17 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
     <div className="chat-view">
       <header className="detail-header chat-header">
         <button type="button" className="icon-btn chat-back" aria-label={t('back')} onClick={() => router.push('/messages')}>{IC.back}</button>
-        <button type="button" className="chat-header-id" onClick={() => router.push(`/u/${other.username}`)}>
-          <Avatar user={other} size={38} />
+        {/* The name is the door to the room: who is inside and who runs it lives on
+            its own page, and for a pair the same tap goes to the profile. */}
+        <button
+          type="button"
+          className="chat-header-id"
+          onClick={() => router.push(isRoom ? `/messages/g/${roomId}/info` : `/u/${handle}`)}
+        >
+          {isRoom ? <GroupAvatar group={group!} size={38} /> : <Avatar user={other!} size={38} />}
           <span className="chat-header-copy">
-            <b>{other.name}{other.verified && <VerifiedBadge />}</b>
-            <span>@{other.username}</span>
+            <b>{isRoom ? group!.name : other!.name}{!isRoom && other!.verified && <VerifiedBadge />}</b>
+            <span>{isRoom ? t('groupMembersN', { n: memberCount }) : `@${handle}`}</span>
           </span>
         </button>
         <span className="detail-header-spacer" />
@@ -851,12 +906,16 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
           </div>
         ) : thread.length === 0 ? (
           <div className="chat-intro">
-            <Avatar user={other} size={76} />
-            <b>{other.name}{other.verified && <VerifiedBadge />}</b>
-            <span>@{other.username}</span>
-            <button type="button" className="chat-wave" onClick={() => sendMessage(other.id, '👋', promo)}>
-              <span aria-hidden>👋</span>{t('sayHi')}
-            </button>
+            {isRoom ? <GroupAvatar group={group!} size={76} /> : <Avatar user={other!} size={76} />}
+            <b>{isRoom ? group!.name : other!.name}{!isRoom && other!.verified && <VerifiedBadge />}</b>
+            <span>{isRoom ? t('groupMembersN', { n: memberCount }) : `@${handle}`}</span>
+            {isRoom ? (
+              <p className="chat-intro-note">{t('groupEmpty')}</p>
+            ) : (
+              <button type="button" className="chat-wave" onClick={() => sendMessage(otherId, '👋', promo)}>
+                <span aria-hidden>👋</span>{t('sayHi')}
+              </button>
+            )}
           </div>
         ) : thread.map(m => {
           const day = dayStart(m.ts);
@@ -882,7 +941,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                 </div>
               )}
               <div className={`chat-bubble-row ${mine ? 'mine' : 'theirs'}`}>
-                {!mine && <Avatar user={other} size={28} />}
+                {!mine && <Avatar user={isRoom ? faceOf(m) : other!} size={28} />}
                 <div className={`chat-turn-side ${mine ? 'mine' : 'theirs'}`}>
                   {!m.deleted && (
                     <button
@@ -896,6 +955,9 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                       onClick={e => openMenu(m, e.currentTarget)}
                     >{IC.chev}</button>
                   )}
+                  {/* In a crowd the words alone do not say who wrote them, so every
+                      row of a room is signed above the bubble. */}
+                  {isRoom && !mine && <b className="chat-sender">{nameOf(m)}</b>}
                   <div
                     className={`chat-bubble ${mine ? 'mine' : 'theirs'}`}
                     data-msg={m.id}
@@ -930,14 +992,18 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
                           <button
                             key={r.kind}
                             type="button"
-                            className={`chat-reaction${own ? ' own' : ''}`}
+                            className={`chat-reaction${own ? ' own' : ''}${!own && isRoom ? ' who' : ''}`}
                             // Only the seat that cast an emoji may take it back, so a
-                            // stranger's chip shows the answer and asks for nothing.
-                            disabled={!own}
+                            // stranger's chip shows the answer and asks for nothing. In a
+                            // room it is not dead: it opens who cast it.
+                            disabled={!own && !isRoom}
                             aria-label={t(r.kind)}
                             aria-pressed={own}
                             onPointerDown={e => { if (own) e.preventDefault(); }}
-                            onClick={() => { if (own) react('message', m.id, r.kind); }}
+                            onClick={() => {
+                              if (own) react('message', m.id, r.kind);
+                              else if (isRoom) setReactors(m.id);
+                            }}
                           >
                             <ReactionIcon kind={r.kind} />
                             {r.n > 1 && <small>{r.n}</small>}
@@ -959,7 +1025,7 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
         {replyTo && (
           <div className="chat-reply-bar">
             <span className="chat-reply-copy">
-              <b>{t('replyingTo')} {replyTo.from === me?.id ? t('you') : other.name}</b>
+              <b>{t('replyingTo')} {nameOf(replyTo)}</b>
               <small>{replyTo.deleted ? t('messageDeleted') : replyTo.text}</small>
             </span>
             <button
@@ -1057,6 +1123,10 @@ export default function ChatThread({ other, seed, promo, reply }: { other: User;
           <span /><span /><span />
           <em>{t('typing')}</em>
         </div>
+      )}
+
+      {reactors && (
+        <ReactorsSheet kind="message" postId={reactors} onClose={() => setReactors(null)} />
       )}
 
       {menu && (() => {

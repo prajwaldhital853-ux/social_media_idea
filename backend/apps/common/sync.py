@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 from apps.follows.models import Block, Follow
 from apps.follows.suggest import suggested_accounts
+from apps.messages.groups import group_unread
 from apps.messages.models import Conversation, ConversationHide, Message
 from apps.notifications.models import Notification
 from apps.promotions.models import Promotion
@@ -177,8 +178,12 @@ def sync(request):
     # counter, or a Delete does nothing the inbox does not already undo. A new
     # message un-hides the thread and its count returns with it.
     unread_messages = Message.objects.filter(
-        read_at__isnull=True, conversation__participants=user
+        read_at__isnull=True, conversation__participants=user,
+        conversation__kind=Conversation.Kind.DIRECT,
     ).exclude(sender=user).exclude(conversation_id__in=hidden_threads).count()
+    # A room's unread is not a column on its rows: one reader's answer is not another's,
+    # so its words are counted against this member's own mark in each room they hold.
+    unread_messages += group_unread(user)
     own_promotions = Promotion.objects.filter(owner=user).order_by('-created_at')[:20]
     promo_labels = target_labels(own_promotions)
 

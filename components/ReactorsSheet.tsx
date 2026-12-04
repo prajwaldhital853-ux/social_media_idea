@@ -29,8 +29,14 @@ const PAGE = 12;
  * The card prints three names; this is the rest of the list. It opens as a sheet
  * that rises from the bottom of a phone and as a framed dialog on a desktop,
  * because the same 400 people read very differently in a thumb's reach.
+ *
+ * `kind` says what the list is read off. A post's tally also gathers the media
+ * under it; a chat row's does not, and its people are the room rather than the
+ * site, which is why the sheet is asked for rather than assumed.
  */
-export default function ReactorsSheet({ postId, onClose }: { postId: string; onClose: () => void }) {
+export default function ReactorsSheet({
+  postId, kind = 'post', onClose,
+}: { postId: string; kind?: 'post' | 'message'; onClose: () => void }) {
   const { db, me, t, serverMode, followState, toggleFollow } = useApp();
   const [tab, setTab] = useState<'all' | ReactionKind>('all');
   const [rows, setRows] = useState<Reactor[]>([]);
@@ -49,8 +55,8 @@ export default function ReactorsSheet({ postId, onClose }: { postId: string; onC
     const seen = new Set<string>();
     const out: Reactor[] = [];
     for (const r of [...db.reactions].sort((a, b) => b.ts - a.ts)) {
-      const onPost = r.targetType === 'post' && r.targetId === postId;
-      const onMedia = r.targetType === 'media' && r.targetId.startsWith(`${postId}#m`);
+      const onPost = r.targetType === kind && r.targetId === postId;
+      const onMedia = kind === 'post' && r.targetType === 'media' && r.targetId.startsWith(`${postId}#m`);
       if ((!onPost && !onMedia) || seen.has(r.uid)) continue;
       const user = db.users.find(u => u.id === r.uid);
       if (!user) continue;
@@ -58,7 +64,7 @@ export default function ReactorsSheet({ postId, onClose }: { postId: string; onC
       out.push({ user, kind: r.kind, me: r.uid === me?.id, followed: followState(r.uid) === 'following' });
     }
     return out.sort((a, b) => (a.me ? 0 : a.followed ? 1 : 2) - (b.me ? 0 : b.followed ? 1 : 2));
-  }, [serverMode, db.reactions, db.users, postId, me?.id]);
+  }, [serverMode, db.reactions, db.users, postId, kind, me?.id]);
 
   const filtered = useMemo(
     () => (tab === 'all' ? demoAll : demoAll.filter(r => r.kind === tab)),
@@ -80,7 +86,7 @@ export default function ReactorsSheet({ postId, onClose }: { postId: string; onC
     let live = true;
     setLoading(true);
     api.get('/api/reactions/people/', {
-      target_type: 'post',
+      target_type: kind,
       target_id: postId,
       ...(tab === 'all' ? {} : { kind: tab }),
     })
@@ -94,7 +100,7 @@ export default function ReactorsSheet({ postId, onClose }: { postId: string; onC
       .catch(() => { if (live) setError(t('listFailed')); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [serverMode, postId, tab]);
+  }, [serverMode, postId, kind, tab]);
 
   const loadMore = async () => {
     if (loading || !next) return;
@@ -108,7 +114,7 @@ export default function ReactorsSheet({ postId, onClose }: { postId: string; onC
     }
     try {
       const page = await api.get('/api/reactions/people/', {
-        target_type: 'post',
+        target_type: kind,
         target_id: postId,
         ...(tab === 'all' ? {} : { kind: tab }),
         cursor: next,

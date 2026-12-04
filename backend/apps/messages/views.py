@@ -1,7 +1,8 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, IntegerField, Q, Window
+from django.db.models.functions import RowNumber
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -16,10 +17,11 @@ from apps.common.pagination import KeysetPagination, decode_cursor
 from apps.common.rules import word_limit_error, write_gate
 from apps.follows.models import Block, Follow
 from apps.notifications.models import Notification
-from apps.notifications.services import notify_latest
+from apps.notifications.services import notify, notify_latest
 
-from .models import Conversation, ConversationHide, Message
-from .consumer import broadcast_message, broadcast_read
+from . import groups
+from .models import Conversation, ConversationHide, ConversationRead, Message
+from .consumer import broadcast_message, broadcast_read, broadcast_typing
 from .presence import is_watching, note_typing
 
 # How long a sent message stays editable: long enough to fix a typo, short
@@ -44,6 +46,7 @@ class MessageListSerializer(serializers.ListSerializer):
 
 class MessageSerializer(serializers.ModelSerializer):
     sender_username = serializers.CharField(source='sender.username', read_only=True)
+    sender_name = serializers.SerializerMethodField()
     reply_card = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
     reactions = serializers.SerializerMethodField()
@@ -52,12 +55,23 @@ class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
         fields = [
-            'id', 'conversation', 'sender', 'sender_username', 'text', 'status',
+            'id', 'conversation', 'sender', 'sender_username', 'sender_name', 'text', 'status',
             'read_at', 'created_at', 'edited_at', 'deleted_at', 'reply', 'reply_card',
             'reactions', 'my_reaction',
         ]
         read_only_fields = ['id', 'conversation', 'sender', 'read_at', 'created_at']
         list_serializer_class = MessageListSerializer
+
+    def get_sender_name(self, obj):
+        """Who said it, in the name the thread shows.
+
+        A pair needs no line above its bubbles, so nothing drew the name; a room
+        of nine does, or nobody can tell whose sentence they are reading. It comes
+        from the row's own sender rather than the reader's cache so a message that
+        arrives live over the wire carries the same title as the page behind it.
+        """
+        profile = getattr(obj.sender, 'profile', None)
+        return (profile.display_name if profile else '') or obj.sender.username
 
     def get_reactions(self, obj):
         # A retracted row shows no emoji: the words people answered are gone, and
@@ -112,12 +126,40 @@ def _inbox_cards(request, ids):
     Reading the thread list row by row used to ask for the other person, the last
     message, the unread count and the receipt stamp separately for each of the ten
     conversations — sixty round trips before an inbox appeared.
+
+    A group row answers from the same reads. It gets its own door in the payload
+    instead of a `user`, because a row named after one of nine members is a lie
+    about who the thread is with, and its unread comes from per-member marks
+    rather than the stamp on the message, which only ever answers for one reader.
     """
     me = request.user.pk
+    rooms = {
+        conversation.pk: conversation
+        for conversation in Conversation.objects.filter(pk__in=ids).select_related('admin__profile')
+    }
+    group_ids = [conversation_id for conversation_id in ids if groups.is_group(rooms[conversation_id])]
+    direct_ids = [conversation_id for conversation_id in ids if conversation_id not in set(group_ids)]
+    # The faces an inbox row shows are the first members in, admin aside: enough to
+    # recognise the room, capped so a page of hundred-strong groups costs a page of
+    # four rows each rather than a thousand people nobody can see.
     edges = Conversation.participants.through.objects.filter(conversation_id__in=ids).exclude(
         user_id=me,
-    ).select_related('user__profile')
-    others = {edge.conversation_id: edge.user for edge in edges}
+    ).select_related('user__profile').annotate(
+        _seat=Window(
+            expression=RowNumber(), partition_by=[F('conversation_id')],
+            order_by=F('id').asc(), output_field=IntegerField(),
+        ),
+    ).filter(_seat__lte=groups.CARD_FACES + 1).order_by('conversation_id', '_seat')
+    crowd = {}
+    for edge in edges:
+        crowd.setdefault(edge.conversation_id, []).append(edge.user)
+    others = {conversation_id: people[0] for conversation_id, people in crowd.items()}
+    sizes = {
+        row['conversation_id']: row['total']
+        for row in Conversation.participants.through.objects.filter(
+            conversation_id__in=group_ids,
+        ).exclude(user_id=me).values('conversation_id').annotate(total=Count('id'))
+    }
     latest = {
         message.conversation_id: message
         for message in Message.objects.filter(conversation_id__in=ids).select_related(
@@ -127,9 +169,10 @@ def _inbox_cards(request, ids):
     }
     unread = {
         row['conversation_id']: row['total']
-        for row in Message.objects.filter(conversation_id__in=ids, read_at__isnull=True)
+        for row in Message.objects.filter(conversation_id__in=direct_ids, read_at__isnull=True)
         .exclude(sender_id=me).values('conversation_id').annotate(total=Count('id'))
     }
+    unread.update(groups.unread(request.user, group_ids))
     # Fetching a thread proves the message reached this device.
     Message.objects.filter(conversation_id__in=ids, delivered_at__isnull=True).exclude(
         sender_id=me,
@@ -144,15 +187,23 @@ def _inbox_cards(request, ids):
     }
     cards = []
     for conversation_id in ids:
+        conversation = rooms[conversation_id]
         other = others.get(conversation_id)
         message = latest.get(conversation_id)
-        cards.append({
+        card = {
             'conversation': conversation_id,
-            'user': person(other) if other else None,
+            'user': person(other) if other and not conversation.is_group else None,
+            'group': None,
             'last_message': MessageSerializer(message, context=dict(preview_context)).data if message else None,
             'unread': unread.get(conversation_id, 0) if other else 0,
             'mutual': False,
-        })
+        }
+        if conversation.is_group:
+            head = groups.head(conversation, request.user)
+            head['members'] = [person(user) for user in crowd.get(conversation_id, [])]
+            head['count'] = sizes.get(conversation_id, len(head['members']))
+            card['group'] = head
+        cards.append(card)
     return cards
 
 
@@ -161,8 +212,19 @@ def _mark_delivered(conversation, reader):
     return conversation.messages.exclude(sender=reader).filter(delivered_at__isnull=True).update(delivered_at=timezone.now())
 
 
+def _pair(user, other):
+    """The one direct thread two accounts hold between them.
+
+    A room is never the answer here: two people who share a group also share a
+    private thread, and a handle asked for one must not be handed the other.
+    """
+    return Conversation.objects.filter(
+        kind=Conversation.Kind.DIRECT, participants=user,
+    ).filter(participants=other).first()
+
+
 def _get_or_create_conversation(user, other):
-    existing = Conversation.objects.filter(participants=user).filter(participants=other).first()
+    existing = _pair(user, other)
     if existing:
         return existing
     lo, hi = sorted((user.pk, other.pk))
@@ -170,7 +232,7 @@ def _get_or_create_conversation(user, other):
         from django.db import connection
         with connection.cursor() as cursor:
             cursor.execute('SELECT pg_advisory_xact_lock(%s)', [(lo << 32) | hi])
-        existing = Conversation.objects.filter(participants=user).filter(participants=other).first()
+        existing = _pair(user, other)
         if existing:
             return existing
         conversation = Conversation.objects.create()
@@ -193,7 +255,7 @@ def inbox(request):
     qs = (Conversation.objects.filter(participants=request.user)
           .exclude(last_message_at__isnull=True)
           .exclude(pk__in=hidden)
-          .exclude(participants__id__in=blocked_others))
+          .exclude(participants__id__in=blocked_others, kind=Conversation.Kind.DIRECT))
     # An inbox walks by the last message, not by when the thread was opened:
     # the conversation you typed in a second ago belongs at the top.
     paginator = KeysetPagination('last_message_at')
@@ -287,14 +349,14 @@ def thread(request, username):
         campaign = promo_services.credited(request.user, request.data.get('promo'), other.pk)
         if campaign is not None:
             promo_services.answer(request.user, campaign, PromoEvent.Kind.MESSAGE)
-        broadcast_message(message, [request.user.pk, other.pk])
+        broadcast_message(message)
         # A row that landed this moment has nothing under it, so the maps arrive
         # pre-warmed empty rather than asking the database to agree.
         return Response(
             MessageSerializer(message, context={'_message_kinds': {}, '_message_reactions': {}}).data,
             status=status.HTTP_201_CREATED,
         )
-    conversation = Conversation.objects.filter(participants=request.user).filter(participants=other).first()
+    conversation = _pair(request.user, other)
     if not conversation:
         return Response({'results': [], 'next_cursor': None, 'has_more': False, 'conversation': None})
     qs = conversation.messages.select_related('sender__profile', 'reply__sender__profile')
@@ -325,7 +387,7 @@ def thread(request, username):
 @permission_classes([IsAuthenticated])
 def mark_read(request, username):
     other = get_object_or_404(User, username=username)
-    conversation = Conversation.objects.filter(participants=request.user).filter(participants=other).first()
+    conversation = _pair(request.user, other)
     if not conversation:
         return Response({'read': 0})
     _mark_delivered(conversation, request.user)
@@ -337,7 +399,7 @@ def mark_read(request, username):
         recipient=request.user, actor=other, kind='message', read_at__isnull=True,
     ).update(read_at=timezone.now())
     if count:
-        broadcast_read(request.user.pk, [request.user.pk, other.pk], count)
+        broadcast_read(request.user.pk, conversation, count)
     return Response({'read': count, 'notifications': notifications})
 
 
@@ -349,7 +411,7 @@ def delete_conversation(request, username):
     them later puts the thread back, because an inbox that permanently swallowed
     new mail from someone would be a silent block instead of a delete."""
     other = get_object_or_404(User, username=username)
-    conversation = Conversation.objects.filter(participants=request.user).filter(participants=other).first()
+    conversation = _pair(request.user, other)
     if not conversation:
         return Response({'detail': 'Conversation deleted.'})
     ConversationHide.objects.get_or_create(conversation=conversation, user=request.user)
@@ -384,7 +446,7 @@ def _own_row(request, pk):
 
 def _announce(message):
     """Ring this thread on both live wires so the change lands without a reload."""
-    broadcast_message(message, list(message.conversation.participants.values_list('id', flat=True)))
+    broadcast_message(message)
 
 
 @api_view(['PATCH'])
@@ -439,3 +501,372 @@ def delete_message(request, pk):
     # The tombstone carries no emoji mix, warmed or otherwise: a retracted row
     # reads as empty whatever the reaction table still holds.
     return Response(MessageSerializer(message, context={'_message_kinds': {}, '_message_reactions': {}}).data)
+
+
+# A room is a conversation with a name, a crowd and one member holding the door.
+# Everything else it does — the send, the quote, the emoji, the bell — is the pair
+# code above asked with a different id, because a thread that stopped being a thread
+# the moment it grew would be a second product to test.
+
+
+def _group(request, pk):
+    """One room this account is standing in, or nothing.
+
+    Not a member is the same answer as no such group: a room's id is only ever
+    worth its name to the people inside it.
+    """
+    return Conversation.objects.filter(
+        pk=pk, kind=Conversation.Kind.GROUP, participants=request.user,
+    ).select_related('admin__profile').first()
+
+
+def _invited(request, raw):
+    """The accounts a create or add call pointed at, cleaned of the ones it cannot be.
+
+    Handles and numbers both arrive, because the picker holds both — the suggested
+    list is drawn from a username, a search result from an id. Own account, a gone
+    account and a repeat drop out here rather than costing the caller a question.
+    """
+    if isinstance(raw, (str, int)):
+        raw = [raw]
+    tokens = [str(item).strip() for item in (raw or []) if str(item).strip()]
+    ids = [int(token) for token in tokens if token.isdigit()]
+    handles = [token for token in tokens if not token.isdigit()]
+    found = {}
+    base = User.objects.filter(is_active=True, is_suspended=False)
+    if ids:
+        found.update({user.pk: user for user in base.filter(pk__in=ids).select_related('profile')})
+    if handles:
+        found.update({user.pk: user for user in base.filter(username__in=handles).select_related('profile')})
+    by_handle = {user.username: user.pk for user in found.values()}
+    picked, seen = [], set()
+    for token in tokens:
+        pk = int(token) if token.isdigit() else by_handle.get(token)
+        if pk is None or pk == request.user.pk or pk in seen:
+            continue
+        seen.add(pk)
+        picked.append(found[pk])
+    return picked
+
+
+def _room(request, conversation, members=None):
+    """What a room is called, who runs it, who is in it and what is waiting.
+
+    The face list is the top of the member list, so a card that shows four and
+    says nine cannot disagree with the page that shows all nine.
+    """
+    head = groups.head(conversation, request.user)
+    everyone = groups.members(conversation)
+    head['members'] = (members if members is not None else everyone)[:groups.CARD_FACES]
+    head['count'] = len(everyone)
+    return head
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_create(request):
+    """Open a named room with a crowd in it, and tell them they are inside."""
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    name = (request.data.get('name') or '').strip()
+    if not name:
+        return Response({'detail': 'Group name is required.'}, status=400)
+    if len(name) > groups.NAME_LIMIT:
+        return Response({'detail': f'A group name is at most {groups.NAME_LIMIT} characters.'}, status=400)
+    picked = _invited(request, request.data.get('members'))
+    if not picked:
+        return Response({'detail': 'Choose at least one person for the group.'}, status=400)
+    if len(picked) + 1 > groups.MEMBER_LIMIT:
+        return Response({'detail': f'A group holds at most {groups.MEMBER_LIMIT} people.'}, status=400)
+    # A block is a closed door between two people, and a room is a place they would
+    # both be asked to stand in. The create refuses rather than quietly dropping the
+    # name: a crowd that lost somebody without saying so never notices it is short.
+    if groups.blocked(request.user, [user.pk for user in picked]):
+        return Response({'detail': 'You cannot group with this account.'}, status=403)
+    text = (request.data.get('text') or '').strip()
+    if text:
+        too_long = word_limit_error(text, 'message')
+        if too_long:
+            return Response({'detail': too_long}, status=400)
+        refused = write_gate(request, 'message')
+        if refused:
+            return refused
+    mine = person(request.user)['name']
+    with transaction.atomic():
+        conversation = Conversation.objects.create(
+            kind=Conversation.Kind.GROUP, name=name, admin=request.user,
+            # The inbox walks this column and a room starts empty. Left null it
+            # would sit above every thread forever, since Postgres reads a missing
+            # stamp as the newest one, so it opens at the moment it was made.
+            last_message_at=timezone.now(),
+        )
+        conversation.participants.set([request.user, *picked])
+        message = None
+        if text:
+            message = Message.objects.create(conversation=conversation, sender=request.user, text=text)
+            Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
+    for user in picked:
+        notify(user, request.user, 'group_added',
+               f'{mine} added you to the group "{name}".', 'group', conversation.pk)
+    if message is not None:
+        broadcast_message(message)
+    return Response({
+        'group': _room(request, conversation),
+        'card': _inbox_cards(request, [conversation.pk])[0],
+        'message': MessageSerializer(message, context={'_message_kinds': {}, '_message_reactions': {}}).data
+        if message else None,
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def group_thread(request, pk):
+    """One room's page of words, and the words sent into it."""
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    if request.method == 'POST':
+        refused = feature_notice('messages')
+        if refused:
+            return refused
+        text = (request.data.get('text') or '').strip()
+        if not text:
+            return Response({'detail': 'Message text is required.'}, status=400)
+        too_long = word_limit_error(text, 'message')
+        if too_long:
+            return Response({'detail': too_long}, status=400)
+        refused = write_gate(request, 'message')
+        if refused:
+            return refused
+        reply = None
+        quoted = request.data.get('reply')
+        if quoted is not None and str(quoted).isdigit():
+            reply = Message.objects.filter(pk=int(quoted), conversation=conversation).first()
+        mine = person(request.user)['name']
+        with transaction.atomic():
+            message = Message.objects.create(
+                conversation=conversation, sender=request.user, text=text, reply=reply,
+            )
+            Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
+            ConversationHide.objects.filter(conversation=conversation, user=request.user).delete()
+            # A room writes its own reader's mark forward with the row, or the
+            # author's badge keeps counting a sentence they are looking at.
+            groups.stamp(conversation, request.user, message.created_at)
+        # Whoever holds the room open sees the bubble land; the rest are told, one
+        # bell row per person per room, and never for themselves.
+        for user in conversation.participants.exclude(pk=request.user.pk).select_related('profile'):
+            if is_watching(user.pk, conversation.pk, room='g'):
+                continue
+            notify_latest(user, request.user, 'message',
+                          f'{mine} said something in "{conversation.name}".', 'group', conversation.pk)
+        broadcast_message(message)
+        return Response(
+            MessageSerializer(message, context={'_message_kinds': {}, '_message_reactions': {}}).data,
+            status=status.HTTP_201_CREATED,
+        )
+    qs = conversation.messages.select_related('sender__profile', 'reply__sender__profile')
+    cursor = decode_cursor(request.query_params.get('cursor'))
+    if cursor:
+        ts, pk = cursor
+        qs = qs.filter(Q(created_at__lt=ts) | Q(created_at=ts, pk__lt=pk))
+    rows = list(qs.order_by('-created_at', '-pk')[:41])
+    has_more = len(rows) > 40
+    rows = rows[:40]
+    rows.reverse()
+    _mark_delivered(conversation, request.user)
+    from apps.common.pagination import encode_cursor
+    return Response({
+        'conversation': conversation.pk,
+        'group': _room(request, conversation),
+        'unread': groups.unread(request.user, [conversation.pk]).get(conversation.pk, 0),
+        'results': MessageSerializer(rows, many=True, context={'request': request}).data,
+        'next_cursor': encode_cursor(rows[0]) if has_more and rows else None,
+        'has_more': has_more,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def group_info(request, pk):
+    """The room's own page: every face inside, and who holds the door.
+
+    Members is everyone, admin first, and `mine` says whether the reader is that
+    person — a normal member reads the same list with the add, remove and transfer
+    doors simply missing from the payload rather than hidden by the client.
+    """
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    return Response({
+        'group': groups.head(conversation, request.user),
+        'members': groups.members(conversation),
+        'count': conversation.participants.count(),
+        'unread': groups.unread(request.user, [conversation.pk]).get(conversation.pk, 0),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_add(request, pk):
+    """Put more people inside. The door is the admin's alone."""
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    if conversation.admin_id != request.user.pk:
+        return Response({'detail': 'Only the admin can add people.'}, status=403)
+    inside = set(conversation.participants.values_list('pk', flat=True))
+    picked = [user for user in _invited(request, request.data.get('members')) if user.pk not in inside]
+    if not picked:
+        return Response({'detail': 'Choose someone to add.'}, status=400)
+    if len(inside) + len(picked) > groups.MEMBER_LIMIT:
+        return Response({'detail': f'A group holds at most {groups.MEMBER_LIMIT} people.'}, status=400)
+    if groups.blocked(request.user, [user.pk for user in picked]):
+        return Response({'detail': 'You cannot group with this account.'}, status=403)
+    conversation.participants.add(*picked)
+    mine = person(request.user)['name']
+    for user in picked:
+        notify(user, request.user, 'group_added',
+               f'{mine} added you to the group "{conversation.name}".', 'group', conversation.pk)
+    return Response({'group': _room(request, conversation), 'members': groups.members(conversation)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_remove(request, pk):
+    """Take one member out. The room, its words and its admin all stay."""
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    if conversation.admin_id != request.user.pk:
+        return Response({'detail': 'Only the admin can remove people.'}, status=403)
+    target = _invited(request, request.data.get('members'))
+    target = [user for user in target if user.pk != request.user.pk]
+    if not target:
+        return Response({'detail': 'Choose someone to remove.'}, status=400)
+    conversation.participants.remove(*target)
+    # Their mark and their tidy-up leave with them: a record of how far somebody
+    # read a room they are no longer in is nothing anybody can act on, and a hidden
+    # thread would silently reappear the day they were invited back.
+    ConversationRead.objects.filter(conversation=conversation, user__in=target).delete()
+    ConversationHide.objects.filter(conversation=conversation, user__in=target).delete()
+    Notification.objects.filter(
+        recipient__in=target, kind='group_added', target_type='group', target_id=str(conversation.pk),
+    ).delete()
+    mine = person(request.user)['name']
+    for user in target:
+        notify(user, request.user, 'group_removed',
+               f'{mine} removed you from the group "{conversation.name}".', 'group', conversation.pk)
+    return Response({'group': _room(request, conversation), 'members': groups.members(conversation)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_transfer(request, pk):
+    """Hand the door to one member and walk away from it.
+
+    One pointer moves, so nothing else has to: the thread, its rows, its emoji and
+    its history stay exactly where they were. The old admin keeps their seat as an
+    ordinary member and loses every admin door with this response, because the
+    server reads the same column the client does.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    if conversation.admin_id != request.user.pk:
+        return Response({'detail': 'Only the admin can hand the group over.'}, status=403)
+    picked = _invited(request, request.data.get('member') or request.data.get('members'))
+    if len(picked) != 1:
+        return Response({'detail': 'Choose one person to hand the group to.'}, status=400)
+    successor = picked[0]
+    if successor.pk == request.user.pk:
+        return Response({'detail': 'You are already the admin.'}, status=400)
+    if not conversation.participants.filter(pk=successor.pk).exists():
+        return Response({'detail': 'That person is not in the group.'}, status=400)
+    conversation.admin = successor
+    conversation.save(update_fields=['admin'])
+    notify(successor, request.user, 'group_admin',
+           f'You are now the admin of the group "{conversation.name}".', 'group', conversation.pk)
+    return Response({'group': groups.head(conversation, request.user), 'members': groups.members(conversation)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_leave(request, pk):
+    """Walk out of a room. Nobody has to be told twice that the door is open.
+
+    An admin who leaves takes the door with them, so it passes to whoever joined
+    first and stays reachable: a room nobody runs can never be added to again, and
+    its members would find the management doors shut with nobody left to open them.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    was_admin = conversation.admin_id == request.user.pk
+    edges = Conversation.participants.through.objects.filter(
+        conversation=conversation,
+    ).exclude(user_id=request.user.pk).order_by('id')
+    successor = None
+    if was_admin:
+        for edge in edges:
+            successor = edge.user
+            break
+    conversation.participants.remove(request.user)
+    ConversationRead.objects.filter(conversation=conversation, user=request.user).delete()
+    if successor is None and not conversation.participants.exists():
+        # Nobody is left to read the words, so there is no thread to keep.
+        conversation.delete()
+        return Response({'detail': 'You left the group.'})
+    if successor is not None:
+        conversation.admin = successor
+        conversation.save(update_fields=['admin'])
+        notify(successor, request.user, 'group_admin',
+               f'You are now the admin of the group "{conversation.name}".', 'group', conversation.pk)
+    return Response({'group': _room(request, conversation), 'members': groups.members(conversation)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_read(request, pk):
+    """How far this member has got, and the bells of what they passed."""
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    newest = conversation.messages.order_by('-created_at').values_list('created_at', flat=True).first()
+    stamp = groups.stamp(conversation, request.user, newest or timezone.now())
+    count = groups.unread(request.user, [conversation.pk]).get(conversation.pk, 0)
+    Notification.objects.filter(
+        recipient=request.user, target_type='group', target_id=str(conversation.pk),
+        read_at__isnull=True,
+    ).update(read_at=timezone.now())
+    return Response({'read': count, 'at': stamp})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_typing(request, pk):
+    """A keystroke aimed at a room. Nothing to answer and nothing to keep.
+
+    It rides the live wire instead of the cache the pair typing uses: the cache
+    holds one beat per two people, and asking a stream for ninety of them a second
+    would cost the room more than it says.
+    """
+    if feature_notice('messages'):
+        return Response({'ok': True})
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    broadcast_typing(conversation, request.user)
+    return Response({'ok': True})

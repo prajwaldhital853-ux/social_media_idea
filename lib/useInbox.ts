@@ -3,15 +3,10 @@
 import { useMemo, useRef } from 'react';
 import { useApp } from './AppContext';
 import { inboxListDef, useList } from './lists';
-import { Message, User } from './types';
+import { Conversation, Group, Message, User } from './types';
 
-export interface Conversation {
-  other: User;
-  last: Message | null;
-  unread: number;
-  /** I follow them but we have never spoken — the band above the conversations. */
-  suggested?: boolean;
-}
+/** The row shape lives with the rest of the domain, and the screens read it from here. */
+export type { Conversation };
 
 /**
  * The inbox the messages screen and the top-bar popover both need: one row per
@@ -22,6 +17,10 @@ export interface Conversation {
  * one-way — following someone puts them in your inbox; their inbox only learns
  * of you when you send a message or they follow you back — and its newest follow
  * leads it.
+ *
+ * A room is a row of its own, not a row about a person: the server answers it
+ * with a `group` instead of a `user`, and it is filed under `g<id>` so a room
+ * cannot be mistaken for the member who happens to carry the same number.
  */
 export function useInbox(enabled = true): {
   conversations: Conversation[];
@@ -59,18 +58,50 @@ export function useInbox(enabled = true): {
       if ((followedAt.get(edge.following) ?? 0) < edge.ts) followedAt.set(edge.following, edge.ts);
     }
     const byFollow = (a: Conversation, b: Conversation) =>
-      (followedAt.get(b.other.id) ?? 0) - (followedAt.get(a.other.id) ?? 0)
-      || a.other.name.localeCompare(b.other.name);
+      (followedAt.get(b.other?.id ?? '') ?? 0) - (followedAt.get(a.other?.id ?? '') ?? 0)
+      || a.title.localeCompare(b.title);
+
+    // One shape for both builds, so the row, the search and the tap never have to
+    // ask which end of the conversation they are looking at.
+    const roomRow = (group: Group, last: Message | null, other: User | null, unread: number): Conversation => ({
+      key: `g${group.id}`,
+      href: `/messages/g/${group.id}`,
+      title: group.name,
+      handle: '',
+      group,
+      other,
+      last,
+      unread,
+    });
+    const personRow = (other: User, last: Message | null, unread: number, suggested = false): Conversation => ({
+      key: other.id,
+      href: `/messages/${other.username}`,
+      title: other.name,
+      handle: other.username,
+      other,
+      last,
+      unread,
+      suggested,
+    });
 
     if (serverMode) {
       // The server picks and orders the threads; the cache only supplies the
       // last message of each row and the unread count that rode in with it.
       const last = new Map<string, Message>();
       for (const m of db.messages) {
+        if (m.room) continue;
         if (m.from !== selfId && m.to !== selfId) continue;
         const otherId = m.from === selfId ? m.to : m.from;
         const current = last.get(otherId);
         if (!current || m.ts >= current.ts) last.set(otherId, m);
+      }
+      // A room's words are filed under the room, and a room is not a person, so
+      // the pair's map above cannot answer for it.
+      const inRoom = new Map<string, Message>();
+      for (const m of db.messages) {
+        if (!m.room) continue;
+        const current = inRoom.get(m.room);
+        if (!current || m.ts >= current.ts) inRoom.set(m.room, m);
       }
       const talked = new Set(inbox.ids);
       // The server's list already left blocked pairs and threads I deleted out;
@@ -82,10 +113,19 @@ export function useInbox(enabled = true): {
       // re-render cannot shuffle equal moments.
       const order = new Map(inbox.ids.map((id, i) => [id, i]));
       const rows = inbox.ids
-        .map(id => {
-          const other = db.users.find(u => u.id === id);
-          const message = last.get(id) || null;
-          return other ? { other, last: message, unread: message?.unread ?? 0 } : null;
+        .map(key => {
+          if (key.startsWith('g')) {
+            const group = (db.groups || []).find(g => `g${g.id}` === key);
+            if (!group) return null;
+            // A room's words are filed under the room, not under the row's `g`
+            // key, and a room is not a person — the pair's map above cannot
+            // answer for either half of it.
+            const message = inRoom.get(group.id) || null;
+            const admin = group.admin ? db.users.find(u => u.id === group.admin) || null : null;
+            return roomRow(group, message, admin, message?.unread ?? 0);
+          }
+          const other = db.users.find(u => u.id === key);
+          return other ? personRow(other, last.get(key) || null, last.get(key)?.unread ?? 0) : null;
         })
         .filter((c): c is Conversation => !!c)
         // Newest activity decides who sits at the head, and the cache already
@@ -98,20 +138,21 @@ export function useInbox(enabled = true): {
         .sort((a, b) => {
           if (!!a.last !== !!b.last) return a.last ? 1 : -1;
           return (b.last?.ts ?? 0) - (a.last?.ts ?? 0)
-            || (order.get(a.other.id) ?? 0) - (order.get(b.other.id) ?? 0);
+            || (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0);
         });
       const fresh = inbox.loaded
         ? followedIds()
             .filter(id => !talked.has(id) && !hidden.has(id) && !blocked.has(id))
             .map(id => db.users.find(u => u.id === id))
             .filter((u): u is User => !!u)
-            .map(other => ({ other, last: null, unread: 0, suggested: true }))
+            .map(other => personRow(other, null, 0, true))
             .sort(byFollow)
         : [];
       return [...rows, ...fresh];
     }
     const byOther = new Map<string, Message[]>();
     for (const m of db.messages) {
+      if (m.room) continue;
       if (m.from !== selfId && m.to !== selfId) continue;
       const otherId = m.from === selfId ? m.to : m.from;
       const list = byOther.get(otherId) || [];
@@ -125,21 +166,28 @@ export function useInbox(enabled = true): {
       if (!other) return;
       if ((db.blocks || []).includes(otherId)) return;
       msgs.sort((a, b) => a.ts - b.ts);
-      out.push({ other, last: msgs[msgs.length - 1], unread: msgs.filter(m => m.to === selfId && !m.read).length });
+      out.push(personRow(other, msgs[msgs.length - 1], msgs.filter(m => m.to === selfId && !m.read).length));
     });
     for (const id of followedIds()) {
       // A thread deleted on this device is not a suggestion waiting to be read
       // again: the band stays quiet until a message actually crosses.
       if (byOther.has(id) || hiddenIds.has(id)) continue;
       const other = db.users.find(u => u.id === id);
-      if (other) out.push({ other, last: null, unread: 0, suggested: true });
+      if (other) out.push(personRow(other, null, 0, true));
+    }
+    // A demo build holds its rooms in the same cache the server fills, so the
+    // column reads them from there rather than going quiet about them.
+    for (const group of db.groups || []) {
+      const msgs = db.messages.filter(m => m.room === group.id).sort((a, b) => a.ts - b.ts);
+      out.push(roomRow(group, msgs.length ? msgs[msgs.length - 1] : null, null,
+        msgs.filter(m => m.from !== selfId && !m.read).length));
     }
     // One order for both builds: threads by activity at the head, then the band,
     // newest follow first.
     const threads = out.filter(c => !c.suggested)
-      .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || a.other.name.localeCompare(b.other.name));
+      .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || a.title.localeCompare(b.title));
     return [...threads, ...out.filter(c => c.suggested).sort(byFollow)];
-  }, [db.messages, db.users, db.follows, db.blocks, db.hiddenConversations, selfId, inbox.ids, serverMode]);
+  }, [db.messages, db.users, db.groups, db.follows, db.blocks, db.hiddenConversations, selfId, inbox.ids, serverMode]);
 
   return { conversations, inbox, selfId };
 }

@@ -27,25 +27,29 @@ def _pair(a, b):
     return f'{lo}:{hi}'
 
 
-def _watch_key(user_pk, peer_pk):
-    return f'exposing:watching:{_pair(user_pk, peer_pk)}:{user_pk}'
+def _watch_key(user_pk, peer_pk, room=''):
+    return f'exposing:watching:{room}{_pair(user_pk, peer_pk)}:{user_pk}'
 
 
 def _typing_key(user_pk, peer_pk):
     return f'exposing:typing:{_pair(user_pk, peer_pk)}:{user_pk}'
 
 
-def mark_watching(user_pk, peer_pk):
-    cache.set(_watch_key(user_pk, peer_pk), 1, WATCH_SECONDS)
+def mark_watching(user_pk, peer_pk, room=''):
+    cache.set(_watch_key(user_pk, peer_pk, room), 1, WATCH_SECONDS)
 
 
-def stop_watching(user_pk, peer_pk):
-    cache.delete(_watch_key(user_pk, peer_pk))
+def stop_watching(user_pk, peer_pk, room=''):
+    cache.delete(_watch_key(user_pk, peer_pk, room))
 
 
-def is_watching(user_pk, peer_pk):
-    """True while `user_pk` holds this thread open on some screen."""
-    return cache.get(_watch_key(user_pk, peer_pk)) is not None
+def is_watching(user_pk, peer_pk, room=''):
+    """True while this member holds this thread open on some screen.
+
+    `room` separates a group's mark from a pair's: a room's second number is its own
+    row id, which would otherwise be read as some other member's user id.
+    """
+    return cache.get(_watch_key(user_pk, peer_pk, room)) is not None
 
 
 def note_typing(user_pk, peer_pk):

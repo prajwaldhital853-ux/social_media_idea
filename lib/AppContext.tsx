@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode, Dispatch, SetStateAction } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Database, Follow, User, Post, Comment, ThemeMode, ReactionKind, NotificationKind, FeatureFlags, Promotion, Message, CoinRequest, Notice } from './types';
+import { Database, Follow, User, Post, Comment, ThemeMode, ReactionKind, NotificationKind, FeatureFlags, Promotion, Message, CoinRequest, Notice, Group } from './types';
 import { getDb, save, emptyDb } from './storage';
 import { hydrateVideoSrcs } from './videoStore';
 import { THEME_KEY, LANG_KEY, SOUND_KEY, uid, ageFromDob, reactionRank } from './utils';
@@ -11,10 +11,10 @@ import { api, API_ENABLED, ApiError, onWakeChange, primeSession } from './api';
 import { merge as applyFragment, Fragment } from './store';
 import { noteRoute } from './navStack';
 import {
-  idOf, at, mapComment, mapFollow, mapMe, mapMessage, mapNotices, mapNotification, mapPerson, mapPost, mapPromotion,
+  idOf, at, mapComment, mapFollow, mapGroup, mapMe, mapMessage, mapNotices, mapNotification, mapPerson, mapPost, mapPromotion,
   mapReport, mapSettings, mediaPayload, profilePatch, reactionsOfPost, toPostPayload, toProfilePayload,
 } from './dto';
-import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
+import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, groupInfoFragment, inboxFragment, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
 import { playChime } from './chime';
 import { emitLive, onLive } from './live';
 import { autoPush, disablePush, pushSupported } from './push';
@@ -98,6 +98,15 @@ interface AppContextType {
   deleteMessage: (id: string) => Promise<boolean>;
   deleteConversation: (to: string) => Promise<boolean>;
   markThreadRead: (username: string, opts?: { force?: boolean }) => Promise<void>;
+  /** Rooms: one named crowd with its own door, its own mark and its own admin. */
+  readGroup: (roomId: string) => Promise<Group | null>;
+  createGroup: (name: string, memberIds: string[], text?: string) => Promise<Group | null>;
+  sendGroupMessage: (roomId: string, text: string, replyTo?: string) => Promise<void>;
+  markGroupRead: (roomId: string, opts?: { force?: boolean }) => Promise<void>;
+  groupAdd: (roomId: string, memberIds: string[]) => Promise<boolean>;
+  groupRemove: (roomId: string, memberId: string) => Promise<boolean>;
+  groupTransfer: (roomId: string, memberId: string) => Promise<boolean>;
+  groupLeave: (roomId: string) => Promise<boolean>;
   addReport: (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => Promise<void>;
   logAudit: (action: string, target: string, reason: string) => void;
   requestPromotion: (targetType: 'post' | 'listing', targetId: string, cfg: PromoConfig) => Promise<boolean>;
@@ -681,12 +690,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (row.kind === 'message' && row.actor) {
         // The tray just announced a conversation. The column beside it has to
         // agree, including for a person never written to before, whose thread
-        // did not exist when that column was last read.
-        pushListRow('inbox', undefined, idOf(row.actor));
+        // did not exist when that column was last read. A word said in a room is
+        // the room's row moving, not the speaker's: their private thread did not
+        // change, and pushing it would open a chat nobody wrote in.
+        pushListRow('inbox', undefined,
+          row.target_type === 'group' ? `g${idOf(row.target_id)}` : idOf(row.actor));
         // Not gated on the route any more: the top-bar popover reads the same
         // list, so a thread that only refreshes while the reader is standing in
         // /messages never reaches anyone who is not already there.
         void refreshList('inbox', inboxListDef(selfId));
+      }
+      if (row.kind === 'group_added' || row.kind === 'group_removed' || row.kind === 'group_admin') {
+        // A room the reader was just put in — or took out of, or handed over —
+        // is a row of the column, and the bell is the only wire that says so.
+        // A removal takes the row down with it: the door is shut, and an inbox
+        // that kept offering it would only answer with a refusal on the tap.
+        if (row.target_type === 'group') {
+          const key = `g${idOf(row.target_id)}`;
+          if (row.kind === 'group_removed') removeListRow('inbox', undefined, key);
+          else pushListRow('inbox', undefined, key);
+          void refreshList('inbox', inboxListDef(selfId));
+        }
       }
       if (row.kind === 'comment' || row.kind === 'reply') chimeNow();
       if (row.kind === 'reaction' && row.target_id) {
@@ -2458,6 +2482,259 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => navigator.serviceWorker.removeEventListener('message', onRead);
   }, [markThreadRead, loadPerson]);
 
+  /**
+   * A room's own answer: what it is called, who runs it, and every face inside.
+   * Every door that changes the crowd speaks in this same shape, so the info page,
+   * the thread header and the inbox row are filled by one read rather than three
+   * that can disagree about how many people are in there.
+   */
+  const readGroup = useCallback(async (roomId: string): Promise<Group | null> => {
+    if (!API_ENABLED || !roomId) return null;
+    try {
+      const page = await api.get<any>(`/api/messages/groups/${roomId}/info/`);
+      merge(groupInfoFragment(page));
+      return page?.group
+        ? mapGroup(page.group, Array.isArray(page.members) ? page.members : undefined)
+        : null;
+    } catch (err) {
+      showToast(errText(err, 'Could not open this group.'));
+      return null;
+    }
+  }, [merge, showToast]);
+
+  /**
+   * Open a room with a crowd in it. The server is what tells every added member
+   * they are inside — one bell row each, the writer aside — so this only has to
+   * land the row in this seat's own column and hand the caller the room to walk
+   * into. The card the create answers with is the inbox row itself, which is why
+   * the new room is already sitting at the head when the thread opens.
+   */
+  const createGroup = useCallback(async (name: string, memberIds: string[], text?: string): Promise<Group | null> => {
+    const self = currentMe();
+    const trimmed = name.trim();
+    if (!self || !trimmed || !memberIds.length) return null;
+    const picked = memberIds
+      .map(id => dbRef.current.users.find(u => u.id === id))
+      .filter((u): u is User => !!u);
+    if (!API_ENABLED) {
+      const id = uid();
+      const body = (text || '').trim();
+      const group: Group = {
+        id, name: trimmed, admin: self.id, adminCard: self, mine: true,
+        faces: picked, members: [self, ...picked], count: picked.length,
+      };
+      setDb(prev => ({
+        ...prev,
+        groups: [...(prev.groups || []).filter(g => g.id !== id), group],
+        messages: body
+          ? [...prev.messages, { id: uid(), from: self.id, to: '', room: id, senderName: self.name, text: body, ts: Date.now(), read: true }]
+          : prev.messages,
+      }));
+      pushListRow('inbox', undefined, `g${id}`);
+      return group;
+    }
+    const first = (text || '').trim();
+    try {
+      const page = await api.post<any>('/api/messages/groups/', {
+        name: trimmed, members: memberIds, ...(first ? { text: first } : {}),
+      });
+      if (page?.card) merge(inboxFragment(self.id)([page.card]));
+      else if (page?.group) merge(groupInfoFragment({ group: page.group }));
+      pushListRow('inbox', undefined, `g${idOf(page?.group?.id)}`);
+      return page?.group ? mapGroup(page.group, Array.isArray(page.group.members) ? page.group.members : undefined) : null;
+    } catch (err) {
+      showToast(errText(err, 'Could not create the group.'));
+      return null;
+    }
+  }, [merge, showToast]);
+
+  /**
+   * A word into a room. The bubble goes up the moment it leaves the field, from the
+   * same shape the pair's thread writes, because the row is the sender's own and no
+   * server round-trip can make it not exist. Who else is told they are inside is the
+   * server's business, not this one's.
+   */
+  const sendGroupMessage = useCallback(async (roomId: string, text: string, replyTo?: string) => {
+    const self = currentMe();
+    const body = text.trim();
+    if (!self || !body || !roomId) return;
+    const quoted = replyTo ? dbRef.current.messages.find(m => m.id === replyTo) : undefined;
+    const card = quoted ? {
+      id: quoted.id,
+      from: quoted.from,
+      name: quoted.senderName || dbRef.current.users.find(u => u.id === quoted.from)?.name || quoted.from,
+      text: quoted.text,
+      deleted: quoted.deleted,
+    } : null;
+    const optimistic: Message = {
+      id: uid(), from: self.id, to: '', room: roomId, senderName: self.name,
+      text: body, ts: Date.now(), read: true, status: 'sent', reply: card,
+    };
+    setDb(prev => ({ ...prev, messages: [...prev.messages, optimistic] }));
+    pushListRow(`thread:g${roomId}`, undefined, optimistic.id);
+    pushListRow('inbox', undefined, `g${roomId}`);
+    if (!API_ENABLED) {
+      setTimeout(() => setDb(prev => ({
+        ...prev,
+        messages: prev.messages.map(m => (m.id === optimistic.id ? { ...m, status: 'delivered' as const } : m)),
+      })), 900);
+      return;
+    }
+    try {
+      const row = await api.post<any>(`/api/messages/groups/${roomId}/`, {
+        text: body, ...(replyTo ? { reply: replyTo } : {}),
+      });
+      const real = mapMessage(row, self.id, '', roomId);
+      setDb(prev => {
+        // A live wire can beat the response to the same row, and a room has more
+        // wires reaching it than a pair does. Whichever lands second must not leave
+        // the sentence on screen twice under two ids.
+        const echoed = prev.messages.some(m => m.id === real.id);
+        return {
+          ...prev,
+          messages: echoed
+            ? prev.messages.filter(m => m.id !== optimistic.id)
+            : prev.messages.map(m => (m.id === optimistic.id ? real : m)),
+        };
+      });
+    } catch (err) {
+      setDb(prev => ({ ...prev, messages: prev.messages.filter(m => m.id !== optimistic.id) }));
+      showToast(errText(err, 'Message not sent.'));
+    }
+  }, [showToast]);
+
+  /**
+   * How far this seat has read in a room. The mark is the member's own — one column
+   * on a message can only answer for one reader, and a room has many — so this
+   * settles nothing by decree: the row is stamped at the newest word and the bells
+   * about this room are cleared, then the inbox is re-read for the server's number.
+   */
+  const markGroupRead = useCallback(async (roomId: string, opts?: { force?: boolean }) => {
+    const self = currentMe();
+    if (!self || !roomId) return;
+    const unread = dbRef.current.messages.filter(m => m.room === roomId && m.from !== self.id && !m.read).length;
+    if (!opts?.force && !unread && !dbRef.current.unread?.messages) return;
+    setDb(prev => ({
+      ...prev,
+      messages: prev.messages.map(m => (m.room === roomId && m.from !== self.id ? { ...m, read: true, unread: 0 } : m)),
+      unread: prev.unread ? { ...prev.unread, messages: Math.max(0, (prev.unread.messages || 0) - unread) } : prev.unread,
+      notifications: prev.notifications.map(n => (
+        n.href === `/messages/g/${roomId}` && !n.read ? { ...n, read: true } : n
+      )),
+    }));
+    if (!API_ENABLED) return;
+    try {
+      const done = await api.post<any>(`/api/messages/groups/${roomId}/read/`, {});
+      refreshList('inbox', inboxListDef(self.id));
+      if (Number(done?.read) > 0) {
+        refreshList('notifications', { path: '/notifications/', frag: notificationsFragment });
+      }
+    } catch {}
+    void pullBadges();
+  }, [pullBadges]);
+
+  /**
+   * The admin's three doors, and the member's one. Each answers with the room and
+   * its whole crowd, so the page the write was made from is settled by the write's
+   * own response — a list that re-pulled itself after every change would show the
+   * crowd that existed a moment ago and read as the tap being ignored.
+   */
+  const groupWrite = useCallback(async (roomId: string, door: string, payload: any, fallback: string): Promise<Group | null> => {
+    const self = currentMe();
+    if (!self || !roomId) return null;
+    if (!API_ENABLED) return null;
+    try {
+      const page = await api.post<any>(`/api/messages/groups/${roomId}/${door}/`, payload);
+      merge(groupInfoFragment(page));
+      return page?.group ? mapGroup(page.group, Array.isArray(page.members) ? page.members : undefined) : null;
+    } catch (err) {
+      showToast(errText(err, fallback));
+      return null;
+    }
+  }, [merge, showToast]);
+
+  const groupAdd = useCallback(async (roomId: string, memberIds: string[]): Promise<boolean> => {
+    if (!memberIds.length) return false;
+    const self = currentMe();
+    if (!self) return false;
+    if (!API_ENABLED) {
+      // A demo room adds its crowd to the record the same way the server does, so
+      // the member list on the info page answers for the tap.
+      setDb(prev => ({
+        ...prev,
+        groups: (prev.groups || []).map(g => {
+          if (g.id !== roomId) return g;
+          const faces = [...(g.faces || []), ...memberIds
+            .map(id => prev.users.find(u => u.id === id))
+            .filter((u): u is User => !!u && !(g.faces || []).some(f => f.id === u.id))];
+          return { ...g, faces, members: faces, count: faces.length };
+        }),
+      }));
+      return true;
+    }
+    return !!(await groupWrite(roomId, 'add', { members: memberIds }, 'Could not add them to the group.'));
+  }, [groupWrite]);
+
+  const groupRemove = useCallback(async (roomId: string, memberId: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self || !memberId || memberId === self.id) return false;
+    if (!API_ENABLED) {
+      setDb(prev => ({
+        ...prev,
+        groups: (prev.groups || []).map(g => (g.id !== roomId ? g : {
+          ...g,
+          faces: (g.faces || []).filter(u => u.id !== memberId),
+          members: (g.members || []).filter(u => u.id !== memberId),
+          count: Math.max(0, (g.count || 0) - 1),
+        })),
+      }));
+      return true;
+    }
+    return !!(await groupWrite(roomId, 'remove', { members: [memberId] }, 'Could not remove them from the group.'));
+  }, [groupWrite]);
+
+  const groupTransfer = useCallback(async (roomId: string, memberId: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self || !memberId || memberId === self.id) return false;
+    if (!API_ENABLED) {
+      setDb(prev => ({
+        ...prev,
+        groups: (prev.groups || []).map(g => (g.id !== roomId ? g : {
+          ...g, admin: memberId, adminCard: (g.members || []).find(u => u.id === memberId) || g.adminCard, mine: false,
+        })),
+      }));
+      return true;
+    }
+    return !!(await groupWrite(roomId, 'transfer', { member: memberId }, 'Could not hand the group over.'));
+  }, [groupWrite]);
+
+  /**
+   * Walk out of a room. The row leaves this column, its words leave this cache, and
+   * the badge is re-pulled rather than guessed at: only the server knows how many of
+   * those words this member had never seen.
+   */
+  const groupLeave = useCallback(async (roomId: string): Promise<boolean> => {
+    const self = currentMe();
+    if (!self || !roomId) return false;
+    setDb(prev => ({
+      ...prev,
+      groups: (prev.groups || []).filter(g => g.id !== roomId),
+      messages: prev.messages.filter(m => m.room !== roomId),
+    }));
+    removeListRow('inbox', undefined, `g${roomId}`);
+    if (!API_ENABLED) return true;
+    try {
+      await api.post(`/api/messages/groups/${roomId}/leave/`, {});
+      void pullBadges();
+      return true;
+    } catch (err) {
+      showToast(errText(err, 'Could not leave the group.'));
+      void readGroup(roomId);
+      void refreshList('inbox', inboxListDef(self.id));
+      return false;
+    }
+  }, [pullBadges, readGroup, showToast]);
+
   const addReport = async (type: 'post' | 'comment' | 'listing' | 'profile', targetId: string, reason: string, note: string) => {
     const self = currentMe();
     if (!self) return;
@@ -2781,7 +3058,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toggleFollow, isFollowing, followState, requestFrom, incomingRequests, acceptRequest, declineRequest, removeFollower, mutualIds, followedIds,
         react, myReaction, reactionCount, reactionMix, reactionPeople, myPostReaction, toggleSave, isSaved, toggleListingSave, isListingSaved,
         sharePost, mayShare, countView, blockUser, unblockUser, isBlocked, blockedIds,
-        notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead, addReport, logAudit,
+        notify, markAllRead, markRead, sendMessage, editMessage, deleteMessage, deleteConversation, markThreadRead,
+        readGroup, createGroup, sendGroupMessage, markGroupRead, groupAdd, groupRemove, groupTransfer, groupLeave,
+        addReport, logAudit,
         requestPromotion, cancelPromotion, activePromo, openPromo, promoLock, suspensionLock, pendingPromo, promoEligible, trackPromo,
         setPromotionStatus, updatePromotion,
         updateLang, login, logout, isAuthenticated,

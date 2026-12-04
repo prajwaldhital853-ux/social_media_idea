@@ -294,6 +294,10 @@ export const NOTIF_ICON: Record<string, JSX.Element> = {
   coins: IC.coin,
   promotion: IC.chart,
   warning: IC.flag,
+  // A room's own bells: the crowd, the door it took away, the seat it handed over.
+  group_added: IC.users,
+  group_removed: IC.logout,
+  group_admin: IC.shield,
   system: IC.shield
 };
 
