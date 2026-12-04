@@ -14,6 +14,7 @@ import {
   clearNotes, loadNotes, loadNotesMore, markAllRead, markRead, pullNotesBadge,
   toggleSound, useNotes, type Note,
 } from '../lib/notifications';
+import { syncPushSound } from '../lib/push';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -151,6 +152,17 @@ export default function NotificationsScreen() {
     router.push('/messages');
   }, [openWeb, router]);
 
+  /**
+   * The chime is the phone's own and the server's too. A card is filed against one of
+   * two channels because Android will not edit the sound of a channel already open, so
+   * the switch has to re-write the answer this phone was filed under. Silent work when
+   * no alert was ever asked for: there is no token to move.
+   */
+  const mute = useCallback(() => {
+    toggleSound();
+    void syncPushSound();
+  }, []);
+
   const listed = tab === 'unread' ? notes.rows.filter(r => !r.read) : notes.rows;
   const shown = listed.slice(0, limit);
   const midnight = dayStart();
@@ -220,7 +232,7 @@ export default function NotificationsScreen() {
           accessibilityRole="switch"
           accessibilityState={{ checked: notes.sound }}
           accessibilityLabel={notes.sound ? t('muteChime') : t('unmuteChime')}
-          onPress={toggleSound}
+          onPress={mute}
           style={[st.act, { backgroundColor: theme.tint }]}
         >
           <Icon name={notes.sound ? 'sound' : 'soundOff'} size={19} color={theme.ink} />

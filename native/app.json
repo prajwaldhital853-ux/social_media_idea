@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "online.exposing",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#101114"
@@ -27,6 +28,14 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#B63740",
+          "defaultChannel": "exposing",
+          "enableRemoteNotifications": true
         }
       ]
     ]

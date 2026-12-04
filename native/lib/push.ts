@@ -1,0 +1,331 @@
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import { API_BASE, api } from './api';
+import { landingOf, landingPath, markRead, SOUND_KEY, type NoteKind } from './notifications';
+
+/**
+ * The phone's own bell: a card the operating system draws when Exposing is closed.
+ *
+ * Three things have to line up before a lock screen shows anything. The member
+ * grants the operating system's permission, the app files the token Expo handed it
+ * under the seat signed in now, and the server holds the Expo address. Only the
+ * first of the three belongs to the phone, so this file asks for it once, at the
+ * switch in Settings, and never from a boot effect that would spend a prompt the
+ * reader did not reach for.
+ *
+ * The words on the card are written by the server (`apps/notifications/mobile.py`),
+ * from the same bell row a browser is shown, which is why the preview switch, the
+ * silent likes and the two buttons need no copy of the rules here. What this file
+ * owns is the part only the phone can decide: which channels exist, what a tap
+ * opens, and where a token goes when the seat ends.
+ *
+ * Expo Go cannot deliver a push at all — a card needs a build with the Firebase and
+ * Apple credentials in it — so every function here answers quietly off a simulator
+ * or a Go session rather than throwing at a phone that was never going to answer.
+ */
+
+/** The token this phone was last given, so signing out can unfile the right one. */
+const TOKEN_KEY = 'exposing.native.push';
+
+/** The member said no to the switch. Without a mark of its own a boot would file the
+    phone again the first time the seat was read, which is a switch that turns itself
+    back on. */
+const REFUSED_KEY = 'exposing.native.push.off';
+
+/** The two channels the server picks between. A channel's sound cannot be changed
+    once the phone has made it, so the chime switch moves the card to the quiet one
+    instead of editing a channel Android would ignore. Both names are in `mobile.py`. */
+const LOUD = 'exposing';
+const QUIET = 'exposing-quiet';
+
+/** The buttons iOS draws under a chat card, declared here and named by the server. */
+const CATEGORY = 'exposing-message';
+
+const BRAND = '#B63740';
+
+/**
+ * A card the app is already showing is still a card: the reader is one tap from the
+ * thread either way, and a bell that went silent because the app happened to be open
+ * would be a bell they cannot trust.
+ */
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    // Android takes its noise off the channel the message named; saying `true` here
+    // is what lets that channel be heard at all. `false` drops the card silently.
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
+/** The card's own body, as the server wrote it. */
+interface CardData {
+  url?: string;
+  kind?: string;
+  target_type?: string;
+  target_id?: string;
+  handle?: string;
+  note?: number;
+  unread?: number;
+}
+
+/** The switch's four answers, in the same words the site's own row uses. */
+export type PushState = 'on' | 'off' | 'blocked' | 'unsupported';
+
+function projectId(): string {
+  const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
+  const eas = (extra.eas ?? {}) as Record<string, unknown>;
+  return typeof eas.projectId === 'string' ? eas.projectId : '';
+}
+
+async function soundWanted(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(SOUND_KEY)) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export async function pushToken(): Promise<string> {
+  try {
+    return (await AsyncStorage.getItem(TOKEN_KEY)) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Whether the reader has already said yes at the operating system's own door. */
+async function permitted(): Promise<boolean> {
+  try {
+    const row = await Notifications.getPermissionsAsync();
+    return row.granted === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Make the two channels and the card's buttons. Android keeps these forever, so
+ * this is cheap to call again and is what the chime switch re-runs.
+ */
+async function prepare(): Promise<void> {
+  if (Platform.OS === 'android') {
+    const on = await soundWanted();
+    const pattern = on ? [0, 120, 80, 120] : [0];
+    await Promise.all([
+      Notifications.setNotificationChannelAsync(LOUD, {
+        name: 'Exposing',
+        description: 'Messages, follows and everything waiting in your bell.',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: pattern,
+        enableVibrate: on,
+        lightColor: BRAND,
+        sound: 'default',
+      }),
+      Notifications.setNotificationChannelAsync(QUIET, {
+        name: 'Exposing, silent',
+        description: 'The same cards, without a sound or a buzz.',
+        importance: Notifications.AndroidImportance.DEFAULT,
+        vibrationPattern: [0],
+        enableVibrate: false,
+        sound: null,
+      }),
+    ]);
+    return;
+  }
+  await Notifications.setNotificationCategoryAsync(CATEGORY, [
+    // Both buttons are the card's own two taps. `Reply` opens the thread rather than
+    // a box typed into the lock screen: the words a reply needs are on the page, and
+    // a half-written sentence sent from a notification cannot be taken back.
+    { identifier: 'reply', buttonTitle: 'Reply' },
+    { identifier: 'read', buttonTitle: 'Mark as read' },
+  ]);
+}
+
+async function mint(): Promise<string> {
+  const id = projectId();
+  const receipt = await Notifications.getExpoPushTokenAsync(id ? { projectId: id } : undefined);
+  const token = String(receipt?.data || '');
+  return token.startsWith('ExponentPushToken[') ? token : '';
+}
+
+async function file(token: string): Promise<boolean> {
+  try {
+    await api.post('/api/notifications/push/device/subscribe/', {
+      token,
+      platform: Platform.OS === 'android' ? 'android' : 'ios',
+      sound: await soundWanted(),
+    });
+    await AsyncStorage.setItem(TOKEN_KEY, token);
+    return true;
+  } catch {
+    // A seat that could not be written is a seat that will be asked again the next
+    // time the switch is touched, rather than a switch that lights over nothing.
+    return false;
+  }
+}
+
+async function refused(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(REFUSED_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * File this phone under the seat signed in now, without asking anybody anything.
+ *
+ * Run at sign-in and at boot: a member who granted the permission once should not
+ * be asked twice, and a phone that changed hands inside the account switcher needs
+ * its token moved to whoever is reading it. A member who turned the switch off is
+ * left off — a boot that filed the phone again would be a switch that flips itself.
+ */
+export async function registerPush(): Promise<void> {
+  if (!Device.isDevice || (await refused()) || !(await permitted())) return;
+  try {
+    await prepare();
+    const token = await mint();
+    if (token) await file(token);
+  } catch { /* the bell keeps working inside the app without a filed phone */ }
+}
+
+/**
+ * The switch in Settings, turned on. One tap spends the operating system's prompt,
+ * and only a phone that answered yes is filed.
+ */
+export async function enablePush(): Promise<PushState> {
+  if (!Device.isDevice) return 'unsupported';
+  try {
+    const ask = await Notifications.requestPermissionsAsync();
+    if (ask.granted !== true) return 'blocked';
+    try {
+      await AsyncStorage.removeItem(REFUSED_KEY);
+    } catch { /* a mark that would not clear is a mark that was never there */ }
+    await prepare();
+    const token = await mint();
+    if (!token) return 'off';
+    return (await file(token)) ? 'on' : 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+/**
+ * The switch, turned off: this phone stops being woken, and stays off until the
+ * switch is turned on again.
+ */
+export async function disablePush(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(REFUSED_KEY, '1');
+  } catch { /* a mark that would not keep is re-asked at the next boot */ }
+  await forgetPush();
+}
+
+/**
+ * Unfile this phone. The operating system's permission stays granted — no app can
+ * take it back, which is why the switch reads off the server's answer and not off
+ * the permission, and why a card stops arriving the moment this write lands.
+ */
+export async function forgetPush(): Promise<void> {
+  const token = await pushToken();
+  if (!token) return;
+  try {
+    await api.post('/api/notifications/push/device/unsubscribe/', { token });
+  } catch { /* the seat is ending anyway; the token is worthless to a stranger */ }
+  try {
+    await AsyncStorage.removeItem(TOKEN_KEY);
+  } catch { /* nothing kept is the same as forgotten */ }
+}
+
+/**
+ * The chime switch moved, so the phone and the server have to agree on which
+ * channel the next card names. Android cannot edit a live channel's sound, which is
+ * the whole reason there are two of them.
+ */
+export async function syncPushSound(): Promise<void> {
+  await prepare();
+  const token = await pushToken();
+  if (token) await file(token);
+}
+
+/** Where a card's tap lands, in this app's own routes. */
+function landingOfCard(data: CardData): string {
+  const kind = (data.kind || 'system') as NoteKind;
+  // A warning is the notice itself, and the page that quotes it is one this app
+  // does not carry, exactly as in `mapNote`.
+  if (kind === 'warning') return '';
+  const to = landingOf(kind, data.target_type || '', String(data.target_id || ''), data.handle || '');
+  return landingPath(to);
+}
+
+/**
+ * One tap on a card, from wherever the phone was. `open` is the router of the page
+ * that hosts this, and `web` is the site's own door for the notice a warning is.
+ */
+export function watchTaps(handlers: {
+  open: (path: string) => void;
+  web: (path: string) => void;
+}): () => void {
+  let seen = '';
+  const take = (res: Notifications.NotificationResponse) => {
+    const data = (res.notification.request.content.data || {}) as CardData;
+    const id = `${res.notification.request.identifier}:${data.note ?? ''}`;
+    // The cold-start read and the live listener can hand the same tap over twice,
+    // and a thread pushed onto itself reads as a screen that will not go back.
+    if (seen === id) return;
+    seen = id;
+    if (res.actionIdentifier === 'read' && data.note) {
+      void markRead(Number(data.note));
+      return;
+    }
+    const path = landingOfCard(data);
+    if (path) {
+      handlers.open(path);
+      return;
+    }
+    if (data.url) handlers.web(`${API_BASE}${data.url}`);
+  };
+  const sub = Notifications.addNotificationResponseReceivedListener(take);
+  void Notifications.getLastNotificationResponseAsync().then(res => {
+    if (res) take(res);
+  }).catch(() => { /* a launch that never carried a card is the normal case */ });
+  return () => sub.remove();
+}
+
+/**
+ * What the switch reads, off the server's answer rather than off the phone's. The
+ * site asks the same question for a browser for the same reason: a token this phone
+ * still holds may have been moved to whoever signed in on it last, and a switch that
+ * only asked the phone would stay lit over an address somebody else is waking.
+ */
+export async function readPush(): Promise<PushState> {
+  if (!Device.isDevice) return 'unsupported';
+  if (await refused()) return 'off';
+  if (!(await permitted())) return 'blocked';
+  const token = await pushToken();
+  if (!token) return 'off';
+  try {
+    const row = await api.get<{ filed?: boolean; enabled?: boolean }>(
+      '/api/notifications/push/device/config/', { token },
+    );
+    // A server that has turned the doors off has no use for a permission prompt.
+    if (row?.enabled === false) return 'unsupported';
+    return row?.filed === true ? 'on' : 'off';
+  } catch {
+    // A read that never happened is a switch at off: the member can always reach the
+    // card again by turning it on, and nothing was lost by the silence.
+    return 'off';
+  }
+}
+
+/** The icon's number, kept in step with what the bar paints. */
+export async function syncBadge(count: number): Promise<void> {
+  try {
+    await Notifications.setBadgeCountAsync(Math.max(0, Math.min(99, count || 0)));
+  } catch { /* a badge the phone refused is not worth a retry */ }
+}

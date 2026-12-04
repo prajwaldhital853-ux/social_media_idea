@@ -30,7 +30,7 @@ const KINDS: Record<string, NoteKind> = {
 };
 
 /** The site's own localStorage name, so a preference reads the same in both places. */
-const SOUND_KEY = 'exposing-sound';
+export const SOUND_KEY = 'exposing-sound';
 
 export interface Note {
   id: number;
@@ -94,8 +94,10 @@ export function useNotes(): Snapshot {
   );
 }
 
-/** The site's `hrefOf`, in the routes this app actually has. */
-function landingOf(kind: NoteKind, target: string, targetId: string, handle: string): Landing | undefined {
+/** The site's `hrefOf`, in the routes this app actually has. A push card names the
+    same four fields a bell row does, so the tap lands on the page a tap in the list
+    would have opened. */
+export function landingOf(kind: NoteKind, target: string, targetId: string, handle: string): Landing | undefined {
   // A message bell names its sender as target_type='user', so it is read first:
   // the row has to land in the thread, not on the sender's profile.
   if (kind === 'message') return handle ? { app: 'thread', handle } : { app: 'inbox' };

@@ -15,6 +15,7 @@ import { API_BASE, ApiError, api } from '../lib/api';
 import { mapPerson, type Person } from '../lib/feed';
 import { clearGraph, clearSaves } from '../lib/graph';
 import { clearWallet } from '../lib/wallet';
+import { disablePush, enablePush, readPush, type PushState } from '../lib/push';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -24,10 +25,11 @@ import useAppWake from '../lib/useAppWake';
  * written second, which is what the web page does, so the row answers the tap at
  * once and only slides back when the server refuses it.
  *
- * Two rows the site has are missing here on purpose, because the phone has nothing
- * behind them: web push is a browser permission this app cannot hold, and the
- * comment chime is a sound the app does not play. Either would be a switch that
- * lights up and does nothing.
+ * Two rows the site has are handled differently here, because the phone is not a
+ * browser. The site's web push row wakes a tab, and this app has no tab to wake, so
+ * the row under it wakes the phone instead: one switch, and the card arrives with the
+ * bell row's own words. The comment chime is the buzz a new bell arrives with, and it
+ * lives on the bell page, where a reader hears it the moment it is turned on.
  */
 
 /** The six switches this page is allowed to move, and the field each one writes. */
@@ -86,6 +88,8 @@ export default function SettingsScreen() {
   const [deleting, setDeleting] = useState(false);
   const [blocked, setBlocked] = useState<Person[] | null>(null);
   const [asks, setAsks] = useState(0);
+  const [alerts, setAlerts] = useState<PushState>('off');
+  const [alertBusy, setAlertBusy] = useState(false);
   const gen = useRef(0);
   const pulledAt = useRef(0);
 
@@ -125,6 +129,45 @@ export default function SettingsScreen() {
   useFocusEffect(useCallback(() => { pull(); }, [pull]));
   const woke = useAppWake();
   useEffect(() => { if (woke) pull(true); }, [woke, pull]);
+
+  /**
+   * The phone's answer lives outside this app: the member can block Exposing in the
+   * phone's own settings, and the row would be a lie if it remembered the last tap.
+   * A wake is the moment that changes, so the read rides on it.
+   */
+  useEffect(() => {
+    if (!me) {
+      setAlerts('off');
+      return undefined;
+    }
+    let live = true;
+    void readPush().then(row => { if (live) setAlerts(row); });
+    return () => { live = false; };
+  }, [me?.id, woke]);
+
+  /**
+   * The switch's own write. This is the only place the app spends the operating
+   * system's prompt, so a phone that has already said no is never asked again from a
+   * boot; and turning it off cannot take the permission back, which is why the write
+   * is what stops the cards rather than the permission being revoked.
+   */
+  const setAlertsOn = async (on: boolean) => {
+    if (!me || alertBusy) return;
+    setAlertBusy(true);
+    try {
+      if (!on) {
+        await disablePush();
+        setAlerts('off');
+        showToast(t('pushOffOk'));
+        return;
+      }
+      const out = await enablePush();
+      setAlerts(out);
+      showToast(out === 'on' ? t('pushOnOk') : out === 'blocked' ? t('pushBlocked') : t('pushUnavailable'));
+    } finally {
+      setAlertBusy(false);
+    }
+  };
 
   const setFlag = async (key: FlagKey, on: boolean) => {
     if (!me) return;
@@ -288,6 +331,19 @@ export default function SettingsScreen() {
                 onPress={() => void setFlag('notifyMessagePreview', !flag('notifyMessagePreview'))}
               />
             </Row>
+            <Row
+              title={t('pushAlerts')}
+              sub={alerts === 'blocked' ? t('pushBlockedSub')
+                : alerts === 'unsupported' ? t('pushUnavailable')
+                  : t('pushAlertsSub')}
+            >
+              <Toggle
+                on={alerts === 'on'}
+                label={t('pushAlerts')}
+                disabled={alerts === 'unsupported' || alertBusy}
+                onPress={() => void setAlertsOn(alerts !== 'on')}
+              />
+            </Row>
             {/* The legal list is one child of the card: the site's own gap sits above
                 the block, and the rows inside it stay flush. */}
             <View>
@@ -404,7 +460,12 @@ function Row({ title, sub, children, end }: { title: string; sub?: string; child
 }
 
 /** The site's `.switch`: a 46x26 track, a 20px knob that travels 20px in 200ms. */
-function Toggle({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
+function Toggle({ on, label, onPress, disabled }: {
+  on: boolean;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   const { theme } = useApp();
   const knob = useRef(new Animated.Value(on ? 1 : 0)).current;
 
@@ -421,9 +482,9 @@ function Toggle({ on, label, onPress }: { on: boolean; label: string; onPress: (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
-      onPress={onPress}
-      style={[st.switch, { backgroundColor: on ? theme.brand : theme.line }]}
+      accessibilityState={{ checked: on, disabled: disabled === true }}
+      onPress={disabled ? undefined : onPress}
+      style={[st.switch, { backgroundColor: on ? theme.brand : theme.line }, disabled ? st.switchBusy : null]}
     >
       <Animated.View
         style={[st.knob, { transform: [{ translateX: knob.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }]}
@@ -749,6 +810,9 @@ const st = StyleSheet.create({
 
   // .switch / .switch-knob
   switch: { width: 46, height: 26, borderRadius: 13, justifyContent: 'center', flexShrink: 0 },
+  // A switch the phone cannot move stays on the page and goes grey, the way a closed
+  // door is greyed rather than taken off the rail.
+  switchBusy: { opacity: 0.55 },
   knob: {
     position: 'absolute', left: 3, top: 3, width: 20, height: 20, borderRadius: 10,
     backgroundColor: '#FFFFFF',

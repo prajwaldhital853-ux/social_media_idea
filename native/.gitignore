@@ -7,3 +7,7 @@ ios/
 *.log
 .env
 .env.*
+# What Expo reads to reach FCM and APNs. Both are the account, not the app.
+google-services.json
+GoogleService-Info.plist
+*.p8
