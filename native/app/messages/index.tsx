@@ -14,8 +14,8 @@ import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { ON_BRAND } from '../../lib/chat';
 import {
-  groupHide, hideConversation, loadFeatureLock, loadInbox, loadInboxMore, pullBadge,
-  showToast, startChat, useChatStore,
+  groupHide, hideConversation, loadFeatureLock, loadInbox, loadInboxMore, noticeArrived,
+  openNoticeStream, pullBadge, showToast, startChat, useChatStore,
 } from '../../lib/chatStore';
 import type { InboxRow } from '../../lib/chatStore';
 
@@ -77,6 +77,15 @@ export default function MessagesInbox() {
   useEffect(() => {
     if (!meId) return;
     void pullBadge();
+  }, [meId]);
+
+  // The column's own live line, held for exactly as long as the reader is standing at
+  // it. A bell that lands here asks for the list again on the spot, which is what makes
+  // a thread move to the head as fast as the chat already showed it, rather than on the
+  // badge's next beat. The beat stays as the fallback for a hop that will not stream.
+  useEffect(() => {
+    if (!meId) return undefined;
+    return openNoticeStream({ bell: noticeArrived });
   }, [meId]);
 
   const { rows, paging } = store.inbox;

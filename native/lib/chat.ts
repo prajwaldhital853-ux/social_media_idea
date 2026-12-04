@@ -446,6 +446,8 @@ export interface ChatDoors {
   /** End the room for everybody. The admin's door; the server refuses the rest. */
   groupDelete(id: string): Promise<unknown>;
   roomStream(id: string): { url: string; headers: Record<string, string> } | null;
+  /** This seat's own bell line: every notification addressed to the member. */
+  noticeStream(): { url: string; headers: Record<string, string> } | null;
 }
 
 /** One page of the room's own answers, cut to the two keys every write door speaks in. */
@@ -673,6 +675,14 @@ export const chat: ChatDoors = {
     if (!headers.Authorization) return null;
     return {
       url: `${API_BASE}/api/messages/groups/${id}/stream/`,
+      headers,
+    };
+  },
+  noticeStream() {
+    const headers = streamHeaders();
+    if (!headers.Authorization) return null;
+    return {
+      url: `${API_BASE}/api/notifications/stream/`,
       headers,
     };
   },

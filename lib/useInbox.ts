@@ -2,7 +2,7 @@
 
 import { useMemo, useRef } from 'react';
 import { useApp } from './AppContext';
-import { inboxListDef, useList } from './lists';
+import { inboxListDef, rangAtTs, useList } from './lists';
 import { Conversation, Group, Message, User } from './types';
 
 /** The row shape lives with the rest of the domain, and the screens read it from here. */
@@ -135,9 +135,15 @@ export function useInbox(enabled = true): {
         // always lands a message first, the bell, adds the row before that pull
         // finishes. So a row with no moment yet is a thread that just appeared:
         // it takes the head, which is exactly what a new message is.
+        //
+        // A bell is a moment of its own. The word that arrived a second ago is
+        // already in the tray while the column's re-read is still on the wire, and
+        // a thread whose last known message is from yesterday would otherwise sit
+        // under the pile until that read answers.
         .sort((a, b) => {
           if (!!a.last !== !!b.last) return a.last ? 1 : -1;
-          return (b.last?.ts ?? 0) - (a.last?.ts ?? 0)
+          const spoke = (c: Conversation) => Math.max(c.last?.ts ?? 0, rangAtTs(c.key));
+          return spoke(b) - spoke(a)
             || (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0);
         });
       const fresh = inbox.loaded

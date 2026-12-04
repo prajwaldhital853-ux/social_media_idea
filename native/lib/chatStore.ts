@@ -369,10 +369,19 @@ function foldInbox(prev: InboxRow[], page: InboxCard[]): InboxRow[] {
   return [...byKey.values()];
 }
 
+/** A refresh asked for while a read is running, kept so the answer is not swallowed. */
+let inboxAgain = false;
+
 export async function loadInbox(meId: string, opts?: { refresh?: boolean }): Promise<void> {
   if (!meId) return;
   const paging = snapshot.inbox.paging;
-  if (paging.loading) return;
+  if (paging.loading) {
+    // The bell that lands during a pull is the next thing this column has to answer,
+    // not a question to throw away: dropping it left the head of the list sitting on
+    // yesterday until the badge's next beat came round.
+    if (opts?.refresh) inboxAgain = true;
+    return;
+  }
   if (paging.loaded && !opts?.refresh) return;
   setInbox({ paging: { ...paging, loading: true, error: '' } });
   try {
@@ -402,6 +411,11 @@ export async function loadInbox(meId: string, opts?: { refresh?: boolean }): Pro
     setInbox({
       paging: { ...snapshot.inbox.paging, loading: false, error: errText(err, 'Could not load this list.') },
     });
+  } finally {
+    if (inboxAgain) {
+      inboxAgain = false;
+      void loadInbox(meId, { refresh: true });
+    }
   }
 }
 
@@ -1167,11 +1181,11 @@ export interface RoomWire {
 }
 
 /** A stream that has not said anything in this long is a line the hop dropped. */
-const ROOM_WIRE_QUIET_MS = 45000;
-const ROOM_WIRE_RETRY_MS = 5000;
+const WIRE_QUIET_MS = 45000;
+const WIRE_RETRY_MS = 5000;
 
 /**
- * The room's own live line.
+ * One long request wearing an EventSource's clothes.
  *
  * React Native ships no EventSource, and the backend reads a stream's seat out of the
  * `exposing_access` cookie rather than the header every other call carries, so the door
@@ -1179,15 +1193,16 @@ const ROOM_WIRE_RETRY_MS = 5000;
  * cut into frames. Nothing else about it differs from the browser's wire.
  *
  * A phone is not a browser, though: a proxy that buffers the body, or a build that will
- * not let the cookie through, is a line that never speaks. That is why `live` is said out
- * loud in both directions — the screen that owns the room keeps a five second poll ready
- * and runs it whenever this reports the wire down. A room never falls back to the pair's
- * socket: that door is addressed by two names and cannot carry a crowd.
+ * not let the cookie through, is a line that never speaks. That is why `onLive` is said
+ * out loud in both directions, and why a screen that cannot wait can keep a poll ready.
  */
-export function openRoomStream(roomId: string, wire: RoomWire): () => void {
-  const door = chat.roomStream(roomId);
+function openEventStream(
+  door: { url: string; headers: Record<string, string> } | null,
+  onEvent: (name: string, row: Record<string, unknown>) => void,
+  onLive: (on: boolean) => void,
+): () => void {
   if (!door) {
-    wire.live(false);
+    onLive(false);
     return () => {};
   }
   // Read off the guarded copy rather than off `door`, which a hoisted `open` below is
@@ -1203,7 +1218,7 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
 
   const arm = () => {
     if (quiet) clearTimeout(quiet);
-    quiet = setTimeout(() => drop(), ROOM_WIRE_QUIET_MS);
+    quiet = setTimeout(() => drop(), WIRE_QUIET_MS);
   };
 
   const cut = () => {
@@ -1230,9 +1245,7 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
       if (!data) continue;
       let row: Record<string, unknown> = {};
       try { row = JSON.parse(data) as Record<string, unknown>; } catch { continue; }
-      if (name === 'chat') wire.message(row.message);
-      else if (name === 'reaction') wire.reaction(row);
-      else if (name === 'typing') wire.typing(row as { by?: string; id?: string | number });
+      onEvent(name, row);
     }
     cutting = false;
   };
@@ -1246,9 +1259,9 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
       try { dead.abort(); } catch { /* already gone */ }
     }
     if (quiet) { clearTimeout(quiet); quiet = null; }
-    wire.live(false);
+    onLive(false);
     if (stopped) return;
-    again = setTimeout(open, ROOM_WIRE_RETRY_MS);
+    again = setTimeout(open, WIRE_RETRY_MS);
   };
 
   function open() {
@@ -1281,6 +1294,54 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
     const live = xhr;
     xhr = null;
     if (live) { try { live.abort(); } catch { /* already gone */ } }
-    wire.live(false);
+    onLive(false);
   };
+}
+
+/**
+ * The room's own live line. A room never falls back to the pair's socket: that door
+ * is addressed by two names and cannot carry a crowd.
+ */
+export function openRoomStream(roomId: string, wire: RoomWire): () => void {
+  return openEventStream(chat.roomStream(roomId), (name, row) => {
+    if (name === 'chat') wire.message(row.message);
+    else if (name === 'reaction') wire.reaction(row);
+    else if (name === 'typing') wire.typing(row as { by?: string; id?: string | number });
+  }, on => wire.live(on));
+}
+
+/** What the seat's bell line carries: a notification row addressed to this member. */
+export interface NoticeWire {
+  bell(row: Record<string, unknown>): void;
+}
+
+/**
+ * The inbox's live line, and the reason the message page keeps up with the chat.
+ *
+ * The badge's fifteen second beat is this line's fallback rather than its plan: a
+ * column that only moves on a beat is a column where a message arrives up to a full
+ * beat after the thread already showed it, which is what the reader calls late. Every
+ * frame the browser's EventSource reads at the same door lands here.
+ */
+export function openNoticeStream(wire: NoticeWire): () => void {
+  return openEventStream(chat.noticeStream(), (name, row) => {
+    if (name === 'notification') wire.bell(row);
+  }, () => undefined);
+}
+
+/**
+ * A bell the phone heard before its next beat. The row is not built out of the frame
+ * here — the column's own read answers the preview, the unread count and the order —
+ * but the read is asked for now, which is the whole difference between the message
+ * page moving with the chat and moving a beat after it.
+ */
+export function noticeArrived(row: Record<string, unknown>): void {
+  const owner = snapshot.owner;
+  if (!owner || Number(row.recipient) !== Number(owner)) return;
+  const kind = String(row.kind || '');
+  void pullBadge();
+  if (kind === 'message' || kind === 'group_added' || kind === 'group_removed'
+    || kind === 'group_admin' || kind === 'group_deleted') {
+    void loadInbox(owner, { refresh: true });
+  }
 }

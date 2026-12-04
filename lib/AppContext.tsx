@@ -14,7 +14,7 @@ import {
   idOf, at, mapComment, mapFollow, mapGroup, mapMe, mapMessage, mapNotices, mapNotification, mapPerson, mapPost, mapPromotion,
   mapReport, mapSettings, mediaPayload, profilePatch, reactionsOfPost, toPostPayload, toProfilePayload,
 } from './dto';
-import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, groupInfoFragment, inboxFragment, inboxListDef, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
+import { bindListCache, coinRequestsFragment, dropListRow, forgetLists, groupInfoFragment, inboxFragment, inboxListDef, liftListRow, listingsFragment, notificationsFragment, promotionsFragment, postsFragment, pushListRow, refreshHeldLists, refreshList, refreshPullers, removeListRow, walletFragment } from './lists';
 import { playChime } from './chime';
 import { emitLive, onLive } from './live';
 import { autoPush, disablePush, pushSupported } from './push';
@@ -713,8 +713,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // did not exist when that column was last read. A word said in a room is
         // the room's row moving, not the speaker's: their private thread did not
         // change, and pushing it would open a chat nobody wrote in.
-        pushListRow('inbox', undefined,
-          row.target_type === 'group' ? `g${idOf(row.target_id)}` : idOf(row.actor));
+        //
+        // The bell's own moment goes with the row, so the thread is at the head
+        // the instant it is announced rather than when the re-read below answers.
+        liftListRow('inbox', undefined,
+          row.target_type === 'group' ? `g${idOf(row.target_id)}` : idOf(row.actor), mapped.ts);
         // Not gated on the route any more: the top-bar popover reads the same
         // list, so a thread that only refreshes while the reader is standing in
         // /messages never reaches anyone who is not already there.

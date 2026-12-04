@@ -1226,13 +1226,12 @@ export default function ChatThread({
                 if (replyTo) { e.preventDefault(); setReplyTo(null); }
                 return;
               }
-              if (e.key !== 'Enter' || e.altKey || e.nativeEvent.isComposing) return;
-              if (e.shiftKey) return;
-              // Shift is the desktop habit and Ctrl/Cmd is the one the comment box
-              // already teaches. A phone's keyboard has neither within reach while it
-              // writes, so there the plain return key keeps the line break this field
-              // was widened for and the arrow button does the sending.
-              if (!e.ctrlKey && !e.metaKey && window.matchMedia('(pointer: coarse)').matches) return;
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              // The return key writes a line, on every screen, and only Ctrl/Cmd plus it
+              // sends. A message that wants two lines out of itself should not depend on
+              // where the keyboard came from: a phone has no shift within reach while it
+              // writes, and the arrow beside the field was always the door that sends.
+              if (!e.ctrlKey && !e.metaKey) return;
               e.preventDefault();
               e.currentTarget.form?.requestSubmit();
             }}

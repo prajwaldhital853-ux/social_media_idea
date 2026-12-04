@@ -775,13 +775,12 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
               maxLength={WORD_CHARS}
               autoCapitalize="sentences"
               autoCorrect
-              // The return key sends here. The site leaves that key as a line break on a
-              // touch screen and puts the sending in its arrow button; on the phone the
-              // key is the one already under the thumb at the end of a sentence, so it
-              // answers for the send and the arrow beside it does the same.
-              submitBehavior="submit"
-              returnKeyType="send"
-              onSubmitEditing={() => void submit()}
+              // The return key writes a line, the same way the site's field does now. A
+              // sentence that wants a second line under it is written with the key that
+              // is already under the thumb, and the arrow beside the field is the door
+              // that sends.
+              submitBehavior="newline"
+              blurOnSubmit={false}
               style={[styles.input, { color: theme.ink, backgroundColor: theme.surface }]}
             />
             {!chatOff && (
