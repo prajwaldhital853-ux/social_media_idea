@@ -277,6 +277,8 @@ export default function ReelsScreen() {
   const want = useRef<string>(typeof params.reel === 'string' ? params.reel : '');
   const countedKey = useRef<string | null>(null);
   const signatureRef = useRef('');
+  /** The keys the shelf held before its last change, so a page laid under the reader is told apart from a re-read that moved them. */
+  const keysRef = useRef<string[]>([]);
   const gen = useRef(0);
   const busy = useRef(false);
   const pulledAt = useRef(0);
@@ -422,25 +424,40 @@ export default function ReelsScreen() {
       return;
     }
     signatureRef.current = signature;
-    let target = viewedKey.current ? slides.findIndex(s => s.key === viewedKey.current) : -1;
-    // A tap on the tab outranks the place the reader had reached: the head of the new
-    // reading is the place they asked for.
-    if (toTop.current) {
-      toTop.current = false;
-      target = -1;
-    }
+    const before = keysRef.current;
+    const keys = slides.map(s => s.key);
+    keysRef.current = keys;
+    const appended = before.length > 0
+      && keys.length >= before.length
+      && before.every((key, i) => keys[i] === key);
+
     // A clip named on the way in is the page to open on. If the first page does not
     // hold it, the shelf keeps reading until it does or the pages run out.
+    let named = -1;
     if (want.current) {
       const at = slides.findIndex(s => s.key === want.current);
       if (at >= 0) {
-        target = at;
+        named = at;
         want.current = '';
       } else if (doneRef.current) {
         want.current = '';
       } else {
         void more();
       }
+    }
+
+    // A page laid under the reader moves nothing: the clip under their thumb is still
+    // the clip under their thumb. Re-anchoring here would also take the swipe they are
+    // in the middle of back to where it started, which is the stall before the next
+    // reel rather than the next reel.
+    if (appended && named < 0) return;
+
+    let target = named >= 0 ? named : (viewedKey.current ? slides.findIndex(s => s.key === viewedKey.current) : -1);
+    // A tap on the tab outranks the place the reader had reached: the head of the new
+    // reading is the place they asked for.
+    if (toTop.current) {
+      toTop.current = false;
+      if (named < 0) target = -1;
     }
     target = Math.max(0, target);
     indexRef.current = target;
@@ -601,7 +618,14 @@ export default function ReelsScreen() {
           rate={rate}
           onSurfaceTap={() => setMenuFor(null)}
           onLongPress={() => setMenuFor(menuFor === item.key ? null : item.key)}
-          onBuffering={waiting => setReady(prev => (prev[item.key] === !waiting ? prev : { ...prev, [item.key]: !waiting }))}
+          onBuffering={waiting => {
+            // The skeleton stands in for a clip that has not decoded yet, so it is
+            // lifted the first time the picture is there and never put back: a player
+            // that blinks while it tops up its buffer would read as a stall between
+            // two reels rather than as the clip it is showing.
+            if (waiting) return;
+            setReady(prev => (prev[item.key] === true ? prev : { ...prev, [item.key]: true }));
+          }}
         />
         {ready[item.key] !== true && <ReelLoading />}
 

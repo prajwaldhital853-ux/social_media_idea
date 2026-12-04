@@ -52,6 +52,15 @@ export default function ReelPlayer({
   const player = useVideoPlayer(src, p => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
+    // The clip under the thumb has to start the moment it is asked to. Left at their
+    // defaults the players hold a new clip back until it holds seconds of picture, which
+    // is the pause between one reel and the next, and a phone keeps filling a paused
+    // neighbour's buffer so the swipe after it has nothing left to wait for.
+    p.bufferOptions = {
+      preferredForwardBufferDuration: 30,
+      minBufferForPlayback: 0.5,
+      waitsToMinimizeStalling: false,
+    };
   });
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
