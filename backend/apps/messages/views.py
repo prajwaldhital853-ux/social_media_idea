@@ -533,7 +533,12 @@ def _invited(request, raw):
     ids = [int(token) for token in tokens if token.isdigit()]
     handles = [token for token in tokens if not token.isdigit()]
     found = {}
-    base = User.objects.filter(is_active=True, is_suspended=False)
+    # `is_suspended` is a property, not a column, so the standing ban has to be read
+    # off the stamp that drives it — a live suspension is one whose clock has not run.
+    now = timezone.now()
+    base = User.objects.filter(is_active=True).exclude(
+        Q(suspended_until__isnull=False) & Q(suspended_until__gt=now),
+    )
     if ids:
         found.update({user.pk: user for user in base.filter(pk__in=ids).select_related('profile')})
     if handles:
