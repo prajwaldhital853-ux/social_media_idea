@@ -6668,6 +6668,27 @@ textarea {
 }
 .group-go:hover:not(:disabled) { background: var(--brand-d); }
 .group-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
+/* The sheet is its own column, and the bar is the last row of it. A list capped in
+   `vh` is measured against a viewport that iOS refuses to shrink for the keyboard, so
+   the sheet outgrew the band above the keys and its own Next button — the one thing a
+   reader still has to press — sat under them. Here the list gives way instead. */
+.group-modal {
+  display: flex; flex-direction: column; overflow: hidden;
+  max-height: calc(var(--visible-height, 100dvh) - 24px);
+}
+.group-modal .people-list { flex: 1 1 auto; min-height: 96px; max-height: none; }
+.group-modal .modal-header { flex-shrink: 0; }
+.group-modal .people-search, .group-modal .group-hint, .group-modal .group-pp { flex-shrink: 0; }
+/* One scrolling line of chips, not a wrapping block. A bar that grew by two lines when
+   a fourth face was picked moved the button it carries, and a button that moves under a
+   thumb is a button that gets pressed twice. */
+.group-modal .group-bar { flex-shrink: 0; margin-top: 0; }
+.group-modal .group-chosen {
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: 34px;
+  scrollbar-width: none;
+}
+.group-modal .group-chosen::-webkit-scrollbar { display: none; }
+.group-modal .group-chip { flex-shrink: 0; }
 .group-member-row { cursor: default; display: flex; align-items: center; gap: 8px; }
 .group-member-row .people-meta { flex: 1; }
 @media (max-width: 520px) {
@@ -6716,6 +6737,31 @@ textarea {
 .group-pp-clear {
   border: 0; background: none; padding: 6px 2px; cursor: pointer; flex-shrink: 0;
   font-size: 12.5px; font-weight: 700; color: var(--brand);
+}
+
+/* A room's crowd named out loud: who is at a screen, who read the line, who did not.
+   Two sections sit in one sheet because the second half of the answer is the list of
+   people who are not in the first, and showing only one side leaves a count hanging. */
+.room-people-sheet { max-width: 420px; }
+.room-people-list { overflow-y: auto; padding: 4px 0 8px; }
+.room-people-section + .room-people-section { margin-top: 4px; }
+.room-people-head {
+  display: flex; align-items: center; gap: 6px; margin: 8px 16px 4px;
+  font-size: 11.5px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase;
+  color: var(--muted);
+}
+.room-people-head small { font-weight: 700; font-size: 11px; }
+.room-people-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  border-radius: 12px; color: inherit; text-decoration: none;
+}
+.room-people-row:hover { background: var(--tint); }
+.room-people-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.room-people-meta b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-people-meta small { font-size: 12px; color: var(--muted); }
+.room-people-dot {
+  margin-inline-start: auto; flex-shrink: 0; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--green);
 }
 
 /* The room's own page: who runs it and who is inside, with the admin's doors under
@@ -7526,10 +7572,25 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .chat-header { flex-shrink: 0; position: static; animation: none; }
 .chat-header-id {
   display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
-  border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--ink);
-  cursor: pointer; text-align: left; border-radius: 10px;
+  padding: 2px 4px; font: inherit; color: var(--ink); text-align: left;
 }
-.chat-header-id:hover { background: var(--tint); }
+/* Two doors on one line: the name opens the room's page, the line under it opens the
+   faces. They are separate because a button cannot sit inside a button, and one of
+   them would otherwise have to give up its tap to the other. */
+.chat-header-name {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+  border: 0; background: none; padding: 2px 4px; margin-left: -4px;
+  font: inherit; font-size: 15px; color: inherit; cursor: pointer; text-align: left;
+  border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-header-name:hover { background: var(--tint); }
+.chat-header-count {
+  display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
+  border: 0; background: none; padding: 2px 8px 2px 4px; margin-left: -4px;
+  font: inherit; font-size: 12px; color: var(--muted); cursor: pointer;
+  border-radius: 9999px; white-space: nowrap;
+}
+.chat-header-count:hover { background: var(--tint); color: var(--ink); }
 .chat-header-copy { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .chat-header-copy b { font-size: 15px; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-header-copy span { font-size: 12px; color: var(--muted); }
@@ -7617,6 +7678,14 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 /* Read turns the double tick red — bright enough to survive the brand bubble. */
 .chat-receipt.read { color: #ff9aa2; }
 .inbox-row-preview .chat-receipt.read { color: #e0454f; }
+/* In a room the tick is a door, not a mark: it opens the crowd split into who has
+   passed this line and who has not. It keeps the tick's own face and only borrows a
+   pointer, so the line does not grow a box around a symbol that already reads. */
+.chat-receipt.who {
+  border: 0; background: none; padding: 0 2px; margin: 0; font: inherit;
+  font-size: 11px; letter-spacing: -2px; cursor: pointer; border-radius: 6px;
+}
+.chat-receipt.who:hover { background: rgba(255, 255, 255, .2); }
 .chat-intro {
   margin: auto; display: flex; flex-direction: column; align-items: center; gap: 7px;
   padding: 40px 20px; text-align: center;
@@ -7750,6 +7819,9 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
    somebody else's reaction opens the list, since one's own is already known. */
 .chat-reaction.who { cursor: pointer; }
 .chat-reaction.who:hover { border-color: var(--brand-ring); color: var(--ink); }
+/* The folded rest of a crowded row: no emoji of its own, only the number of the
+   ones that did not fit, and the same sheet the first chip opens. */
+.chat-reaction.more { padding: 2px 8px; justify-content: center; }
 /* The picker rides the bubble's own menu instead of a second popover, so one sheet
    answers the hold and emoji sits first: what a reader wants before "Copy" is what
    they think of the sentence. */

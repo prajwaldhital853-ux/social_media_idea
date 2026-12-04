@@ -19,6 +19,7 @@ from apps.accounts.models import User
 from apps.adminpanel import rbac
 from apps.adminpanel.models import PublicNotice, StaffAccount
 from apps.comments.models import Comment
+from apps.common import presence
 from apps.common.api import person
 from apps.common.pagination import KeysetPagination
 from apps.common.stream import acquire, release, stream_user
@@ -170,7 +171,13 @@ def unread_count(request):
     A thread the reader deleted out of their inbox gives up its unread rows here:
     the badge counts what is waiting to be read, and a hidden thread has no door
     to read it through. Same rule the /sync/ counters apply.
+
+    This beat is also the presence heartbeat. A tab that asks for its badges is a
+    tab somebody is looking at, and a room that says who is online should say it
+    off traffic that already arrives rather than a poll every client would have to
+    be made to run.
     """
+    presence.beat(request.user)
     hidden = ConversationHide.objects.filter(user=request.user).values_list('conversation_id', flat=True)
     return Response({
         'unread': Notification.objects.filter(recipient=request.user, read_at__isnull=True).count(),

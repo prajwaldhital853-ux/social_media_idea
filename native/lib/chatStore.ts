@@ -836,6 +836,47 @@ export async function markGroupRead(meId: string, roomId: string, force = false)
   void pullBadge();
 }
 
+/**
+ * Who of this room is at their screen.
+ *
+ * The header asks on a beat and a tap asks again, because the number it shows is a promise
+ * about right now. A door that does not answer leaves the last reading standing: an absent
+ * crowd is not the same fact as a request that failed, and saying so would be the one thing
+ * a presence line must never do.
+ */
+export async function pullPresence(
+  roomId: string,
+): Promise<{ online: ChatPerson[]; total: number } | null> {
+  if (!roomId) return null;
+  try {
+    const page = await chat.groupPresence(roomId);
+    rememberAll(page.members);
+    const group = snapshot.groups[roomKey(roomId)];
+    if (group) rememberGroup({ ...group, online: page.online, count: page.count || group.count });
+    return { online: page.members, total: page.count };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Which of the crowd has passed one line, and which has not. The sheet is opened by the
+ * sender's own tick, so the answer arrives on demand and is held by nobody after it.
+ */
+export async function readCrowd(
+  roomId: string,
+  messageId: string,
+): Promise<{ read: ChatPerson[]; notRead: ChatPerson[] } | null> {
+  if (!roomId || !messageId) return null;
+  try {
+    const page = await chat.groupReads(roomId, messageId);
+    rememberAll([...page.read, ...page.notRead]);
+    return { read: page.read, notRead: page.notRead };
+  } catch {
+    return null;
+  }
+}
+
 /** Deleting a conversation is my side only: the row leaves, the other half keeps it. */
 export async function hideConversation(meId: string, other: ChatPerson): Promise<boolean> {
   if (!meId || !other.username) return false;

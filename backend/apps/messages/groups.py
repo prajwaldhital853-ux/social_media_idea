@@ -9,6 +9,7 @@ only answer for one reader.
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from apps.common import presence
 from apps.common.api import person
 from apps.follows.models import Block
 
@@ -50,6 +51,10 @@ def members(conversation, limit=None):
 
     The join order is the through row's own, so a member list reads in the order the
     room was filled rather than by whoever signed up first.
+
+    Each face carries whether they are at their screen. A room is the one place the
+    question gets asked, because a room is the one place it is worth answering: who
+    is there decides whether anybody will read what was just said.
     """
     edges = Conversation.participants.through.objects.filter(
         conversation=conversation,
@@ -57,7 +62,49 @@ def members(conversation, limit=None):
     people = [edge.user for edge in edges]
     admin_id = conversation.admin_id
     ranked = sorted(people, key=lambda user: (user.pk != admin_id,))
-    return [person(user) for user in (ranked[:limit] if limit else ranked)]
+    alive = presence.online([user.pk for user in ranked])
+    cards = []
+    for user in ranked:
+        card = person(user)
+        card['online'] = user.pk in alive
+        cards.append(card)
+    return cards[:limit] if limit else cards
+
+
+def crowd(conversation):
+    """Every person inside, in the order the room was filled, admin first."""
+    edges = Conversation.participants.through.objects.filter(
+        conversation=conversation,
+    ).select_related('user__profile').order_by('id')
+    people = [edge.user for edge in edges]
+    admin_id = conversation.admin_id
+    return sorted(people, key=lambda user: (user.pk != admin_id,))
+
+
+def reads(conversation, message):
+    """Who has passed this line, and who has not.
+
+    A member's mark is the newest word they had in front of them, so anybody whose
+    mark is at or after this message's own stamp has read it. The reader is never
+    listed as somebody who has not: they wrote the line, and a sheet that counted
+    them among the absent would be a tally nobody believes.
+    """
+    marks = {
+        row.user_id: row.at
+        for row in ConversationRead.objects.filter(conversation=conversation)
+    }
+    read, waiting = [], []
+    for user in crowd(conversation):
+        if user.pk == message.sender_id:
+            continue
+        at = marks.get(user.pk)
+        (read if at is not None and at >= message.created_at else waiting).append(user)
+    alive = presence.online([user.pk for user in read + waiting])
+    def carded(user):
+        card = person(user)
+        card['online'] = user.pk in alive
+        return card
+    return [carded(user) for user in read], [carded(user) for user in waiting]
 
 
 def head(conversation, viewer=None):

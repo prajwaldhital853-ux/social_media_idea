@@ -29,6 +29,9 @@ export interface ChatPerson {
   name: string;
   avatar?: string | null;
   verified?: boolean;
+  /** Whether this face is at their screen. Only a room's crowd is asked, so an
+   *  unanswered card stays undefined rather than being filed away as somebody away. */
+  online?: boolean;
 }
 
 export interface ChatQuote {
@@ -79,6 +82,8 @@ export interface ChatGroup {
   faces: ChatPerson[];
   members: ChatPerson[];
   count: number;
+  /** How many of that crowd are at their screen, as the room itself answered it. */
+  online?: number;
   /** The room's own picture. An empty one is stood for by two member faces. */
   avatar: string;
 }
@@ -194,6 +199,9 @@ export function mapPerson(row: unknown): ChatPerson | null {
     name: (typeof r.name === 'string' && r.name) || username,
     avatar: r.avatar_url ? mediaUrl(String(r.avatar_url)) : null,
     verified: !!r.verified,
+    // A card that was never asked keeps the question unanswered rather than answering
+    // it: only a room's crowd carries `online`, and a profile read must not mark a face away.
+    online: r.online === undefined ? undefined : !!r.online,
   };
 }
 
@@ -206,6 +214,7 @@ export function mergePerson(prev: ChatPerson | undefined, next: ChatPerson): Cha
     name: next.name && next.name !== next.username ? next.name : prev.name || next.name,
     avatar: next.avatar || prev.avatar,
     verified: next.verified ?? prev.verified,
+    online: next.online ?? prev.online,
   };
 }
 
@@ -316,6 +325,7 @@ export function mapGroup(row: unknown, members?: unknown[]): ChatGroup | null {
     avatar: typeof r.avatar_url === 'string' ? r.avatar_url : '',
     members: everyone.length ? everyone : faces,
     count: Number(r.count) || 0,
+    online: r.online === undefined ? undefined : Number(r.online) || 0,
   };
 }
 
@@ -414,6 +424,10 @@ export interface ChatDoors {
   badge(): Promise<BadgeCounts>;
   /** The room's own page: what it is called, who runs it and every face inside. */
   groupInfo(id: string): Promise<{ group: ChatGroup | null; members: ChatPerson[]; unread: number }>;
+  /** Who of this room is at their screen, asked on its own, so a header can keep it fresh. */
+  groupPresence(id: string): Promise<{ count: number; online: number; members: ChatPerson[] }>;
+  /** Which of the crowd has passed one line, and which has not. */
+  groupReads(id: string, messageId: string): Promise<{ read: ChatPerson[]; notRead: ChatPerson[]; total: number }>;
   /** One page of a room's words, with the room itself at its head. */
   groupThread(id: string, meId: string, cursor?: string): Promise<{ group: ChatGroup | null; rows: ChatMsg[]; next: string | null; hasMore: boolean; unread: number }>;
   groupCreate(name: string, memberIds: string[], text?: string, avatarUrl?: string): Promise<{ group: ChatGroup | null; card: InboxCard | null; message: Record<string, unknown> | null }>;
@@ -435,6 +449,10 @@ function roomPage(row: Record<string, unknown> | null): { group: ChatGroup | nul
     .filter((p): p is ChatPerson => !!p);
   return { group, members: members.length ? members : (group?.members || []) };
 }
+
+const cards = (rows: unknown): ChatPerson[] => (Array.isArray(rows) ? rows : [])
+  .map(mapPerson)
+  .filter((p): p is ChatPerson => !!p);
 
 export const chat: ChatDoors = {
   async messagesOff() {
@@ -531,7 +549,29 @@ export const chat: ChatDoors = {
   async groupInfo(id) {
     const page = await api.get<Record<string, unknown>>(`/api/messages/groups/${id}/info/`);
     const room = roomPage(page);
+    // The crowd's own tally rides at the top of the answer rather than inside the room's
+    // card, so the info page's group learns who is at their screen from there.
+    if (room.group && page.online !== undefined) room.group.online = Number(page.online) || 0;
     return { group: room.group, members: room.members, unread: Number(page?.unread) || 0 };
+  },
+  async groupPresence(id) {
+    const page = await api.get<Record<string, unknown>>(`/api/messages/groups/${id}/presence/`);
+    const inside = cards(page.members);
+    return {
+      count: Number(page.count) || inside.length,
+      online: Number(page.online) || inside.length,
+      members: inside,
+    };
+  },
+  async groupReads(id, messageId) {
+    const page = await api.get<Record<string, unknown>>(`/api/messages/groups/${id}/reads/`, {
+      message: messageId,
+    });
+    return {
+      read: cards(page.read),
+      notRead: cards(page.not_read),
+      total: Number(page.total) || 0,
+    };
   },
   async groupThread(id, meId, cursor) {
     const page = await api.get<Record<string, unknown>>(

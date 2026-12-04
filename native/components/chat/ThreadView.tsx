@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import ChatAvatar from './Avatar';
 import ChatBubble from './Bubble';
 import ChatBubbleMenu from './BubbleMenu';
+import ChatCrowdSheet, { type PeopleSection } from './CrowdSheet';
 import ChatEditSheet from './EditSheet';
 import ChatEmojiTray from './EmojiSheet';
 import ChatGroupAvatar from './GroupAvatar';
@@ -20,14 +21,14 @@ import { API_BASE } from '../../lib/api';
 import { chat as doors, roomKey } from '../../lib/chat';
 import useKeyboardBand from '../../lib/useKeyboardBand';
 import {
-  capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
+  capWords, dayStart, formatDay, linkOf, num, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
 import type { ReactionKind } from '../../lib/feed';
 import {
   applyReaction, applyReceipt, editText, findPerson, ingest,
   ingestRoom, loadFeatureLock, loadGroupOlder, loadGroupThread, loadOlder, loadThread,
-  markGroupRead, markThreadRead, openRoomStream, reactMessage, retractText, sendGroupMessage,
+  markGroupRead, markThreadRead, openRoomStream, pullPresence, reactMessage, readCrowd, retractText, sendGroupMessage,
   sendText, showToast, startChat, useChatStore,
 } from '../../lib/chatStore';
 
@@ -87,6 +88,10 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
   const [asked, setAsked] = useState(false);
   /** Which row's crowd of faces is being read, by its own id rather than by a number. */
   const [reactors, setReactors] = useState<ChatMsg | null>(null);
+  /** Who of the room is at their screen, and how many the room holds. */
+  const [crowd, setCrowd] = useState<{ online: ChatPerson[]; total: number } | null>(null);
+  /** The crowd a name is being read from: the online half, or who passed one line. */
+  const [people, setPeople] = useState<{ title: string; sections: PeopleSection[] } | null>(null);
 
   // Whether the keys are up is all this screen asks of them. The overlap itself is
   // measured by the avoider below, which shrinks the column to the band left above the
@@ -241,6 +246,21 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     const id = setInterval(tick, 5000);
     return () => clearInterval(id);
   }, [meId, peer, isRoom, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The room's own beat for who is at a screen. Thirty seconds is the cadence the badges
+  // already run at, and that call is what stamps the answer, so asking any faster would
+  // read the same set of marks twice and learn nothing new between them.
+  useEffect(() => {
+    if (!meId || !isRoom || !roomId) return undefined;
+    let live = true;
+    const read = () => {
+      if (AppState.currentState !== 'active') return;
+      void pullPresence(roomId).then(row => { if (live && row) setCrowd(row); });
+    };
+    read();
+    const at = setInterval(read, 30000);
+    return () => { live = false; clearInterval(at); };
+  }, [meId, isRoom, roomId]);
 
   // The seat the composer keeps while the keys are away, and the beat the thread is
   // re-pinned on. The lift itself is not calculated here at all: the avoider below keeps
@@ -428,9 +448,41 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
 
   const memberCount = group?.count || group?.members?.length || (group?.faces?.length || 0);
   const title = isRoom ? (group?.name || t('groupUntitled')) : (person?.name || handle);
+  // The crowd's own number is the one the room's page says, and the online half of it is
+  // what the head line now wears: a member count that only moved when somebody was thrown
+  // out told the reader nothing about the room they were standing in.
+  const onlineCount = crowd ? crowd.online.length : (group?.online ?? 0);
+  const totalMembers = crowd?.total || memberCount;
   const subtitle = isRoom
-    ? t('groupMembersN', { n: String(memberCount) })
+    ? t('groupOnlineOf', { online: String(num(onlineCount, lang)), total: String(num(totalMembers, lang)) })
     : `@${person?.username || handle}`;
+
+  /** The faces behind the head line. A tap asks again, because "online" is a word about now. */
+  const openOnline = useCallback(() => {
+    if (!isRoom) return;
+    void pullPresence(roomId).then(row => {
+      if (!row) { showToast(t('listFailed')); return; }
+      setCrowd(row);
+      setPeople({
+        title: t('onlinePeople'),
+        sections: [{ label: t('onlineNow'), people: row.online, empty: t('nobodyOnline'), dot: true }],
+      });
+    });
+  }, [isRoom, roomId, t]);
+
+  const openReads = useCallback((row: ChatMsg) => {
+    if (!isRoom) return;
+    void readCrowd(roomId, row.id).then(page => {
+      if (!page) { showToast(t('readsFailed')); return; }
+      setPeople({
+        title: t('messageReadBy'),
+        sections: [
+          { label: t('readAlready'), people: page.read, empty: t('nobodyReadYet') },
+          { label: t('notReadYet'), people: page.notRead, empty: t('everybodyRead') },
+        ],
+      });
+    });
+  }, [isRoom, roomId, t]);
 
   // A day band between two rows that are not on the same date, the site's own rule.
   const turns = useMemo(() => {
@@ -446,6 +498,11 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     }
     return out;
   }, [rows]);
+
+  const openRoom = () => {
+    if (isRoom) { router.push(`/messages/g/${roomId}/info`); return; }
+    if (person?.username || handle) router.push(`/u/${person?.username || handle}`);
+  };
 
   const retry = () => {
     if (isRoom) void loadGroupThread(meId, roomId, { refresh: true });
@@ -480,27 +537,35 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
           </Pressable>
           {/* The name is the door: a room's own page says who is inside and who runs it,
               and a pair's same tap goes to the profile. */}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              if (isRoom) { router.push(`/messages/g/${roomId}/info`); return; }
-              if (person?.username || handle) router.push(`/u/${person?.username || handle}`);
-            }}
-            style={styles.headerId}
-          >
-            {isRoom
-              ? <ChatGroupAvatar group={group || null} size={38} />
-              : !!person && <ChatAvatar person={person} size={38} />}
+          {/* The name is the door: a room's own page says who is inside and who runs it,
+              and a pair's same tap goes to the profile. The line under it is a door of its
+              own -- a room's counts the crowd and opens whoever is at a screen. */}
+          <View style={styles.headerId}>
+            <Pressable accessibilityRole="button" onPress={openRoom} hitSlop={6}>
+              {isRoom
+                ? <ChatGroupAvatar group={group || null} size={38} />
+                : !!person && <ChatAvatar person={person} size={38} />}
+            </Pressable>
             <View style={styles.headerCopy}>
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerName, { color: theme.ink }]}>
-                {title}
-                {!isRoom && person?.verified ? ' ✓' : ''}
-              </Text>
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerHandle, { color: theme.muted }]}>
-                {subtitle}
-              </Text>
+              <Pressable accessibilityRole="button" onPress={openRoom} hitSlop={6} style={styles.headerLine}>
+                <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerName, { color: theme.ink }]}>
+                  {title}
+                  {!isRoom && person?.verified ? ' ✓' : ''}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={isRoom ? t('onlinePeople') : undefined}
+                onPress={isRoom ? openOnline : openRoom}
+                hitSlop={6}
+                style={styles.headerLine}
+              >
+                <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerHandle, { color: theme.muted }]}>
+                  {subtitle}
+                </Text>
+              </Pressable>
             </View>
-          </Pressable>
+          </View>
           <View style={{ width: 36 }} />
         </View>
 
@@ -614,6 +679,7 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
                     onMenu={openMenu}
                     onReact={reactRow}
                     onWho={isRoom ? row => setReactors(row) : undefined}
+                    onReads={isRoom ? openReads : undefined}
                   />
                 )
             ))
@@ -763,6 +829,16 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
         />
       )}
 
+      {/* The crowd behind a number: whoever is at a screen, and whoever has passed one line.
+          Both are named lists the head of the room and a sender's tick each open. */}
+      {people && (
+        <ChatCrowdSheet
+          title={people.title}
+          sections={people.sections}
+          onClose={() => setPeople(null)}
+        />
+      )}
+
       {/* The pill clears the composer it sits above. It hangs off the same padded band,
           so the keys need no mention here. */}
       <ChatToast offset={COMPOSE} />
@@ -824,6 +900,9 @@ const styles = StyleSheet.create({
   iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   headerId: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
   headerCopy: { flex: 1, minWidth: 0, gap: 1 },
+  // Each line of the head keeps to its own width, so the tap is exactly as wide as the
+  // words it names and the name's ellipsis still lands inside the column.
+  headerLine: { alignSelf: 'flex-start', maxWidth: '100%' },
   headerName: { fontSize: 15, fontWeight: '700' },
   headerHandle: { fontSize: 12 },
   thread: { flex: 1 },

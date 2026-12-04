@@ -124,6 +124,10 @@ export function mapPerson(c: any): User {
   // list is left off rather than stored, so a thin card cannot clear one.
   if (c.notices !== undefined) person.notices = mapNotices(c.notices);
   else delete person.notices;
+  // Only a room's member list is asked who is at their screen. A profile read that
+  // never answered must not leave a face marked away.
+  if (c.online !== undefined) person.online = !!c.online;
+  else delete person.online;
   return person as unknown as User;
 }
 

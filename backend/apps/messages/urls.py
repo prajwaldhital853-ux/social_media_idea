@@ -9,6 +9,9 @@ urlpatterns = [
     path('messages/groups/', views.group_create),
     path('messages/groups/<int:pk>/', views.group_thread),
     path('messages/groups/<int:pk>/info/', views.group_info),
+    path('messages/groups/<int:pk>/presence/', views.group_presence),
+    # Read by the tick under a sender's own line: which of the crowd has passed it.
+    path('messages/groups/<int:pk>/reads/', views.group_reads),
     path('messages/groups/<int:pk>/add/', views.group_add),
     path('messages/groups/<int:pk>/remove/', views.group_remove),
     path('messages/groups/<int:pk>/transfer/', views.group_transfer),

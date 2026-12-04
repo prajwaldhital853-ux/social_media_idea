@@ -29,6 +29,11 @@ class Profile(models.Model):
     # The card is drawn on a lock screen a partner, a parent or a stranger may be
     # reading, so the receiver decides what their own inbox reveals about it.
     notify_message_preview = models.BooleanField(default=True)
+    # The last beat this account's screen was open in front of somebody. Every signed-in
+    # tab asks for its badges every thirty seconds and again the moment it is woken, so
+    # that one already-running call is the heartbeat: a stamp younger than three beats
+    # means the reader is there, and an older one means nobody is.
+    seen_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

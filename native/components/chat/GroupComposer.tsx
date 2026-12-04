@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View,
@@ -57,6 +57,13 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
   const [face, setFace] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
 
+  // Every face this sheet has ever been shown, by id. A pick is a promise about a
+  // person, and a page of search results is not the place that promise is kept.
+  const seen = useRef(new Map<string, ChatPerson>());
+  for (const person of people) {
+    if (!seen.current.has(person.id)) seen.current.set(person.id, person);
+  }
+
   const needle = q.trim().toLowerCase();
   // Suggested people until the field is typed into; past that the whole roster is
   // searchable, so a friend the band never offers is still reachable.
@@ -75,15 +82,15 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
   }, [needle]);
 
   const chosen = useMemo(
-    () => picked.map(id => people.find(p => p.id === id)).filter((p): p is ChatPerson => !!p),
-    [picked, people],
+    () => picked.map(id => seen.current.get(id)).filter((p): p is ChatPerson => !!p),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [picked],
   );
-  // A face taken back out of the list must still leave the foot of the sheet, so the
-  // chips are read off the ids rather than off whatever page is on screen now.
-  const known = useMemo(() => {
-    const byId = new Map(people.map(p => [p.id, p]));
-    return picked.map(id => byId.get(id)).filter((p): p is ChatPerson => !!p);
-  }, [picked, people]);
+  // The chips and the member list are read off every face this sheet has ever been
+  // shown, not off the page on screen now. A search that answers with one person used
+  // to throw the other two picks away, and a pick that walks out of the foot band the
+  // moment the field is typed into again is a pick nobody can see they still made.
+  const known = chosen;
 
   const toggle = (id: string) =>
     setPicked(prev => (prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]));
@@ -314,7 +321,7 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
             <View style={[styles.bar, { borderTopColor: theme.line }]}>
               <View style={styles.chosen}>
                 {step === 'name' || !known.length ? (
-                  <Text allowFontScaling={false} numberOfLines={2} style={[styles.chosenEmpty, { color: theme.muted }]}>
+                  <Text allowFontScaling={false} numberOfLines={1} style={[styles.chosenEmpty, { color: theme.muted }]}>
                     {step === 'pick' ? t('groupPickHint') : ''}
                   </Text>
                 ) : (
@@ -331,7 +338,7 @@ export default function ChatGroupComposer({ mode, roomId = '', exclude, meId, on
                 )}
               </View>
               <View style={styles.barRight}>
-                {step === 'pick' && !!picked.length && (
+                {step === 'pick' && (
                   <Text allowFontScaling={false} style={[styles.count, { color: theme.muted }]}>
                     {picked.length} {picked.length === 1 ? t('groupOneSelected') : t('groupSelected')}
                   </Text>
@@ -397,6 +404,7 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    flexShrink: 0,
   },
   back: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   headTitle: { fontSize: 16, fontWeight: '700', flex: 1 },
@@ -440,7 +448,11 @@ const styles = StyleSheet.create({
   ppClearText: { fontSize: 12.5, fontWeight: '700' },
   hint: { paddingHorizontal: 16, paddingTop: 8, fontSize: 12.5 },
   section: { paddingHorizontal: 8, paddingTop: 10, paddingBottom: 4, fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3, textTransform: 'uppercase' },
-  list: { flexGrow: 0, minHeight: 160, paddingHorizontal: 8, paddingTop: 4 },
+  // A height the sheet keeps rather than one the roster dictates. The card measures
+  // its own bottom to work out how far the keys cover it, and a list that grew every
+  // time a name was typed or a face was picked moved that bottom, which moved the
+  // lift, which moved the card: the shake was the sheet chasing its own measurement.
+  list: { flexGrow: 0, flexShrink: 1, height: 216, minHeight: 120, paddingHorizontal: 8, paddingTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 },
   meta: { flex: 1, minWidth: 0, gap: 1 },
   rowName: { fontSize: 14, fontWeight: '700' },
@@ -451,10 +463,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+    // One height, whether the band carries two chips, twenty or none at all: the
+    // button it holds must not slide when a face is chosen.
+    height: 66,
+    flexShrink: 0,
   },
-  chosen: { flex: 1, minWidth: 0 },
+  chosen: { flex: 1, minWidth: 0, height: 34, justifyContent: 'center', overflow: 'hidden' },
   chosenEmpty: { fontSize: 12 },
   chips: { gap: 4, alignItems: 'center' },
   chip: {

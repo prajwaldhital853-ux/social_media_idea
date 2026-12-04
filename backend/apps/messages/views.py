@@ -154,11 +154,14 @@ def _inbox_cards(request, ids):
     for edge in edges:
         crowd.setdefault(edge.conversation_id, []).append(edge.user)
     others = {conversation_id: people[0] for conversation_id, people in crowd.items()}
+    # The whole crowd, this reader included. A room's number has to be the same
+    # number its own page says, and a tally that quietly drops the person holding
+    # the phone reads as one member short the moment the inbox is re-read.
     sizes = {
         row['conversation_id']: row['total']
         for row in Conversation.participants.through.objects.filter(
             conversation_id__in=group_ids,
-        ).exclude(user_id=me).values('conversation_id').annotate(total=Count('id'))
+        ).values('conversation_id').annotate(total=Count('id'))
     }
     latest = {
         message.conversation_id: message
@@ -564,6 +567,9 @@ def _room(request, conversation, members=None):
     everyone = groups.members(conversation)
     head['members'] = (members if members is not None else everyone)[:groups.CARD_FACES]
     head['count'] = len(everyone)
+    # How many of that crowd are at their screen. The room's header says it, and the
+    # answer travels with the crowd it is counted from so the two cannot disagree.
+    head['online'] = sum(1 for one in everyone if one['online'])
     return head
 
 
@@ -718,12 +724,57 @@ def group_info(request, pk):
     conversation = _group(request, pk)
     if conversation is None:
         return Response({'detail': 'No such group.'}, status=404)
+    people = groups.members(conversation)
     return Response({
         'group': groups.head(conversation, request.user),
-        'members': groups.members(conversation),
+        'members': people,
         'count': conversation.participants.count(),
+        'online': sum(1 for one in people if one['online']),
         'unread': groups.unread(request.user, [conversation.pk]).get(conversation.pk, 0),
     })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def group_presence(request, pk):
+    """Who of this room is at their screen, asked on its own.
+
+    The room's header refreshes this while somebody is standing in it, so the answer
+    has to cost one indexed read rather than a thread page. A member who has walked
+    out is not counted twice: the crowd is read from the same join that lists them.
+    """
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    people = groups.members(conversation)
+    inside = [one for one in people if one['online']]
+    return Response({
+        'count': len(people),
+        'online': len(inside),
+        'members': inside,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def group_reads(request, pk):
+    """Who has passed one line of a room, and who has not.
+
+    The tick under a sender's own bubble is the only door here, and the gate is the
+    same one the thread already applies: a member of this room, reading a message
+    that is in it.
+    """
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    raw = str(request.query_params.get('message') or '').strip()
+    if not raw.isdigit():
+        return Response({'detail': 'No such message.'}, status=400)
+    message = conversation.messages.filter(pk=int(raw)).first()
+    if message is None:
+        return Response({'detail': 'No such message.'}, status=404)
+    read, waiting = groups.reads(conversation, message)
+    return Response({'read': read, 'not_read': waiting, 'total': conversation.participants.count()})
 
 
 @api_view(['POST'])
