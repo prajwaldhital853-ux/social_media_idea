@@ -9,6 +9,8 @@ export interface User {
   name: string;
   role: Role;
   verified: boolean;
+  /** Whether this face is at their screen. Only a room's member list answers it. */
+  online?: boolean;
   // Only the session knows these two; a card for somebody else must stay silent
   // so merging it over a profile cannot invent account settings.
   emailVerified?: boolean;
@@ -183,7 +185,7 @@ export interface ListingSave {
 export type NotificationKind =
   | 'follow' | 'reaction' | 'comment' | 'message'
   | 'system' | 'promotion' | 'coins' | 'warning'
-  | 'group_added' | 'group_removed' | 'group_admin';
+  | 'group_added' | 'group_removed' | 'group_admin' | 'group_deleted';
 
 export interface Notification {
   id: string;
@@ -250,6 +252,8 @@ export interface Group {
   /** Everyone inside, read from the group info page. A card only carries faces. */
   members?: User[];
   count?: number;
+  /** How many of the crowd are at their screen. A card that never asked leaves it out. */
+  online?: number;
 }
 
 /**

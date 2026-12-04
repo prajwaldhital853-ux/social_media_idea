@@ -305,6 +305,7 @@ export const NOTIF_ICON: Record<string, JSX.Element> = {
   group_added: IC.users,
   group_removed: IC.logout,
   group_admin: IC.shield,
+  group_deleted: IC.x,
   system: IC.shield
 };
 

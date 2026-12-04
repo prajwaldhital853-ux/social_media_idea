@@ -13,7 +13,7 @@ import { useConfirm } from '../../../../lib/ConfirmHost';
 import { roomKey } from '../../../../lib/chat';
 import type { ChatPerson } from '../../../../lib/chat';
 import {
-  groupLeave, groupRemove, readGroup, showToast, useChatStore,
+  groupDelete, groupLeave, groupRemove, readGroup, showToast, useChatStore,
 } from '../../../../lib/chatStore';
 
 /**
@@ -87,6 +87,20 @@ export default function GroupInfoScreen() {
         showToast(t('leftGroup'));
         // The room is gone for this seat, so the thread under this page goes with it:
         // dismissing to the inbox rather than stepping back leaves no dead page in the stack.
+        router.dismissTo('/messages');
+      });
+    },
+    insets.bottom + 16,
+  );
+
+  // Ending the room is a wider ask than walking out: the words, the crowd and every other
+  // member's row go with it, so the asking says that before the button is let through.
+  const wipe = () => confirm.ask(
+    t('deleteGroupAsk'),
+    () => {
+      void groupDelete(meId, roomId).then(ok => {
+        if (!ok) return;
+        showToast(t('groupDeleted'));
         router.dismissTo('/messages');
       });
     },
@@ -205,6 +219,22 @@ export default function GroupInfoScreen() {
                   >
                     <Ionicons name="shield-checkmark-outline" size={19} color={theme.muted} />
                     <Text allowFontScaling={false} style={[styles.actText, { color: theme.ink }]}>{t('transferAdmin')}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={wipe}
+                    style={({ pressed }) => [styles.act, pressed && { backgroundColor: theme.tint }]}
+                  >
+                    <Ionicons name="close-circle-outline" size={19} color={theme.red} />
+                    <Text allowFontScaling={false} style={[styles.actText, { color: theme.red }]}>{t('deleteGroup')}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={leave}
+                    style={({ pressed }) => [styles.act, pressed && { backgroundColor: theme.tint }]}
+                  >
+                    <Ionicons name="exit-outline" size={19} color={theme.muted} />
+                    <Text allowFontScaling={false} style={[styles.actText, { color: theme.ink }]}>{t('leaveGroup')}</Text>
                   </Pressable>
                 </>
               ) : (

@@ -31,6 +31,8 @@ interface Props {
   onReact: (row: ChatMsg, kind: ReactionKind) => void;
   /** Somebody else's face was tapped: the room answers with the crowd that left it. */
   onWho?: (row: ChatMsg) => void;
+  /** The tick was tapped: the room answers with who has passed the line and who has not. */
+  onReads?: (row: ChatMsg) => void;
 }
 
 /**
@@ -45,7 +47,7 @@ interface Props {
  * waits on twenty-odd pan responders being rebuilt, which is what makes a reaction feel
  * slow to land rather than instant.
  */
-function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, onWho }: Props) {
+function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, onWho, onReads }: Props) {
   const { theme, lang, t } = useApp();
   const mine = row.from === meId;
   const shift = useRef(new Animated.Value(0)).current;
@@ -89,13 +91,24 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
   // A room's face is whoever said the word, not the person on the far side of a pair;
   // a room has no far side. The seat's own bubble keeps its right margin either way.
   const speaker = isRoom ? (face || null) : other;
-  // One stamp on a row cannot speak for the dozen people who may have seen it, so a
-  // room answers with no receipt at all and the thread draws none.
-  const receipt = mine && !isRoom ? row.status || (row.read ? 'read' : 'delivered') : null;
+  // A pair's tick is the one reader's stamp. A room cannot carry that on a column, so the
+  // mark it shows is only ever "the line left you" -- and the tap behind it is the door to
+  // the crowd's own answer, which is the thing a sender of nine actually wants to know.
+  const receipt = mine ? row.status || (row.read ? 'read' : 'delivered') : null;
+  const tickColor = receipt === 'read' ? TICK_READ : (mine ? 'rgba(255,255,255,0.62)' : theme.muted);
   const link = row.deleted ? null : linkOf(row.text);
   const shared = link ? shareTarget(link) : null;
   const on = mine ? '#FFFFFF' : theme.ink;
   const chips = row.deleted ? [] : mixOf(row.reactions);
+  // One face answers a line and the reader's own face answers next to it; the rest of the
+  // mix rides behind the `+N`, which opens the crowd. Only a room folds, because only a
+  // room's `+N` has anything to open -- a pair that hid a second face would lose it.
+  const head = chips[0];
+  const held = row.mine ? chips.find(chip => chip.kind === row.mine) : undefined;
+  const shown = onWho && chips.length > 1 && head
+    ? (held && held.kind !== head.kind ? [head, held] : [head])
+    : chips;
+  const folded = chips.length - shown.length;
   const sender = row.senderName || (speaker && speaker.id !== meId ? speaker.name : '');
 
   return (
@@ -148,7 +161,7 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
               </Text>
             )}
             {row.reply && (
-              <View style={[styles.quote, { borderLeftColor: theme.brand, backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
+              <View style={[styles.quote, { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : theme.tint }]}>
                 <Text allowFontScaling={false} numberOfLines={1} style={[styles.quoteName, { color: on }]}>
                   {row.reply.from === meId ? t('you') : row.reply.name}
                 </Text>
@@ -184,21 +197,30 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
             <View style={styles.meta}>
               {!!row.edited && <Text allowFontScaling={false} style={[styles.edited, { color: on }]}>{t('edited')}</Text>}
               <Text allowFontScaling={false} style={{ color: on, fontSize: 10.5 }}>{ago(row.ts, lang)}</Text>
-              {receipt && (
-                <Text
-                  allowFontScaling={false}
-                  style={[styles.tick, {
-                    color: receipt === 'read' ? TICK_READ : (mine ? 'rgba(255,255,255,0.62)' : theme.muted),
-                  }]}
-                >
-                  {receipt === 'sent' ? '✓' : '✓✓'}
-                </Text>
-              )}
+              {receipt && (isRoom && onReads
+                ? (
+                  <Pressable
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('whoRead')}
+                    onPress={() => onReads(row)}
+                    style={styles.tickBtn}
+                  >
+                    <Text allowFontScaling={false} style={[styles.tick, { color: tickColor }]}>
+                      {receipt === 'sent' ? '✓' : '✓✓'}
+                    </Text>
+                  </Pressable>
+                )
+                : (
+                  <Text allowFontScaling={false} style={[styles.tick, { color: tickColor }]}>
+                    {receipt === 'sent' ? '✓' : '✓✓'}
+                  </Text>
+                ))}
             </View>
           </Pressable>
         {!!chips.length && (
           <View style={styles.reactions}>
-            {chips.map(chip => {
+            {shown.map(chip => {
               // Only the seat that left the face may take it back off. The chip wears the
               // same plain face the comment row does: whose reaction it was is not a thing
               // the reader needs to see, and a ring around the emoji only hides the emoji.
@@ -228,6 +250,18 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
                 </Pressable>
               );
             })}
+            {folded > 0 && !!onWho && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('allReactions')}
+                onPress={() => onWho(row)}
+                style={[styles.chip, styles.more, { borderColor: theme.brandRing, backgroundColor: theme.paper }]}
+              >
+                <Text allowFontScaling={false} style={[styles.chipCount, { color: theme.muted }]}>
+                  +{folded}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </Animated.View>
@@ -261,12 +295,14 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   text: { fontSize: 14, lineHeight: 20 },
-  quote: { marginBottom: 6, paddingVertical: 5, paddingHorizontal: 9, borderRadius: 8, borderLeftWidth: 3 },
+  quote: { marginBottom: 6, paddingVertical: 5, paddingHorizontal: 9, borderRadius: 8 },
   quoteName: { fontSize: 11.5, fontWeight: '700' },
   quoteText: { fontSize: 12, opacity: 0.9 },
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 3, opacity: 0.75 },
   edited: { fontSize: 10.5, opacity: 0.8 },
   tick: { fontSize: 11, letterSpacing: -2 },
+  // The mark's own hold: a thumb that aims at the tick gets the crowd, not the menu.
+  tickBtn: { paddingHorizontal: 3, marginHorizontal: -3, justifyContent: 'center' },
   // `.chat-reactions`: the faces people left, hanging off the bubble's own edge.
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginTop: 1 },
   chip: {
@@ -275,4 +311,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: 9999,
   },
   chipCount: { fontSize: 10.5, fontWeight: '700', lineHeight: 12 },
+  // `.chat-reaction.more`: the folded faces count themselves here rather than wearing a
+  // reaction, so the chip carries no emoji and needs its own air around the number.
+  more: { paddingLeft: 7, paddingRight: 7, justifyContent: 'center' },
 });

@@ -154,11 +154,14 @@ def _inbox_cards(request, ids):
     for edge in edges:
         crowd.setdefault(edge.conversation_id, []).append(edge.user)
     others = {conversation_id: people[0] for conversation_id, people in crowd.items()}
+    # The whole crowd, this reader included. A room's number has to be the same
+    # number its own page says, and a tally that quietly drops the person holding
+    # the phone reads as one member short the moment the inbox is re-read.
     sizes = {
         row['conversation_id']: row['total']
         for row in Conversation.participants.through.objects.filter(
             conversation_id__in=group_ids,
-        ).exclude(user_id=me).values('conversation_id').annotate(total=Count('id'))
+        ).values('conversation_id').annotate(total=Count('id'))
     }
     latest = {
         message.conversation_id: message
@@ -564,6 +567,9 @@ def _room(request, conversation, members=None):
     everyone = groups.members(conversation)
     head['members'] = (members if members is not None else everyone)[:groups.CARD_FACES]
     head['count'] = len(everyone)
+    # How many of that crowd are at their screen. The room's header says it, and the
+    # answer travels with the crowd it is counted from so the two cannot disagree.
+    head['online'] = sum(1 for one in everyone if one['online'])
     return head
 
 
@@ -669,7 +675,11 @@ def group_thread(request, pk):
                 conversation=conversation, sender=request.user, text=text, reply=reply,
             )
             Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
-            ConversationHide.objects.filter(conversation=conversation, user=request.user).delete()
+            # A word said in the room puts it back in every inbox it was deleted from,
+            # not only the writer's — the same rule a pair's message applies. A room
+            # that stayed hidden for the nine who did not send it would be a block
+            # nobody agreed to.
+            ConversationHide.objects.filter(conversation=conversation).delete()
             # A room writes its own reader's mark forward with the row, or the
             # author's badge keeps counting a sentence they are looking at.
             groups.stamp(conversation, request.user, message.created_at)
@@ -718,12 +728,57 @@ def group_info(request, pk):
     conversation = _group(request, pk)
     if conversation is None:
         return Response({'detail': 'No such group.'}, status=404)
+    people = groups.members(conversation)
     return Response({
         'group': groups.head(conversation, request.user),
-        'members': groups.members(conversation),
+        'members': people,
         'count': conversation.participants.count(),
+        'online': sum(1 for one in people if one['online']),
         'unread': groups.unread(request.user, [conversation.pk]).get(conversation.pk, 0),
     })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def group_presence(request, pk):
+    """Who of this room is at their screen, asked on its own.
+
+    The room's header refreshes this while somebody is standing in it, so the answer
+    has to cost one indexed read rather than a thread page. A member who has walked
+    out is not counted twice: the crowd is read from the same join that lists them.
+    """
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    people = groups.members(conversation)
+    inside = [one for one in people if one['online']]
+    return Response({
+        'count': len(people),
+        'online': len(inside),
+        'members': inside,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def group_reads(request, pk):
+    """Who has passed one line of a room, and who has not.
+
+    The tick under a sender's own bubble is the only door here, and the gate is the
+    same one the thread already applies: a member of this room, reading a message
+    that is in it.
+    """
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    raw = str(request.query_params.get('message') or '').strip()
+    if not raw.isdigit():
+        return Response({'detail': 'No such message.'}, status=400)
+    message = conversation.messages.filter(pk=int(raw)).first()
+    if message is None:
+        return Response({'detail': 'No such message.'}, status=404)
+    read, waiting = groups.reads(conversation, message)
+    return Response({'read': read, 'not_read': waiting, 'total': conversation.participants.count()})
 
 
 @api_view(['POST'])
@@ -747,6 +802,11 @@ def group_add(request, pk):
     if groups.blocked(request.user, [user.pk for user in picked]):
         return Response({'detail': 'You cannot group with this account.'}, status=403)
     conversation.participants.add(*picked)
+    # Being put inside a room is the invitation to write there, so it also opens a door
+    # the member had once closed on it. A deleted thread is a quiet inbox, not a ban,
+    # and one left hidden would answer the very ask this row is here to serve with
+    # silence. Same rule the room's own message applies when it crosses.
+    ConversationHide.objects.filter(conversation=conversation, user__in=picked).delete()
     mine = person(request.user)['name']
     for user in picked:
         notify(user, request.user, 'group_added',
@@ -855,6 +915,68 @@ def group_leave(request, pk):
         notify(successor, request.user, 'group_admin',
                f'You are now the admin of the group "{conversation.name}".', 'group', conversation.pk)
     return Response({'group': _room(request, conversation), 'members': groups.members(conversation)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_conversation(request, pk):
+    """Take a room out of this member's inbox. The room, its words and its crowd stay.
+
+    A delete that destroyed the thread would be a decision nine people never made, so
+    this writes the same quiet hide the pair's door does: the row leaves the column and
+    the unread tally stops counting it. A sentence sent into the room puts it back for
+    everybody, because an inbox that permanently swallowed a room would be a block only
+    one member can see.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    ConversationHide.objects.get_or_create(conversation=conversation, user=request.user)
+    # The bells of a room this reader just asked not to see are the same noise, and
+    # leaving them unread would keep the tab lit over an empty column.
+    Notification.objects.filter(
+        recipient=request.user, target_type='group', target_id=str(conversation.pk),
+        read_at__isnull=True,
+    ).update(read_at=timezone.now())
+    return Response({'detail': 'Conversation deleted.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_delete(request, pk):
+    """Close a room for good. The door is the admin's alone, and nothing survives it.
+
+    A leave shuts one person's door and a remove shuts another's; this shuts the room,
+    so its words, its marks and its hides go with it by cascade. The members are then
+    told from a row that outlives the thread by one number, because a room that simply
+    vanishes reads as a bug to everybody but the person who pressed the button.
+    """
+    refused = feature_notice('messages')
+    if refused:
+        return refused
+    conversation = _group(request, pk)
+    if conversation is None:
+        return Response({'detail': 'No such group.'}, status=404)
+    if conversation.admin_id != request.user.pk:
+        return Response({'detail': 'Only the admin can delete the group.'}, status=403)
+    name = conversation.name
+    room_id = conversation.pk
+    mine = person(request.user)['name']
+    crowd = list(conversation.participants.exclude(pk=request.user.pk))
+    with transaction.atomic():
+        conversation.delete()
+    # Every bell that named the room goes first: a tray card pointing at a row that no
+    # longer exists is a door that only answers "No such group.".
+    Notification.objects.filter(
+        target_type='group', target_id=str(room_id),
+    ).delete()
+    for user in crowd:
+        notify(user, request.user, 'group_deleted',
+               f'{mine} deleted the group "{name}".', 'group', room_id)
+    return Response({'deleted': room_id})
 
 
 @api_view(['POST'])

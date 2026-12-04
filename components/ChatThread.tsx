@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Avatar from './Avatar';
 import { GroupAvatar } from './ConversationRow';
 import ReactorsSheet from './ReactorsSheet';
+import RoomPeopleSheet, { PeopleSection } from './RoomPeopleSheet';
 import VerifiedBadge from './VerifiedBadge';
 import ReactionIcon from './ReactionIcon';
 import { useApp } from '@/lib/AppContext';
@@ -16,7 +17,7 @@ import { ago, capWords, WORD_CHARS, REACTIONS } from '@/lib/utils';
 import { useBackClose } from '@/lib/useBackClose';
 import { pushListRow, threadFragment, groupThreadListDef, useList } from '@/lib/lists';
 import { merge as applyFragment } from '@/lib/store';
-import { mapMessage } from '@/lib/dto';
+import { mapMessage, mapPerson } from '@/lib/dto';
 import { Group, Message, User } from '@/lib/types';
 
 // The same faces the comment box offers, so a reply is picked from one list and
@@ -161,7 +162,10 @@ export default function ChatThread({
   const chatOff = featureLock('messages');
   const lang = db.lang;
   const [text, setText] = useState(seed || '');
-  const [typing, setTyping] = useState(false);
+  // Who is writing, filed per hand rather than per thread: a room has more than one
+  // keyboard, and one flag could only ever report that *somebody* was thinking.
+  const [typing, setTyping] = useState<Record<string, { id: string; username: string }>>({});
+  const typers = Object.values(typing);
   const [menu, setMenu] = useState<{ id: string; left: number; top: number; bottom: number } | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [editText, setEditText] = useState('');
@@ -170,6 +174,11 @@ export default function ChatThread({
   // Which row's emoji row was tapped. A chip that is not mine answers with the list
   // of people who cast it rather than a second copy of my own reaction.
   const [reactors, setReactors] = useState<string | null>(null);
+  // The crowd's own two numbers: how many of it are at a screen right now, and which
+  // of it have passed a given line. Both are asked of the server rather than guessed,
+  // because a page cannot see another person's device.
+  const [crowd, setCrowd] = useState<{ online: User[]; total: number } | null>(null);
+  const [sheet, setSheet] = useState<{ title: string; sections: PeopleSection[] } | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
@@ -219,7 +228,72 @@ export default function ChatThread({
   };
   const nameOf = (m: Message): string =>
     m.from === meId ? t('you') : (m.senderName || (isRoom ? faceOf(m).name : other?.name) || '');
+  /** The face of somebody who is writing right now, from whichever half of their
+   *  identity the wire carried. A pair's stream has only ever named the peer. */
+  const typerFace = (row: { id: string; username: string }): User => {
+    if (!row.id && !row.username) return { id: '', username: '', name: '' } as User;
+    const known = db.users.find(u => (row.id && u.id === row.id) || (row.username && u.username === row.username));
+    if (known) return known;
+    if (!isRoom && other && (other.id === row.id || other.username === row.username)) return other;
+    return { id: row.id, username: row.username, name: row.username } as User;
+  };
   const memberCount = group?.count || group?.members?.length || (group?.faces?.length || 0);
+
+  /**
+   * Who of this room is standing at a screen. The answer goes stale in about a
+   * minute, so the header re-asks it on the beat the badge already runs on and
+   * stops asking the moment the tab is put away: a page nobody is looking at has
+   * no reader to report, and counting it would keep a walking person online.
+   */
+  useEffect(() => {
+    if (!serverMode || !isRoom || !roomId) return;
+    let live = true;
+    const ask = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void api.get<any>(`/api/messages/groups/${roomId}/presence/`)
+        .then(row => {
+          if (!live) return;
+          setCrowd({
+            online: Array.isArray(row.members) ? row.members.map(mapPerson) : [],
+            total: Number(row.count) || 0,
+          });
+        })
+        .catch(() => {});
+    };
+    ask();
+    const timer = setInterval(ask, 30000);
+    return () => { live = false; clearInterval(timer); };
+  }, [serverMode, isRoom, roomId]);
+
+  const onlineCount = crowd ? crowd.online.length : (group?.online ?? 0);
+  const totalMembers = crowd?.total || memberCount;
+
+  const openOnline = () => {
+    setSheet({
+      title: t('onlinePeople'),
+      sections: [{ label: t('onlineNow'), people: crowd?.online || [], empty: t('nobodyOnline'), dot: true }],
+    });
+  };
+
+  /**
+   * Who has read this line and who has not. The server cuts the crowd at the mark
+   * each member left when they last had the room in front of them, so the second
+   * list is a fact about those marks rather than a guess from silence.
+   */
+  const openReads = async (m: Message) => {
+    try {
+      const row = await api.get<any>(`/api/messages/groups/${roomId}/reads/?message=${encodeURIComponent(m.id)}`);
+      setSheet({
+        title: t('messageReadBy'),
+        sections: [
+          { label: t('readAlready'), people: Array.isArray(row.read) ? row.read.map(mapPerson) : [], empty: t('nobodyReadYet') },
+          { label: t('notReadYet'), people: Array.isArray(row.not_read) ? row.not_read.map(mapPerson) : [], empty: t('everybodyRead') },
+        ],
+      });
+    } catch {
+      showToast(t('readsFailed'));
+    }
+  };
 
   // Server pages land in the cache; the thread itself is always the rows in time
   // order, so a message typed a second ago sits where it sent.
@@ -275,11 +349,14 @@ export default function ChatThread({
   markReadRef.current = markThreadRead;
   const markRoomReadRef = useRef(markGroupRead);
   markRoomReadRef.current = markGroupRead;
-  const typingFade = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // One fade per hand: a member who stopped typing two minutes ago is not still
+  // thinking, and a single shared timer would keep the whole row lit for the last
+  // person who touched a key.
+  const typingFade = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const sink = useRef({
     message: (_row: any) => {},
     receipt: (_state: 'delivered' | 'read') => {},
-    typing: () => {},
+    typing: (_row: any) => {},
     reaction: (_frame: any) => {},
   });
 
@@ -316,10 +393,23 @@ export default function ChatThread({
     }));
   };
 
-  sink.current.typing = () => {
-    setTyping(true);
-    if (typingFade.current) clearTimeout(typingFade.current);
-    typingFade.current = setTimeout(() => setTyping(false), 3000);
+  sink.current.typing = (row: any) => {
+    const username = String(row?.by ?? '');
+    const id = String(row?.id ?? '');
+    // The id is what a room's crowd needs and the handle what a pair has always
+    // carried, so either one files the beat and neither one is demanded.
+    const key = id || username;
+    if (!key || key === meId) return;
+    setTyping(prev => ({ ...prev, [key]: { id, username } }));
+    if (typingFade.current[key]) clearTimeout(typingFade.current[key]);
+    typingFade.current[key] = setTimeout(() => {
+      delete typingFade.current[key];
+      setTyping(prev => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }, 3000);
   };
 
   /**
@@ -371,7 +461,9 @@ export default function ChatThread({
       source.addEventListener('receipt', ev => {
         try { sink.current.receipt(JSON.parse((ev as MessageEvent).data).state); } catch { /* ignore */ }
       });
-      source.addEventListener('typing', () => sink.current.typing());
+      source.addEventListener('typing', ev => {
+        try { sink.current.typing(JSON.parse((ev as MessageEvent).data)); } catch { /* ignore */ }
+      });
       source.addEventListener('reaction', ev => {
         try { sink.current.reaction(JSON.parse((ev as MessageEvent).data)); } catch { /* a frame that is not a mix is not a reaction */ }
       });
@@ -437,7 +529,7 @@ export default function ChatThread({
         let data: any;
         try { data = JSON.parse(ev.data); } catch { return; }
         if (data.kind === 'message') sink.current.message(data.message);
-        else if (data.kind === 'typing') sink.current.typing();
+        else if (data.kind === 'typing') sink.current.typing(data);
         else if (data.kind === 'read') sink.current.receipt('read');
         else if (data.kind === 'reaction') sink.current.reaction(data);
       };
@@ -471,7 +563,8 @@ export default function ChatThread({
   }, [serverMode, meId, otherId, handle]);
 
   useEffect(() => () => {
-    if (typingFade.current) clearTimeout(typingFade.current);
+    for (const key of Object.keys(typingFade.current)) clearTimeout(typingFade.current[key]);
+    typingFade.current = {};
     holdOff();
   }, []);
 
@@ -866,18 +959,28 @@ export default function ChatThread({
       <header className="detail-header chat-header">
         <button type="button" className="icon-btn chat-back" aria-label={t('back')} onClick={() => router.push('/messages')}>{IC.back}</button>
         {/* The name is the door to the room: who is inside and who runs it lives on
-            its own page, and for a pair the same tap goes to the profile. */}
-        <button
-          type="button"
-          className="chat-header-id"
-          onClick={() => router.push(isRoom ? `/messages/g/${roomId}/info` : `/u/${handle}`)}
-        >
+            its own page, and for a pair the same tap goes to the profile. The line
+            under it is a door of its own, and it opens on the faces rather than the
+            number, because a count that cannot be named is a count nobody trusts. */}
+        <span className="chat-header-id">
           {isRoom ? <GroupAvatar group={group!} size={38} /> : <Avatar user={other!} size={38} />}
           <span className="chat-header-copy">
-            <b>{isRoom ? group!.name : other!.name}{!isRoom && other!.verified && <VerifiedBadge />}</b>
-            <span>{isRoom ? t('groupMembersN', { n: memberCount }) : `@${handle}`}</span>
+            <button
+              type="button"
+              className="chat-header-name"
+              onClick={() => router.push(isRoom ? `/messages/g/${roomId}/info` : `/u/${handle}`)}
+            >
+              {isRoom ? group!.name : other!.name}{!isRoom && other!.verified && <VerifiedBadge />}
+            </button>
+            {isRoom ? (
+              <button type="button" className="chat-header-count" onClick={() => void openOnline()}>
+                {t('groupOnlineOf', { online: onlineCount, total: totalMembers })}
+              </button>
+            ) : (
+              <span>@{handle}</span>
+            )}
           </span>
-        </button>
+        </span>
         <span className="detail-header-spacer" />
       </header>
 
@@ -931,6 +1034,18 @@ export default function ChatThread({
           // has no words left under it.
           const mix = m.deleted ? [] : reactionMix('message', m.id);
           const held = m.deleted ? null : myReaction('message', m.id);
+          // One emoji answers a line. More than one is a crowd, and a row that grew
+          // with every face in it pushed the words apart. The head of the row is the
+          // emoji the most people cast, the reader's own always stays beside it so the
+          // mark they made survives the fold, and whatever is left counts itself.
+          // Only a room folds: a pair has no sheet of names to open, so a folded face
+          // there would be a face nobody could get back.
+          const head = mix[0];
+          const mineFace = held ? mix.find(r => r.kind === held) : undefined;
+          const shown = isRoom && mix.length > 1 && head
+            ? (mineFace && mineFace.kind !== head.kind ? [head, mineFace] : [head])
+            : mix;
+          const folded = mix.length - shown.length;
           return (
             <div key={m.id} className="chat-turn">
               {separator && (
@@ -981,12 +1096,24 @@ export default function ChatThread({
                     <span className="chat-meta">
                       {!!m.edited && <em className="chat-edited">{t('edited')}</em>}
                       {ago(m.ts, lang)}
-                      {receipt && <span className={`chat-receipt ${receipt}`}>{receipt === 'sent' ? '✓' : '✓✓'}</span>}
+                      {receipt && (isRoom
+                        ? (
+                          <button
+                            type="button"
+                            className={`chat-receipt ${receipt} who`}
+                            // The tick is the only mark a sender has that a crowd saw
+                            // the line, so it answers with the crowd's names.
+                            onPointerDown={e => e.preventDefault()}
+                            onClick={() => void openReads(m)}
+                            aria-label={t('whoRead')}
+                          >{receipt === 'sent' ? '✓' : '✓✓'}</button>
+                        )
+                        : <span className={`chat-receipt ${receipt}`}>{receipt === 'sent' ? '✓' : '✓✓'}</span>)}
                     </span>
                   </div>
                   {mix.length > 0 && (
                     <span className="chat-reactions">
-                      {mix.map(r => {
+                      {shown.map(r => {
                         const own = held === r.kind;
                         return (
                           <button
@@ -1010,6 +1137,14 @@ export default function ChatThread({
                           </button>
                         );
                       })}
+                      {folded > 0 && isRoom && (
+                        <button
+                          type="button"
+                          className="chat-reaction who more"
+                          aria-label={t('allReactions')}
+                          onClick={() => setReactors(m.id)}
+                        >+{folded}</button>
+                      )}
                     </span>
                   )}
                 </div>
@@ -1017,6 +1152,21 @@ export default function ChatThread({
             </div>
           );
         })}
+        {typers.length > 0 && (
+          // The foot of the bubbles is where the reader is already looking, and the
+          // face beside the dots is the whole answer: who, not merely that. Two hands
+          // on the keys is two faces, and a crowd larger than that is capped rather
+          // than turned into a wall of avatars.
+          <div className="chat-bubble-row theirs chat-typing-row">
+            {typers.slice(0, 2).map(row => (
+              <Avatar key={row.id || row.username} user={typerFace(row)} size={28} />
+            ))}
+            <div className="chat-typing" aria-hidden="true">
+              <span className="chat-typing-dots"><span /><span /><span /></span>
+              <em>{t('typing')}</em>
+            </div>
+          </div>
+        )}
       </div>
 
       {draft && <div className="chat-draft-card"><ShareCard target={draft} preview/></div>}
@@ -1076,13 +1226,12 @@ export default function ChatThread({
                 if (replyTo) { e.preventDefault(); setReplyTo(null); }
                 return;
               }
-              if (e.key !== 'Enter' || e.altKey || e.nativeEvent.isComposing) return;
-              if (e.shiftKey) return;
-              // Shift is the desktop habit and Ctrl/Cmd is the one the comment box
-              // already teaches. A phone's keyboard has neither within reach while it
-              // writes, so there the plain return key keeps the line break this field
-              // was widened for and the arrow button does the sending.
-              if (!e.ctrlKey && !e.metaKey && window.matchMedia('(pointer: coarse)').matches) return;
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              // The return key writes a line, on every screen, and only Ctrl/Cmd plus it
+              // sends. A message that wants two lines out of itself should not depend on
+              // where the keyboard came from: a phone has no shift within reach while it
+              // writes, and the arrow beside the field was always the door that sends.
+              if (!e.ctrlKey && !e.metaKey) return;
               e.preventDefault();
               e.currentTarget.form?.requestSubmit();
             }}
@@ -1118,15 +1267,13 @@ export default function ChatThread({
           >{IC.send}</button>
         </form>
       </div>
-      {typing && (
-        <div className="chat-typing" aria-hidden="true">
-          <span /><span /><span />
-          <em>{t('typing')}</em>
-        </div>
-      )}
 
       {reactors && (
         <ReactorsSheet kind="message" postId={reactors} onClose={() => setReactors(null)} />
+      )}
+
+      {sheet && (
+        <RoomPeopleSheet title={sheet.title} sections={sheet.sections} onClose={() => setSheet(null)} />
       )}
 
       {menu && (() => {

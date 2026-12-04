@@ -155,6 +155,7 @@ export function clearToast(id?: number): void {
 export function startChat(meId: string): void {
   if (snapshot.owner === meId) return;
   badgeSeen = false;
+  roomsSeen = -1;
   emit({
     persons: {},
     groups: {},
@@ -368,10 +369,19 @@ function foldInbox(prev: InboxRow[], page: InboxCard[]): InboxRow[] {
   return [...byKey.values()];
 }
 
+/** A refresh asked for while a read is running, kept so the answer is not swallowed. */
+let inboxAgain = false;
+
 export async function loadInbox(meId: string, opts?: { refresh?: boolean }): Promise<void> {
   if (!meId) return;
   const paging = snapshot.inbox.paging;
-  if (paging.loading) return;
+  if (paging.loading) {
+    // The bell that lands during a pull is the next thing this column has to answer,
+    // not a question to throw away: dropping it left the head of the list sitting on
+    // yesterday until the badge's next beat came round.
+    if (opts?.refresh) inboxAgain = true;
+    return;
+  }
   if (paging.loaded && !opts?.refresh) return;
   setInbox({ paging: { ...paging, loading: true, error: '' } });
   try {
@@ -401,6 +411,11 @@ export async function loadInbox(meId: string, opts?: { refresh?: boolean }): Pro
     setInbox({
       paging: { ...snapshot.inbox.paging, loading: false, error: errText(err, 'Could not load this list.') },
     });
+  } finally {
+    if (inboxAgain) {
+      inboxAgain = false;
+      void loadInbox(meId, { refresh: true });
+    }
   }
 }
 
@@ -836,6 +851,47 @@ export async function markGroupRead(meId: string, roomId: string, force = false)
   void pullBadge();
 }
 
+/**
+ * Who of this room is at their screen.
+ *
+ * The header asks on a beat and a tap asks again, because the number it shows is a promise
+ * about right now. A door that does not answer leaves the last reading standing: an absent
+ * crowd is not the same fact as a request that failed, and saying so would be the one thing
+ * a presence line must never do.
+ */
+export async function pullPresence(
+  roomId: string,
+): Promise<{ online: ChatPerson[]; total: number } | null> {
+  if (!roomId) return null;
+  try {
+    const page = await chat.groupPresence(roomId);
+    rememberAll(page.members);
+    const group = snapshot.groups[roomKey(roomId)];
+    if (group) rememberGroup({ ...group, online: page.online, count: page.count || group.count });
+    return { online: page.members, total: page.count };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Which of the crowd has passed one line, and which has not. The sheet is opened by the
+ * sender's own tick, so the answer arrives on demand and is held by nobody after it.
+ */
+export async function readCrowd(
+  roomId: string,
+  messageId: string,
+): Promise<{ read: ChatPerson[]; notRead: ChatPerson[] } | null> {
+  if (!roomId || !messageId) return null;
+  try {
+    const page = await chat.groupReads(roomId, messageId);
+    rememberAll([...page.read, ...page.notRead]);
+    return { read: page.read, notRead: page.notRead };
+  } catch {
+    return null;
+  }
+}
+
 /** Deleting a conversation is my side only: the row leaves, the other half keeps it. */
 export async function hideConversation(meId: string, other: ChatPerson): Promise<boolean> {
   if (!meId || !other.username) return false;
@@ -968,21 +1024,84 @@ export async function groupLeave(meId: string, roomId: string): Promise<boolean>
 }
 
 /**
+ * Taking the room out of this one inbox. The crowd keeps their rows and the room keeps its
+ * words, so the drawer is left alone: a sentence said inside puts the row back, and the
+ * thread underneath it should already be readable rather than pulled from scratch.
+ */
+export async function groupHide(meId: string, roomId: string): Promise<boolean> {
+  const key = roomKey(roomId);
+  if (!meId || !roomId) return false;
+  const row = snapshot.inbox.rows.find(r => r.key === key);
+  const unreads = threadOf(key).rows
+    .filter(m => m.room === roomId && m.from !== meId && !m.read).length;
+  setInbox({ rows: snapshot.inbox.rows.filter(r => r.key !== key) });
+  emit({ unread: Math.max(0, snapshot.unread - unreads) });
+  try {
+    await chat.groupHide(roomId);
+    void pullBadge();
+    return true;
+  } catch (err) {
+    if (row) setInbox({ rows: [...snapshot.inbox.rows, row] });
+    showToast(errText(err, 'The conversation could not be deleted.'));
+    void loadInbox(meId, { refresh: true });
+    void pullBadge();
+    return false;
+  }
+}
+
+/**
+ * Ending the room for everybody. The words go with the row, so the drawer is emptied and the
+ * group record dropped rather than left to answer a read that now says "No such group.".
+ */
+export async function groupDelete(meId: string, roomId: string): Promise<boolean> {
+  const key = roomKey(roomId);
+  if (!meId || !roomId) return false;
+  const before = { ...threadOf(key) };
+  const row = snapshot.inbox.rows.find(r => r.key === key);
+  setThread(key, { rows: [], paging: idle() });
+  setInbox({ rows: snapshot.inbox.rows.filter(r => r.key !== key) });
+  emit({ groups: Object.fromEntries(Object.entries(snapshot.groups).filter(([k]) => k !== key)) });
+  try {
+    await chat.groupDelete(roomId);
+    void pullBadge();
+    return true;
+  } catch (err) {
+    setThread(key, before);
+    if (row) setInbox({ rows: [...snapshot.inbox.rows, row] });
+    void loadGroupThread(meId, roomId).catch(() => {});
+    showToast(errText(err, 'The group could not be deleted.'));
+    void loadInbox(meId, { refresh: true });
+    void pullBadge();
+    return false;
+  }
+}
+
+/**
  * The badge is the inbox's own count; a number that grew means rows no list has seen.
  * "Grew" is measured against the last answer, not against a number above zero: a seat
  * that starts quiet and is written to for the first time is exactly the message a
  * reader is waiting for, and that was the one the column never learned about.
+ *
+ * The room tally is watched alongside it because a room is the arrival a count of
+ * unread lines cannot announce. Being added sends no message, so a phone that only
+ * moves its column on a growing dot never learns the new door was put in it.
  */
 let badgeSeen = false;
+let roomsSeen = -1;
 
 export async function pullBadge(): Promise<void> {
-  if (!snapshot.owner) return;
+  const owner = snapshot.owner;
+  if (!owner) return;
   const before = snapshot.unread;
   try {
     const next = await chat.badge();
     emit({ unread: next.messages, notices: next.notifications });
-    if (badgeSeen && next.messages > before) void loadInbox(snapshot.owner, { refresh: true });
+    // Either direction: a room gained is a row to draw, and one lost is a row to take
+    // down. The beat already asked the question, so the re-read costs nothing new.
+    const moved = roomsSeen >= 0 && roomsSeen !== next.rooms;
+    if ((badgeSeen && next.messages > before) || moved) void loadInbox(owner, { refresh: true });
     badgeSeen = true;
+    roomsSeen = next.rooms;
   } catch { /* a badge a beat behind is not worth interrupting anyone for */ }
 }
 
@@ -1054,17 +1173,19 @@ export async function searchPeople(q: string, limit?: number): Promise<ChatPerso
 export interface RoomWire {
   message(row: unknown): void;
   reaction(frame: Record<string, unknown>): void;
-  typing(): void;
+  /** A keystroke, with the hand that made it: the id when the server carried one and
+   *  the handle always, so a room can show which of its crowd is thinking. */
+  typing(row?: { by?: string; id?: string | number } | null): void;
   /** Whether the line is holding the room. While it is, the poll stays quiet. */
   live(on: boolean): void;
 }
 
 /** A stream that has not said anything in this long is a line the hop dropped. */
-const ROOM_WIRE_QUIET_MS = 45000;
-const ROOM_WIRE_RETRY_MS = 5000;
+const WIRE_QUIET_MS = 45000;
+const WIRE_RETRY_MS = 5000;
 
 /**
- * The room's own live line.
+ * One long request wearing an EventSource's clothes.
  *
  * React Native ships no EventSource, and the backend reads a stream's seat out of the
  * `exposing_access` cookie rather than the header every other call carries, so the door
@@ -1072,15 +1193,16 @@ const ROOM_WIRE_RETRY_MS = 5000;
  * cut into frames. Nothing else about it differs from the browser's wire.
  *
  * A phone is not a browser, though: a proxy that buffers the body, or a build that will
- * not let the cookie through, is a line that never speaks. That is why `live` is said out
- * loud in both directions — the screen that owns the room keeps a five second poll ready
- * and runs it whenever this reports the wire down. A room never falls back to the pair's
- * socket: that door is addressed by two names and cannot carry a crowd.
+ * not let the cookie through, is a line that never speaks. That is why `onLive` is said
+ * out loud in both directions, and why a screen that cannot wait can keep a poll ready.
  */
-export function openRoomStream(roomId: string, wire: RoomWire): () => void {
-  const door = chat.roomStream(roomId);
+function openEventStream(
+  door: { url: string; headers: Record<string, string> } | null,
+  onEvent: (name: string, row: Record<string, unknown>) => void,
+  onLive: (on: boolean) => void,
+): () => void {
   if (!door) {
-    wire.live(false);
+    onLive(false);
     return () => {};
   }
   // Read off the guarded copy rather than off `door`, which a hoisted `open` below is
@@ -1096,7 +1218,7 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
 
   const arm = () => {
     if (quiet) clearTimeout(quiet);
-    quiet = setTimeout(() => drop(), ROOM_WIRE_QUIET_MS);
+    quiet = setTimeout(() => drop(), WIRE_QUIET_MS);
   };
 
   const cut = () => {
@@ -1123,9 +1245,7 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
       if (!data) continue;
       let row: Record<string, unknown> = {};
       try { row = JSON.parse(data) as Record<string, unknown>; } catch { continue; }
-      if (name === 'chat') wire.message(row.message);
-      else if (name === 'reaction') wire.reaction(row);
-      else if (name === 'typing') wire.typing();
+      onEvent(name, row);
     }
     cutting = false;
   };
@@ -1139,9 +1259,9 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
       try { dead.abort(); } catch { /* already gone */ }
     }
     if (quiet) { clearTimeout(quiet); quiet = null; }
-    wire.live(false);
+    onLive(false);
     if (stopped) return;
-    again = setTimeout(open, ROOM_WIRE_RETRY_MS);
+    again = setTimeout(open, WIRE_RETRY_MS);
   };
 
   function open() {
@@ -1174,6 +1294,54 @@ export function openRoomStream(roomId: string, wire: RoomWire): () => void {
     const live = xhr;
     xhr = null;
     if (live) { try { live.abort(); } catch { /* already gone */ } }
-    wire.live(false);
+    onLive(false);
   };
+}
+
+/**
+ * The room's own live line. A room never falls back to the pair's socket: that door
+ * is addressed by two names and cannot carry a crowd.
+ */
+export function openRoomStream(roomId: string, wire: RoomWire): () => void {
+  return openEventStream(chat.roomStream(roomId), (name, row) => {
+    if (name === 'chat') wire.message(row.message);
+    else if (name === 'reaction') wire.reaction(row);
+    else if (name === 'typing') wire.typing(row as { by?: string; id?: string | number });
+  }, on => wire.live(on));
+}
+
+/** What the seat's bell line carries: a notification row addressed to this member. */
+export interface NoticeWire {
+  bell(row: Record<string, unknown>): void;
+}
+
+/**
+ * The inbox's live line, and the reason the message page keeps up with the chat.
+ *
+ * The badge's fifteen second beat is this line's fallback rather than its plan: a
+ * column that only moves on a beat is a column where a message arrives up to a full
+ * beat after the thread already showed it, which is what the reader calls late. Every
+ * frame the browser's EventSource reads at the same door lands here.
+ */
+export function openNoticeStream(wire: NoticeWire): () => void {
+  return openEventStream(chat.noticeStream(), (name, row) => {
+    if (name === 'notification') wire.bell(row);
+  }, () => undefined);
+}
+
+/**
+ * A bell the phone heard before its next beat. The row is not built out of the frame
+ * here — the column's own read answers the preview, the unread count and the order —
+ * but the read is asked for now, which is the whole difference between the message
+ * page moving with the chat and moving a beat after it.
+ */
+export function noticeArrived(row: Record<string, unknown>): void {
+  const owner = snapshot.owner;
+  if (!owner || Number(row.recipient) !== Number(owner)) return;
+  const kind = String(row.kind || '');
+  void pullBadge();
+  if (kind === 'message' || kind === 'group_added' || kind === 'group_removed'
+    || kind === 'group_admin' || kind === 'group_deleted') {
+    void loadInbox(owner, { refresh: true });
+  }
 }

@@ -14,8 +14,8 @@ import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
 import { ON_BRAND } from '../../lib/chat';
 import {
-  hideConversation, loadFeatureLock, loadInbox, loadInboxMore, pullBadge,
-  showToast, startChat, useChatStore,
+  groupHide, hideConversation, loadFeatureLock, loadInbox, loadInboxMore, noticeArrived,
+  openNoticeStream, pullBadge, showToast, startChat, useChatStore,
 } from '../../lib/chatStore';
 import type { InboxRow } from '../../lib/chatStore';
 
@@ -79,6 +79,15 @@ export default function MessagesInbox() {
     void pullBadge();
   }, [meId]);
 
+  // The column's own live line, held for exactly as long as the reader is standing at
+  // it. A bell that lands here asks for the list again on the spot, which is what makes
+  // a thread move to the head as fast as the chat already showed it, rather than on the
+  // badge's next beat. The beat stays as the fallback for a hop that will not stream.
+  useEffect(() => {
+    if (!meId) return undefined;
+    return openNoticeStream({ bell: noticeArrived });
+  }, [meId]);
+
   const { rows, paging } = store.inbox;
   const needle = q.trim().toLowerCase();
   // A room is searched by its own name: it has no handle, and the crowd behind it is not
@@ -96,10 +105,16 @@ export default function MessagesInbox() {
 
   const openThread = (username: string) => router.push(`/messages/${username}`);
   const openRoom = (gid: string) => router.push(`/messages/g/${gid}`);
-  const drop = async (id: string) => {
-    const person = rows.find(row => row.person?.id === id)?.person;
-    if (!person) return;
-    if (await hideConversation(meId, person)) showToast(t('chatDeleted'));
+  // A pair's thread and a room both leave the column the same way, through different
+  // doors: one hides a conversation between two, the other hides a crowd's row from one
+  // inbox. Either way a sentence sent afterwards puts the row back.
+  const drop = async (row: InboxRow) => {
+    if (row.group) {
+      if (await groupHide(meId, row.group.id)) showToast(t('chatDeleted'));
+      return;
+    }
+    if (!row.person) return;
+    if (await hideConversation(meId, row.person)) showToast(t('chatDeleted'));
   };
 
   return (
@@ -187,7 +202,7 @@ export default function MessagesInbox() {
                   row={item}
                   onOpen={openThread}
                   onOpenRoom={openRoom}
-                  onDelete={() => void drop(item.person?.id || '')}
+                  onDelete={() => void drop(item)}
                 />
               )}
               ListEmptyComponent={(
@@ -243,7 +258,7 @@ export default function MessagesInbox() {
                           row={row}
                           onOpen={openThread}
                           onOpenRoom={openRoom}
-                          onDelete={() => void drop(row.person?.id || '')}
+                          onDelete={() => void drop(row)}
                         />
                       ))}
                     </View>

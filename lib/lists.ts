@@ -60,6 +60,18 @@ const states = new Map<string, ListState>();
 const inflight = new Map<string, Promise<void>>();
 /** When each list last answered page one, so a screen returning to it knows whether the answer is stale. */
 const pulledAt = new Map<string, number>();
+/**
+ * The top-up a busy list could not take. A bell that lands while a read is already
+ * running used to be thrown away, and the column then sat on yesterday's head until
+ * the next beat, which is what a reader feels as the message page lagging the chat.
+ */
+const queued = new Map<string, { def: ListDef; query?: Query }>();
+/**
+ * When each inbox row last spoke, as the bell said it rather than as the column read
+ * it. The mail that landed a second ago has to sit at the head the moment it is
+ * announced, not after the re-read of the list answers.
+ */
+const rangAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 let apply: ((frag: Fragment) => void) | null = null;
 
@@ -99,6 +111,8 @@ export function forgetLists(prefix?: string): void {
       pulledAt.delete(key);
     }
   });
+  // The moments a bell left behind belong to this seat's threads, not to the next one.
+  if (!prefix) rangAt.clear();
   emit();
 }
 
@@ -115,7 +129,16 @@ function apiPath(path: string): string {
 function fetchPage(key: string, def: ListDef, query: Query | undefined, cursor: string | null, mode: Mode = 'append'): Promise<void> {
   const run = runPage(key, def, query, cursor, mode);
   inflight.set(key, run);
-  void run.finally(() => { if (inflight.get(key) === run) inflight.delete(key); });
+  void run.finally(() => {
+    if (inflight.get(key) === run) inflight.delete(key);
+    const asked = queued.get(key);
+    if (!asked) return;
+    queued.delete(key);
+    // The re-read a busy list could not take is asked again through the same door, so a
+    // page-two tap that happened to be running at that moment does not swallow it — it
+    // waits and lands after.
+    void refreshAt(key, asked.def, asked.query);
+  });
   return run;
 }
 
@@ -217,6 +240,13 @@ function loadAt(sk: string, def: ListDef, query: Query | undefined): Promise<voi
 
 /** Top up the head quietly: whatever the reader had paged to underneath it stays on screen. */
 function refreshAt(sk: string, def: ListDef, query: Query | undefined): Promise<void> {
+  const state = snapshot(sk);
+  // A second ask for the same reading is the same question, so it is folded into the
+  // one that is already running rather than doubling the traffic.
+  if (state.loading || state.refreshing) {
+    if (!queued.has(sk)) queued.set(sk, { def, query });
+    return inflight.get(sk) ?? Promise.resolve();
+  }
   return fetchPage(sk, def, query, null, 'refresh');
 }
 
@@ -352,6 +382,28 @@ export function pushListRow(key: string, query: Query | undefined, id: string): 
   set(sk, oldest
     ? { ids: [...state.ids, id] }
     : { ids: [id, ...state.ids], head: state.head + 1 });
+}
+
+/**
+ * The row that just spoke takes the head of the column, and the moment it spoke is
+ * kept with it: the inbox sorts itself by each row's last word rather than by the
+ * place a past read happened to leave it, so a thread answered a second ago leads
+ * before the re-read of the list comes back.
+ */
+export function liftListRow(key: string, query: Query | undefined, id: string, ts = 0): void {
+  if (!id) return;
+  if (ts) rangAt.set(id, Math.max(rangAt.get(id) ?? 0, ts));
+  const sk = stateKey(key, query);
+  const state = snapshot(sk);
+  if (!state.loaded) return;
+  const at = state.ids.indexOf(id);
+  if (at < 0) {
+    set(sk, { ids: [id, ...state.ids], head: state.head + 1 });
+    return;
+  }
+  // A row already parked at the front still needs the list to speak again: the moment
+  // the screen sorts by moved, and an unchanged array would leave it buried.
+  set(sk, { ids: at === 0 ? [...state.ids] : [id, ...state.ids.filter(row => row !== id)] });
 }
 
 export function removeListRow(key: string, query: Query | undefined, id: string): void {
@@ -536,6 +588,11 @@ export function inboxFragment(meId: string): (rows: any[]) => Fragment {
 export function inboxKey(row: any): string {
   if (row.group) return `g${idOf(row.group.id)}`;
   return idOf(row.user && row.user.id);
+}
+
+/** The newest moment this row is known to have spoken by. */
+export function rangAtTs(key: string): number {
+  return rangAt.get(key) ?? 0;
 }
 
 /**

@@ -168,7 +168,7 @@ def _tick(user, other, since_ts, since_pk, reached, seen, typed_at, changed, rea
         beat = typing_beat(other.pk, user.pk)
         if beat and (not typed_at or beat > typed_at):
             typed_at = beat
-            events.append(('typing', {'by': other.username}))
+            events.append(('typing', {'by': other.username, 'id': other.pk}))
     return events, since_ts, since_pk, my_reached or reached, my_seen or seen, typed_at, now, now
 
 
@@ -215,7 +215,7 @@ async def _thread_events(user, other, since_ts, since_pk, interval, max_life, le
                 # A room's keystroke is only ever on the wire, so the frame is the
                 # event. The person typing does not get told they are typing.
                 if rung.get('by') != user.pk and rung.get('name'):
-                    events.insert(0, ('typing', {'by': rung['name']}))
+                    events.insert(0, ('typing', {'by': rung['name'], 'id': rung['by']}))
             for name, payload in events:
                 event_id = payload.pop('event_id', None)
                 frame = json.dumps(payload, cls=DjangoJSONEncoder, separators=(',', ':'))

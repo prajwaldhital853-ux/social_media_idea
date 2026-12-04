@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import ChatAvatar from './Avatar';
 import ChatBubble from './Bubble';
 import ChatBubbleMenu from './BubbleMenu';
+import ChatCrowdSheet, { type PeopleSection } from './CrowdSheet';
 import ChatEditSheet from './EditSheet';
 import ChatEmojiTray from './EmojiSheet';
 import ChatGroupAvatar from './GroupAvatar';
@@ -20,14 +21,14 @@ import { API_BASE } from '../../lib/api';
 import { chat as doors, roomKey } from '../../lib/chat';
 import useKeyboardBand from '../../lib/useKeyboardBand';
 import {
-  capWords, dayStart, formatDay, linkOf, shareTarget, WORD_CHARS,
+  capWords, dayStart, formatDay, linkOf, num, shareTarget, WORD_CHARS,
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
 import type { ReactionKind } from '../../lib/feed';
 import {
   applyReaction, applyReceipt, editText, findPerson, ingest,
   ingestRoom, loadFeatureLock, loadGroupOlder, loadGroupThread, loadOlder, loadThread,
-  markGroupRead, markThreadRead, openRoomStream, reactMessage, retractText, sendGroupMessage,
+  markGroupRead, markThreadRead, openRoomStream, pullPresence, reactMessage, readCrowd, retractText, sendGroupMessage,
   sendText, showToast, startChat, useChatStore,
 } from '../../lib/chatStore';
 
@@ -82,11 +83,17 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
   const menuId = useRef<string | null>(null);
   const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [typing, setTyping] = useState(false);
+  // Who is writing, filed per hand rather than per thread: a room has more than one
+  // keyboard, and one flag could only ever report that *somebody* was thinking.
+  const [typing, setTyping] = useState<Record<string, { id: string; username: string }>>({});
   const [screen, setScreen] = useState({ width: 0, height: 0 });
   const [asked, setAsked] = useState(false);
   /** Which row's crowd of faces is being read, by its own id rather than by a number. */
   const [reactors, setReactors] = useState<ChatMsg | null>(null);
+  /** Who of the room is at their screen, and how many the room holds. */
+  const [crowd, setCrowd] = useState<{ online: ChatPerson[]; total: number } | null>(null);
+  /** The crowd a name is being read from: the online half, or who passed one line. */
+  const [people, setPeople] = useState<{ title: string; sections: PeopleSection[] } | null>(null);
 
   // Whether the keys are up is all this screen asks of them. The overlap itself is
   // measured by the avoider below, which shrinks the column to the band left above the
@@ -106,7 +113,28 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
   /** Whether the room's live line is holding it, which is what keeps the poll quiet. */
   const streaming = useRef(false);
   const typed = useRef(0);
-  const faded = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // One fade per hand: a member who stopped typing two minutes ago is not still
+  // thinking, and a single shared timer would keep the row lit for whoever typed last.
+  const faded = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** File a keystroke under the person who made it, and let it go stale on its own. */
+  const heardTyping = useCallback((row?: { by?: string; id?: string | number } | null) => {
+    const username = String(row?.by ?? '');
+    const id = String(row?.id ?? '');
+    // The id is what a room's crowd needs and the handle what a pair has always
+    // carried, so either one files the beat and neither one is demanded.
+    const key = id || username;
+    if (!key || key === meId) return;
+    setTyping(prev => ({ ...prev, [key]: { id, username } }));
+    if (faded.current[key]) clearTimeout(faded.current[key]);
+    faded.current[key] = setTimeout(() => {
+      delete faded.current[key];
+      setTyping(prev => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }, 3000);
+  }, [meId]);
   /** Read after the answer lands, when the render's own `kb` is a snapshot of before. */
   const keysUp = useRef(false);
   keysUp.current = !!kb;
@@ -165,24 +193,21 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     let attempts = 0;
     let again: ReturnType<typeof setTimeout> | null = null;
 
-    const showTyping = () => {
-      setTyping(true);
-      if (faded.current) clearTimeout(faded.current);
-      faded.current = setTimeout(() => setTyping(false), 3000);
-    };
-
     const connect = () => {
       if (stopped || socket) return;
       const ws = new WebSocket(`${API_BASE.replace(/^http/, 'ws')}/ws/chat/${person.username}/`);
       socket = ws;
       wire.current = ws;
       ws.onmessage = ev => {
-        let data: { kind?: string; message?: unknown; state?: 'delivered' | 'read'; kinds?: Record<string, unknown> };
+        let data: {
+          kind?: string; message?: unknown; state?: 'delivered' | 'read';
+          kinds?: Record<string, unknown>; by?: string; id?: string | number;
+        };
         try {
           data = JSON.parse(String(ev.data));
         } catch { return; }
         if (data.kind === 'message') ingest(meId, person.id, data.message);
-        else if (data.kind === 'typing') showTyping();
+        else if (data.kind === 'typing') heardTyping(data);
         else if (data.kind === 'read') applyReceipt(person.id, 'read');
         else if (data.kind === 'delivered') applyReceipt(person.id, 'delivered');
         else if (data.kind === 'reaction') applyReaction(person.id, String(data.message ?? ''), data.kinds || {});
@@ -201,7 +226,8 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     return () => {
       stopped = true;
       if (again) clearTimeout(again);
-      if (faded.current) clearTimeout(faded.current);
+      for (const key of Object.keys(faded.current)) clearTimeout(faded.current[key]);
+      faded.current = {};
       if (socket) { socket.onclose = null; socket.close(); }
       wire.current = null;
     };
@@ -209,11 +235,6 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
 
   useEffect(() => {
     if (!meId || !isRoom || !roomId) return undefined;
-    const showTyping = () => {
-      setTyping(true);
-      if (faded.current) clearTimeout(faded.current);
-      faded.current = setTimeout(() => setTyping(false), 3000);
-    };
     return openRoomStream(roomId, {
       message: row => {
         ingestRoom(meId, roomId, row);
@@ -221,7 +242,7 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
         void markGroupRead(meId, roomId, true);
       },
       reaction: frame => applyReaction(roomKey(roomId), String(frame?.message ?? ''), (frame.kinds || {}) as Record<string, unknown>),
-      typing: showTyping,
+      typing: heardTyping,
       // A room has no receipt: one stamp cannot speak for the crowd, so the door sends
       // none and the pair's `applyReceipt` is simply never reached here.
       live: on => { streaming.current = on; },
@@ -241,6 +262,21 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     const id = setInterval(tick, 5000);
     return () => clearInterval(id);
   }, [meId, peer, isRoom, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The room's own beat for who is at a screen. Thirty seconds is the cadence the badges
+  // already run at, and that call is what stamps the answer, so asking any faster would
+  // read the same set of marks twice and learn nothing new between them.
+  useEffect(() => {
+    if (!meId || !isRoom || !roomId) return undefined;
+    let live = true;
+    const read = () => {
+      if (AppState.currentState !== 'active') return;
+      void pullPresence(roomId).then(row => { if (live && row) setCrowd(row); });
+    };
+    read();
+    const at = setInterval(read, 30000);
+    return () => { live = false; clearInterval(at); };
+  }, [meId, isRoom, roomId]);
 
   // The seat the composer keeps while the keys are away, and the beat the thread is
   // re-pinned on. The lift itself is not calculated here at all: the avoider below keeps
@@ -426,11 +462,54 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     row.from === meId ? null : (store.persons[row.from] || null)
   ), [store.persons, meId]);
 
+  const typers = Object.values(typing);
+  /** The face of a hand on the keys. The crowd the thread already holds answers for a
+   *  room, and a pair has the one face it is talking to. */
+  const typerFace = useCallback((row: { id: string; username: string }): ChatPerson | null => {
+    const known = (row.id ? store.persons[row.id] : undefined)
+      || Object.values(store.persons).find(p => p.username === row.username);
+    if (known) return known;
+    if (!isRoom && person && (person.id === row.id || person.username === row.username)) return person;
+    return row.username || row.id ? { id: row.id, username: row.username, name: row.username } : null;
+  }, [store.persons, isRoom, person]);
+
   const memberCount = group?.count || group?.members?.length || (group?.faces?.length || 0);
   const title = isRoom ? (group?.name || t('groupUntitled')) : (person?.name || handle);
+  // The crowd's own number is the one the room's page says, and the online half of it is
+  // what the head line now wears: a member count that only moved when somebody was thrown
+  // out told the reader nothing about the room they were standing in.
+  const onlineCount = crowd ? crowd.online.length : (group?.online ?? 0);
+  const totalMembers = crowd?.total || memberCount;
   const subtitle = isRoom
-    ? t('groupMembersN', { n: String(memberCount) })
+    ? t('groupOnlineOf', { online: String(num(onlineCount, lang)), total: String(num(totalMembers, lang)) })
     : `@${person?.username || handle}`;
+
+  /** The faces behind the head line. A tap asks again, because "online" is a word about now. */
+  const openOnline = useCallback(() => {
+    if (!isRoom) return;
+    void pullPresence(roomId).then(row => {
+      if (!row) { showToast(t('listFailed')); return; }
+      setCrowd(row);
+      setPeople({
+        title: t('onlinePeople'),
+        sections: [{ label: t('onlineNow'), people: row.online, empty: t('nobodyOnline'), dot: true }],
+      });
+    });
+  }, [isRoom, roomId, t]);
+
+  const openReads = useCallback((row: ChatMsg) => {
+    if (!isRoom) return;
+    void readCrowd(roomId, row.id).then(page => {
+      if (!page) { showToast(t('readsFailed')); return; }
+      setPeople({
+        title: t('messageReadBy'),
+        sections: [
+          { label: t('readAlready'), people: page.read, empty: t('nobodyReadYet') },
+          { label: t('notReadYet'), people: page.notRead, empty: t('everybodyRead') },
+        ],
+      });
+    });
+  }, [isRoom, roomId, t]);
 
   // A day band between two rows that are not on the same date, the site's own rule.
   const turns = useMemo(() => {
@@ -446,6 +525,11 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
     }
     return out;
   }, [rows]);
+
+  const openRoom = () => {
+    if (isRoom) { router.push(`/messages/g/${roomId}/info`); return; }
+    if (person?.username || handle) router.push(`/u/${person?.username || handle}`);
+  };
 
   const retry = () => {
     if (isRoom) void loadGroupThread(meId, roomId, { refresh: true });
@@ -480,27 +564,35 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
           </Pressable>
           {/* The name is the door: a room's own page says who is inside and who runs it,
               and a pair's same tap goes to the profile. */}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              if (isRoom) { router.push(`/messages/g/${roomId}/info`); return; }
-              if (person?.username || handle) router.push(`/u/${person?.username || handle}`);
-            }}
-            style={styles.headerId}
-          >
-            {isRoom
-              ? <ChatGroupAvatar group={group || null} size={38} />
-              : !!person && <ChatAvatar person={person} size={38} />}
+          {/* The name is the door: a room's own page says who is inside and who runs it,
+              and a pair's same tap goes to the profile. The line under it is a door of its
+              own -- a room's counts the crowd and opens whoever is at a screen. */}
+          <View style={styles.headerId}>
+            <Pressable accessibilityRole="button" onPress={openRoom} hitSlop={6}>
+              {isRoom
+                ? <ChatGroupAvatar group={group || null} size={38} />
+                : !!person && <ChatAvatar person={person} size={38} />}
+            </Pressable>
             <View style={styles.headerCopy}>
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerName, { color: theme.ink }]}>
-                {title}
-                {!isRoom && person?.verified ? ' ✓' : ''}
-              </Text>
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerHandle, { color: theme.muted }]}>
-                {subtitle}
-              </Text>
+              <Pressable accessibilityRole="button" onPress={openRoom} hitSlop={6} style={styles.headerLine}>
+                <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerName, { color: theme.ink }]}>
+                  {title}
+                  {!isRoom && person?.verified ? ' ✓' : ''}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={isRoom ? t('onlinePeople') : undefined}
+                onPress={isRoom ? openOnline : openRoom}
+                hitSlop={6}
+                style={styles.headerLine}
+              >
+                <Text allowFontScaling={false} numberOfLines={1} style={[styles.headerHandle, { color: theme.muted }]}>
+                  {subtitle}
+                </Text>
+              </Pressable>
             </View>
-          </Pressable>
+          </View>
           <View style={{ width: 36 }} />
         </View>
 
@@ -614,9 +706,26 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
                     onMenu={openMenu}
                     onReact={reactRow}
                     onWho={isRoom ? row => setReactors(row) : undefined}
+                    onReads={isRoom ? openReads : undefined}
                   />
                 )
             ))
+          )}
+
+          {/* The hands at work, told where the words land rather than under the field, and
+              wearing the face of each person typing. Two hands, two faces. */}
+          {typers.length > 0 && (
+            <View style={styles.typing}>
+              {typers.slice(0, 2).map(row => (
+                <ChatAvatar key={row.id || row.username} person={typerFace(row)} size={28} />
+              ))}
+              <View style={[styles.typingBubble, { backgroundColor: theme.tint }]}>
+                <Dot delay={0} />
+                <Dot delay={180} />
+                <Dot delay={360} />
+                <Text allowFontScaling={false} style={[styles.typingText, { color: theme.muted }]}>{t('typing')}</Text>
+              </View>
+            </View>
           )}
         </ScrollView>
 
@@ -666,13 +775,12 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
               maxLength={WORD_CHARS}
               autoCapitalize="sentences"
               autoCorrect
-              // The return key sends here. The site leaves that key as a line break on a
-              // touch screen and puts the sending in its arrow button; on the phone the
-              // key is the one already under the thumb at the end of a sentence, so it
-              // answers for the send and the arrow beside it does the same.
-              submitBehavior="submit"
-              returnKeyType="send"
-              onSubmitEditing={() => void submit()}
+              // The return key writes a line, the same way the site's field does now. A
+              // sentence that wants a second line under it is written with the key that
+              // is already under the thumb, and the arrow beside the field is the door
+              // that sends.
+              submitBehavior="newline"
+              blurOnSubmit={false}
               style={[styles.input, { color: theme.ink, backgroundColor: theme.surface }]}
             />
             {!chatOff && (
@@ -704,15 +812,6 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
             </Pressable>
           </View>
         </View>
-
-        {typing && (
-          <View style={[styles.typing, { backgroundColor: theme.paper }]}>
-            <Dot delay={0} />
-            <Dot delay={180} />
-            <Dot delay={360} />
-            <Text allowFontScaling={false} style={[styles.typingText, { color: theme.muted }]}>{t('typing')}</Text>
-          </View>
-        )}
 
         {/* A thread carries no tab strip, the way the site drops its own rail once a
             conversation is open: the back arrow at the head is the way out. All that sits
@@ -760,6 +859,16 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
           counts={reactors.reactions || {}}
           onClose={() => setReactors(null)}
           onToast={(message) => showToast(message)}
+        />
+      )}
+
+      {/* The crowd behind a number: whoever is at a screen, and whoever has passed one line.
+          Both are named lists the head of the room and a sender's tick each open. */}
+      {people && (
+        <ChatCrowdSheet
+          title={people.title}
+          sections={people.sections}
+          onClose={() => setPeople(null)}
         />
       )}
 
@@ -824,6 +933,9 @@ const styles = StyleSheet.create({
   iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   headerId: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
   headerCopy: { flex: 1, minWidth: 0, gap: 1 },
+  // Each line of the head keeps to its own width, so the tap is exactly as wide as the
+  // words it names and the name's ellipsis still lands inside the column.
+  headerLine: { alignSelf: 'flex-start', maxWidth: '100%' },
   headerName: { fontSize: 15, fontWeight: '700' },
   headerHandle: { fontSize: 12 },
   thread: { flex: 1 },
@@ -920,7 +1032,15 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   off: { opacity: 0.45 },
-  typing: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingBottom: 8, flexShrink: 0 },
+  typing: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2, flexShrink: 0 },
+  typingBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 16,
+  },
   typingText: { fontSize: 12, marginLeft: 4 },
   missing: { position: 'absolute', left: 12, right: 12, top: 70, alignItems: 'center' },
 });

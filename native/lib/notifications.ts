@@ -19,7 +19,7 @@ import { mapPerson, type Person } from './feed';
 
 export type NoteKind =
   | 'follow' | 'reaction' | 'comment' | 'message' | 'coins' | 'promotion' | 'warning' | 'system'
-  | 'group_added' | 'group_removed' | 'group_admin';
+  | 'group_added' | 'group_removed' | 'group_admin' | 'group_deleted';
 
 // The same folding the site's dto.ts applies: three server kinds are one shape on a
 // row, and a kind this app has never met still has to paint something.
@@ -29,6 +29,7 @@ const KINDS: Record<string, NoteKind> = {
   message: 'message', system: 'system', promotion: 'promotion',
   coins: 'coins', warning: 'warning',
   group_added: 'group_added', group_removed: 'group_removed', group_admin: 'group_admin',
+  group_deleted: 'group_deleted',
 };
 
 /** The site's own localStorage name, so a preference reads the same in both places. */

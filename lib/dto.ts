@@ -46,6 +46,7 @@ const NOTE_KIND: Record<string, NotificationKind> = {
   message: 'message', system: 'system', promotion: 'promotion',
   coins: 'coins', warning: 'warning',
   group_added: 'group_added', group_removed: 'group_removed', group_admin: 'group_admin',
+  group_deleted: 'group_deleted',
 };
 
 export function mapMe(p: any): User {
@@ -124,6 +125,10 @@ export function mapPerson(c: any): User {
   // list is left off rather than stored, so a thin card cannot clear one.
   if (c.notices !== undefined) person.notices = mapNotices(c.notices);
   else delete person.notices;
+  // Only a room's member list is asked who is at their screen. A profile read that
+  // never answered must not leave a face marked away.
+  if (c.online !== undefined) person.online = !!c.online;
+  else delete person.online;
   return person as unknown as User;
 }
 

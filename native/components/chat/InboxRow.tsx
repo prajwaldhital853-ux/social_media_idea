@@ -79,7 +79,10 @@ export default function ChatInboxRow({ row, active, onOpen, onOpenRoom, onDelete
             {last
               ? last.deleted
                 ? t('messageDeleted')
-                : `${speaker ? `${speaker}: ` : last.from === mine ? `${t('you')}: ` : ''}${last.text}`
+                // A card is one line deep, and a line break inside a phone's Text is a
+                // wall the rest of the preview runs into: the words are folded back into
+                // one sentence rather than cut short at the first return.
+                : `${speaker ? `${speaker}: ` : last.from === mine ? `${t('you')}: ` : ''}${last.text.replace(/\s*\n\s*/g, ' ')}`
               : group ? t('groupEmpty') : t('mutualHint')}
             {!!receipt && (
               <Text
@@ -97,9 +100,9 @@ export default function ChatInboxRow({ row, active, onOpen, onOpenRoom, onDelete
           </View>
         )}
       </Pressable>
-      {/* A room is hidden by walking out of it on its own page, not by a row menu: the
-          thread belongs to the crowd, so deleting it here would silently act on their copy. */}
-      {!row.suggested && !group && (
+      {/* A row's own ⋮ takes it out of this column. For a room that is the reader's copy
+          only: the crowd keeps theirs, and a word said inside brings the row back. */}
+      {!row.suggested && (!!group || !!person) && (
         <View style={styles.menuWrap}>
           <Pressable
             hitSlop={8}
