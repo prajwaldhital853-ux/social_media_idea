@@ -56,3 +56,36 @@ class PushSubscription(models.Model):
 
     def __str__(self):
         return f'push -> {self.user.username}'
+
+
+class PushDevice(models.Model):
+    """One phone that asked to be woken while the app is closed.
+
+    A token is not an address the way a web push endpoint is: it is an opaque
+    handle the Expo push service already knows which phone and which installed
+    build it belongs to, and only that service can turn it into a card. Nothing
+    a member could not see on their own screen is kept here, so a leaked row
+    would let a stranger wake a phone, not read an inbox.
+
+    `sound` lives on the row rather than only on the phone because the push
+    arrives while nothing of ours is running to mute it: the switch has to be
+    read by the server that writes the card.
+    """
+
+    class Platform(models.TextChoices):
+        ANDROID = 'android', 'Android'
+        IOS = 'ios', 'iOS'
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='push_devices',
+    )
+    token = models.CharField(max_length=255, unique=True)
+    platform = models.CharField(max_length=10, blank=True)
+    sound = models.BooleanField(default=True)
+    # Same rule as a browser: a token Expo says is gone stops being sent to, and
+    # a service that is merely busy gets counted rather than thrown away.
+    fails = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'device push -> {self.user.username}'

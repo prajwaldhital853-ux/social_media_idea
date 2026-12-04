@@ -30,8 +30,8 @@ from apps.posts.models import Post
 from .models import PushSubscription
 from apps.posts.views import visible_posts
 
-from . import push
-from .models import Notification, PushSubscription
+from . import mobile, push
+from .models import Notification, PushDevice, PushSubscription
 
 class NotificationSerializer(serializers.ModelSerializer):
     actor_username = serializers.CharField(source='actor.username', read_only=True)
@@ -474,3 +474,66 @@ def push_unsubscribe(request):
         return Response({'detail': 'No subscription was named.'}, status=400)
     gone, _ = PushSubscription.objects.filter(endpoint=endpoint, user=request.user).delete()
     return Response({'unsubscribed': gone})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def push_device_config(request):
+    """What the app needs before it spends a permission prompt on its user.
+
+    `enabled` says whether this server can carry a card to a phone at all, and
+    `filed` — with the phone's own token in the query — says whether the seat
+    signed in now holds that phone. A switch that only asked the phone would stay
+    lit over a token the server moved to whoever signed in last on it.
+    """
+    token = str(request.query_params.get('token') or '')[:255]
+    filed = False
+    if token and mobile.usable(token):
+        filed = PushDevice.objects.filter(user=request.user, token=token).exists()
+    return Response({'enabled': mobile.configured(), 'filed': filed})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def push_device_register(request):
+    """File one phone, or move it to whoever is signed in now.
+
+    The token is the whole address: it names a phone and one installed build to
+    the push service, and nothing about the member is kept beyond that. A phone
+    signed into two accounts holds one token, so the seat that registered last is
+    the one woken — which is the same rule a shared browser already follows.
+
+    `sound` rides along because the card is drawn while nothing of ours is
+    running: the member's switch has to be readable by the server that writes it.
+    """
+    token = str(request.data.get('token') or '')[:255]
+    if not mobile.usable(token):
+        return Response({'detail': 'That phone is not ready for notifications yet.'}, status=400)
+    platform = str(request.data.get('platform') or '')[:10]
+    if platform not in PushDevice.Platform.values:
+        platform = ''
+    row, _ = PushDevice.objects.update_or_create(
+        token=token,
+        defaults={
+            'user': request.user,
+            'platform': platform,
+            'sound': bool(request.data.get('sound', True)),
+            'fails': 0,
+        },
+    )
+    return Response({'registered': True, 'id': row.pk})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def push_device_forget(request):
+    """Forget one phone, for the member who turns the switch off or signs out.
+
+    Scoped to the caller like the browser door: a token is a string, and a guess
+    must not be able to silence somebody else's handset.
+    """
+    token = str(request.data.get('token') or '')[:255]
+    if not token:
+        return Response({'detail': 'No device was named.'}, status=400)
+    gone, _ = PushDevice.objects.filter(token=token, user=request.user).delete()
+    return Response({'forgotten': gone})

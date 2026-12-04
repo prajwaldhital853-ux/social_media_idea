@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { Stack, usePathname } from 'expo-router';
+import { Animated, Easing, Linking, StyleSheet, View } from 'react-native';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import { AppProvider, useApp } from '../lib/AppContext';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ShareProvider } from '../lib/ShareHost';
-import { readLandedOn } from '../lib/notifications';
+import { readLandedOn, useNotes } from '../lib/notifications';
+import { syncBadge, watchTaps } from '../lib/push';
 
 /**
  * A bell is read by the page it opened, not by the list that showed it. Each arrival
@@ -17,6 +18,28 @@ function NoteReader() {
   useEffect(() => {
     readLandedOn(path);
   }, [path]);
+  return null;
+}
+
+/**
+ * The phone's own bell, hung beside the reader that marks the tray. A card's tap has
+ * to be answered from inside the navigator, which is where this sits: the route goes
+ * to `router.push`, and the one notice this app does not carry goes to the site's
+ * page, so a tap on a lock screen opens exactly what a tap in the list would have.
+ *
+ * The icon's number is the bar's number. Reading the tray is what empties it, so a
+ * badge that outlived the rows it counted would be a lie on the home screen.
+ */
+function PushHost() {
+  const router = useRouter();
+  const notes = useNotes();
+  useEffect(() => watchTaps({
+    open: path => router.push(path),
+    web: url => { void Linking.openURL(url).catch(() => { /* the browser will say */ }); },
+  }), [router]);
+  useEffect(() => {
+    void syncBadge(notes.unread);
+  }, [notes.unread]);
   return null;
 }
 
@@ -119,6 +142,7 @@ function Screens() {
         </Stack>
       )}
       <NoteReader />
+      <PushHost />
       <PaletteVeil />
     </View>
   );

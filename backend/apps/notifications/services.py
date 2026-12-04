@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from apps.common.emails import queue_event_email
 
-from . import push
+from . import mobile, push
 from .models import Notification
 
 # Only these events are worth an inbox message; the bell already holds the rest.
@@ -40,15 +40,23 @@ def notify(recipient, actor, kind, text, target_type='', target_id='', notice=No
 
 
 def _wake(row):
-    """Tell the browsers this member asked to be woken, once the row is real.
+    """Tell the browsers and the phones this member asked to be woken.
 
     Held to the commit because a push fired straight after `create()` can lose
     the race with an outer transaction that has not committed — or rolls back,
     waking someone for an event that never happened. Off the request either way:
-    the push service is a third party on the path, and a member's message must
+    the push services are third parties on the path, and a member's message must
     not wait on how long one HTTPS POST takes.
+
+    Two doors, one row: a phone's card and a browser's are built from the same
+    bell row and the same preview rules, so a member with both hears about an
+    event twice at most and never reads two different sentences about it.
     """
-    transaction.on_commit(lambda: push.queue(row.pk))
+    def go():
+        push.queue(row.pk)
+        mobile.queue(row.pk)
+
+    transaction.on_commit(go)
 
 
 def _trim(recipient):

@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, forgetSession, loadIdentity } from './api';
 import { I18N, TranslationKey } from './i18n';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
+import { forgetPush, registerPush } from './push';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
@@ -228,12 +229,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { void readSoundPreference(); }, []);
 
   // The bell is one number for the whole app, so one wire keeps it: whatever bar the
-  // reader is looking at, it is counting the same waiting rows.
+  // reader is looking at, it is counting the same waiting rows. The same arrival is
+  // what files this phone under the seat that just appeared, so that signing in on a
+  // second account moves the card rather than leaving it on the first one's desk.
   useEffect(() => {
     if (!me?.username) {
       clearNotes();
       return undefined;
     }
+    void registerPush();
     return startNotesWatch(me.username);
   }, [me?.username]);
 
@@ -385,6 +389,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try { await api.post('/api/auth/logout/'); } catch { /* the seat ends locally regardless */ }
+    // The phone's address is dropped while the seat can still prove it owns it: the
+    // door is scoped to the caller, so after the tokens are gone nobody can reach it.
+    await forgetPush();
     await forgetSession();
     setMe(null);
   }, []);

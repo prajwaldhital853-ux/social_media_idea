@@ -32,7 +32,7 @@ const KINDS: Record<string, NoteKind> = {
 };
 
 /** The site's own localStorage name, so a preference reads the same in both places. */
-const SOUND_KEY = 'exposing-sound';
+export const SOUND_KEY = 'exposing-sound';
 
 export interface Note {
   id: number;
@@ -97,8 +97,10 @@ export function useNotes(): Snapshot {
   );
 }
 
-/** The site's `hrefOf`, in the routes this app actually has. */
-function landingOf(kind: NoteKind, target: string, targetId: string, handle: string): Landing | undefined {
+/** The site's `hrefOf`, in the routes this app actually has. A push card names the
+    same four fields a bell row does, so the tap lands on the page a tap in the list
+    would have opened. */
+export function landingOf(kind: NoteKind, target: string, targetId: string, handle: string): Landing | undefined {
   // A word said in a room is read in the room, and all three bells about it — the added,
   // the taken out, the handed over — carry the group as their target. Read before the
   // message branch, or a room's bell would walk you to the sender's private thread.

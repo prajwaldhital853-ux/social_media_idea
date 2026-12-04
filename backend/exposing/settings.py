@@ -357,6 +357,15 @@ VAPID_PRIVATE_KEY = (os.environ.get('VAPID_PRIVATE_KEY') or '').strip()
 # one that a human reads.
 VAPID_CLAIMS_EMAIL = (os.environ.get('VAPID_CLAIMS_EMAIL') or 'support@exposing.app').strip()
 
+# Phone push, sent through the Expo push service. The Firebase and Apple keys are
+# uploaded to the build service (`eas credentials`) and never sit on this server:
+# a POST here carries a card for both platforms at once. An access token is
+# optional — it lifts the ceiling from eight requests a second, which one member's
+# two phones will not reach — so the only value a deployment must add is the kill
+# switch, and a development box can leave it at its default.
+EXPO_PUSH_TOKEN = (os.environ.get('EXPO_PUSH_TOKEN') or '').strip()
+EXPO_PUSH_ENABLED = (os.environ.get('EXPO_PUSH_ENABLED') or '1').strip() != '0'
+
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_BROWSER_XSS_FILTER = True
 X_FRAME_OPTIONS = 'DENY'
