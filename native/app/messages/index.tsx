@@ -81,8 +81,10 @@ export default function MessagesInbox() {
 
   return (
     // The thread's rule, and the site's: the column is kept inside the band the phone
-    // leaves visible, so the tab strip and the row being typed ride up above the keys at
-    // their own height instead of being pushed by a strip added underneath.
+    // leaves visible, so the row being typed rides up above the keys at its own height
+    // instead of being pushed by a strip added underneath. The tab rail that shares this
+    // window is the one thing that steps out of the band while the keys are up, which is
+    // what the site's `.mobile-nav.kb-hide` does.
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: theme.paper }]}
       behavior="padding"
