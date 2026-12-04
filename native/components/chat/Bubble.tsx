@@ -21,10 +21,16 @@ export type Measurable = {
 interface Props {
   row: ChatMsg;
   meId: string;
+  /** The member on the far side of a pair. A room answers with `face` instead. */
   other: ChatPerson;
+  /** This room's own shape: the sender's card, and the door that names who reacted. */
+  isRoom?: boolean;
+  face?: ChatPerson | null;
   onReply: (row: ChatMsg) => void;
   onMenu: (row: ChatMsg, node: Measurable | null) => void;
   onReact: (row: ChatMsg, kind: ReactionKind) => void;
+  /** Somebody else's face was tapped: the room answers with the crowd that left it. */
+  onWho?: (row: ChatMsg) => void;
 }
 
 /**
@@ -39,7 +45,7 @@ interface Props {
  * waits on twenty-odd pan responders being rebuilt, which is what makes a reaction feel
  * slow to land rather than instant.
  */
-function ChatBubble({ row, meId, other, onReply, onMenu, onReact }: Props) {
+function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, onWho }: Props) {
   const { theme, lang, t } = useApp();
   const mine = row.from === meId;
   const shift = useRef(new Animated.Value(0)).current;
@@ -80,19 +86,32 @@ function ChatBubble({ row, meId, other, onReply, onMenu, onReact }: Props) {
     }),
   ).current;
 
-  const receipt = mine ? row.status || (row.read ? 'read' : 'delivered') : null;
+  // A room's face is whoever said the word, not the person on the far side of a pair;
+  // a room has no far side. The seat's own bubble keeps its right margin either way.
+  const speaker = isRoom ? (face || null) : other;
+  // One stamp on a row cannot speak for the dozen people who may have seen it, so a
+  // room answers with no receipt at all and the thread draws none.
+  const receipt = mine && !isRoom ? row.status || (row.read ? 'read' : 'delivered') : null;
   const link = row.deleted ? null : linkOf(row.text);
   const shared = link ? shareTarget(link) : null;
   const on = mine ? '#FFFFFF' : theme.ink;
   const chips = row.deleted ? [] : mixOf(row.reactions);
+  const sender = row.senderName || (speaker && speaker.id !== meId ? speaker.name : '');
 
   return (
     <View style={styles.row}>
-      {!mine && <View style={styles.face}><ChatAvatar person={other} size={28} /></View>}
+      {!mine && !!speaker && <View style={styles.face}><ChatAvatar person={speaker} size={28} /></View>}
       <Animated.View
         style={[styles.side, mine ? styles.sideMine : styles.sideTheirs, { transform: [{ translateX: shift }] }]}
         {...pan.panHandlers}
       >
+        {/* `.chat-sender`: inside a crowd the name is the only thing that tells two rows
+            of words apart, so it stands over the bubble rather than being folded into it. */}
+        {isRoom && !mine && !!sender && (
+          <Text allowFontScaling={false} numberOfLines={1} style={[styles.sender, { color: theme.muted }]}>
+            {sender}
+          </Text>
+        )}
         {!row.deleted && (
           <View ref={mark} style={styles.markWrap}>
             <Pressable
@@ -181,17 +200,21 @@ function ChatBubble({ row, meId, other, onReply, onMenu, onReact }: Props) {
               // Only the seat that left the face may take it back off. The chip wears the
               // same plain face the comment row does: whose reaction it was is not a thing
               // the reader needs to see, and a ring around the emoji only hides the emoji.
+              // Inside a room the chip has a second answer: a face somebody else lifted is
+              // the door to the crowd that lifted it, so it opens the list rather than doing
+              // nothing at all.
               const own = row.mine === chip.kind;
+              const who = !own && !!isRoom;
               return (
                 <Pressable
                   key={chip.kind}
                   accessibilityRole="button"
-                  accessibilityLabel={t(chip.kind)}
-                  disabled={!own}
-                  onPress={() => { if (own) onReact(row, chip.kind); }}
+                  accessibilityLabel={t(own ? chip.kind : 'reactorsTitle')}
+                  disabled={!own && !who}
+                  onPress={() => { if (own) onReact(row, chip.kind); else if (who) onWho?.(row); }}
                   style={[
                     styles.chip,
-                    { borderColor: theme.line, backgroundColor: theme.paper },
+                    { borderColor: who ? theme.brandRing : theme.line, backgroundColor: theme.paper },
                   ]}
                 >
                   <ReactionArt kind={chip.kind} size={17} />
@@ -215,6 +238,9 @@ export default memo(ChatBubble);
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, marginBottom: 6 },
   face: { flexShrink: 0 },
+  // `.chat-sender`: the name over a word said in a crowd, small and quiet so the
+  // sentence under it stays the thing being read.
+  sender: { fontSize: 11.5, fontWeight: '700', paddingLeft: 2 },
   // The site's phone column, and the bubble takes all of it it needs.
   side: { maxWidth: '78%', minWidth: 0, gap: 2 },
   sideMine: { alignItems: 'flex-end', marginLeft: 'auto' },

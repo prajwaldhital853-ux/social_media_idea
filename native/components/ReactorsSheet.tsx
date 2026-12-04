@@ -17,7 +17,9 @@ interface Reactor extends Person {
 }
 
 interface Props {
-  postId: number;
+  postId: number | string;
+  /** What the tally is read off. A room's row is a message, not a post, and its crowd is the room. */
+  kind?: 'post' | 'message';
   total: number;
   counts: Partial<Record<ReactionKind, number>>;
   onClose: () => void;
@@ -31,7 +33,7 @@ interface Props {
  * It rises from the foot of the screen because four hundred people read very
  * differently in a thumb's reach than they do in a framed dialog.
  */
-export default function ReactorsSheet({ postId, total, counts, onClose, onToast }: Props) {
+export default function ReactorsSheet({ postId, kind = 'post', total, counts, onClose, onToast }: Props) {
   const { theme, t, me } = useApp();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<'all' | ReactionKind>('all');
@@ -58,7 +60,7 @@ export default function ReactorsSheet({ postId, total, counts, onClose, onToast 
       const page = await api.get<{
         results: Record<string, unknown>[]; next: string | null; counts?: Record<string, number>; total?: number;
       }>('/api/reactions/people/', {
-        target_type: 'post',
+        target_type: kind,
         target_id: String(postId),
         ...(tab === 'all' ? {} : { kind: tab }),
         cursor,
@@ -74,7 +76,7 @@ export default function ReactorsSheet({ postId, total, counts, onClose, onToast 
     } finally {
       if (live.current) setLoading(false);
     }
-  }, [postId, tab, t]);
+  }, [postId, kind, tab, t]);
 
   useEffect(() => {
     setRows([]);

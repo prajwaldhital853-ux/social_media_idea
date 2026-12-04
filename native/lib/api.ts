@@ -43,6 +43,21 @@ export interface Page<T> {
 
 export type Query = Record<string, string | number | boolean | undefined>;
 
+/**
+ * The seat for a request that stays open: an event stream is one long read rather than
+ * a call, so it never gets the refresh a normal request replays itself behind. It is
+ * handed the cookie the site's stream reads and this app's own bearer copy of the same
+ * token, and the caller treats a refusal as silence rather than as a sign-out.
+ */
+export function streamHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'text/event-stream' };
+  if (access) {
+    headers.Authorization = `Bearer ${access}`;
+    headers.Cookie = `exposing_access=${access}`;
+  }
+  return headers;
+}
+
 let device = '';
 let csrf = '';
 // The seat, held in the app's own storage. A phone's cookie jar is written by the

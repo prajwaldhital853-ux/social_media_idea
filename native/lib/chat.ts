@@ -1,4 +1,4 @@
-import { api, mediaUrl, type Page, type Query } from './api';
+import { api, API_BASE, mediaUrl, streamHeaders, type Page, type Query } from './api';
 import { reactionKind, reactionRank, type ReactionKind } from './feed';
 
 // The same ceilings the site's composer and the backend both enforce.
@@ -15,6 +15,8 @@ export const MENU_W = 176;
 export const ON_BRAND = '#FFFFFF';
 export const TICK_READ = '#FF9AA2';
 export const BADGE_TICK_READ = '#E0454F';
+// The name ceiling the create door answers with, so the field is stopped where the room is.
+export const NAME_LIMIT = 60;
 
 // The same faces the comment box offers, in the same order.
 export const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', '👍', '👏', '🙏', '🔥', '❤️', '💯', '🎉', '✨', '🌸', '🍜', '🏔️', '📸', '🥳', '😴', '🤔', '😅', '😊', '🙌', '👌', '✌️', '💖', '😭', '🤣', '💪', '😇', '🥺', '😤', '🤯', '😋', '😘', '😜', '🤗'];
@@ -50,15 +52,54 @@ export interface ChatMsg {
   reply?: ChatQuote | null;
   /** The conversation's unread count, which the inbox row rides on. */
   unread?: number;
+  /** The room this word was said in, when it was said in one. A pair has no room. */
+  room?: string;
+  /** Who said it, as the server titled it. A room needs the name; a pair already knows. */
+  senderName?: string;
   /** How the pair answered this sentence, in emoji rather than a number. */
   reactions?: Partial<Record<ReactionKind, number>>;
   /** This seat's own face. A frame off the wire never moves it. */
   mine?: ReactionKind;
 }
 
+/**
+ * A room, as the inbox card and the info page answer it. `faces` are the members the
+ * server picked to stand for the whole list on a card, `members` is everybody and only
+ * arrives where a page answers it, and `count` is the real crowd.
+ */
+export interface ChatGroup {
+  id: string;
+  name: string;
+  /** Who runs the room. A room whose admin signed away has none. */
+  admin: string;
+  /** The admin's card, so the info page can name them without a second read. */
+  adminCard: ChatPerson | null;
+  /** Whether this seat is that person: the add, remove and hand-over doors are theirs. */
+  mine: boolean;
+  faces: ChatPerson[];
+  members: ChatPerson[];
+  count: number;
+}
+
+/**
+ * One row of the inbox: a thread with a person or a room at the other end. `key` is what
+ * the column files it under and what the thread cache is held by — the member id, or
+ * `g<roomId>` — the same spelling the server's inbox page answers with.
+ */
+export interface InboxCard {
+  key: string;
+  person: ChatPerson | null;
+  group: ChatGroup | null;
+  last: ChatMsg | null;
+}
+
+/** A room id in the shape both lists file it under, so 7 is never member 7. */
+export const roomKey = (roomId: string): string => `g${roomId}`;
+
 export interface InboxRow {
   conversation: number;
   user: { id: number | string; username?: string; name?: string; avatar_url?: string; verified?: boolean } | null;
+  group?: Record<string, unknown> | null;
   last_message: Record<string, unknown> | null;
   unread: number;
 }
@@ -206,7 +247,13 @@ const kindMap = (row: unknown): Partial<Record<ReactionKind, number>> => {
   return out;
 };
 
-export function mapMessage(row: unknown, meId: string, otherId: string): ChatMsg {
+/**
+ * One row of a thread. `room` is the group id the word was said in; a pair passes
+ * nothing and keeps its second participant as the other end of the row. A room
+ * leaves `to` blank on purpose: it is a column for a person, and a group id parked
+ * there would be read as one by every badge that counts `m.to === meId`.
+ */
+export function mapMessage(row: unknown, meId: string, otherId: string, room?: string): ChatMsg {
   const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
   const sender = idOf(r.sender);
   const quote = r.reply_card as Record<string, unknown> | undefined;
@@ -214,7 +261,9 @@ export function mapMessage(row: unknown, meId: string, otherId: string): ChatMsg
   return {
     id: idOf(r.id),
     from: sender,
-    to: sender === meId ? otherId : meId,
+    to: room ? '' : (sender === meId ? otherId : meId),
+    room: room || undefined,
+    senderName: typeof r.sender_name === 'string' ? r.sender_name : undefined,
     text: typeof r.text === 'string' ? r.text : '',
     ts: at(r.created_at),
     read: !!r.read_at,
@@ -232,6 +281,38 @@ export function mapMessage(row: unknown, meId: string, otherId: string): ChatMsg
         deleted: !!quote.deleted,
       }
       : null,
+  };
+}
+
+/**
+ * A room, as the inbox card, the thread page and the info screen answer it.
+ *
+ * `members` is the whole list and only arrives where a page answers it (the info screen
+ * and every door that changes the crowd); `faces` is the handful the server picked to
+ * stand for a room on a card. `count` is what a row needs to say "7 members" without a
+ * second read.
+ */
+export function mapGroup(row: unknown, members?: unknown[]): ChatGroup | null {
+  if (!row || typeof row !== 'object') return null;
+  const r = row as Record<string, unknown>;
+  const id = idOf(r.id);
+  if (!id) return null;
+  const faces = (Array.isArray(r.members) ? r.members : [])
+    .map(mapPerson)
+    .filter((p): p is ChatPerson => !!p);
+  const everyone = (Array.isArray(members) ? members : [])
+    .map(mapPerson)
+    .filter((p): p is ChatPerson => !!p);
+  const admin = (r.admin && typeof r.admin === 'object' ? r.admin : null) as Record<string, unknown> | null;
+  return {
+    id,
+    name: typeof r.name === 'string' ? r.name : '',
+    admin: admin ? idOf(admin.id) : '',
+    adminCard: admin ? mapPerson(admin) : null,
+    mine: !!r.mine,
+    faces,
+    members: everyone.length ? everyone : faces,
+    count: Number(r.count) || 0,
   };
 }
 
@@ -315,19 +396,41 @@ export interface BadgeCounts {
 
 export interface ChatDoors {
   messagesOff(): Promise<boolean>;
-  inbox(meId: string, cursor?: string): Promise<{ rows: { person: ChatPerson; last: ChatMsg | null }[]; band: ChatPerson[]; next: string | null; hasMore: boolean }>;
+  inbox(meId: string, cursor?: string): Promise<{ rows: InboxCard[]; band: ChatPerson[]; next: string | null; hasMore: boolean }>;
   thread(username: string, meId: string, otherId: string, cursor?: string): Promise<{ rows: ChatMsg[]; next: string | null; hasMore: boolean }>;
   send(username: string, body: string, promo?: string, replyTo?: string): Promise<Record<string, unknown>>;
   markRead(username: string): Promise<number>;
   typing(username: string): Promise<unknown>;
-  edit(id: string, body: string, meId: string, otherId: string): Promise<ChatMsg>;
+  edit(id: string, body: string, meId: string, otherId: string, room?: string): Promise<ChatMsg>;
   retract(id: string): Promise<unknown>;
   react(id: string, kind: ReactionKind): Promise<unknown>;
   unreact(id: string): Promise<unknown>;
   hide(username: string): Promise<unknown>;
-  people(q: string): Promise<ChatPerson[]>;
+  people(q: string, limit?: number): Promise<ChatPerson[]>;
   person(username: string): Promise<ChatPerson | null>;
   badge(): Promise<BadgeCounts>;
+  /** The room's own page: what it is called, who runs it and every face inside. */
+  groupInfo(id: string): Promise<{ group: ChatGroup | null; members: ChatPerson[]; unread: number }>;
+  /** One page of a room's words, with the room itself at its head. */
+  groupThread(id: string, meId: string, cursor?: string): Promise<{ group: ChatGroup | null; rows: ChatMsg[]; next: string | null; hasMore: boolean; unread: number }>;
+  groupCreate(name: string, memberIds: string[], text?: string): Promise<{ group: ChatGroup | null; card: InboxCard | null; message: Record<string, unknown> | null }>;
+  groupSend(id: string, body: string, replyTo?: string): Promise<Record<string, unknown>>;
+  groupRead(id: string): Promise<number>;
+  groupTyping(id: string): Promise<unknown>;
+  groupAdd(id: string, memberIds: string[]): Promise<{ group: ChatGroup | null; members: ChatPerson[] }>;
+  groupRemove(id: string, memberId: string): Promise<{ group: ChatGroup | null; members: ChatPerson[] }>;
+  groupTransfer(id: string, memberId: string): Promise<{ group: ChatGroup | null; members: ChatPerson[] }>;
+  groupLeave(id: string): Promise<unknown>;
+  roomStream(id: string): { url: string; headers: Record<string, string> } | null;
+}
+
+/** One page of the room's own answers, cut to the two keys every write door speaks in. */
+function roomPage(row: Record<string, unknown> | null): { group: ChatGroup | null; members: ChatPerson[] } {
+  const group = mapGroup(row?.group, Array.isArray(row?.members) ? row?.members : undefined);
+  const members = (Array.isArray(row?.members) ? row?.members : [])
+    .map(mapPerson)
+    .filter((p): p is ChatPerson => !!p);
+  return { group, members: members.length ? members : (group?.members || []) };
 }
 
 export const chat: ChatDoors = {
@@ -338,17 +441,27 @@ export const chat: ChatDoors = {
     return features?.messages === false;
   },
   async inbox(meId, cursor) {
-    const query: Query = cursor ? { cursor } : undefined;
+    const query: Query = cursor ? { cursor } : {};
     const page = await api.get<Page<InboxRow>>('/api/messages/inbox/', query);
-    const rows = page.results.reduce<{ person: ChatPerson; last: ChatMsg | null }[]>((out, row) => {
+    const rows = page.results.reduce<InboxCard[]>((out, row) => {
+      const count = Number(row.unread) || 0;
+      // A room's row carries a `group` instead of a `user`, and its words belong to the
+      // room rather than to a pair, so the message is mapped with the room id and no `to`.
+      if (row.group) {
+        const group = mapGroup(row.group);
+        if (!group) return out;
+        const last = row.last_message
+          ? { ...mapMessage(row.last_message, meId, '', group.id), unread: count }
+          : null;
+        out.push({ key: roomKey(group.id), person: null, group, last });
+        return out;
+      }
       const person = mapPerson(row.user);
       if (!person) return out;
-      const count = Number(row.unread) || 0;
-      // The count describes the conversation, so it rides on that row's last message.
       const last = row.last_message
         ? { ...mapMessage(row.last_message, meId, person.id), unread: count }
         : null;
-      out.push({ person, last });
+      out.push({ key: person.id, person, group: null, last });
       return out;
     }, []);
     const mutuals = ((page as unknown as { mutuals?: { user: unknown }[] }).mutuals) || [];
@@ -377,9 +490,9 @@ export const chat: ChatDoors = {
   typing(username) {
     return api.post(`/api/messages/${username}/typing/`, {});
   },
-  async edit(id, body, meId, otherId) {
+  async edit(id, body, meId, otherId, room) {
     const row = await api.patch<Record<string, unknown>>(`/api/messages/item/${id}/edit/`, { text: body });
-    return mapMessage(row, meId, otherId);
+    return mapMessage(row, meId, otherId, room);
   },
   retract(id) {
     return api.del(`/api/messages/item/${id}/delete/`);
@@ -393,8 +506,14 @@ export const chat: ChatDoors = {
   hide(username) {
     return api.del(`/api/messages/${username}/conversation/`);
   },
-  async people(q) {
-    const page = await api.get<Page<unknown>>('/api/users/', q ? { q } : undefined);
+  async people(q, limit) {
+    const needle = (q || '').trim();
+    // The same two doors the site's composer stands on: the short list of people this
+    // reader might actually write to until a name is typed, the whole roster after that.
+    const query: Query = needle
+      ? { q: needle, ...(limit ? { limit } : {}) }
+      : { ...(limit ? { limit } : {}) };
+    const page = await api.get<Page<unknown>>(needle ? '/api/users/' : '/api/users/suggested/', query);
     return page.results.map((row) => mapPerson(row)).filter((p): p is ChatPerson => !!p);
   },
   async person(username) {
@@ -405,6 +524,95 @@ export const chat: ChatDoors = {
     // One door answers both counts, so the bell travels with the chat dot.
     const row = await api.get<Record<string, unknown>>('/api/notifications/unread/');
     return { messages: Number(row?.messages) || 0, notifications: Number(row?.unread) || 0 };
+  },
+  async groupInfo(id) {
+    const page = await api.get<Record<string, unknown>>(`/api/messages/groups/${id}/info/`);
+    const room = roomPage(page);
+    return { group: room.group, members: room.members, unread: Number(page?.unread) || 0 };
+  },
+  async groupThread(id, meId, cursor) {
+    const page = await api.get<Record<string, unknown>>(
+      `/api/messages/groups/${id}/`,
+      cursor ? { cursor } : undefined,
+    );
+    const rows = ((page.results as Record<string, unknown>[]) || []).map(row => mapMessage(row, meId, '', id));
+    return {
+      // A thread page answers the room's own card: its name, its admin and the handful
+      // of faces that stand for it. The whole crowd is the info door's business.
+      group: mapGroup(page.group),
+      rows,
+      next: (page.next_cursor as string) || null,
+      hasMore: page.has_more === true,
+      unread: Number(page.unread) || 0,
+    };
+  },
+  async groupCreate(name, memberIds, text) {
+    const first = (text || '').trim();
+    const page = await api.post<Record<string, unknown>>('/api/messages/groups/', {
+      name, members: memberIds, ...(first ? { text: first } : {}),
+    });
+    const room = (page.group as Record<string, unknown> | undefined) || null;
+    const roster = room?.members;
+    const group = mapGroup(page.group, Array.isArray(roster) ? roster : undefined);
+    // The create answers with the inbox row itself, which is why the new room is already
+    // sitting at the head when the thread opens. The room id is its own, so the message
+    // under the card is read as the room's rather than a pair's.
+    const card = (page.card as Record<string, unknown> | null) || null;
+    const id = group?.id || '';
+    return {
+      group,
+      card: card
+        ? {
+          key: roomKey(id || idOf((card.group as Record<string, unknown> | undefined)?.id)),
+          person: mapPerson(card.user),
+          group: mapGroup(card.group),
+          last: card.last_message
+            ? { ...mapMessage(card.last_message, '', '', id), unread: Number(card.unread) || 0 }
+            : null,
+        }
+        : null,
+      message: (page.message as Record<string, unknown> | null) || null,
+    };
+  },
+  groupSend(id, body, replyTo) {
+    return api.post<Record<string, unknown>>(`/api/messages/groups/${id}/`, {
+      text: body,
+      ...(replyTo ? { reply: replyTo } : {}),
+    });
+  },
+  async groupRead(id) {
+    const row = await api.post<Record<string, unknown>>(`/api/messages/groups/${id}/read/`, {});
+    return Number(row?.read) || 0;
+  },
+  groupTyping(id) {
+    return api.post(`/api/messages/groups/${id}/typing/`, {});
+  },
+  groupAdd(id, memberIds) {
+    return api.post<Record<string, unknown>>(`/api/messages/groups/${id}/add/`, { members: memberIds })
+      .then(roomPage);
+  },
+  groupRemove(id, memberId) {
+    return api.post<Record<string, unknown>>(`/api/messages/groups/${id}/remove/`, { members: [memberId] })
+      .then(roomPage);
+  },
+  groupTransfer(id, memberId) {
+    return api.post<Record<string, unknown>>(`/api/messages/groups/${id}/transfer/`, { member: memberId })
+      .then(roomPage);
+  },
+  groupLeave(id) {
+    return api.post(`/api/messages/groups/${id}/leave/`, {});
+  },
+  roomStream(id) {
+    // The door reads the same seat the REST views decode, but it reads it out of a
+    // cookie rather than an Authorization line, and a phone hands its jar to nobody.
+    // So the token this app keeps for itself is written in by hand, and a seat that
+    // has not been minted yet is a stream not worth opening: the caller polls.
+    const headers = streamHeaders();
+    if (!headers.Authorization) return null;
+    return {
+      url: `${API_BASE}/api/messages/groups/${id}/stream/`,
+      headers,
+    };
   },
 };
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ChatAvatar from './Avatar';
+import ChatGroupAvatar from './GroupAvatar';
 import { useApp } from '../../lib/AppContext';
 import { ago, BADGE_TICK_READ, ON_BRAND } from '../../lib/chat';
 import type { InboxRow } from '../../lib/chatStore';
@@ -9,7 +10,9 @@ import type { InboxRow } from '../../lib/chatStore';
 interface Props {
   row: InboxRow;
   active?: boolean;
+  /** A pair opens on its member's handle; a room has no handle, so it is handed its number. */
   onOpen: (username: string) => void;
+  onOpenRoom?: (roomId: string) => void;
   onDelete: () => void;
 }
 
@@ -19,31 +22,40 @@ interface Props {
  * ⋮ sits beside the row rather than inside it, because it is the thread's own
  * action and not part of the button that opens it.
  */
-export default function ChatInboxRow({ row, active, onOpen, onDelete }: Props) {
+export default function ChatInboxRow({ row, active, onOpen, onOpenRoom, onDelete }: Props) {
   const { t, lang, me, theme } = useApp();
   const [menu, setMenu] = useState(false);
   const last = row.last;
-  const receipt = last && last.from === String(me?.id)
+  const group = row.group;
+  const person = row.person;
+  const mine = String(me?.id || '');
+  // One stamp on a row cannot speak for the dozen people who may have seen it, so a
+  // room's row keeps the tick off, exactly as the site's does.
+  const receipt = last && !group && last.from === mine
     ? last.status || (last.read ? 'read' : 'delivered')
     : null;
+  // Who said the last word of a room. The row carries the server's own title for them,
+  // because a crowd's row has no single member to fall back on.
+  const speaker = group && last && last.from !== mine ? (last.senderName || '') : '';
   const unread = row.unread > 0;
 
   return (
     <View>
       <Pressable
         accessibilityRole="button"
-        onPress={() => onOpen(row.person.username)}
+        onPress={() => { if (group) onOpenRoom?.(group.id); else if (person) onOpen(person.username); }}
         style={({ pressed }) => [
           styles.row,
           active ? { backgroundColor: theme.brandTint } : pressed ? { backgroundColor: theme.tint } : null,
         ]}
       >
-        <ChatAvatar person={row.person} size={52} />
+        {group
+          ? <ChatGroupAvatar group={group} size={52} />
+          : !!person && <ChatAvatar person={person} size={52} />}
         <View style={styles.main}>
           <View style={styles.top}>
             <Text allowFontScaling={false} numberOfLines={1} style={[styles.name, { color: theme.ink }]}>
-              {row.person.name}
-              {row.person.verified ? ' ✓' : ''}
+              {group ? group.name : `${person?.name || ''}${person?.verified ? ' ✓' : ''}`}
             </Text>
             {!!last && (
               <Text
@@ -67,8 +79,8 @@ export default function ChatInboxRow({ row, active, onOpen, onDelete }: Props) {
             {last
               ? last.deleted
                 ? t('messageDeleted')
-                : `${last.from === String(me?.id) ? `${t('you')}: ` : ''}${last.text}`
-              : t('mutualHint')}
+                : `${speaker ? `${speaker}: ` : last.from === mine ? `${t('you')}: ` : ''}${last.text}`
+              : group ? t('groupEmpty') : t('mutualHint')}
             {!!receipt && (
               <Text
                 allowFontScaling={false}
@@ -85,7 +97,9 @@ export default function ChatInboxRow({ row, active, onOpen, onDelete }: Props) {
           </View>
         )}
       </Pressable>
-      {!row.suggested && (
+      {/* A room is hidden by walking out of it on its own page, not by a row menu: the
+          thread belongs to the crowd, so deleting it here would silently act on their copy. */}
+      {!row.suggested && !group && (
         <View style={styles.menuWrap}>
           <Pressable
             hitSlop={8}
