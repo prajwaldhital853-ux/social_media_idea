@@ -131,6 +131,7 @@ export default function GroupComposer({ onClose, onCreated }: GroupComposerProps
                   type="button"
                   key={u.id}
                   className={`people-row people-pick ${picked.includes(u.id) ? 'on' : ''}`}
+                  onMouseDown={e => e.preventDefault()}
                   onClick={() => toggle(u.id)}
                   aria-pressed={picked.includes(u.id)}
                 >
@@ -160,7 +161,7 @@ export default function GroupComposer({ onClose, onCreated }: GroupComposerProps
                 </b>
                 <button
                   type="button"
-                  className="btn primary group-next"
+                  className="group-go group-next"
                   disabled={picked.length === 0}
                   onClick={() => setStep('name')}
                 >
@@ -202,7 +203,7 @@ export default function GroupComposer({ onClose, onCreated }: GroupComposerProps
                 <small className="group-chosen-empty">{t('groupPickHint')}</small>
               </span>
               <span className="group-bar-right">
-                <button type="button" className="btn primary" disabled={busy || !name.trim()} onClick={() => void create()}>
+                <button type="button" className="group-go" disabled={busy || !name.trim()} onClick={() => void create()}>
                   {busy ? t('loading') : t('groupCreate')}
                 </button>
               </span>

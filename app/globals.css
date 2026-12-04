@@ -6620,13 +6620,13 @@ textarea {
    composer it opens. */
 .people-group-btn {
   display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto;
-  padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px;
-  font-weight: 600; cursor: pointer; white-space: nowrap;
+  padding: 8px 13px; border: 0; border-radius: 999px;
+  background: var(--brand); color: var(--on-brand); font: inherit; font-size: 12.5px;
+  font-weight: 750; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 4px 14px var(--brand-ring); transition: background .15s ease, transform .15s ease;
 }
-.people-group-btn svg { width: 15px; height: 15px; color: var(--muted); flex-shrink: 0; }
-.people-group-btn:hover { border-color: var(--brand-ring); color: var(--brand); }
-.people-group-btn:hover svg { color: var(--brand); }
+.people-group-btn svg { width: 16px; height: 16px; color: var(--on-brand); flex-shrink: 0; }
+.people-group-btn:hover { background: var(--brand-d); transform: translateY(-1px); }
 .group-modal .modal-header { gap: 8px; }
 .group-back { flex-shrink: 0; }
 .group-hint { margin: 6px 18px 0; font-size: 12px; color: var(--muted); }
@@ -6659,11 +6659,22 @@ textarea {
 .group-chip em { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-bar-right { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; flex-shrink: 0; }
 .group-count { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+/* The sheet's own forward step. The console's `.btn primary` does not exist here,
+   so the bar carries its own red rather than shipping an unstyled grey box. */
+.group-go {
+  padding: 10px 20px; border-radius: 9999px; border: 0; background: var(--brand);
+  color: var(--on-brand); font: inherit; font-size: 14px; font-weight: 750; cursor: pointer;
+  box-shadow: 0 4px 14px var(--brand-ring); transition: background .15s ease, opacity .15s ease;
+}
+.group-go:hover:not(:disabled) { background: var(--brand-d); }
+.group-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .group-member-row { cursor: default; display: flex; align-items: center; gap: 8px; }
 .group-member-row .people-meta { flex: 1; }
 @media (max-width: 520px) {
-  .people-group-btn span { display: none; }
-  .people-group-btn { padding: 7px; }
+  /* The words stay on a phone: the door is named, and an icon alone reads as
+     another close button. The header wraps instead of crushing the title. */
+  .people-modal .modal-header { flex-wrap: wrap; row-gap: 8px; }
+  .people-group-btn { font-size: 12px; padding: 7px 11px; }
 }
 
 /* A room's row in the column: two members stand in for the crowd. */

@@ -106,6 +106,7 @@ export default function GroupAddSheet({
               type="button"
               key={u.id}
               className={`people-row people-pick ${picked.includes(u.id) ? 'on' : ''}`}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => toggle(u.id)}
               aria-pressed={picked.includes(u.id)}
             >
@@ -135,7 +136,7 @@ export default function GroupAddSheet({
             </b>
             <button
               type="button"
-              className="btn primary"
+              className="group-go"
               disabled={picked.length === 0 || busy}
               onClick={() => void add()}
             >

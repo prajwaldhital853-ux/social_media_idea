@@ -58,6 +58,7 @@ export default function GroupTransferSheet({
               type="button"
               key={u.id}
               className={`people-row people-pick ${picked?.id === u.id ? 'on' : ''}`}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => setPicked(u)}
               aria-pressed={picked?.id === u.id}
             >
@@ -79,7 +80,7 @@ export default function GroupTransferSheet({
           <span className="group-bar-right">
             <button
               type="button"
-              className="btn primary"
+              className="group-go"
               disabled={!picked || busy}
               onClick={() => { if (picked) onPick(picked); }}
             >
