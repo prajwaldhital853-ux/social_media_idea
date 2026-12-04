@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -105,6 +105,24 @@ export default function ReelPlayer({
       back();
     };
   }, [nav, player]);
+
+  /**
+   * The phone's own version of a tab sent to the back. Android lets the decoder run on
+   * while the app is not in front, so the reader hears the reel they walked away from, and
+   * comes back to a clip that has run on past the slide under their thumb. The clip stops
+   * with the app and takes up at the second it left off, so the one they were watching is
+   * still the one they watch. A clip the reader stopped themselves stays stopped.
+   */
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', next => {
+      if (next !== 'active') player.pause();
+      else if (want.current) {
+        hushExcept(player);
+        player.play();
+      }
+    });
+    return () => sub.remove();
+  }, [player]);
 
   // The reel on screen is the reel being watched, and it is the only one with a voice.
   // A clip the reader stopped themselves stays stopped when they scroll back to it.

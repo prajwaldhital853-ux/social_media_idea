@@ -253,10 +253,26 @@ function release(sk: string): void {
   if (entry.owners <= 0) held.delete(sk);
 }
 
+/**
+ * The lists a wake from another tab must not rebuild. A reader who left the page for a
+ * minute and came back to it did not ask for a new reading, and a list whose rows move
+ * under a live thing on the screen — a reel still playing, a scroll position still held —
+ * costs them more than the few seconds of staleness they were handed. Only the wake skips
+ * these; a pull at the shell and a tap on the tab still rebuild whatever is listed.
+ */
+const sleepers = new Set<string>();
+
+export function sleepThroughWake(key: string): () => void {
+  sleepers.add(key);
+  return () => { sleepers.delete(key); };
+}
+
 /** Re-pull every list on screen, each from page one. */
-export function refreshHeldLists(): Promise<void> {
-  return Promise.all(Array.from(held.entries(), ([sk, entry]) => rebuildAt(sk, entry.def, entry.query)))
-    .then(() => undefined);
+export function refreshHeldLists(wake = false): Promise<void> {
+  const jobs = Array.from(held.entries())
+    .filter(([sk]) => !wake || !sleepers.has(sk.split('?')[0]))
+    .map(([sk, entry]) => rebuildAt(sk, entry.def, entry.query));
+  return Promise.all(jobs).then(() => undefined);
 }
 
 /**
@@ -265,20 +281,20 @@ export function refreshHeldLists(): Promise<void> {
  * at the shell re-reads it too. Whatever it returns is waited on, and one screen
  * that fails does not stop the rest of the page.
  */
-const pullers = new Set<() => unknown>();
+const pullers = new Set<(wake: boolean) => unknown>();
 
-export function refreshPullers(): Promise<void> {
-  return Promise.all(Array.from(pullers, fn => Promise.resolve().then(fn).catch(() => undefined)))
+export function refreshPullers(wake = false): Promise<void> {
+  return Promise.all(Array.from(pullers, fn => Promise.resolve().then(() => fn(wake)).catch(() => undefined)))
     .then(() => undefined);
 }
 
 /** Re-read what this screen holds outside of a list when the page is pulled open. */
-export function usePull(fn: () => unknown, enabled = true): void {
+export function usePull(fn: (wake: boolean) => unknown, enabled = true): void {
   const run = useRef(fn);
   run.current = fn;
   useEffect(() => {
     if (!enabled) return;
-    const job = () => run.current();
+    const job = (wake: boolean) => run.current(wake);
     pullers.add(job);
     return () => { pullers.delete(job); };
   }, [enabled]);

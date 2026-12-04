@@ -990,8 +990,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // reopens, so the rows on the page are the ones the reader left behind. Every
         // list this screen holds is re-pulled from page one, the same way the pull to
         // refresh does it: a like or a comment that landed in the meantime arrives as a
-        // number, not only as a row. However short the sleep was, this is what runs.
-        void Promise.all([refreshHeldLists(), refreshPullers()]).catch(() => undefined);
+        // number, not only as a row. However short the sleep was, this is what runs —
+        // except for the lists a screen asks to sleep through, which answer `true` below
+        // and are left exactly as the reader left them.
+        void Promise.all([refreshHeldLists(true), refreshPullers(true)]).catch(() => undefined);
       });
     };
 

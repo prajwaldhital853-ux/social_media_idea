@@ -7,7 +7,7 @@ import { useApp } from '@/lib/AppContext';
 import { canSeePost, privateIds, compact } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import { Post, User, Media } from '@/lib/types';
-import { postsFragment, useList, usePull } from '@/lib/lists';
+import { postsFragment, sleepThroughWake, useList, usePull } from '@/lib/lists';
 import { clearNew } from '@/lib/newCount';
 import AutoVideo from './AutoVideo';
 import Comments from './Comments';
@@ -79,6 +79,16 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
     { media: 'video' },
     serverMode,
   );
+
+  /**
+   * A tab that was sent away and brought back is not a reader who asked for a new shelf.
+   * The wake burst rebuilds every list on the page, and here that swaps the stack under a
+   * clip which never stopped: the reel on the screen is a different one while the sound
+   * that carries is the old reel's. The shelf is named out of that burst, so coming back
+   * leaves the reading and the playing reel where they were. A pull at the shell, a tap on
+   * the Video tab and an arrival from another page all still re-read it.
+   */
+  useEffect(() => sleepThroughWake('reels'), []);
 
   // The reels page re-reads page one when the reader returns, so a reel posted
   // while they were away takes the top. A cold load is already a first read,
@@ -169,8 +179,10 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
    * reader halfway down the clips. Answering the pull here puts them back on the newest
    * reel, which is what a tap on the Video icon standing on the Video page means. The
    * place the re-read would otherwise keep is given up on purpose: the head is the place.
+   * The wake from another tab is not that tap, so it is answered with nothing.
    */
-  usePull(() => {
+  usePull((wake) => {
+    if (wake) return;
     const el = scrollRef.current;
     indexRef.current = 0;
     viewedKey.current = null;

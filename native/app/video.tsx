@@ -25,7 +25,6 @@ import {
 } from '../lib/graph';
 import { useShare } from '../lib/ShareHost';
 import { bumpNew, clearNew } from '../lib/newCount';
-import useAppWake from '../lib/useAppWake';
 
 /**
  * The reels shelf, ported from components/ReelsFeed.tsx at the sizes the phone
@@ -386,11 +385,13 @@ export default function ReelsScreen() {
     void pull();
   }, [pull]));
 
-  const wokeAt = useAppWake();
-  useEffect(() => {
-    if (!wokeAt || Date.now() - pulledAt.current < 1500) return;
-    void pull();
-  }, [wokeAt, pull]);
+  /**
+   * The shelf is deliberately silent about the app coming back to the foreground.
+   * `lib/useAppWake.ts` is the phone's `visibilitychange`, and every other screen re-reads
+   * on it, but a reel is still on the air while the app is away, and a re-read under it
+   * moves the stack: the reader returns to another person's clip with the sound of the one
+   * they left. Arrival at the shelf above still reads fresh, and so does the tab.
+   */
 
   useEffect(() => {
     if (!me) return;
