@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Linking, StyleSheet, View } from 'react-native';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { AppProvider, useApp } from '../lib/AppContext';
+import BootSplash from '../components/BootSplash';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ShareProvider } from '../lib/ShareHost';
 import { readLandedOn, useNotes } from '../lib/notifications';
@@ -144,6 +145,7 @@ function Screens() {
       <NoteReader />
       <PushHost />
       <PaletteVeil />
+      <BootSplash />
     </View>
   );
 }

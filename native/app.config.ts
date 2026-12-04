@@ -1,4 +1,8 @@
-import { existsSync } from 'fs';
+// Expo reads this file in Node, and the app's type world is React Native's, which
+// carries no node types. One call is needed, so it is named here instead of pulling
+// `@types/node` globals into every screen through the tsconfig.
+const nodeRequire = require as unknown as (id: string) => { existsSync(path: string): boolean };
+const { existsSync } = nodeRequire('fs');
 
 /**
  * Firebase's own file is the one thing a build cannot invent. The client's Google
