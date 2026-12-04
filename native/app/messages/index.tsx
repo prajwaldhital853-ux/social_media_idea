@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BOTTOM_BAR, BottomNav } from '../../components/Chrome';
 import ChatInboxRow from '../../components/chat/InboxRow';
+import ChatGroupComposer from '../../components/chat/GroupComposer';
 import ChatPeopleSheet from '../../components/chat/PeopleSheet';
 import ChatToast from '../../components/chat/Toast';
 import { useApp } from '../../lib/AppContext';
@@ -30,6 +31,7 @@ export default function MessagesInbox() {
   const store = useChatStore();
   const [q, setQ] = useState('');
   const [picker, setPicker] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [fresh, setFresh] = useState(false);
   const meId = me ? String(me.id) : '';
 
@@ -79,18 +81,23 @@ export default function MessagesInbox() {
 
   const { rows, paging } = store.inbox;
   const needle = q.trim().toLowerCase();
-  const shown = useMemo(() => rows.filter(row =>
-    !needle
-      || row.person.name.toLowerCase().includes(needle)
-      || row.person.username.toLowerCase().includes(needle),
-  ), [rows, needle]);
+  // A room is searched by its own name: it has no handle, and the crowd behind it is not
+  // something the reader types a word of.
+  const shown = useMemo(() => rows.filter(row => {
+    if (!needle) return true;
+    if (row.group) return row.group.name.toLowerCase().includes(needle);
+    return !!row.person
+      && (row.person.name.toLowerCase().includes(needle)
+        || row.person.username.toLowerCase().includes(needle));
+  }), [rows, needle]);
   const threads = shown.filter(row => !row.suggested);
   const band = shown.filter(row => row.suggested).slice(0, 6);
   const totalUnread = rows.reduce((n, row) => n + row.unread, 0);
 
   const openThread = (username: string) => router.push(`/messages/${username}`);
+  const openRoom = (gid: string) => router.push(`/messages/g/${gid}`);
   const drop = async (id: string) => {
-    const person = rows.find(row => row.person.id === id)?.person;
+    const person = rows.find(row => row.person?.id === id)?.person;
     if (!person) return;
     if (await hideConversation(meId, person)) showToast(t('chatDeleted'));
   };
@@ -172,14 +179,15 @@ export default function MessagesInbox() {
             <FlatList
               ref={column}
               data={threads}
-              keyExtractor={row => row.person.id}
+              keyExtractor={row => row.key}
               style={styles.scroll}
               contentContainerStyle={styles.list}
               renderItem={({ item }) => (
                 <ChatInboxRow
                   row={item}
                   onOpen={openThread}
-                  onDelete={() => void drop(item.person.id)}
+                  onOpenRoom={openRoom}
+                  onDelete={() => void drop(item.person?.id || '')}
                 />
               )}
               ListEmptyComponent={(
@@ -231,10 +239,11 @@ export default function MessagesInbox() {
                       </Text>
                       {band.map(row => (
                         <ChatInboxRow
-                          key={row.person.id}
+                          key={row.key}
                           row={row}
                           onOpen={openThread}
-                          onDelete={() => void drop(row.person.id)}
+                          onOpenRoom={openRoom}
+                          onDelete={() => void drop(row.person?.id || '')}
                         />
                       ))}
                     </View>
@@ -272,11 +281,24 @@ export default function MessagesInbox() {
         />
       </SafeAreaView>
 
+      {/* The pencil is the one door: inside it, a name opens a pair and the red pill beside
+          its header opens a crowd. The site puts both in the same section, so the app does
+          not ask the reader to go hunting for a second icon. */}
       {picker && me && (
         <ChatPeopleSheet
           exclude={[String(me.id)]}
           onClose={() => setPicker(false)}
+          onGroup={() => { setPicker(false); setCreating(true); }}
           onSelect={(person) => { setPicker(false); openThread(person.username); }}
+        />
+      )}
+      {creating && me && (
+        <ChatGroupComposer
+          mode="create"
+          exclude={[String(me.id)]}
+          meId={meId}
+          onClose={() => setCreating(false)}
+          onCreated={(gid) => openRoom(gid)}
         />
       )}
       {/* The pill clears the tab strip it sits over; the band does the keys. */}

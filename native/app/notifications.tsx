@@ -143,6 +143,7 @@ export default function NotificationsScreen() {
     if (!to) return;
     if ('web' in to) { openWeb(to.web); return; }
     if (to.app === 'thread') { router.push(`/messages/${to.handle}`); return; }
+    if (to.app === 'room') { router.push(`/messages/g/${to.id}`); return; }
     if (to.app === 'post') { router.push(`/post/${to.id}`); return; }
     if (to.app === 'listing') { router.push(`/marketplace/${to.id}`); return; }
     if (to.app === 'profile') { router.push(`/u/${to.handle}`); return; }

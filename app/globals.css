@@ -6687,6 +6687,36 @@ textarea {
 .inbox-row-group-face:nth-child(2) { right: 4%; bottom: 12%; }
 .inbox-row-group-mark { color: var(--muted); display: grid; place-items: center; }
 .inbox-row-group-mark svg { width: 55%; height: 55%; }
+/* A room's own face takes the whole disc, the way a member's does. */
+.inbox-row-group-photo {
+  display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
+}
+
+/* The picture row of the create sheet: the disc is the button, so the room's face is
+   picked the same way a profile's is, and the words beside it say what will happen. */
+.group-pp {
+  display: flex; align-items: center; gap: 12px;
+  margin: 12px 16px 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+.group-pp-disc {
+  position: relative; border: 0; padding: 0; background: none; cursor: pointer;
+  flex-shrink: 0; line-height: 0; border-radius: 50%;
+}
+.group-pp-disc:disabled { cursor: progress; }
+.group-pp-cam {
+  position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--brand); color: var(--on-brand);
+  display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .22);
+}
+.group-pp-cam svg { width: 12px; height: 12px; }
+.group-pp-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.group-pp-copy b { font-size: 13.5px; }
+.group-pp-copy small { font-size: 12px; color: var(--muted); }
+.group-pp-clear {
+  border: 0; background: none; padding: 6px 2px; cursor: pointer; flex-shrink: 0;
+  font-size: 12.5px; font-weight: 700; color: var(--brand);
+}
 
 /* The room's own page: who runs it and who is inside, with the admin's doors under
    the crowd and the member's one. It is a page rather than a sheet because the list
@@ -7666,11 +7696,13 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .chat-turn-side.mine { align-items: flex-end; }
 .chat-turn-side.theirs { align-items: flex-start; }
 .chat-turn-side .chat-bubble { max-width: 100%; }
-/* The name over a room's bubble. In a pair the side the words sit on says who wrote
-   them; in a crowd it does not, so the row signs itself. */
-.chat-sender {
-  font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* The name inside a room's own card. In a pair the side the words sit on says who wrote
+   them; in a crowd it does not, so the card signs itself. It is held a step under the
+   sentence's own size, in the card's ink, so who spoke is readable without competing
+   with what was said. */
+.chat-bubble .chat-sender {
+  display: block; margin: 0 0 2px; font-size: 11.5px; font-weight: 700; line-height: 1.3;
+  color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .chat-bubble-menu {
   width: 28px; height: 16px; padding: 0; border: 0; background: none;

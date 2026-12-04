@@ -28,14 +28,19 @@ const GLYPH: Record<NoteKind, IconName> = {
   promotion: 'chart',
   warning: 'flag',
   system: 'shield',
+  // A room's own bells: the crowd, the door it took away, the seat it handed over.
+  group_added: 'users',
+  group_removed: 'logout',
+  group_admin: 'shield',
 };
 
 /** `.notif-icon.kind-*`: the tint and the ink every kind is painted in. */
 const kindInk = (kind: NoteKind, theme: Theme) => {
-  if (kind === 'follow' || kind === 'promotion') return { bg: theme.brandTint, fg: theme.brand };
+  if (kind === 'follow' || kind === 'promotion' || kind === 'group_admin') return { bg: theme.brandTint, fg: theme.brand };
   if (kind === 'reaction' || kind === 'warning') return { bg: `${theme.red}1A`, fg: theme.red };
   if (kind === 'comment' || kind === 'coins') return { bg: theme.amberTint, fg: theme.amberInk };
-  if (kind === 'message') return { bg: `${theme.green}1F`, fg: theme.green };
+  // A room speaks in the brand green the chat already wears; the door it shut does not.
+  if (kind === 'message' || kind === 'group_added') return { bg: `${theme.green}1F`, fg: theme.green };
   return { bg: theme.tint, fg: theme.muted };
 };
 

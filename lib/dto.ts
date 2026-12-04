@@ -348,6 +348,7 @@ export function mapGroup(row: any, members?: any[]): Group {
     adminCard: row.admin ? mapPerson(row.admin) : null,
     mine: !!row.mine,
     faces,
+    avatar: row.avatar_url ? mediaUrl(row.avatar_url) : '',
     members: everyone || faces,
     count: Number(row.count) || 0,
   };

@@ -100,7 +100,7 @@ interface AppContextType {
   markThreadRead: (username: string, opts?: { force?: boolean }) => Promise<void>;
   /** Rooms: one named crowd with its own door, its own mark and its own admin. */
   readGroup: (roomId: string) => Promise<Group | null>;
-  createGroup: (name: string, memberIds: string[], text?: string) => Promise<Group | null>;
+  createGroup: (name: string, memberIds: string[], text?: string, avatarUrl?: string) => Promise<Group | null>;
   sendGroupMessage: (roomId: string, text: string, replyTo?: string) => Promise<void>;
   markGroupRead: (roomId: string, opts?: { force?: boolean }) => Promise<void>;
   groupAdd: (roomId: string, memberIds: string[]) => Promise<boolean>;
@@ -2509,10 +2509,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * into. The card the create answers with is the inbox row itself, which is why
    * the new room is already sitting at the head when the thread opens.
    */
-  const createGroup = useCallback(async (name: string, memberIds: string[], text?: string): Promise<Group | null> => {
+  const createGroup = useCallback(async (name: string, memberIds: string[], text?: string, avatarUrl?: string): Promise<Group | null> => {
     const self = currentMe();
     const trimmed = name.trim();
     if (!self || !trimmed || !memberIds.length) return null;
+    const face = (avatarUrl || '').trim();
     const picked = memberIds
       .map(id => dbRef.current.users.find(u => u.id === id))
       .filter((u): u is User => !!u);
@@ -2522,6 +2523,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const group: Group = {
         id, name: trimmed, admin: self.id, adminCard: self, mine: true,
         faces: picked, members: [self, ...picked], count: picked.length,
+        avatar: face,
       };
       setDb(prev => ({
         ...prev,
@@ -2536,7 +2538,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const first = (text || '').trim();
     try {
       const page = await api.post<any>('/api/messages/groups/', {
-        name: trimmed, members: memberIds, ...(first ? { text: first } : {}),
+        name: trimmed, members: memberIds,
+        ...(first ? { text: first } : {}), ...(face ? { avatar_url: face } : {}),
       });
       if (page?.card) merge(inboxFragment(self.id)([page.card]));
       else if (page?.group) merge(groupInfoFragment({ group: page.group }));

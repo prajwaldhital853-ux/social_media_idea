@@ -955,9 +955,8 @@ export default function ChatThread({
                       onClick={e => openMenu(m, e.currentTarget)}
                     >{IC.chev}</button>
                   )}
-                  {/* In a crowd the words alone do not say who wrote them, so every
-                      row of a room is signed above the bubble. */}
-                  {isRoom && !mine && <b className="chat-sender">{nameOf(m)}</b>}
+                  {/* In a crowd the words alone do not say who wrote them, so the card
+                      carries its own signature, inside it and smaller than the sentence. */}
                   <div
                     className={`chat-bubble ${mine ? 'mine' : 'theirs'}`}
                     data-msg={m.id}
@@ -968,6 +967,7 @@ export default function ChatThread({
                     onPointerLeave={holdOff}
                     onContextMenu={holdCallout}
                   >
+                    {isRoom && !mine && <b className="chat-sender">{nameOf(m)}</b>}
                     {m.reply && (
                       <span className="chat-quote">
                         <b>{m.reply.from === me?.id ? t('you') : m.reply.name}</b>

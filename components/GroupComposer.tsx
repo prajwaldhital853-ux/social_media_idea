@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import Avatar from '@/components/Avatar';
+import { GroupAvatar } from '@/components/ConversationRow';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import { useApp } from '@/lib/AppContext';
+import { profileImage } from '@/lib/mediaFile';
 import { useList, usersFragment } from '@/lib/lists';
 import { closeLayerWithoutBack, useBackClose } from '@/lib/useBackClose';
 import { Group, User } from '@/lib/types';
@@ -19,6 +21,8 @@ interface GroupComposerProps {
 const ROSTER = 24;
 /** The ceiling the server answers with, so the field is stopped where the room is. */
 const NAME_LIMIT = 60;
+/** The frame a room's face is shown in, everywhere from its row to its header. */
+const FACE_EDGE = 320;
 
 /**
  * The crowd half of the new-chat section: one sheet that asks who belongs in a
@@ -35,6 +39,9 @@ export default function GroupComposer({ onClose, onCreated }: GroupComposerProps
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [face, setFace] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
   useBackClose(true, onClose);
 
   const needle = q.trim().toLowerCase();
@@ -73,10 +80,31 @@ export default function GroupComposer({ onClose, onCreated }: GroupComposerProps
   const toggle = (id: string) =>
     setPicked(prev => (prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]));
 
+  /**
+   * The room's face, shrunk on the way out. `profileImage` is what the site's own
+   * profile picture runs through: the photo is stepped down to the frame it is ever
+   * shown in and re-encoded once, rather than scaled up from a thumbnail, so a picture
+   * that fits the edge already is uploaded as it arrived.
+   */
+  const pickPhoto = async (file?: File | null) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      setFace(await profileImage(file, FACE_EDGE));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('groupPhotoFailed'));
+    } finally {
+      setPhotoBusy(false);
+      // The same file chosen twice is still a change the reader asked for, and an
+      // input that keeps its value answers a second pick with no event at all.
+      if (box.current) box.current.value = '';
+    }
+  };
+
   const create = async () => {
     if (busy) return;
     setBusy(true);
-    const group = await createGroup(name, picked);
+    const group = await createGroup(name, picked, undefined, face);
     setBusy(false);
     if (!group) return;
     onCreated?.(group);
@@ -172,6 +200,33 @@ export default function GroupComposer({ onClose, onCreated }: GroupComposerProps
           </>
         ) : (
           <>
+            <div className="group-pp">
+              <input
+                ref={box}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={e => void pickPhoto(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                className="group-pp-disc"
+                onClick={() => box.current?.click()}
+                aria-label={face ? t('groupPhotoChange') : t('groupPhotoAdd')}
+              >
+                <GroupAvatar group={{ id: 'draft', name, avatar: face, faces: chosen }} size={62} />
+                <span className="group-pp-cam" aria-hidden="true">{photoBusy ? '' : IC.camera}</span>
+              </button>
+              <span className="group-pp-copy">
+                <b>{t('groupPhoto')}</b>
+                <small>{photoBusy ? t('groupPhotoBusy') : t('groupPhotoHint')}</small>
+              </span>
+              {!!face && !photoBusy && (
+                <button type="button" className="group-pp-clear" onClick={() => setFace('')}>
+                  {t('groupPhotoRemove')}
+                </button>
+              )}
+            </div>
             <div className="people-search">
               <input
                 autoFocus

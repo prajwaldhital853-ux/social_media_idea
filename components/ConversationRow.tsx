@@ -17,18 +17,21 @@ interface ConversationRowProps {
 }
 
 /**
- * The picture a room keeps: the first two members the server picked to stand for
- * the crowd, so a family group reads as the family rather than as a stranger's
- * face wearing the group's name. A room nobody is left in falls back to the mark.
+ * The picture a room keeps: its own face when whoever opened it gave it one, otherwise the
+ * first two members the server picked to stand for the crowd, so a family group reads as the
+ * family rather than as a stranger's face wearing the group's name. A room nobody is left in
+ * falls back to the mark.
  */
 export function GroupAvatar({ group, size }: { group: Group; size: number }) {
   const faces = (group.faces || []).filter((u: User) => !!u).slice(0, 2);
   const half = Math.round(size * 0.62);
   return (
     <span className="inbox-row-group-avatar" style={{ width: size, height: size }} aria-hidden="true">
-      {faces.length ? faces.map(u => (
-        <span className="inbox-row-group-face" key={u.id}><Avatar user={u} size={half} /></span>
-      )) : <span className="inbox-row-group-mark">{IC.users}</span>}
+      {group.avatar
+        ? <img className="inbox-row-group-photo" src={group.avatar} alt="" width={size} height={size} />
+        : faces.length ? faces.map(u => (
+          <span className="inbox-row-group-face" key={u.id}><Avatar user={u} size={half} /></span>
+        )) : <span className="inbox-row-group-mark">{IC.users}</span>}
     </span>
   );
 }
