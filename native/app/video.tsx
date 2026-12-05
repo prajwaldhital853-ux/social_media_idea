@@ -487,6 +487,9 @@ export default function ReelsScreen() {
   /** Where the thumb came down, so the shelf can tell how far one swipe carried. */
   const dragFrom = useRef(-1);
 
+  /** The card at the end of a guest's shelf is a page of its own, and swipeable to. */
+  const endCard = !me && loaded && done && !!slides.length;
+
   /**
    * Land a swipe on a reel, however gently it was thrown.
    *
@@ -505,7 +508,7 @@ export default function ReelsScreen() {
     let target = Math.round(to / height);
     if (moved > height * 0.12) target = page + 1;
     else if (moved < -height * 0.12) target = page - 1;
-    target = Math.max(0, Math.min(slides.length - 1, target));
+    target = Math.max(0, Math.min(slides.length - 1 + (endCard ? 1 : 0), target));
     const offset = target * height;
     if (Math.abs(to - offset) > 1) pager.current.scrollToOffset({ offset, animated: true });
   };
@@ -829,7 +832,7 @@ export default function ReelsScreen() {
           maxToRenderPerBatch={2}
           windowSize={5}
           removeClippedSubviews={false}
-          ListFooterComponent={(!me && loaded && done && !!slides.length) ? (
+          ListFooterComponent={endCard ? (
             <View style={[st.slide, st.end, { height }]}>
               <Text style={st.endText}>{t('keepReading')}</Text>
               <Pressable accessibilityRole="link" onPress={() => router.push('/')} hitSlop={8}>
