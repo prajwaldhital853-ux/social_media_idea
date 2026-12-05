@@ -50,8 +50,6 @@ const QUIET = 'exposing-quiet';
 /** The buttons iOS draws under a chat card, declared here and named by the server. */
 const CATEGORY = 'exposing-message';
 
-const BRAND = '#B63740';
-
 /**
  * A card the app is already showing is still a card: the reader is one tap from the
  * thread either way, and a bell that went silent because the app happened to be open
@@ -129,7 +127,6 @@ async function prepare(): Promise<void> {
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: pattern,
         enableVibrate: on,
-        lightColor: BRAND,
         sound: 'default',
       }),
       Notifications.setNotificationChannelAsync(QUIET, {

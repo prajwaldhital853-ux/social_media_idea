@@ -47,9 +47,6 @@ QUIET_CHANNEL = 'exposing-quiet'
 # ahead of time under this name, which is what the app's category registration is.
 CATEGORY = 'exposing-message'
 
-# The accent the operating system puts on the card, off the app's own brand red.
-COLOR = '#B63740'
-
 # Expo's one ticket error that means the phone is gone rather than busy: the
 # member cleared the app or its data, so the token belongs to no build any more.
 GONE = 'DeviceNotRegistered'
@@ -154,7 +151,6 @@ def _message(dev, card, data, badge):
         'sound': None if silent else 'default',
         'android': {
             'channelId': QUIET_CHANNEL if silent else CHANNEL,
-            'color': COLOR,
             # Long-pressing the card says "3 new messages" rather than "1".
             'notificationCount': badge,
             'sticky': False,

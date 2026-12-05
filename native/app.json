@@ -31,7 +31,7 @@
       [
         "expo-notifications",
         {
-          "color": "#B63740",
+          "icon": "./assets/notification-icon.png",
           "defaultChannel": "exposing",
           "enableRemoteNotifications": true
         }
