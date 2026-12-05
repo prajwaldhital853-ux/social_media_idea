@@ -145,6 +145,9 @@ export default function SignupPage() {
     e.preventDefault();
     const invalid = validate();
     if (invalid) return showFieldError(invalid.field, invalid.message);
+    // Same reason as the sign-in form: with TURNSTILE_STRICT off the server takes a
+    // tokenless request, so a press during the spin would open an account unchecked.
+    if (db.settings.turnstileSiteKey && !cfToken) return setError(t('needBotCheck'));
     setError('');
     setFieldErrors({});
     const named = findCity(city);

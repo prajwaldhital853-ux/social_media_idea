@@ -172,12 +172,19 @@ export default function LoginPage() {
 
   const askCode = async (event: FormEvent) => {
     event.preventDefault();
+    // This door answers 400 without a token whatever TURNSTILE_STRICT says, so a
+    // press during the spin is refused anyway. Saying it here saves the seat a round
+    // trip and a sentence that reads like the network is at fault.
+    if (siteKey && !cfToken) {
+      setRecoverError('Complete the bot check before continuing.');
+      return;
+    }
     setRecoverBusy(true);
     setRecoverError(null);
     try {
       const out = await api<Recovery>('admin/session/forgot/', {
         method: 'POST',
-        body: { email: identifier.trim() },
+        body: { email: identifier.trim(), cf_token: cfToken },
       });
       setSent(out);
       setCode('');
@@ -189,6 +196,9 @@ export default function LoginPage() {
       setRecoverError((err as ApiError).message);
     } finally {
       setRecoverBusy(false);
+      // Spent or refused, that answer is gone, and the seat that comes back to this
+      // card later needs a box that is asking again rather than one holding a dead one.
+      setCheck(value => value + 1);
     }
   };
 
@@ -466,6 +476,15 @@ export default function LoginPage() {
                 autoComplete="email" autoFocus required placeholder="you@company.com"
               />
             </label>
+            {siteKey && (
+              <Turnstile
+                siteKey={siteKey}
+                attempt={check}
+                theme={dark ? 'dark' : 'light'}
+                onToken={setCfToken}
+                onFailed={setRecoverError}
+              />
+            )}
             {recoverError && <p className="card-error">{IC.alert}<span>{recoverError}</span></p>}
             <button className="btn primary wide" type="submit" disabled={recoverBusy || !identifier.trim()}>
               {recoverBusy ? 'Sending…' : 'Send me a code'}

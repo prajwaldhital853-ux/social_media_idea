@@ -162,6 +162,10 @@ export default function ModernLogin() {
     // before a person spends one of their three password tries on a username.
     if (!value.includes('@')) return setError(t('needEmailAt'));
     if (!password) return setError(t('e_nopass'));
+    // The server lets a request with no token through, because an app build from
+    // before the check would otherwise be locked out of its own login. So this line
+    // is the only thing between a bot and the password door while the box spins.
+    if (db.settings.turnstileSiteKey && !cfToken) return setError(t('needBotCheck'));
     setError('');
     setNotice('');
 

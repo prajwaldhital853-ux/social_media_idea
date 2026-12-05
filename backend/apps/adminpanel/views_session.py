@@ -421,6 +421,12 @@ def admin_forgot(request):
     email = _address(request.data.get('email'))
     enforce(f'admin-forgot-ip:{client_ip(request)}', 6, 600)
     enforce(f'admin-forgot:{email}', 3, 3600)
+    # Demanded, exactly as the sign-in above it, and for the same reason: this door
+    # mails to whatever address it is handed and says nothing either way, so it is the
+    # one place a bot can probe a staff mailbox without ever owning a password.
+    refused = turnstile.gate(request, demand=True)
+    if refused is not None:
+        return refused
     if not email or '@' not in email:
         return Response({'detail': 'Enter the email address on your seat.'}, status=400)
     banned = safety.blocking(request, email)

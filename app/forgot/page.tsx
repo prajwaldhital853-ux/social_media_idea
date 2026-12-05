@@ -67,6 +67,10 @@ export default function ForgotPage() {
     if (!value) return setError(t('needEmail'));
     if (!value.includes('@')) return setError(t('needEmailAt'));
     if (!API_ENABLED) return setError(t('resetNeedsServer'));
+    // The address door is where an attacker learns which emails hold accounts, and
+    // with TURNSTILE_STRICT off the server takes the request without a token, so the
+    // wait on this box has to be honoured here.
+    if (db.settings.turnstileSiteKey && !cfToken) return setError(t('needBotCheck'));
     setError('');
     setNotice('');
     setBusy(true);
