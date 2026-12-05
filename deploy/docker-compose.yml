@@ -47,7 +47,13 @@ x-backend: &backend
     # can read it. Every picture a reader opens then costs a file read by nginx instead
     # of a TOAST decompression and one of these four processes. A receipt stays in a row
     # whatever this says: /media is not allowed to answer for it.
-    EXPOSING_MEDIA_STORE: "disk"
+    #
+    # Read from .env rather than pinned, and it defaults to r2, because that is where
+    # every existing object already lives: the media rows were emptied on purpose once
+    # the bucket started serving them. Set it to disk on a box that has been filled from
+    # the bucket, never on an empty volume, or /media answers 404 for the whole site
+    # history while new uploads work perfectly and nothing about that looks broken.
+    EXPOSING_MEDIA_STORE: ${EXPOSING_MEDIA_STORE:-r2}
   volumes:
     - media:/app/media
   networks: [internal]
