@@ -70,8 +70,20 @@ while :; do
     else
         # Dumps. The .sha256 sidecar travels with them so a restore can prove what
         # it fetched is the file that was written.
+# Every copy below carries --ignore-existing and --no-update-modtime, and neither is
+# decoration. Every name written here is stamped to the second and never rewritten, so
+# an object the bucket already holds is finished, and re-matching it buys nothing.
+# Without those two flags rclone stats and then re-copies each file in place just to
+# carry the mtime over, which is a read (Class B) per file per cycle: four cycles an
+# hour on a thirty-deep dump set spends the free monthly allowance in about a day, and
+# Backblaze then refuses every download with "cap exceeded" - the off-box set is present
+# and unreadable, which is the exact shape a backup takes when it stops being one.
+#
+# --checksum is left off for the same reason it was put on the WAL: it is a read, and a
+# half-copied WAL is caught by the segment names being 16 MB complete files.
         if out=$(rclone copy "$SRC" "$REMOTE/db" \
                     --include "exposing-*.dump.enc" --include "exposing-*.dump.enc.sha256" \
+                    --ignore-existing --no-update-modtime \
                     --transfers 4 --checkers 8 2>&1); then
             rclone delete "$REMOTE/db" --min-age "${DUMP_KEEP}d" \
                 --include "exposing-*.dump.enc*" >/dev/null 2>&1 || true
@@ -82,10 +94,10 @@ while :; do
         fi
 
         # A half-copied WAL set is worse than none: restoring to a chosen moment
-        # needs an unbroken run of segments. --checksum re-verifies what is already
-        # up there instead of trusting the size and mtime alone.
+        # needs an unbroken run of segments.
         if out=$(rclone copy "$WAL_SRC" "$REMOTE/wal" \
-                    --checksum --transfers 4 --checkers 8 2>&1); then
+                    --ignore-existing --no-update-modtime \
+                    --transfers 4 --checkers 8 2>&1); then
             rclone delete "$REMOTE/wal" --min-age "${WAL_KEEP}d" >/dev/null 2>&1 || true
             log "wal copied, retention ${WAL_KEEP}d applied"
         else
@@ -99,6 +111,7 @@ while :; do
         # failure is.
         if [ -d "$SRC/base" ]; then
             if out=$(rclone copy "$SRC/base" "$REMOTE/base" \
+                        --ignore-existing --no-update-modtime \
                         --transfers 2 --checkers 4 2>&1); then
                 rclone delete "$REMOTE/base" --min-age "${BASE_KEEP}d" >/dev/null 2>&1 || true
                 log "base backups copied, retention ${BASE_KEEP}d applied"
