@@ -199,8 +199,13 @@ def _post(messages):
 
     Only tickets are read here, not receipts: a ticket says the token is real,
     which is the one thing worth forgetting a phone over, and it costs nothing.
+
+    The body is the array itself. Expo's v2 door takes either one message object or
+    a list of them, and a wrapped `{"messages": [...]}` is refused outright with a
+    validation error, so every card would die in this function without a phone
+    hearing a word of it.
     """
-    body = json.dumps({'messages': messages}).encode('utf-8')
+    body = json.dumps(messages).encode('utf-8')
     headers = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
