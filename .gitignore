@@ -43,8 +43,12 @@ admin/qa/shots/
 # VPS deploy. The compose file reads deploy/.env, and that file holds the database
 # password, the backup encryption key and the object-storage credentials, so it never
 # enters git. env.example is the committed shape of it.
+# Two rows, not one: .env holds the secrets in plain text, and Compose build secrets are
+# passed by path, so the source-map token lives in its own file beside it. Neither enters
+# git; env.example is the committed shape.
 deploy/.env
 deploy/.env.local
+deploy/.sentry_auth_token
 
 # Left behind if a backup or a restore drill is ever run from a checkout instead of
 # inside the containers.

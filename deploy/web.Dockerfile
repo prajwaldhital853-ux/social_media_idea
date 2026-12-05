@@ -58,7 +58,12 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     EXPOSING_API_ORIGIN=$EXPOSING_API_ORIGIN \
     SENTRY_RELEASE=$SENTRY_RELEASE
 
-RUN npm run build
+# The credential that files source maps in Sentry. Mounted for this one RUN and nowhere
+# else: it never appears in `docker image history`, in an image layer, or in the runner
+# stage. No file means no token means next.config.js compiles the reporting out, so a
+# checkout that has not switched Sentry on still builds.
+RUN --mount=type=secret,id=sentry_auth \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth 2>/dev/null || true)" npm run build
 
 FROM node:20-alpine AS runner
 WORKDIR /app

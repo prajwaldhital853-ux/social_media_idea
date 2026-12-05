@@ -394,9 +394,18 @@ services:
         # why they are build args and not environment.
         NEXT_PUBLIC_SITE_URL: ${EXPOSING_SITE_URL:-https://exposing.online}
         NEXT_PUBLIC_EXPOSING_ENV: ${EXPOSING_ENV:-production}
-        NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN:-}
+        # The browser's own mailbox, not Django's. Pointing this at SENTRY_DSN files every
+        # member's crash inside the python-django project, where nobody looking at a
+        # traceback from a phone would think to read it.
+        NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN_FRONTEND:-}
         SENTRY_RELEASE: ${SENTRY_RELEASE:-}
         EXPOSING_API_ORIGIN: http://api:8000
+      # Source maps are uploaded by the build, which is the one step needing a credential.
+      # As an ARG that string would sit in the image config and in `docker image history`,
+      # readable by anything that can pull the image; a BuildKit secret exists only for the
+      # RUN that mounts it and never reaches a layer.
+      secrets:
+        - sentry_auth
     image: exposing-web:latest
     restart: unless-stopped
     # Node's server renders a page per request; the pages are thin (the data arrives
@@ -408,10 +417,17 @@ services:
     # bucket keys, and a Node process that serves the public internet has no business
     # holding either.
     environment:
-      SENTRY_DSN: ${SENTRY_DSN:-}
+      # The server half of this container is Node, so its tracebacks belong in the same
+      # mailbox as its browser errors. Handing this container the Django DSN filed every
+      # Next crash inside python-django, where it reads like a Python bug. Django gets the
+      # real SENTRY_DSN from x-backend's env_file, which is where it belongs.
+      SENTRY_DSN: ${SENTRY_DSN_FRONTEND:-}
       SENTRY_ORG: ${SENTRY_ORG:-exposing}
       SENTRY_PROJECT: ${SENTRY_PROJECT:-exposing-frontend}
       SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      # sentry.server.config.ts stamps events with this name, and without it every crash
+      # from this box arrives labelled "development".
+      EXPOSING_ENV: ${EXPOSING_ENV:-production}
       NEXT_PUBLIC_EXPOSING_ENV: ${EXPOSING_ENV:-production}
     healthcheck:
       # No curl in a Node alpine image, and wget's exit codes vary across busybox
@@ -604,6 +620,16 @@ services:
         max-size: "5m"
         max-file: "3"
     networks: [internal]
+
+# The member site's build-time credential. Held in a file beside .env rather than as a row
+# inside it, because Compose build secrets take a path, and copying the token into a second
+# env file is a second copy of the token. Create it once, mode 600:
+#   printf '%s' '<token>' > deploy/.sentry_auth_token
+# An empty file is a valid answer and means what an empty DSN means: the build compiles the
+# reporting out and uploads nothing.
+secrets:
+  sentry_auth:
+    file: ./.sentry_auth_token
 
 volumes:
   pgdata:

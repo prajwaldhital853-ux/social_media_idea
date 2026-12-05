@@ -33,7 +33,7 @@ const nextConfig = {
 // taken when the deploy says so. Without both rows the exported object is the plain
 // one above: same bundle, same build steps, nothing Sentry-adjacent loaded.
 //
-// NEXT_PUBLIC_SENTRY_DSN turns reporting on (sentry.client.config.ts reads it, and a
+// NEXT_PUBLIC_SENTRY_DSN turns reporting on (instrumentation-client.ts reads it, and a
 // browser bundle can only ever read a NEXT_PUBLIC_ name). SENTRY_AUTH_TOKEN turns the
 // build-time source-map upload on, which is the half that can fail a deploy - so an
 // environment that has a DSN but no token still reports, with minified frames, rather
