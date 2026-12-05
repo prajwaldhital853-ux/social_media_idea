@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, adoptSession, forgetSession, loadIdentity, setMediaBase } from './api';
 import { I18N, TranslationKey } from './i18n';
-import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff } from './google';
+import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff, type GoogleRoundTrip } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
 import { dark, light, type Mode, type Theme } from './theme';
@@ -190,7 +190,7 @@ interface AppCtx {
    * back. Returns 'seat' when a member is sitting in the app, 'signup' when Google knew
    * the address but this server did not, and 'none' when nothing arrived.
    */
-  googleSignIn(): Promise<'open' | 'failed'>;
+  googleSignIn(): Promise<GoogleRoundTrip>;
   /** Google's own sheet inside the app, spent at the server's Google door. */
   googleToken(): Promise<GoogleTry>;
   adoptGoogle(hand: GoogleHandoff | null): Promise<'seat' | 'signup' | 'none'>;
@@ -338,16 +338,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Google's credential is only ever handed to a page Google recognises, and a phone
-   * without Google's own sheet has none, so the member finishes in the browser and the
-   * seat walks back on the app's own link. Nothing is stored here: that is what the
-   * handoff screen does.
+   * without Google's own sheet has none, so the member finishes on a page in the app's own
+   * tab and the seat comes back through it. When the tab could not run at all the link
+   * goes to the browser instead, and the handoff route is still the thing that catches it.
    */
-  const googleSignIn = useCallback(async (): Promise<'open' | 'failed'> => {
+  const googleSignIn = useCallback(async (): Promise<GoogleRoundTrip> => {
     try {
-      await startGoogleSignIn();
-      return 'open';
+      return await startGoogleSignIn();
     } catch {
-      return 'failed';
+      return { kind: 'failed' };
     }
   }, []);
 

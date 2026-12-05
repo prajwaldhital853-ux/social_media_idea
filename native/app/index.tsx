@@ -23,7 +23,7 @@ const clock = (s: number) => {
 const GOOGLE_HINT = 'No browser on this phone opened, so Google could not finish. Sign in with your email instead.';
 
 export default function LoginScreen() {
-  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn, googleToken } = useApp();
+  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn, googleToken, adoptGoogle } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ flashed?: string }>();
   const [email, setEmail] = useState('');
@@ -199,8 +199,8 @@ export default function LoginScreen() {
   /**
    * Google opens its own sheet inside the app and the seat it earns is spent at the
    * server's Google door, so the answer is an ordinary auth answer. A phone that cannot
-   * run that sheet falls back to the browser round trip, and a tap that was simply
-   * dismissed does nothing at all.
+   * run that sheet gets the sign-in page in the app's own tab instead of a trip to the
+   * browser across the phone, and a tap that was simply dismissed does nothing at all.
    */
   const withGoogle = async () => {
     setBusy(true);
@@ -210,8 +210,16 @@ export default function LoginScreen() {
       const tried = await googleToken();
       if (tried.kind === 'result') { afterAuth(tried.res); return; }
       if (tried.kind === 'cancelled') return;
-      const out = await googleSignIn();
-      if (out === 'failed') showToast(GOOGLE_HINT);
+      const trip = await googleSignIn();
+      if (trip.kind === 'handoff') {
+        const out = await adoptGoogle(trip.hand);
+        if (out === 'signup' && trip.hand.signup) {
+          router.push({ pathname: '/signup', params: trip.hand.signup });
+        }
+        // A kept seat names itself, and this page moves on the moment it does.
+        return;
+      }
+      if (trip.kind === 'failed') showToast(GOOGLE_HINT);
     } finally {
       setBusy(false);
     }

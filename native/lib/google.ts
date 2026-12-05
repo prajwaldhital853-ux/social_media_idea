@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import { API_BASE, api } from './api';
 
@@ -57,6 +58,14 @@ export async function forgetGoogle(): Promise<void> {
  */
 const HANDOFF_KEY = 'exposing.native.handoff';
 const HANDOFF_PATH = 'auth/handoff';
+const HANDOFF_LINK = 'exposing://auth/handoff';
+
+/** Where one tap on the Google button can end up. */
+export type GoogleRoundTrip =
+  | { kind: 'handoff'; hand: GoogleHandoff }
+  | { kind: 'browser' }
+  | { kind: 'cancelled' }
+  | { kind: 'failed' };
 
 export interface GoogleHandoff {
   access?: string;
@@ -72,12 +81,32 @@ function nonce(): string {
   return out;
 }
 
-/** Leaves for the browser. Throws when the phone has nothing that can open a page. */
-export async function startGoogleSignIn(): Promise<void> {
+/**
+ * Leaves for the sign-in page and comes back with the seat.
+ *
+ * The page opens in the app's own tab rather than in the browser across the phone, so
+ * Google's answer never becomes a trip to another app and, more importantly, the seat is
+ * read from the tab's own return instead of from an intent the phone may or may not hand
+ * over. A phone that cannot run that tab still gets the plain browser, where the same
+ * link reaches the app through the operating system.
+ */
+export async function startGoogleSignIn(): Promise<GoogleRoundTrip> {
   const asked = nonce();
   await AsyncStorage.setItem(HANDOFF_KEY, asked);
   const target = `${API_BASE}/app-google?nonce=${asked}&device=${encodeURIComponent(api.deviceId())}`;
-  await Linking.openURL(target);
+  try {
+    const res = await WebBrowser.openAuthSessionAsync(target, HANDOFF_LINK);
+    if (res.type !== 'success') return { kind: 'cancelled' };
+    const hand = await readGoogleHandoff(res.url);
+    return hand ? { kind: 'handoff', hand } : { kind: 'cancelled' };
+  } catch {
+    try {
+      await Linking.openURL(target);
+      return { kind: 'browser' };
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
 }
 
 function queryOf(raw: string): Record<string, string> {
