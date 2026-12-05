@@ -88,7 +88,10 @@ export default function CityField({ text, onText, onPick, placeholder, invalid, 
               onPressIn={() => { if (closing.current) clearTimeout(closing.current); }}
               onPress={() => pick(name)}
             >
-              <Text style={[s.rowText, name === text && { color: theme.brand, fontWeight: '700' }]}>
+              <Text
+                allowFontScaling={false}
+                style={[s.rowText, { color: theme.ink }, name === text && { color: theme.brand, fontWeight: '700' }]}
+              >
                 {name}
               </Text>
             </Pressable>

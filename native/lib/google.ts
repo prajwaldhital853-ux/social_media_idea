@@ -103,7 +103,12 @@ function queryOf(raw: string): Record<string, string> {
 export async function readGoogleHandoff(raw: string | null): Promise<GoogleHandoff | null> {
   if (!raw) return null;
   const link = Linking.parse(raw);
-  const path = (link?.path || raw.replace(/^[a-z]+:\/\//i, '').split('?')[0] || '').replace(/^\/+/, '');
+  // `exposing://auth/handoff` has no slash-ful path as far as a URL is concerned: `auth`
+  // is the host and only `handoff` is the path. The route the app waits for is the two
+  // joined, the same way expo-router itself reads the link. Reading one half of it is
+  // what threw a finished sign-in away and sent the reader back to the login page.
+  const fromLink = [link?.hostname, link?.path].filter(Boolean).join('/');
+  const path = (fromLink || raw.replace(/^[a-z]+:\/\//i, '').split('?')[0] || '').replace(/^\/+/, '');
   if (path !== HANDOFF_PATH) return null;
   const q = queryOf(raw);
   if (!q.nonce) return null;
