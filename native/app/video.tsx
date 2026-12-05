@@ -290,6 +290,24 @@ export default function ReelsScreen() {
   doneRef.current = done;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** Where the thumb came down, so the shelf can tell how far one swipe carried. */
+  const dragFrom = useRef(-1);
+  /** The offset the last frame reported, which is where a ride has to start from. */
+  const lastOff = useRef(0);
+  /** The page a released swipe was given. The shelf is held on it until the fling dies. */
+  const pinned = useRef(-1);
+  /** True while this thread is carrying the shelf between two pages. */
+  const riding = useRef(false);
+  const rideFrame = useRef<number | null>(null);
+
+  const stopRide = useCallback(() => {
+    if (rideFrame.current !== null) cancelAnimationFrame(rideFrame.current);
+    rideFrame.current = null;
+    riding.current = false;
+  }, []);
+
+  useEffect(() => () => stopRide(), [stopRide]);
+
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const showToast = useCallback((message: string) => {
@@ -410,9 +428,12 @@ export default function ReelsScreen() {
     indexRef.current = 0;
     viewedKey.current = null;
     setIndex(0);
+    stopRide();
+    pinned.current = -1;
+    lastOff.current = 0;
     pager.current?.scrollToOffset({ offset: 0, animated: false });
     void pull();
-  }, [pull]);
+  }, [pull, stopRide]);
 
   // A re-read can prepend clips. The reader keeps their place in the shelf rather
   // than being carried back to the top of a list they were halfway down.
@@ -463,6 +484,7 @@ export default function ReelsScreen() {
     indexRef.current = target;
     viewedKey.current = slides[target]?.key ?? null;
     setIndex(target);
+    stopRide();
     pinned.current = -1;
     pager.current?.scrollToOffset({ offset: target * height, animated: false });
   }, [signature, height, slides, more]);
@@ -470,9 +492,12 @@ export default function ReelsScreen() {
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!height || !slides.length) return;
     const off = e.nativeEvent.contentOffset.y;
-    // The page a released swipe was given is held, not chased: Android keeps coasting
-    // after the finger leaves, and following that coast is what lands the reader two or
-    // three clips past the one they asked for.
+    lastOff.current = off;
+    // The shelf is being carried to a page on this thread's own clock. Android's fling
+    // writes an absolute position every frame, so the only hand that can beat it is the
+    // one writing back every frame, and reading frames of that ride as news would hand
+    // the voice to whichever clip is passing by.
+    if (riding.current) return;
     if (pinned.current >= 0) {
       const held = pinned.current * height;
       if (Math.abs(off - held) > 1) pager.current?.scrollToOffset({ offset: held, animated: false });
@@ -494,24 +519,55 @@ export default function ReelsScreen() {
     if (slides.length - i <= 2) void more();
   };
 
-  /** Where the thumb came down, so the shelf can tell how far one swipe carried. */
-  const dragFrom = useRef(-1);
-  /** The page a released swipe was given. The shelf is held on it until the ride dies. */
-  const pinned = useRef(-1);
+  /**
+   * Carry the shelf to a page, one frame at a time.
+   *
+   * Android commits its own page only past half a screen, which is the hard shove the reader
+   * has to give for every clip, and a snap that waits for the fling to run out hangs a second
+   * in the middle of the screen. Answering the release with an instant jump instead reads as a
+   * teleport, and an animated one loses: the fling writes an absolute position every frame. So
+   * the ride is written by hand over 240ms, which is both the glide and the stronger hand, and
+   * one swipe still buys exactly one clip. iOS keeps the system pager, which snaps off the
+   * fling and already reads right.
+   */
+  const ride = (target: number) => {
+    stopRide();
+    const shown = Math.max(0, Math.min(target, slides.length - 1));
+    indexRef.current = shown;
+    viewedKey.current = slides[shown]?.key ?? null;
+    setIndex(shown);
+    setComments(false);
+    setMenuFor(null);
+    // The head of the shelf is the newest clip, so the tally is spent the moment it is there.
+    if (shown === 0) clearNew('reels');
+    const to = target * height;
+    const from = lastOff.current;
+    if (Math.abs(to - from) < 2) {
+      pinned.current = target;
+      if (slides.length - shown <= 2) void more();
+      return;
+    }
+    const began = Date.now();
+    riding.current = true;
+    const step = () => {
+      const k = Math.min(1, (Date.now() - began) / 240);
+      const eased = 1 - Math.pow(1 - k, 3);
+      pager.current?.scrollToOffset({ offset: from + (to - from) * eased, animated: false });
+      if (k < 1) {
+        rideFrame.current = requestAnimationFrame(step);
+        return;
+      }
+      rideFrame.current = null;
+      riding.current = false;
+      pinned.current = target;
+      if (slides.length - shown <= 2) void more();
+    };
+    step();
+  };
 
   /** The card at the end of a guest's shelf is a page of its own, and swipeable to. */
   const endCard = !me && loaded && done && !!slides.length;
 
-  /**
-   * Land a swipe on the next reel the moment the finger leaves.
-   *
-   * Android's own pager commits a page only past half a screen, which is the hard shove
-   * the reader has to give for every clip, and a snap that waits for the fling to run out
-   * and then animates hangs a second in the middle of the screen. So the shelf answers at
-   * release with a jump instead of an animation, one page for one swipe, and holds that
-   * page while the fling dies under it. iOS keeps the system pager, which snaps off the
-   * fling and already reads right.
-   */
   const land = (to: number, velocity: number) => {
     const from = dragFrom.current;
     dragFrom.current = -1;
@@ -524,14 +580,18 @@ export default function ReelsScreen() {
     let target = Math.round(from / height);
     if (moved > height * 0.12 || (thrown && velocity > 0)) target += 1;
     else if (moved < -height * 0.12 || (thrown && velocity < 0)) target -= 1;
-    target = Math.max(0, Math.min(slides.length - 1 + (endCard ? 1 : 0), target));
-    pinned.current = target;
-    const offset = target * height;
-    if (Math.abs(to - offset) > 1) pager.current?.scrollToOffset({ offset, animated: false });
+    lastOff.current = to;
+    ride(Math.max(0, Math.min(slides.length - 1 + (endCard ? 1 : 0), target)));
   };
 
   const onEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     land(e.nativeEvent.contentOffset.y, e.nativeEvent.velocity?.y ?? 0);
+  };
+
+  /** The fling is over, so the shelf belongs to the reader again. */
+  const onRideOver = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    pinned.current = -1;
+    onScroll(e);
   };
 
   /** The reel on screen is the reel being watched, so it is counted once. */
@@ -839,9 +899,14 @@ export default function ReelsScreen() {
           decelerationRate="fast"
           scrollEventThrottle={16}
           onScroll={onScroll}
-          onScrollBeginDrag={e => { dragFrom.current = e.nativeEvent.contentOffset.y; pinned.current = -1; }}
+          onScrollBeginDrag={e => {
+            stopRide();
+            pinned.current = -1;
+            lastOff.current = e.nativeEvent.contentOffset.y;
+            dragFrom.current = e.nativeEvent.contentOffset.y;
+          }}
           onScrollEndDrag={Platform.OS === 'ios' ? undefined : onEndDrag}
-          onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : () => { pinned.current = -1; }}
+          onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : onRideOver}
           initialNumToRender={2}
           maxToRenderPerBatch={2}
           windowSize={5}
