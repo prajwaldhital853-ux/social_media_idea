@@ -9,7 +9,14 @@ set -eu
 # Backblaze B2 is the default because it is the bucket that exists: the off-box set
 # lives in exposing-backups-2026. R2 has no backups bucket, only the public media one.
 REMOTE="${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}"
-INTERVAL="${BACKUP_INTERVAL:-3600}"
+# Its own interval, and deliberately not BACKUP_INTERVAL. The agreement states daily
+# dumps, so the dump job sleeps a day, but a WAL copy that also runs once a day means
+# the off-box set can be a day behind the box it is supposed to protect: losing the box
+# overnight then loses every write since yesterday's copy, which is the whole thing
+# point-in-time recovery was built for. Fifteen minutes bounds that loss, and rclone
+# re-lists rather than re-uploads what is already there, so an idle cycle costs a couple
+# of API calls and no traffic.
+INTERVAL="${OFFSITE_INTERVAL:-900}"
 SRC="${BACKUP_DIR:-/backups}"
 WAL_SRC="${WAL_DIR:-/wal}"
 DUMP_KEEP="${BACKUP_RETENTION_DAYS:-30}"
