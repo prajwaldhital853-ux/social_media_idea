@@ -11,10 +11,10 @@ import { landingOf, landingPath, markRead, SOUND_KEY, type NoteKind } from './no
  *
  * Three things have to line up before a lock screen shows anything. The member
  * grants the operating system's permission, the app files the token Expo handed it
- * under the seat signed in now, and the server holds the Expo address. Only the
- * first of the three belongs to the phone, so this file asks for it once, at the
- * switch in Settings, and never from a boot effect that would spend a prompt the
- * reader did not reach for.
+ * under the seat signed in now, and the server holds the Expo address. The first two
+ * belong to the phone, so the bell is on by default: the boot after a sign-in spends
+ * the one prompt and files the answer, and the switch in Settings is where the member
+ * who wants quiet takes it back.
  *
  * The words on the card are written by the server (`apps/notifications/mobile.py`),
  * from the same bell row a browser is shown, which is why the preview switch, the
@@ -34,6 +34,12 @@ const TOKEN_KEY = 'exposing.native.push';
     phone again the first time the seat was read, which is a switch that turns itself
     back on. */
 const REFUSED_KEY = 'exposing.native.push.off';
+
+/** The operating system's own door has been knocked on once. The bell is on by
+    default, so the first boot asks; a member who answers no there is not chased by a
+    dialog at every launch, and the switch in Settings — a tap they come to on
+    purpose — is the door they walk back through. */
+const ASKED_KEY = 'exposing.native.push.asked';
 
 /** The two channels the server picks between. A channel's sound cannot be changed
     once the phone has made it, so the chime switch moves the card to the quiet one
@@ -177,19 +183,36 @@ async function refused(): Promise<boolean> {
   }
 }
 
+async function asked(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(ASKED_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
- * File this phone under the seat signed in now, without asking anybody anything.
+ * Put this phone on the bell, switched on by default.
  *
- * Run at sign-in and at boot: a member who granted the permission once should not
- * be asked twice, and a phone that changed hands inside the account switcher needs
- * its token moved to whoever is reading it. A member who turned the switch off is
- * left off — a boot that filed the phone again would be a switch that flips itself.
+ * Run at sign-in and at boot. A phone that already carries the permission is filed
+ * quietly, which is what moves the card to whoever signed in last through the account
+ * switcher. A phone that has never been asked is asked here, once per install: the
+ * member who installed the app expects the bell to ring without hunting for a row in
+ * Settings, and the row stays there for whoever wants it quiet again.
  */
 export async function registerPush(): Promise<void> {
-  if (!Device.isDevice || (await refused()) || !(await permitted())) return;
+  if (!Device.isDevice || (await refused())) return;
   try {
+    if (!(await permitted())) {
+      if (await asked()) return;
+      try {
+        await AsyncStorage.setItem(ASKED_KEY, '1');
+      } catch { /* a mark that would not keep costs one more ask at the next boot */ }
+      await enablePush();
+      return;
+    }
     await prepare();
-    const token = await mint();
+    const token = (await pushToken()) || await mint();
     if (token) await file(token);
   } catch { /* the bell keeps working inside the app without a filed phone */ }
 }

@@ -146,10 +146,11 @@ export default function SettingsScreen() {
   }, [me?.id, woke]);
 
   /**
-   * The switch's own write. This is the only place the app spends the operating
-   * system's prompt, so a phone that has already said no is never asked again from a
-   * boot; and turning it off cannot take the permission back, which is why the write
-   * is what stops the cards rather than the permission being revoked.
+   * The switch's own write. The bell starts on, at the boot after a sign-in, so this is
+   * the member taking it back and giving it again: turning it off cannot revoke the
+   * operating system's permission, which is why the write is what stops the cards
+   * rather than the permission being taken away, and why a phone that answered no to
+   * the prompt is only asked a second time by the person standing here.
    */
   const setAlertsOn = async (on: boolean) => {
     if (!me || alertBusy) return;
