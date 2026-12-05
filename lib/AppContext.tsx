@@ -171,13 +171,13 @@ interface AppContextType {
   /** Apply a server fragment onto the cache without a round-trip. */
   merge: (frag: Fragment) => void;
   /** Email and a password, the only pair this server accepts. */
-  signin: (email: string, password: string) => Promise<AuthResult>;
+  signin: (email: string, password: string, cfToken?: string) => Promise<AuthResult>;
   signupAccount: (payload: SignupPayload) => Promise<AuthResult>;
   verifyCode: (challenge: string | number, code: string) => Promise<AuthResult>;
   resendCode: (challenge: string | number) => Promise<CodeResult>;
   googleSignIn: (token: { id_token: string }) => Promise<AuthResult>;
   /** Step one of a forgotten password: mail a code to the address. */
-  requestPasswordReset: (email: string) => Promise<CodeResult>;
+  requestPasswordReset: (email: string, cfToken?: string) => Promise<CodeResult>;
   /** Step two: the code alone, which buys the ticket the password is spent on. */
   verifyResetCode: (challenge: string | number, code: string) => Promise<AuthResult & { ticket?: string }>;
   /** Step three: the new password, for nobody but this address's owner. */
@@ -227,6 +227,8 @@ export interface SignupPayload {
   city?: string;
   /** The server-signed hand-off from the Google door; the raw google block is gone. */
   ticket?: string;
+  /** The bot check's answer, when the server asks for one. Single use. */
+  cf_token?: string;
 }
 
 /** One account this browser may be handed back to without a password. */
@@ -1191,9 +1193,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   };
 
-  const signin = async (email: string, password: string): Promise<AuthResult> => {
+  const signin = async (email: string, password: string, cfToken = ''): Promise<AuthResult> => {
     try {
-      return await finishAuth(await api.post('/api/auth/login/', { email, password, device_id: api.deviceId() }));
+      return await finishAuth(await api.post(
+        '/api/auth/login/', { email, password, device_id: api.deviceId(), cf_token: cfToken }));
     } catch (err) {
       return authResult(err);
     }
@@ -1237,9 +1240,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   /** Step one of a reset: the address in, a challenge back. Never says whether it exists. */
-  const requestPasswordReset = async (email: string): Promise<CodeResult> => {
+  const requestPasswordReset = async (email: string, cfToken = ''): Promise<CodeResult> => {
     try {
-      return codeResult(await api.post('/api/auth/reset/', { email, device_id: api.deviceId() }));
+      return codeResult(await api.post(
+        '/api/auth/reset/', { email, device_id: api.deviceId(), cf_token: cfToken }));
     } catch (err) {
       return codeResult(null, err);
     }

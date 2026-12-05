@@ -393,6 +393,16 @@ EXPOSING_RATE_LIMITS = (os.environ.get('EXPOSING_RATE_LIMITS') or '1') == '1'
 # is the last hop; the ones before it are whatever the requester wrote.
 EXPOSING_NUM_PROXIES = int(os.environ.get('NUM_PROXIES') or '1')
 
+# Cloudflare Turnstile, the bot check in front of the credential doors. The site key
+# is public and travels to every login screen through /api/meta/; the secret stays
+# here. Neither row set means no check runs, so a development box can leave both out.
+TURNSTILE_SITE_KEY = (os.environ.get('TURNSTILE_SITE_KEY') or '').strip()
+TURNSTILE_SECRET_KEY = (os.environ.get('TURNSTILE_SECRET_KEY') or '').strip()
+# Checking a token and demanding one are separate because an installed phone app is
+# updated by the person holding it. Off means a request that carries a token is
+# answered and one that dodges it is not.
+TURNSTILE_STRICT = (os.environ.get('TURNSTILE_STRICT') or '0').strip() == '1'
+
 # Hosted platforms keep a log, not a file, and that log is the only way to learn
 # what a "server could not finish that request" screenshot actually was. stdout,
 # and every line carries the request id the client was handed back.

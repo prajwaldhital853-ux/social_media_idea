@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import BrandLogo from '@/components/BrandLogo';
+import Turnstile from '@/components/Turnstile';
 import { useApp } from '@/lib/AppContext';
 import { API_ENABLED } from '@/lib/api';
 import { THEME_KEY } from '@/lib/utils';
@@ -13,7 +14,7 @@ type Step = 'ask' | 'code' | 'new' | 'done';
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export default function ForgotPage() {
-  const { t, requestPasswordReset, verifyResetCode, confirmPasswordReset, resendCode } = useApp();
+  const { t, db, requestPasswordReset, verifyResetCode, confirmPasswordReset, resendCode } = useApp();
   const router = useRouter();
   const [step, setStep] = useState<Step>('ask');
   const [email, setEmail] = useState('');
@@ -33,6 +34,9 @@ export default function ForgotPage() {
   // came from the server, and a device clock moved forward would otherwise clear
   // this screen's wait while the server still refused the send.
   const [resendLeft, setResendLeft] = useState(0);
+  /** The bot check's answer, good for one press, and the press count that re-arms it. */
+  const [cfToken, setCfToken] = useState('');
+  const [check, setCheck] = useState(0);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -66,8 +70,10 @@ export default function ForgotPage() {
     setError('');
     setNotice('');
     setBusy(true);
-    const res = await requestPasswordReset(value);
+    const res = await requestPasswordReset(value, cfToken);
     setBusy(false);
+    // Spent or refused, the answer is gone: re-arm before the person reads the line.
+    setCheck(n => n + 1);
     if (res.error) return setError(res.error);
     // The letter is the same whether or not an account stands behind the address,
     // so the screen says that much and nothing more.
@@ -153,6 +159,15 @@ export default function ForgotPage() {
               value={email}
               onChange={e => setEmail(e.target.value)}
             />
+            {db.settings.turnstileSiteKey ? (
+              <Turnstile
+                siteKey={db.settings.turnstileSiteKey}
+                attempt={check}
+                theme="dark"
+                onToken={setCfToken}
+                onFailed={message => setError(message)}
+              />
+            ) : null}
             {error ? <p className="signup-error" role="alert">{error}</p> : null}
             {notice ? <p className="auth-notice" role="status">{notice}</p> : null}
             <button type="submit" className={`login-submit ${email.trim() && !busy ? 'active' : ''}`} disabled={!email.trim() || busy}>

@@ -1,0 +1,46 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { renderTurnstile } from '@/lib/turnstile';
+
+/**
+ * The bot check sitting on the staff sign-in card.
+ *
+ * `attempt` is the wipe: bump it after a submit and the widget is torn down and drawn
+ * again, which is the only way to get a second answer out of a single-use token. The
+ * handlers live in a ref because Cloudflare registers them once per widget while the
+ * card's own closures change on every keystroke.
+ */
+export default function Turnstile({ siteKey, attempt = 0, theme = 'auto', onToken, onFailed }: {
+  siteKey: string;
+  attempt?: number;
+  theme?: string;
+  onToken: (token: string) => void;
+  onFailed?: (message: string) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const live = useRef({ onToken, onFailed });
+  live.current = { onToken, onFailed };
+
+  useEffect(() => {
+    if (!siteKey || !box.current) return undefined;
+    let alive = true;
+    let wipe: (() => void) | undefined;
+    // A fresh widget starts with no answer, so the card cannot send the last one.
+    live.current.onToken('');
+    renderTurnstile(box.current, siteKey, {
+      token: token => { if (alive) live.current.onToken(token); },
+      error: message => { if (alive) live.current.onFailed?.(message); },
+    }, theme).then(fn => {
+      if (alive) wipe = fn;
+      else fn();
+    }).catch(() => { if (alive) live.current.onFailed?.('The bot check could not be loaded.'); });
+    return () => {
+      alive = false;
+      if (wipe) wipe();
+    };
+  }, [siteKey, attempt, theme]);
+
+  if (!siteKey) return null;
+  return <div className="turnstile" ref={box} />;
+}

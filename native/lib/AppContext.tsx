@@ -5,6 +5,7 @@ import { I18N, TranslationKey } from './i18n';
 import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff, type GoogleRoundTrip } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
+import { turnstileToken } from './turnstile';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
@@ -303,9 +304,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [readSession]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+    // The check is answered in the app's own tab before the password is posted, because
+    // the door asks it first: a press with no answer there is refused before the phone
+    // ever learns whether the address holds a member.
+    const cfToken = await turnstileToken();
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/login/', {
-        email, password, device_id: api.deviceId(),
+        email, password, device_id: api.deviceId(), cf_token: cfToken,
       }));
       if (challengeOf(row)) return authFromData(row, 200);
       return await withSeat(row, 200);
@@ -396,9 +401,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (payload: SignupPayload): Promise<AuthResult> => {
+    const cfToken = await turnstileToken();
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/signup/', {
-        ...payload, device_id: api.deviceId(),
+        ...payload, device_id: api.deviceId(), cf_token: cfToken,
       }));
       if (challengeOf(row)) return authFromData(row, 201);
       return await withSeat(row, 201);
@@ -409,8 +415,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [withSeat]);
 
   const requestReset = useCallback(async (email: string): Promise<ResetAsk> => {
+    const cfToken = await turnstileToken();
     try {
-      const row = rowOf(await api.post<unknown>('/api/auth/reset/', { email, device_id: api.deviceId() }));
+      const row = rowOf(await api.post<unknown>('/api/auth/reset/', {
+        email, device_id: api.deviceId(), cf_token: cfToken,
+      }));
       return {
         challenge: challengeOf(row) || undefined,
         expiresIn: num(row.expires_in),

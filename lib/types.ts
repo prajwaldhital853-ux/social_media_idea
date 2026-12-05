@@ -451,6 +451,11 @@ export interface Settings {
   /** Set when the server has a real Google OAuth app; the SPA then loads GIS. */
   googleClientId?: string;
   /**
+   * The public half of the bot check. Set means the credential forms draw a widget;
+   * empty means they stay exactly as they were.
+   */
+  turnstileSiteKey?: string;
+  /**
    * The wording the console's desk writes for the first load: the sentence on
    * the card, the line under it, and the contacts below that. Empty until a seat
    * says something, because the platform's own wording is what the server sends.

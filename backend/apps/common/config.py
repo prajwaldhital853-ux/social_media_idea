@@ -8,6 +8,8 @@ import os
 
 from django.conf import settings
 
+from . import turnstile
+
 PACKAGE_CATALOG = [
     {'id': 'pk_starter', 'name': 'Starter', 'coins': 100, 'days': 3, 'reach': 'Up to 3,000 people'},
     {'id': 'pk_growth', 'name': 'Growth', 'coins': 300, 'days': 7, 'reach': 'Up to 12,000 people'},
@@ -206,6 +208,11 @@ def client_config():
         'threshold': report_threshold(),
         'rateLimits': bool(getattr(settings, 'EXPOSING_RATE_LIMITS', True)),
         'googleClientId': getattr(settings, 'GOOGLE_CLIENT_ID', ''),
+        # The public half of the bot check, and whether a client can skip it. An
+        # installed app opens a browser tab to answer it, so it wants to know when
+        # that trip has become compulsory rather than guessing from its own version.
+        'turnstileSiteKey': turnstile.site_key(),
+        'turnstileRequired': turnstile.demanded(),
         'wording': wording(),
         'bank': terms['bank'],
     }

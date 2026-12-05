@@ -125,6 +125,16 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 const REPLAYABLE_PATHS = new Set(['/api/auth/login/', '/api/auth/logout/', '/api/auth/refresh/']);
 
+/**
+ * A bot check answer buys exactly one verification, so a request carrying a real one is
+ * never written out twice. The replay would arrive with a spent token and be refused for
+ * the right reason on the wrong attempt, which reads to the person at the keyboard as
+ * their own password having failed twice.
+ */
+function singleUse(init: RequestInit): boolean {
+  return typeof init.body === 'string' && /"cf_token":"[^"]+"/.test(init.body);
+}
+
 const wakeListeners = new Set<(waking: boolean) => void>();
 let wakeUp: Promise<boolean> | null = null;
 let lastWakeFail = 0;
@@ -295,7 +305,8 @@ async function send(path: string, init: RequestInit, refresh = true, replay = tr
     // A call that ran to its own timeout may already have been carried out, so a
     // write is replayed only when the proxy answered for a server that never saw it.
     const method = (init.method || 'GET').toUpperCase();
-    const replayable = res !== null || !timedOut || SAFE_METHODS.has(method) || REPLAYABLE_PATHS.has(path.split('?')[0]);
+    const replayable = (res !== null || !timedOut || SAFE_METHODS.has(method)
+      || REPLAYABLE_PATHS.has(path.split('?')[0])) && !singleUse(init);
     if (!replayable || !(await wake())) throw offline(timedOut);
     return send(path, init, refresh, false);
   }

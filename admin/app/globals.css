@@ -518,6 +518,19 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .step-head p { margin-top: 5px; color: var(--muted); font-size: 13px; }
 .step-head b { color: var(--ink); }
 
+/* Cloudflare paints its own box, and it is a fixed 300x65. Centering it keeps the
+   card's left edge honest on a narrow screen instead of leaving the check hanging
+   out to one side; an empty box takes no room, so a server with no bot check
+   configured still shows the card exactly as it did. */
+.turnstile {
+  display: flex;
+  justify-content: center;
+  margin: 14px 0;
+  min-height: 65px;
+}
+
+.turnstile:empty { min-height: 0; margin: 0; }
+
 .card-error, .card-warn, .card-ok {
   display: flex;
   align-items: flex-start;

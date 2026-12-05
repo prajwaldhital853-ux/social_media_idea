@@ -1602,6 +1602,20 @@ a:focus:not(:focus-visible) {
   color: var(--muted);
 }
 
+/* The bot check holds the same vertical room as a field, so the submit button does not
+   jump down the page when Cloudflare finishes drawing it. */
+.turnstile {
+  display: flex;
+  justify-content: flex-start;
+  min-height: 65px;
+  margin-bottom: 12px;
+}
+
+.turnstile:empty {
+  min-height: 0;
+  margin-bottom: 0;
+}
+
 .login-submit {
   width: 100%;
   padding: 14px;

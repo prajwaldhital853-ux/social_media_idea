@@ -544,6 +544,7 @@ export function mapSettings(config: any): Settings {
     })),
     categories: config.categories || [],
     googleClientId: config.googleClientId || undefined,
+    turnstileSiteKey: config.turnstileSiteKey || undefined,
     wording: config.wording && Object.keys(config.wording).length
       ? {
         shown: config.wording.shown !== false,

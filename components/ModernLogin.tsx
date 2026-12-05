@@ -7,6 +7,7 @@ import BrandLogo from './BrandLogo';
 import { AuthResult, useApp } from '@/lib/AppContext';
 import { API_ENABLED } from '@/lib/api';
 import GoogleButton from '@/components/GoogleButton';
+import Turnstile from '@/components/Turnstile';
 
 type Step =
   | { kind: 'form' }
@@ -22,7 +23,7 @@ const clock = (s: number) => {
 };
 
 export default function ModernLogin() {
-  const { db, t, ready, waking, login, signin, verifyCode, resendCode, googleSignIn, showToast } = useApp();
+  const { db, t, ready, theme, waking, login, signin, verifyCode, resendCode, googleSignIn, showToast } = useApp();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,6 +35,9 @@ export default function ModernLogin() {
   const [lockedFor, setLockedFor] = useState<number | null>(null);
   /** Which door the server closed: the account, this browser, or a staff-banned connection. */
   const [banScope, setBanScope] = useState('email');
+  /** The bot check's answer, good for one press, and the press count that re-arms it. */
+  const [cfToken, setCfToken] = useState('');
+  const [check, setCheck] = useState(0);
 
   useEffect(() => {
     if (db.meId) router.replace('/');
@@ -141,9 +145,12 @@ export default function ModernLogin() {
   const run = async (id: string, pass: string) => {
     setBusy(true);
     try {
-      afterAuth(await signin(id, pass));
+      afterAuth(await signin(id, pass, cfToken));
     } finally {
       setBusy(false);
+      // Spent or refused, that answer is gone. Re-arm before the person reads the
+      // sentence, so the next press has a fresh one waiting.
+      setCheck(n => n + 1);
     }
   };
 
@@ -269,6 +276,15 @@ export default function ModernLogin() {
               value={password}
               onChange={e => setPassword(e.target.value)}
             />
+            {db.settings.turnstileSiteKey ? (
+              <Turnstile
+                siteKey={db.settings.turnstileSiteKey}
+                attempt={check}
+                theme={theme}
+                onToken={setCfToken}
+                onFailed={message => setError(message)}
+              />
+            ) : null}
             {error ? <p className="signup-error" role="alert">{error}</p> : null}
             {notice ? <p className="auth-notice" role="status">{notice}</p> : null}
             <button type="submit" className={`login-submit ${canSubmit ? 'active' : ''}`} disabled={!canSubmit}>

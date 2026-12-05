@@ -19,7 +19,7 @@ interface SessionValue {
   newCodes: string[] | null;
   error: string | null;
   busy: boolean;
-  signIn: (identifier: string, password: string) => Promise<'password' | 'enrol' | 'code' | 'rejected'>;
+  signIn: (identifier: string, password: string, cfToken?: string) => Promise<'password' | 'enrol' | 'code' | 'rejected'>;
   setPassword: (password: string, confirm: string) => Promise<'enrol' | 'code' | 'rejected'>;
   verify: (code: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -70,7 +70,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     load();
   }, [load]);
 
-  const signIn = useCallback(async (identifier: string, password: string) => {
+  const signIn = useCallback(async (identifier: string, password: string, cfToken = '') => {
     setBusy(true);
     setError(null);
     setNewCodes(null);
@@ -79,7 +79,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         // `email` and not a username: this door is opened by the address on the
         // seat, because a handle is public and a seat is not a public thing.
-        body: { email: identifier, password },
+        // `cf_token` rides with it because the door asks the bot check before it
+        // reads the password, so a seat with no answer never reaches the hash.
+        body: { email: identifier, password, cf_token: cfToken },
       });
       setChallenge(started);
       setLapsed(false);

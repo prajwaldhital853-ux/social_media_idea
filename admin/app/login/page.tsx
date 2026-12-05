@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { IC } from '@/lib/icons';
+import Turnstile from '@/components/Turnstile';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -48,6 +49,23 @@ export default function LoginPage() {
   // Both waits are server-set, so reloading the page cannot shorten them.
   const [resendAt, setResendAt] = useState<number | null>(null);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
+  /** The bot check's public half, and the answer it hands back: good for one press. */
+  const [siteKey, setSiteKey] = useState('');
+  const [cfToken, setCfToken] = useState('');
+  const [check, setCheck] = useState(0);
+  const [dark, setDark] = useState(false);
+  /** The widget's own complaint: a blocked script, not a wrong password. */
+  const [checkError, setCheckError] = useState<string | null>(null);
+
+  // Read once, before the card is drawn. The console is deployed beside this API, so
+  // a door that has switched the check on is a door this card can answer, but the
+  // key still comes from the server rather than from what this build remembered.
+  useEffect(() => {
+    setDark(document.documentElement.dataset.theme === 'dark');
+    api<{ turnstileSiteKey?: string }>('meta/')
+      .then(out => setSiteKey(out.turnstileSiteKey || ''))
+      .catch(() => setSiteKey(''));
+  }, []);
 
   // Only while something is actually counting down, an idle sign-in screen has
   // nothing to re-render every second.
@@ -100,7 +118,11 @@ export default function LoginPage() {
     event.preventDefault();
     setRestart(false);
     setNote(null);
-    const outcome = await signIn(identifier.trim(), password);
+    setCheckError(null);
+    const outcome = await signIn(identifier.trim(), password, cfToken);
+    // Spent or refused, that answer is gone. Re-arm before the seat reads the
+    // sentence, so the next press has a fresh one waiting.
+    setCheck(value => value + 1);
     if (outcome === 'code') setCode('');
     if (outcome === 'password') {
       // The temporary password is a one-time read: do not keep it in the page
@@ -267,7 +289,16 @@ export default function LoginPage() {
                 autoComplete="current-password" required placeholder="••••••••"
               />
             </label>
-            {error && <p className="card-error">{IC.alert}<span>{error}</span></p>}
+            {siteKey && (
+              <Turnstile
+                siteKey={siteKey}
+                attempt={check}
+                theme={dark ? 'dark' : 'light'}
+                onToken={setCfToken}
+                onFailed={setCheckError}
+              />
+            )}
+            {(error || checkError) && <p className="card-error">{IC.alert}<span>{error || checkError}</span></p>}
             {note && <p className="card-ok">{IC.check}<span>{note}</span></p>}
             <button className="btn primary wide" type="submit" disabled={busy || !identifier || !password}>
               {busy ? 'Checking…' : 'Continue'}

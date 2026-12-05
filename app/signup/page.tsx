@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import AuthCode from '@/components/AuthCode';
 import BrandLogo from '@/components/BrandLogo';
 import CityPicker from '@/components/CityPicker';
+import Turnstile from '@/components/Turnstile';
 import DatePicker, { todayIso } from '@/components/DatePicker';
 import { AuthResult, useApp } from '@/lib/AppContext';
 import { API_ENABLED } from '@/lib/api';
@@ -54,6 +55,9 @@ export default function SignupPage() {
   const [legalOk, setLegalOk] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  /** The bot check's answer, good for one press, and the press count that re-arms it. */
+  const [cfToken, setCfToken] = useState('');
+  const [check, setCheck] = useState(0);
   const fields = useRef<Partial<Record<FieldName, HTMLElement | null>>>({});
   const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -159,6 +163,7 @@ export default function SignupPage() {
         // The ticket is the server's own signature on the Google sign-in; a raw
         // `google` block would be our word for nothing the server verified.
         ticket: prefill?.ticket,
+        cf_token: cfToken,
       });
       if (!res.ok) {
         if (res.locked) return setError(banLine(res, t));
@@ -187,6 +192,9 @@ export default function SignupPage() {
       router.push('/');
     } finally {
       setBusy(false);
+      // Spent or refused, that answer is gone, and a second press with the same one
+      // is a second refusal the person cannot explain to themselves.
+      setCheck(n => n + 1);
     }
   };
 
@@ -452,6 +460,15 @@ export default function SignupPage() {
             {fieldErrors.legal ? <span className="signup-field-error" id="signup-legal-error" role="alert">{fieldErrors.legal}</span> : null}
           </div>
 
+          {db.settings.turnstileSiteKey ? (
+            <Turnstile
+              siteKey={db.settings.turnstileSiteKey}
+              attempt={check}
+              theme="dark"
+              onToken={setCfToken}
+              onFailed={message => setError(message)}
+            />
+          ) : null}
           {error && <p className="signup-error" role="alert">{error}</p>}
           <button type="submit" className={`login-submit ${busy ? '' : 'active'}`} disabled={busy}>{busy ? t('checking') : t('signup')}</button>
         </form>

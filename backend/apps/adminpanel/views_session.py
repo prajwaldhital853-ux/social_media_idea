@@ -23,6 +23,7 @@ from apps.accounts.auth import REFRESH_TTL, clear_auth_cookies, hash_code, set_a
 from apps.accounts.models import EmailOTP, RefreshSession, User
 from apps.accounts import passwords, safety
 from apps.accounts.tasks import deliver_otp_email
+from apps.common import turnstile
 from apps.common.emails import queue_event_email
 from apps.common.ratelimit import client_ip, enforce
 
@@ -159,6 +160,15 @@ def admin_login(request):
     password = request.data.get('password') or ''
     enforce(f'admin-login-ip:{client_ip(request)}', 8, 60)
     enforce(f'admin-login-id:{identifier}', 8, 60)
+    # This door demands the answer instead of only checking one that arrives, because
+    # the console is deployed beside this API, so no seat can be holding a copy too
+    # old to carry the widget. That leniency belongs to the member doors, where an
+    # installed phone app is updated by the person holding it. If a desk ever cannot
+    # reach challenges.cloudflare.com (a hotel proxy, an over-eager blocker) the
+    # fallback is Django's own panel on the API host, not this door.
+    refused = turnstile.gate(request, demand=True)
+    if refused is not None:
+        return refused
     if not identifier or not password:
         return Response({'detail': 'Enter the email on your seat and its password.'}, status=400)
     if '@' not in identifier:

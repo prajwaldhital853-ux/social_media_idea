@@ -22,6 +22,7 @@ from apps.comments.models import Comment
 from apps.common.emails import queue_welcome_email
 from apps.common.ratelimit import client_ip, enforce
 from apps.common.rules import rate
+from apps.common import turnstile
 from apps.profiles.models import Profile
 from apps.wallet.models import purging_ledger
 
@@ -393,6 +394,9 @@ def _queue_welcome(user):
 @authentication_classes([])
 def signup(request):
     rate(f'signup:{client_ip(request)}', 'spam_signup_per_hour', 3600, 3)
+    refused = turnstile.gate(request)
+    if refused is not None:
+        return refused
     data = request.data
     username = (data.get('username') or '').strip().lower()
     email = _email(data.get('email'))
@@ -518,6 +522,12 @@ def login(request):
     # one router gets a brief cooldown without one person's password lock
     # closing the connection for everyone else.
     enforce(f'login-ip:{ip}', 10, 60)
+    # Ahead of every read below, so a program that has not answered the question
+    # never learns whether an address is a member, which is what the 401 and the 423
+    # further down would otherwise tell it.
+    refused = turnstile.gate(request)
+    if refused is not None:
+        return refused
     # Email and a password, nothing else. A handle is public, other members can
     # read it off a profile, and it is changeable — accepting it here meant two
     # different strings could reach two different rows, and the wrong-password
@@ -802,6 +812,9 @@ def reset_request(request):
     email = _email(request.data.get('email'))
     enforce(f'reset-ip:{client_ip(request)}', 8, 600)
     enforce(f'reset:{email}', 3, 3600)
+    refused = turnstile.gate(request)
+    if refused is not None:
+        return refused
     if not email or '@' not in email:
         return Response({'detail': 'Enter the email address you signed up with.'}, status=400)
     # A guesser who is locked out is not handed a second door out of the mailbag.
