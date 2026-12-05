@@ -30,7 +30,19 @@ dump_once() {
     # -Fc rather than plain SQL: pg_restore can pick objects, rebuild into a
     # different database, and compress on its own, which is what makes the
     # quarterly restore test on a second server a real test.
-    pg_dump --format=custom --compress=0 --no-owner --no-privileges > "$tmp"
+    #
+    # The exit code is checked explicitly because this function runs as the condition
+    # of an `if`, which switches errexit off for its whole body. Without the check a
+    # pg_dump killed halfway, by memory or by a dropped connection, leaves a
+    # plausible-looking truncated file behind, and the only thing between that file and
+    # the bucket is this status.
+    rc=0
+    pg_dump --format=custom --compress=0 --no-owner --no-privileges > "$tmp" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        rm -f "$tmp"
+        log "FATAL: pg_dump exited $rc; nothing written this run"
+        return "$rc"
+    fi
 
     [ -s "$tmp" ] || { log "refused: pg_dump produced an empty file"; rm -f "$tmp"; return 1; }
 
@@ -60,28 +72,50 @@ base_once() {
     # checkpoint even if a segment has not been archived yet. -Ft -z because the
     # media blobs live in this database, and a directory-format base backup of a
     # multi-gigabyte cluster is what fills a 100 GB volume.
-    if ! pg_basebackup -D "$tmp" -Ft -z -Xs -c fast; then
-        rc=$?
+    #
+    # rc is captured rather than read inside `if ! pg_basebackup`: a negation resets
+    # the status to 0, which is what made the first real failure on the box read
+    # "pg_basebackup failed (exit 0)" and left nobody to tell what the client refused.
+    rc=0
+    pg_basebackup -D "$tmp" -Ft -z -Xs -c fast || rc=$?
+    if [ "$rc" -ne 0 ]; then
         rm -rf "$tmp"
         log "WARN: pg_basebackup failed (exit $rc); no base backup taken this run"
         return "$rc"
     fi
+    # A zero exit with no tarball is a different failure and the worse one: it means the
+    # client believed it had finished and had nothing to show, and the loop below would
+    # then encrypt an empty glob into a base backup directory that restores to nothing.
+    if [ -z "$(ls -A "$tmp" 2>/dev/null)" ]; then
+        rm -rf "$tmp"
+        log "WARN: pg_basebackup exited 0 and wrote nothing; no base backup taken this run"
+        return 1
+    fi
 
     mkdir -p "$out"
+    # Every file the client left behind, not only the tarballs. With -Ft,
+    # pg_basebackup writes backup_manifest beside base.tar.gz instead of inside it,
+    # and that manifest is the only thing pg_verifybackup can check an extracted tree
+    # against: base backups whose checksums nobody can recompute are bytes with a
+    # filename, which is what the first one on this box was.
+    [ -f "$tmp/backup_manifest" ] || \
+        log "WARN: pg_basebackup wrote no backup_manifest; this tree cannot be verified"
     # The same cipher as the dumps, because a base backup is the most sensitive
     # artifact this box produces: it is the entire cluster, every table, byte for
     # byte, and it is being handed to somebody else's bucket.
-    for part in "$tmp"/*.tar.gz; do
-        name=$(basename "$part" .tar.gz)
-        if ! openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
-            -pass "env:BACKUP_PASSWORD" -in "$part" -out "$out/$name.tar.gz.enc"; then
-            rc=$?
+    for part in "$tmp"/*; do
+        [ -f "$part" ] || continue
+        name=$(basename "$part")
+        rc=0
+        openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -pass "env:BACKUP_PASSWORD" -in "$part" -out "$out/$name.enc" || rc=$?
+        if [ "$rc" -ne 0 ]; then
             rm -rf "$tmp" "$out"
             log "WARN: encryption of $name failed (exit $rc); base backup discarded"
             return "$rc"
         fi
         rm -f "$part"
-        openssl dgst -sha256 "$out/$name.tar.gz.enc" | awk '{print $2}' > "$out/$name.tar.gz.enc.sha256"
+        openssl dgst -sha256 "$out/$name.enc" | awk '{print $2}' > "$out/$name.enc.sha256"
     done
     chmod -R go-rwx "$out"
     log "base backup at $out ($(du -sh "$out" 2>/dev/null | cut -f1))"
@@ -100,26 +134,39 @@ prune() {
 [ -n "${BACKUP_PASSWORD:-}" ] || { log "FATAL: BACKUP_PASSWORD is unset, so nothing can be encrypted"; exit 1; }
 mkdir -p "$DEST"
 
-log "every ${INTERVAL}s, keeping ${KEEP_DAYS} days, into ${DEST}"
-while :; do
+cycle() {
     if dump_once; then
-        # A failed base backup must not mark the whole run as good: the dump alone
+        # A failed base backup must not mark the whole run as bad: the dump alone
         # still deserves its LAST_OK, so the base job only logs a warning.
-        if base_due; then
+        # BASE_BACKUP_NOW=1 takes one regardless of the schedule, which is how a
+        # box gets a physical backup on the day it is built instead of a week later.
+        if base_due || [ "${BASE_BACKUP_NOW:-0}" = "1" ]; then
             base_once || true
         fi
         prune
         date -u +%Y%m%d-%H%M%S > "$DEST/LAST_OK"
         rm -f "$DEST/LAST_FAIL"
-        rc=0
-    else
-        rc=$?
-        date -u +%Y%m%d-%H%M%S > "$DEST/LAST_FAIL"
-        # Nothing reports this yet. The spam desk already has an alert row for a
-        # stale backup and no code feeds it, so wiring LAST_FAIL into it is the
-        # piece that has to be built before anyone can claim a failed backup is
-        # noticed.
-        log "backup FAILED (exit $rc); LAST_FAIL written"
+        return 0
     fi
+    rc=$?
+    date -u +%Y%m%d-%H%M%S > "$DEST/LAST_FAIL"
+    # Nothing reports this yet. The spam desk already has an alert row for a
+    # stale backup and no code feeds it, so wiring LAST_FAIL into it is the
+    # piece that has to be built before anyone can claim a failed backup is
+    # noticed.
+    log "backup FAILED (exit $rc); LAST_FAIL written"
+    return "$rc"
+}
+
+log "every ${INTERVAL}s, keeping ${KEEP_DAYS} days, into ${DEST}"
+# The one-shot form exists so the chain can be proven on the box that just built it:
+# the nightly loop would otherwise not run a base backup for a week, and a backup
+# nobody has watched succeed is a hope rather than a fact.
+if [ "${BACKUP_RUN_ONCE:-0}" = "1" ]; then
+    cycle
+    exit $?
+fi
+while :; do
+    cycle || true
     sleep "$INTERVAL"
 done

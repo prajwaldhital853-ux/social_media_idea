@@ -55,6 +55,21 @@ PULSES = {
         'silent': 'No backup job has ever reported to this console. A restore would be a rebuild from whatever '
                   'the database holds right now.',
     },
+    'archive': {
+        # Not the same failure as 'backup'. A nightly dump can keep succeeding while the
+        # archiver is refused, and the site then restores to eleven o'clock yesterday and
+        # to no minute in between, which is the difference between losing an hour of
+        # posts and losing a day of them. Same clock as the dump because the agreement
+        # states one retention number for the chain.
+        'label': 'The WAL archive',
+        'stale': 'alert_backup_stale_hours',
+        'hours': True,
+        'severity': AdminAlert.Severity.CRITICAL,
+        'href': '/exports',
+        'silent': 'Nothing reports whether write-ahead log segments still leave the cluster, so a database '
+                  'that restores only to its last nightly dump reads from here exactly like one that can be '
+                  'restored to a chosen minute.',
+    },
     'errors': {
         # Silence from an error collector is not an alert, a day with no bugs is
         # exactly as quiet as a deploy that stopped shipping them. The number it

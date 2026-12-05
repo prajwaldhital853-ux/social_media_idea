@@ -80,10 +80,20 @@ fi
 # env_file, so the database credentials and the password arrive the same way the
 # nightly job gets them. BACKUP_PASSWORD is repeated explicitly for the case where it
 # was exported in the shell instead of being written into .env.
+#
+# The two export lines are what make the psql-side commands work at all. This image has
+# a Postgres *client* and no server, so an unqualified createdb looks for a socket at
+# /run/postgresql that was never there and fails with "Is the server running locally",
+# and the password lives in the service environment as POSTGRES_PASSWORD while the
+# client tools read PGPASSWORD. The values stay inside the container: they are expanded
+# there, so no credential is ever typed onto the host command line.
 in_container() {
     $COMPOSE run --rm --no-deps -T --entrypoint "" \
         --env "BACKUP_PASSWORD=${BACKUP_PASSWORD:-}" \
-        dbdump /bin/sh -c "$1"
+        dbdump /bin/sh -c "
+            export PGHOST=\"\${POSTGRES_HOST:-postgres}\" PGPORT=\"\${POSTGRES_PORT:-5432}\"
+            export PGDATABASE=\"\$POSTGRES_DB\" PGUSER=\"\$POSTGRES_USER\" PGPASSWORD=\"\$POSTGRES_PASSWORD\"
+            $1"
 }
 
 if [ "$PITR" = "1" ]; then
@@ -121,15 +131,21 @@ run, and you read each result before the next one.
              sh -c 'tar -C /data -cf /out/pgdata-before-restore.tar .'
      Only after that tar exists should /data be cleared.
 
-  5. Unpack the base backup into the empty volume. Both parts are encrypted with the
-     same password as the dumps:
+  5. Unpack the base backup into the empty volume. Every part is encrypted with the
+     same password as the dumps, and there are three of them:
          docker compose run --rm -T --entrypoint "" dbdump sh -c '
-           for f in /backups/base/exposing-base-<STAMP>/*.tar.gz.enc; do
+           for f in /backups/base/exposing-base-<STAMP>/*.enc; do
              openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSWORD \
                  -in "$f" -out "/tmp/$(basename "${f%.enc}")"
            done'
      The tarball is the cluster root: extract base.tar.gz over the empty data
      directory, and pg_wal.tar.gz into its pg_wal subdirectory.
+     Put backup_manifest at the top of that directory, which is where pg_basebackup
+     left it, then read the tree before starting the database:
+         pg_verifybackup /path/to/the/new/data/directory
+     The manifest carries a checksum for every file in the cluster and nothing else can
+     produce one. Skip this and a base backup that lost half its tarball in transit
+     still starts, still answers queries, and is quietly missing rows.
 
   6. Tell Postgres where to fetch the rest and when to stop, by writing these into
      postgresql.auto.conf at the top of the data directory:

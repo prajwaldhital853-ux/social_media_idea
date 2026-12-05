@@ -1,10 +1,10 @@
 """Say what this box can see about itself, in the words the alerts desk reads.
 
-The desk has four reporters it cannot measure out of a table, and three of them are
-measurable from inside the deployment: the public door, the queue, the last dump. Until
-now nothing stamped them, so the honest row on the screen was the one `_pulses` writes
-for a reporter nobody ever wired up, which is true on the day before launch and useless
-on the day after.
+The desk keeps rows for what cannot be measured out of a table, and four of them are
+measurable from inside the deployment: the public door, the queue, the last dump and the
+write-ahead log archive. Until now nothing stamped them, so the honest row on the screen
+was the one `_pulses` writes for a reporter nobody ever wired up, which is true on the day
+before launch and useless on the day after.
 
 Two doors can be probed and they fail for different reasons, so the person reading at 3am
 has to be told which one to go fix. The container address answers from the process itself;
@@ -38,7 +38,12 @@ def probe(url, timeout):
     started = time.monotonic()
     code, raw = 0, b''
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as answer:
+        # The edge writes this header on every request, and with DEBUG off the
+        # application redirects plain HTTP to TLS without it, so a probe aimed at the
+        # service by its docker name would follow a 301 to a port nothing speaks TLS on
+        # and report the site as down while every real reader is being served.
+        ask = urllib.request.Request(url, headers={'X-Forwarded-Proto': 'https'})
+        with urllib.request.urlopen(ask, timeout=timeout) as answer:
             code, raw = answer.getcode(), answer.read(BODY_LIMIT)
     except urllib.error.HTTPError as answer:
         # A 500 is an answer, and the one that matters here says so in its body.
@@ -136,6 +141,40 @@ def _ago(seconds):
     return f'{seconds // 3600} h'
 
 
+def archive():
+    """Whether the write-ahead log is still leaving the cluster, read off the server.
+
+    The dump markers above say nothing about this, and the gap is the expensive one: a
+    nightly dump that succeeds beside an archiver that cannot write leaves a site that
+    restores to eleven o'clock yesterday and to no minute in between, which is only
+    discovered when somebody needs a minute. The usual cause is a volume owned by root
+    while the postmaster runs as another user, and postgres reports it by quietly
+    retrying forever rather than by making the site slower.
+
+    Nothing is invented here. pg_stat_archiver is Postgres' own count of what the
+    archiver managed, so the two numbers that matter are whether the last attempt
+    failed, and whether anything has ever been archived at all.
+    """
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT archived_count, failed_count, last_failed_time, last_archived_time '
+                'FROM pg_stat_archiver'
+            )
+            archived, failed, last_failed, last_archived = cursor.fetchone()
+    except Exception as exc:  # noqa: BLE001 - the database is a third party on this path
+        return 'warn', f'The WAL archiver could not be read ({type(exc).__name__})'
+    if last_failed and (not last_archived or last_failed > last_archived):
+        return 'fail', (f'The last WAL segment failed to archive {last_failed:%H:%M} and nothing has '
+                        f'archived since; {archived} segment(s) ever made it. Point-in-time recovery is off.')
+    if not archived:
+        return 'warn', 'No WAL segment has been archived yet, so a restore reaches only the last full dump.'
+    return 'ok', (f'{archived} WAL segment(s) archived, {failed} refused attempt(s) since the stats were reset. '
+                  'The archive is ahead.')
+
+
 def queue(timeout):
     """How much work is waiting for a worker, read straight off the broker."""
     try:
@@ -191,6 +230,8 @@ class Command(BaseCommand):
         lines = [self._stamp('web', 'The public site', state, detail, {'ms': ms})]
         state, detail = dumps(backup_dir)
         lines.append(self._stamp('backup', 'Backups', state, detail))
+        state, detail = archive()
+        lines.append(self._stamp('archive', 'The WAL archive', state, detail))
         state, detail, waiting = queue(timeout)
         lines.append(self._stamp('jobs', 'The job queue', state, detail, {'waiting': waiting}))
         return lines

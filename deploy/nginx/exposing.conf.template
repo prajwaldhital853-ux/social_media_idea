@@ -93,7 +93,7 @@ server {
         proxy_set_header Connection '';
         proxy_buffering off;
         proxy_cache off;
-        request_buffering off;
+        proxy_request_buffering off;
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;
         limit_req zone=api burst=60 nodelay;
@@ -175,6 +175,15 @@ server {
     location /static/ {
         proxy_pass $upstream;
         proxy_set_header Host $host;
+        # X-Forwarded-Proto is not optional here. With DEBUG off the application
+        # redirects anything it does not believe arrived over TLS, and it answers with
+        # the same https URL the browser already used, so a location that forgets this
+        # header redirects /static/ at itself in a loop the browser gives up on. The
+        # other locations set it; this one is easy to miss because it looks like a
+        # file server rather than an application door.
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         # No `expires` here on purpose. WhiteNoise answers static with its own
         # Cache-Control and nginx appends rather than replaces, so a second copy would
         # make the header ambiguous to a cache, and a long one would pin a stale

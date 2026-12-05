@@ -73,6 +73,43 @@ x-backend: &backend
       max-file: "5"
 
 services:
+  # One short-lived chown, run before the database is allowed to start.
+  #
+  # This exists because the archive_command is `cp %p /wal/%f` and Docker creates the
+  # wal volume owned by root, while the postmaster runs as the image's postgres user.
+  # The failure is silent in the only way that matters: postgres logs the refused copy,
+  # keeps retrying, and the site stays perfectly fast, while the WAL piles up inside the
+  # cluster until max_wal_size recycles it. pg_stat_archiver on the box that this was
+  # written for read archived_count 0, failed_count 108. Every "wal copied" line the
+  # offsite job logged was a cycle that moved nothing, so the point-in-time claim in
+  # restore.sh was false from the day the stack came up, and nothing a reader looks at
+  # says so.
+  #
+  # /backups is chowned for the same reason one command later: step 1 of the recovery
+  # procedure dumps the dying cluster with `pg_dump -f /backups/forensic.dump` from
+  # inside the postgres container, and a root-owned volume refuses that write on the one
+  # day it matters.
+  #
+  # The same image does the chown rather than a plain alpine so the user id is resolved
+  # inside the image that owns it: `postgres` is uid 70 in postgres:18-alpine and is not
+  # guaranteed to be 70 anywhere else.
+  walprep:
+    image: postgres:18-alpine
+    entrypoint:
+      - /bin/sh
+      - -c
+      - chown -R postgres:postgres /wal /backups && chmod 0700 /wal && ls -ld /wal /backups
+    volumes:
+      - wal:/wal
+      - dbdump:/backups
+    restart: "no"
+    networks: [internal]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
+
   postgres:
     # PostgreSQL 18, because that is what the database being moved off Render is
     # running (18.7 as of 2026-12-05). A box on a lower major refuses to restore a
@@ -121,10 +158,41 @@ services:
       - random_page_cost=1.1
       - -c
       - log_min_duration_statement=500ms
+      # Without this, a quiet box archives nothing: a segment is only handed to
+      # archive_command when it fills, and 16 MB of WAL on a site this size can sit
+      # unarchived for a day. The copy on the bucket then has a hole, and the promise
+      # of "restore to any moment" is only discovered to be false on the day someone
+      # asks for a moment inside the hole. Five minutes is the gap this box accepts.
+      - -c
+      - archive_timeout=300
+      # hba_file named with an absolute path, not with ${PGDATA} in it. Compose
+      # interpolates before the container exists, and nothing on the host defines
+      # PGDATA, so the plain form arrives as the literal "/pg_hba.conf"; the escaped
+      # $${PGDATA} form is the only one the container expands. Neither is worth the
+      # trap: this path exists on a fresh volume the moment the bind does, and a set of
+      # doors a reader can open in the repo beats one buried in a cluster directory
+      # that only the box can see.
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Mounted at /var/lib/postgresql, not /var/lib/postgresql/data. The 18 images
+      # moved the cluster to a version-specific path under that directory (so
+      # pg_upgrade --link can see both majors without two mounts) and now refuse to
+      # start when they find a volume at the old one: the container exits, the health
+      # check never passes, and every service that waits on it waits forever. Mounting
+      # the parent also stops Docker from quietly adding an anonymous volume over it,
+      # which is how a database ends up writing to a place nobody backs up.
+      - pgdata:/var/lib/postgresql
       - wal:/wal
       - dbdump:/backups
+      # The doors this cluster answers on, in the repo instead of inside the volume.
+      # See deploy/postgres/pg_hba.conf for why the base backup needs its own lines.
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    # The archive directory has to belong to the database user before the first
+    # segment is due, and Docker hands out a named volume owned by root. See walprep.
+    depends_on:
+      walprep:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -197,7 +265,12 @@ services:
     healthcheck:
       # /api/ping/ answers 200 without touching the database, the cache or the
       # disk, so a container is only restarted for not listening at all.
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/ping/"]
+      #
+      # The header is not decoration: SECURE_SSL_REDIRECT is on whenever DEBUG is off,
+      # and Daphne has no certificate, so a plain-HTTP probe would be told to go to
+      # https://127.0.0.1:8000 and get nothing. curl -f reads a 301 as success, which
+      # would leave every container permanently "healthy" while answering nobody.
+      test: ["CMD", "curl", "-fsS", "-H", "X-Forwarded-Proto: https", "http://127.0.0.1:8000/api/ping/"]
       interval: 20s
       timeout: 5s
       retries: 4
@@ -228,14 +301,21 @@ services:
     # domain and certificate paths come from .env instead of a hand-edited file.
     environment:
       EXPOSING_DOMAIN: ${EXPOSING_DOMAIN:?set EXPOSING_DOMAIN in deploy/.env}
-    # nginx.conf replaces the image's own so worker_connections can be raised; the
-    # entrypoint is left alone because it is what renders the templates. default.conf
-    # is the image's welcome page, still listening on 80, and a request whose Host
-    # header does not match the site would be answered by it instead of refused.
-    command:
+    # nginx.conf replaces the image's own so worker_connections can be raised.
+    # default.conf is the image's welcome page, still listening on 80, and a request
+    # whose Host header does not match the site would be answered by it instead of
+    # refused.
+    #
+    # The delete goes in FRONT of the image entrypoint rather than replacing its
+    # argument. 20-envsubst-on-templates.sh only renders when the first argument it is
+    # handed is literally `nginx`, so a `command:` of `/bin/sh -c "... nginx ..."`
+    # leaves conf.d empty: nginx reports a valid config, starts, listens on nothing,
+    # and every published port reads as closed from the internet with nothing in the
+    # container log to say why.
+    entrypoint:
       - /bin/sh
       - -c
-      - rm -f /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'
+      - rm -f /etc/nginx/conf.d/default.conf; exec /docker-entrypoint.sh nginx -g 'daemon off;'
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx:/etc/nginx/templates:ro

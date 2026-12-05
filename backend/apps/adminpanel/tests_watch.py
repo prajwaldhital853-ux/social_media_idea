@@ -89,7 +89,7 @@ class ScanTests(AlertTestCase):
                     'storage_high', 'report_spike', 'signup_wave', 'login_attack', 'coin_rush',
                     'disk_high', 'db_large', 'health_down'):
             self.assertIn(key, KIND_LABELS, f'{key} is named on the desk but no check raises it')
-        self.assertEqual(set(alerts.PULSES), {'web', 'backup', 'errors', 'jobs'})
+        self.assertEqual(set(alerts.PULSES), {'web', 'backup', 'archive', 'errors', 'jobs'})
 
 
     def test_the_thresholds_the_checks_read_are_all_on_the_desk(self):

@@ -117,10 +117,13 @@ fi
 $COMPOSE exec -T nginx nginx -s reload 2>/dev/null || $COMPOSE restart nginx >/dev/null 2>&1 || true
 
 echo
-echo "issued. what nginx is serving now:"
-$COMPOSE run --rm --no-deps --entrypoint "" nginx \
-    sh -c "openssl x509 -noout -subject -dates -issuer -in '/etc/letsencrypt/live/${domain}/fullchain.pem'"
+echo "what the box answers from outside now:"
+# Read over the wire rather than from the pem file: nginx alpine ships no openssl
+# binary, and a certificate nobody fetched is not the same claim as a live TLS
+# handshake that named the issuer. This is the line that says the edge is up.
+curl -fsSv --max-time 20 "https://${domain}/api/ping/" 2>&1 \
+    | grep -E 'SSL certificate verify|subject:|issuer:|expire date|HTTP/' || true
 echo
 echo "Renewal needs no one: the certbot container checks twice a day over the webroot."
-echo "Prove the chain end to end with:"
+echo "Prove the chain again with:"
 echo "  curl -Iv https://${domain}/api/ping/ 2>&1 | grep -E 'issuer|HTTP/'"
