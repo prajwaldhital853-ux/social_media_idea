@@ -280,7 +280,12 @@ DEFAULTS = {
     # somebody to sign in cannot guess its address. It is a setting for the same
     # reason the Client asked for the complaints inbox: a domain can move, and a
     # deploy should not be the only way to follow it.
-    'console_url': ('https://admin-blue-three-56.vercel.app', 'str', 'Console address',
+    #
+    # Its own hostname, not a folder on the member origin. A path is not a wall: the
+    # console is where coins move and accounts are deleted, and on the member origin one
+    # guessed URL plus a leaked staff password is all it takes. On admin.<site> the same
+    # Django answers the same /api, so the staff session stays a cookie only that host has.
+    'console_url': ('https://admin.exposing.online', 'str', 'Console address',
                     'The link a new staff seat is sent to, and the door that letter opens. '
                     'Empty sends staff letters to the member site instead.', 'platform'),
     # Contract 6.6: the wording a visitor reads the first time the site loads. The

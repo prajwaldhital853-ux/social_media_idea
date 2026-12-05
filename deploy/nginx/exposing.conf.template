@@ -5,15 +5,17 @@
 #
 #   docker compose exec nginx nginx -s reload   # after a change, no rebuild
 #
-# Three doors answer here:
+# Four doors answer here:
 #
 #   ${EXPOSING_SITE_DOMAIN}   the member site: Node serves the pages, Django the API
+#   ${EXPOSING_ADMIN_DOMAIN}  the staff console: a different Node app, the same API
 #   ${EXPOSING_DOMAIN}        the bare API host the installed phone apps are addressed at
 #   www.${EXPOSING_SITE_DOMAIN}   redirected to the apex, so one host owns the cookies
 #
-# The API rules are one included file (snippets/django-locations.conf) rather than two
-# copies, because the buffering, the range headers and the body ceiling have to be true
-# on both doors and a fix that lands in one of two places is a bug with a head start.
+# The API rules are one included file (snippets/django-locations.conf) rather than three
+# copies, because the buffering, the range headers and the body ceiling have to be true on
+# every door that reaches Django and a fix that lands in one of several places is a bug
+# with a head start.
 #
 # Two rules in the include are load-bearing for this application and easy to "tidy" into
 # a bug. Buffering must stay off on the streaming paths, or chat and the bell deliver
@@ -90,7 +92,7 @@ real_ip_recursive on;
 # network has an IPv6 pool.
 server {
     listen 80;
-    server_name ${EXPOSING_SITE_DOMAIN} www.${EXPOSING_SITE_DOMAIN} ${EXPOSING_DOMAIN};
+    server_name ${EXPOSING_SITE_DOMAIN} www.${EXPOSING_SITE_DOMAIN} ${EXPOSING_ADMIN_DOMAIN} ${EXPOSING_DOMAIN};
 
     # ACME http-01 stays reachable over plain HTTP; everything else goes to TLS.
     location /.well-known/acme-challenge/ {
@@ -159,6 +161,68 @@ server {
     # permanent redirect means the site, the cookies and the CSRF origin checks all
     # agree on which host the member is on.
     return 301 https://${EXPOSING_SITE_DOMAIN}$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${EXPOSING_ADMIN_DOMAIN};
+
+    # The member site's certificate, not a fourth one. tls.sh puts this hostname on the
+    # same lineage as the apex when it issues for the site domain, so one renewal covers
+    # all three names and there is no separate expiry to lose track of. The failure mode
+    # if that ever stops being true is soft rather than fatal: nginx reads ssl_certificate
+    # at config load, so it starts and serves the apex certificate here, and the browser
+    # complains about the hostname instead of the whole site going dark.
+    ssl_certificate     /etc/letsencrypt/live/${EXPOSING_SITE_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${EXPOSING_SITE_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_prefer_server_ciphers off;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types application/json text/plain text/css application/javascript image/svg+xml;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    # Two headers that only belong on this door.
+    #
+    # noindex, because a staff console in a search result is an invitation: the URL is not
+    # secret, only the password is, and a crawler that publishes /people or /ledger gives
+    # anybody the shape of the thing.
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    # DENY, because the dangerous version of a clickjacking attack on this app is a
+    # transparent frame over a member site page, laid on top of a staff tab that moves
+    # coins. The console has no reason to ever be framed by anything, including itself.
+    add_header X-Frame-Options DENY always;
+
+    # /api, /media and /static to Django, exactly as on the member door. This is the whole
+    # reason the console can stay cookie-based: the staff session is written by the same
+    # Django on the same origin it is read from, so no CORS, no cross-site cookie flag
+    # negotiation, and no second copy of the credentials anywhere.
+    include /etc/nginx/snippets/django-locations.conf;
+
+    set $console http://admin:3000;
+
+    # The console's own pages. Note what is NOT reachable through this name: Django's
+    # /admin/ screens. On this door `location /` belongs to the Next app, which has no
+    # /admin route, so the framework's panel answers 404 here. That is the point of the
+    # separate hostname: the staff screens a real person uses are one name, and the raw
+    # database editor nobody should be poking at from the internet is not on it.
+    location / {
+        proxy_pass $console;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 75s;
+        limit_req zone=page burst=200 nodelay;
+        limit_conn perip 40;
+    }
 }
 
 server {

@@ -12,9 +12,10 @@
 # its own twice a day using the webroot, which works while the site stays up.
 #
 # With no arguments it takes EXPOSING_DOMAIN, which is the API host. For the member site
-# name it explicitly, and it picks up the www alias on its own: nginx answers both from
-# one certificate, and a lineage that covers only the apex makes every www visitor land
-# on a TLS handshake that has no name they asked for.
+# name it explicitly, and it picks up the names nginx serves from that one certificate on
+# its own: the www alias and EXPOSING_ADMIN_DOMAIN, the staff console. A lineage that
+# covers only the apex makes every www visitor land on a TLS handshake that has no name
+# they asked for, and a console missing from it is a staff browser warning on every shift.
 #
 # This one uses the standalone challenge instead of the webroot, which means it owns
 # port 80 for about twenty seconds and takes the site down while it runs. That is the
@@ -68,6 +69,17 @@ if [ "$domain" = "$(env_get EXPOSING_SITE_DOMAIN)" ]; then
         *" www.$domain "*) ;;
         *) extras="$extras www.$domain" ;;
     esac
+    # The staff console rides the site's lineage rather than carrying its own, because
+    # nginx reads one pair of files for both names and a second lineage is a second
+    # expiry nobody is watching. Cheap to forget and expensive to notice: the console
+    # starts up, works, and every staff browser warns about the certificate.
+    admin_domain="$(env_get EXPOSING_ADMIN_DOMAIN)"
+    if [ -n "$admin_domain" ]; then
+        case " $extras " in
+            *" $admin_domain "*) ;;
+            *) extras="$extras $admin_domain" ;;
+        esac
+    fi
 fi
 
 if docker compose version >/dev/null 2>&1; then
@@ -117,15 +129,26 @@ for name in "$domain" $extras; do
     names="$names -d $name"
 done
 
+# Does a lineage for this name already exist? If it does and the list below is longer than
+# the one on it, certbot wants to be told that adding names is intended: with
+# --non-interactive it refuses to guess between --expand and --keep, which is the right
+# behaviour but reads as an unexplained failure the day somebody adds the console's
+# hostname to an already issued certificate.
+extra=""
+existing="$($COMPOSE run --rm --no-deps --entrypoint "" certbot certbot certificates 2>/dev/null || true)"
+case "$existing" in
+    *"Certificate Name: $domain"*) extra="--expand" ;;
+esac
+
 echo "requesting the certificate"
 set +e
 if [ "$FORCE" = "1" ]; then
     $COMPOSE run --rm --no-deps --publish 80:80 --entrypoint "" certbot \
-        certbot certonly --standalone --force-renewal \
+        certbot certonly --standalone --force-renewal $extra \
         $names -m "$email" --agree-tos --non-interactive
 else
     $COMPOSE run --rm --no-deps --publish 80:80 --entrypoint "" certbot \
-        certbot certonly --standalone \
+        certbot certonly --standalone $extra \
         $names -m "$email" --agree-tos --non-interactive
 fi
 rc=$?

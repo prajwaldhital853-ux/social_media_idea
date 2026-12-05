@@ -10,6 +10,9 @@ const API_ORIGIN = process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001';
 
 const nextConfig = {
   reactStrictMode: true,
+  // Same rule as the member app: the container wants a standalone server, Vercel must
+  // not get one. Vercel sets VERCEL=1 at build, so the platform decides.
+  ...(!process.env.VERCEL ? { output: 'standalone' } : {}),
   skipTrailingSlashRedirect: true,
   async rewrites() {
     return [

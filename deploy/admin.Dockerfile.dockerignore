@@ -1,0 +1,72 @@
+# What stays out of the staff console image's build context.
+#
+# BuildKit reads `<dockerfile-name>.dockerignore` in preference to `.dockerignore` when
+# the dockerfile is named with `-f`, so this file is allowed to disagree with the root
+# one. It is the mirror image of deploy/web.Dockerfile.dockerignore: that build needs
+# the root app and excludes admin/, this one needs admin/ and excludes the root app.
+# Both contexts are the repository root.
+#
+# Blocklist, not `*` with re-inclusions: excluding a directory prunes its children, and
+# whether a later `!` line can pull a file back out of it has behaved differently between
+# the classic builder and BuildKit. Everything the console needs lives under admin/.
+
+# The member site. Its route tree, its components, its own public/ and its dependency
+# tree. None of it is reachable from admin/'s imports.
+/app/
+/components/
+/lib/
+/public/
+/package.json
+/package-lock.json
+/next.config.js
+/tsconfig.json
+/next-env.d.ts
+/app.json
+/instrumentation.ts
+/instrumentation-client.ts
+/sentry.server.config.ts
+/sentry.client.config.ts
+
+# The phone shells and the Python backend.
+/native/
+/mobile/
+/backend/
+
+# Installed trees and build output from somewhere else. admin/node_modules on the host
+# holds the console's own packages but was resolved on Windows; the build stages install.
+/node_modules/
+/admin/node_modules/
+**/node_modules/
+/.next/
+/admin/.next/
+**/.next/
+/out/
+/dist/
+/coverage/
+/admin/coverage/
+*.tsbuildinfo
+
+# The console's own Puppeteer harness: 9 MB of regression screenshots, none of which is
+# an import. Excluding it is most of the difference in context size between this build
+# and the member site's.
+/admin/qa/
+
+# Repository machinery, and the files a running container must never inherit.
+/.git/
+/.qa/
+/.qoder/
+/.devin/
+/deploy/.env
+/deploy/.env.local
+/deploy/backups/
+/deploy/*.dump
+/deploy/*.dump.enc
+/deploy/*.log
+*.md
+branding/
+*.pdf
+*.mp4
+*.log
+__pycache__/
+**/__pycache__/
+*.pyc

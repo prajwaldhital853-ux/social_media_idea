@@ -5,9 +5,11 @@
 #   sh tls.sh exposing.example.com you@example.com   # first certificate only
 #
 # This runs the whole product: the Django API, the Next.js member site in front of it,
-# and nginx as the one name a browser or a phone app talks to. EXPOSING_SITE_DOMAIN is
-# the address members read, EXPOSING_DOMAIN the bare API host the installed phone apps
-# are addressed at. Both need a certificate before Nginx will start.
+# the Next.js staff console on its own hostname, and nginx as the one process a browser or
+# a phone app talks to. EXPOSING_SITE_DOMAIN is the address members read,
+# EXPOSING_ADMIN_DOMAIN the console staff read, EXPOSING_DOMAIN the bare API host the
+# installed phone apps are addressed at. All three need a certificate before Nginx will
+# start; the first two come from one lineage, so tls.sh is run once for the site.
 #
 # On a first boot Nginx restarts in a loop until tls.sh has run: it reads
 # ssl_certificate at config load, and the certificate does not exist yet, so the
@@ -312,6 +314,11 @@ services:
     environment:
       EXPOSING_DOMAIN: ${EXPOSING_DOMAIN:?set EXPOSING_DOMAIN in deploy/.env}
       EXPOSING_SITE_DOMAIN: ${EXPOSING_SITE_DOMAIN:?set EXPOSING_SITE_DOMAIN in deploy/.env}
+      # The staff console's hostname. Required rather than defaulted: a blank here would
+      # render a `server_name ;` line, which is a config error nginx refuses to start on,
+      # and a proxy that will not start takes the member site down with it. A box that has
+      # not decided on the console's name should say so at the door, not at 3am.
+      EXPOSING_ADMIN_DOMAIN: ${EXPOSING_ADMIN_DOMAIN:?set EXPOSING_ADMIN_DOMAIN in deploy/.env}
     # nginx.conf replaces the image's own so worker_connections can be raised.
     # default.conf is the image's welcome page, still listening on 80, and a request
     # whose Host header does not match the site would be answered by it instead of
@@ -355,6 +362,8 @@ services:
       web:
         # Started rather than healthy: nginx answers /api and /media with the API alone,
         # and a site container still warming up should not hold the door shut.
+        condition: service_started
+      admin:
         condition: service_started
     logging:
       driver: json-file
@@ -408,6 +417,51 @@ services:
       # No curl in a Node alpine image, and wget's exit codes vary across busybox
       # builds. fetch() is in the runtime the container already has.
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks: [internal]
+
+  # The staff console, on its own hostname and its own Node process.
+  #
+  # Separate from `web` rather than a folder inside the member app because that is what
+  # the two apps already are: different package.json, different route tree, different
+  # dependency set (exceljs and qrcode exist only here). One image would have to install
+  # both trees and ship both bundles, and every deploy of a member page would rebuild the
+  # doors staff stand behind.
+  #
+  # The reason it is on this box at all is the cookie. The console authenticates against
+  # the same Django session as the member site, and a session cookie is only posted to the
+  # origin that received it. Vercel worked around that with a rewrite; here nginx answers
+  # /api on admin.<site> and forwards it to the same api:8000 as every other door, so the
+  # credential never crosses an origin and there is no CORS preflight on any console call.
+  #
+  # Nothing about this container is secret. It holds no keys, reads no env, and its only
+  # reachable port is the one nginx proxies to on the private network.
+  admin:
+    build:
+      context: ..
+      dockerfile: deploy/admin.Dockerfile
+      args:
+        EXPOSING_API_ORIGIN: http://api:8000
+    image: exposing-admin:latest
+    restart: unless-stopped
+    # Lower than the member site's: this process renders pages for a handful of staff
+    # tabs, not for every reader on the internet, and it has no static traffic to serve.
+    mem_limit: 512m
+    stop_grace_period: 20s
+    # No environment at all, on purpose. The console reads no process.env row and its
+    # /api rewrites were baked at build, so a container serving the staff doors is the
+    # one place on this box where an empty environment is the correct answer rather than
+    # an omission.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 4

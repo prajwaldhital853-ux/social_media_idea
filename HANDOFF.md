@@ -152,6 +152,10 @@ Rules learned the hard way:
 - Member site: **https://exposing.neptech.online** (Vercel project) → `https://social-media-idea.vercel.app` origin.
 - Backend: Render free tier, `https://social-media-idea.onrender.com`, deployed from `main`.
 - Staff console: separate Vercel project `https://admin-blue-three-56.vercel.app`.
+- Moving to one VPS (see `deploy/`): the member app and the console each get a container, and
+  the console moves to **`https://admin.exposing.online`** rather than a path on the member
+  origin. `exposing.online` itself is the site once its DNS points at the box. Until those
+  flips happen, the Vercel and Render addresses above are still what a real visitor reaches.
 - Free-instance sleep held off by a cron-job.org ping on **`/api/ping/`** (15 B, anonymous,
   never throttled, answers HEAD too — cron-job.org caps output at 64 KB and HEAD-probes).
 - `exposing.neptech.online` resolves to the cPanel/shared host IP family used for the other
