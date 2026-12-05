@@ -68,7 +68,11 @@ x-backend: &backend
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # PostgreSQL 18, because that is what the database being moved off Render is
+    # running (18.7 as of 2026-12-05). A box on a lower major refuses to restore a
+    # dump from a higher one, so this line and the base in backup.Dockerfile have to
+    # move together and both have to match the server.
+    image: postgres:18-alpine
     restart: unless-stopped
     stop_grace_period: 60s
     environment:
@@ -330,17 +334,37 @@ services:
 
   # Off-box copy. rclone speaks S3 to Cloudflare R2 and to Backblaze B2 from
   # environment keys alone, so there is no config file to lose.
+  #
+  # The tag is pinned to the version the B2 and R2 remotes were last driven with by
+  # hand, because `latest` in a container whose whole job is to keep working for years
+  # on a box nobody logs into is how a flag rename turns into a silent gap in the
+  # backup set.
   offsite:
-    image: rclone/rclone:latest
+    image: rclone/rclone:1.76
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/scripts/sync.sh"]
     environment:
+      # Both remotes are defined from the environment and both are allowed to be
+      # blank: only the one EXPOSING_OFFSITE_REMOTE names is ever touched. sync.sh
+      # refuses to start if the chosen one has no keys, which is why none of these
+      # use the ${VAR:?} form: a required R2 key would stop a B2-only box from
+      # coming up at all.
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
-      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2 keys in deploy/.env}
-      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2 keys in deploy/.env}
-      RCLONE_CONFIG_R2_ENDPOINT: ${R2_ENDPOINT:?set R2_ENDPOINT in deploy/.env}
-      EXPOSING_OFFSITE_REMOTE: ${EXPOSING_OFFSITE_REMOTE:-r2:exposing-backups}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_R2_ENDPOINT: ${R2_ENDPOINT:-}
+      # B2 has no rclone provider value of its own, so it goes in as a plain
+      # S3-compatible endpoint. The application key id and secret are the S3 pair, and
+      # the host is s3.<region>.backblazeb2.com for the bucket's region. A key scoped to
+      # one bucket is enough here and is what should be used: everything this container
+      # does is addressed at that bucket.
+      RCLONE_CONFIG_B2_TYPE: s3
+      RCLONE_CONFIG_B2_PROVIDER: Other
+      RCLONE_CONFIG_B2_ACCESS_KEY_ID: ${B2_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${B2_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_B2_ENDPOINT: ${B2_ENDPOINT:-}
+      EXPOSING_OFFSITE_REMOTE: ${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}
       BACKUP_INTERVAL: ${BACKUP_INTERVAL:-3600}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       WAL_RETENTION_DAYS: ${WAL_RETENTION_DAYS:-8}

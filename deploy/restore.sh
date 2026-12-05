@@ -15,6 +15,21 @@
 # backup. The encryption password can be wrong, the dump can be truncated, the bucket
 # can hold nothing, and every one of those reads as green until the day you need the
 # data. Run the verify mode on a schedule, not after an incident.
+#
+# What this file does not do: it reads the /backups staging volume, so a verify that
+# passes only proves the copy on this box. The off-box copy is a separate claim, and
+# the drill that proves it pulls the newest object out of the bucket first:
+#
+#   docker compose run --rm --entrypoint rclone offsite copy \
+#       b2:exposing-backups-2026/db /backups
+#   sh restore.sh
+#
+# The --entrypoint flag is not decoration: the offsite service ships with sync.sh as
+# its entrypoint, so a bare `run offsite rclone ...` appends arguments to the sync
+# loop instead of running the copy.
+#
+# Do that on a machine other than the one holding the volume, or on a day the volume
+# is deleted, and you learn it then instead.
 
 set -eu
 

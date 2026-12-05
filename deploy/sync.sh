@@ -6,7 +6,9 @@
 # Age-based deletion here is explicit and narrow.
 set -eu
 
-REMOTE="${EXPOSING_OFFSITE_REMOTE:-r2:exposing-backups}"
+# Backblaze B2 is the default because it is the bucket that exists: the off-box set
+# lives in exposing-backups-2026. R2 has no backups bucket, only the public media one.
+REMOTE="${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}"
 INTERVAL="${BACKUP_INTERVAL:-3600}"
 SRC="${BACKUP_DIR:-/backups}"
 WAL_SRC="${WAL_DIR:-/wal}"
@@ -27,11 +29,35 @@ log() { echo "[exposing-offsite $(stamp)] $*"; }
 
 show() { printf '%s\n' "${1:-}" | grep -v '^$' | tail -4 || true; }
 
+# Which remote the copies below actually use: "b2" for b2:bucket, "r2" for r2:bucket,
+# upper-cased the way docker-compose.yml writes the environment rows for it.
+REMOTE_TAG="${REMOTE%%:*}"
+REMOTE_UP=$(printf '%s' "$REMOTE_TAG" | tr 'a-z' 'A-Z')
+
+# rclone builds a remote out of RCLONE_CONFIG_<NAME>_* rows and fails noisily only
+# when a command runs, so a compose file that names a remote nobody configured would
+# otherwise spend every cycle logging "unreachable" next to keys that were simply
+# never typed. Say which one is missing instead.
+case "$REMOTE_TAG" in
+    r2) KEYS_SET="${RCLONE_CONFIG_R2_ACCESS_KEY_ID:-}" ;;
+    b2) KEYS_SET="${RCLONE_CONFIG_B2_ACCESS_KEY_ID:-}" ;;
+    *)  KEYS_SET="" ;;
+esac
+if [ -z "$KEYS_SET" ]; then
+    log "FATAL: EXPOSING_OFFSITE_REMOTE is ${REMOTE} but RCLONE_CONFIG_${REMOTE_UP}_ACCESS_KEY_ID is unset."
+    log "FATAL: nothing leaves this box. Fill in the ${REMOTE_TAG} keys in deploy/.env, or point the remote at a bucket that has keys."
+    exit 1
+fi
+
 log "pushing ${SRC} and ${WAL_SRC} to ${REMOTE} every ${INTERVAL}s"
 [ -n "$MEDIA_REMOTE" ] && log "pushing ${MEDIA_SRC} to ${MEDIA_REMOTE}" || log "EXPOSING_MEDIA_REMOTE is unset: uploads stay on this box only"
 
 while :; do
-    if ! out=$(rclone lsd "r2:" 2>&1); then
+    # The probe asks the bucket, never the bare remote. A bucket-scoped key is the
+    # right grant for a backup box, and it refuses ListBuckets: `rclone lsd b2:`
+    # answers "not entitled" on a healthy bucket, which would read as the storage
+    # being down and skip every copy forever.
+    if ! out=$(rclone lsd "$REMOTE" 2>&1); then
         show "$out"
         log "WARN: the storage remote is unreachable; retrying next cycle"
     else
