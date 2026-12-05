@@ -129,16 +129,13 @@ for name in "$domain" $extras; do
     names="$names -d $name"
 done
 
-# Does a lineage for this name already exist? If it does and the list below is longer than
-# the one on it, certbot wants to be told that adding names is intended: with
-# --non-interactive it refuses to guess between --expand and --keep, which is the right
-# behaviour but reads as an unexplained failure the day somebody adds the console's
-# hostname to an already issued certificate.
-extra=""
-existing="$($COMPOSE run --rm --no-deps --entrypoint "" certbot certbot certificates 2>/dev/null || true)"
-case "$existing" in
-    *"Certificate Name: $domain"*) extra="--expand" ;;
-esac
+# The lineage is named after the primary domain, always, rather than left for certbot to
+# choose. Without this certbot answers a changed name list by writing a SECOND lineage
+# (`exposing.online-0001`) and leaving the original in place, and nginx, which reads the
+# original path, goes on serving the old names forever with a perfectly valid new
+# certificate sitting in a directory nobody mounts. That is a hostname rename that looks
+# like it worked.
+extra="--cert-name $domain"
 
 echo "requesting the certificate"
 set +e

@@ -151,11 +151,17 @@ Rules learned the hard way:
 **Live deployment:**
 - Member site: **https://exposing.neptech.online** (Vercel project) → `https://social-media-idea.vercel.app` origin.
 - Backend: Render free tier, `https://social-media-idea.onrender.com`, deployed from `main`.
-- Staff console: separate Vercel project `https://admin-blue-three-56.vercel.app`.
-- Moving to one VPS (see `deploy/`): the member app and the console each get a container, and
-  the console moves to **`https://admin.exposing.online`** rather than a path on the member
-  origin. `exposing.online` itself is the site once its DNS points at the box. Until those
-  flips happen, the Vercel and Render addresses above are still what a real visitor reaches.
+- Staff console: separate Vercel project `https://admin-blue-three-56.vercel.app`, still alive but
+  no longer the door staff are pointed at.
+- **The VPS (see `deploy/`) is live for `exposing.online` as of 2026-12-05.** The member app, the
+  API and the console are three containers behind one nginx on 172.255.213.86: the site and the
+  API share `exposing.online` so the session cookies stay first-party, and the console is on
+  **`https://user-admin-user.exposing.online`** rather than a path on the member origin, because a
+  path is not a wall. `api.exposing.online` keeps Django alone for the installed apps. Verified:
+  `/api/ping/` answers from the box IP, the console's login POST reaches Django's own 401 sentence,
+  and Django's `/admin/` answers 404 on the console door.
+- Still alive beside it, and not yet retired: `exposing.neptech.online` on Vercel and the Render
+  free tier, both still answering `/api/ping/`.
 - Free-instance sleep held off by a cron-job.org ping on **`/api/ping/`** (15 B, anonymous,
   never throttled, answers HEAD too — cron-job.org caps output at 64 KB and HEAD-probes).
 - `exposing.neptech.online` resolves to the cPanel/shared host IP family used for the other

@@ -285,7 +285,7 @@ DEFAULTS = {
     # console is where coins move and accounts are deleted, and on the member origin one
     # guessed URL plus a leaked staff password is all it takes. On admin.<site> the same
     # Django answers the same /api, so the staff session stays a cookie only that host has.
-    'console_url': ('https://admin.exposing.online', 'str', 'Console address',
+    'console_url': ('https://user-admin-user.exposing.online', 'str', 'Console address',
                     'The link a new staff seat is sent to, and the door that letter opens. '
                     'Empty sends staff letters to the member site instead.', 'platform'),
     # Contract 6.6: the wording a visitor reads the first time the site loads. The
