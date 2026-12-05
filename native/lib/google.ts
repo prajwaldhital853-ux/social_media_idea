@@ -16,7 +16,7 @@ import { API_BASE, api } from './api';
 export type GoogleAttempt =
   | { kind: 'token'; idToken: string }
   | { kind: 'cancelled' }
-  | { kind: 'unavailable' };
+  | { kind: 'unavailable'; why: string };
 
 export async function signInWithGoogle(): Promise<GoogleAttempt> {
   let clientId = '';
@@ -26,7 +26,10 @@ export async function signInWithGoogle(): Promise<GoogleAttempt> {
       clientId = meta.googleClientId;
     }
   } catch { /* the server is away, so there is no door to open */ }
-  if (!clientId) return { kind: 'unavailable' };
+  // Google refuses a sheet before it is drawn when the build's own signing certificate is
+  // not one this phone's Google app knows, and the refusal arrives as a number. Without it
+  // the reader only sees the app leave for a browser, which is the thing they asked about.
+  if (!clientId) return { kind: 'unavailable', why: 'the server is not naming a Google client' };
   try {
     GoogleSignin.configure({ webClientId: clientId });
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
@@ -35,7 +38,8 @@ export async function signInWithGoogle(): Promise<GoogleAttempt> {
     return idToken ? { kind: 'token', idToken } : { kind: 'cancelled' };
   } catch (err) {
     if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) return { kind: 'cancelled' };
-    return { kind: 'unavailable' };
+    if (isErrorWithCode(err)) return { kind: 'unavailable', why: `Google answered code ${err.code}` };
+    return { kind: 'unavailable', why: 'this phone has no Google to ask' };
   }
 }
 

@@ -210,6 +210,11 @@ export default function LoginScreen() {
       const tried = await googleToken();
       if (tried.kind === 'result') { afterAuth(tried.res); return; }
       if (tried.kind === 'cancelled') return;
+      if (tried.kind === 'unavailable') {
+        // The app is about to leave for a page, and the reader deserves to know it is
+        // Google's own answer rather than the app choosing to.
+        setNotice(`Google's sheet is not available on this build (${tried.why}), so this finishes on a sign-in page instead.`);
+      }
       const trip = await googleSignIn();
       if (trip.kind === 'handoff') {
         const out = await adoptGoogle(trip.hand);

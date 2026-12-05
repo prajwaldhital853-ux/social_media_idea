@@ -63,7 +63,7 @@ export interface SignupPayload {
 export type GoogleTry =
   | { kind: 'result'; res: AuthResult }
   | { kind: 'cancelled' }
-  | { kind: 'unavailable' };
+  | { kind: 'unavailable'; why: string };
 
 export interface OtpResend {
   challenge?: string;
@@ -328,7 +328,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const googleToken = useCallback(async (): Promise<GoogleTry> => {
     const attempt = await signInWithGoogle();
     if (attempt.kind === 'cancelled') return { kind: 'cancelled' };
-    if (attempt.kind === 'unavailable') return { kind: 'unavailable' };
+    if (attempt.kind === 'unavailable') return { kind: 'unavailable', why: attempt.why };
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/google/', {
         id_token: attempt.idToken, device_id: api.deviceId(),
@@ -337,7 +337,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { kind: 'result', res: await withSeat(row, 200) };
     } catch (err) {
       if (err instanceof ApiError) return { kind: 'result', res: authFromData(rowOf(err.data), err.status) };
-      return { kind: 'unavailable' };
+      return { kind: 'unavailable', why: 'the server did not answer' };
     }
   }, [withSeat]);
 
