@@ -52,3 +52,9 @@ deploy/backups/
 deploy/*.dump
 deploy/*.dump.enc
 deploy/*.tar.gz
+
+# Conversation transcripts dropped into .qa for session handoff. They quote whatever
+# was pasted into the chat, passwords included, so one broad `git add -A` would publish
+# them to the remote. The suites in .qa are tracked; these dumps are not.
+.qa/_handoff_dump.txt
+.qa/*handoff*.txt
