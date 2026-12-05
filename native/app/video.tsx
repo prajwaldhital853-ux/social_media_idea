@@ -463,12 +463,22 @@ export default function ReelsScreen() {
     indexRef.current = target;
     viewedKey.current = slides[target]?.key ?? null;
     setIndex(target);
+    pinned.current = -1;
     pager.current?.scrollToOffset({ offset: target * height, animated: false });
   }, [signature, height, slides, more]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!height || !slides.length) return;
-    const i = Math.max(0, Math.min(Math.round(e.nativeEvent.contentOffset.y / height), slides.length - 1));
+    const off = e.nativeEvent.contentOffset.y;
+    // The page a released swipe was given is held, not chased: Android keeps coasting
+    // after the finger leaves, and following that coast is what lands the reader two or
+    // three clips past the one they asked for.
+    if (pinned.current >= 0) {
+      const held = pinned.current * height;
+      if (Math.abs(off - held) > 1) pager.current?.scrollToOffset({ offset: held, animated: false });
+      return;
+    }
+    const i = Math.max(0, Math.min(Math.round(off / height), slides.length - 1));
     if (i !== indexRef.current) {
       indexRef.current = i;
       viewedKey.current = slides[i]?.key ?? null;
@@ -486,38 +496,42 @@ export default function ReelsScreen() {
 
   /** Where the thumb came down, so the shelf can tell how far one swipe carried. */
   const dragFrom = useRef(-1);
+  /** The page a released swipe was given. The shelf is held on it until the ride dies. */
+  const pinned = useRef(-1);
 
   /** The card at the end of a guest's shelf is a page of its own, and swipeable to. */
   const endCard = !me && loaded && done && !!slides.length;
 
   /**
-   * Land a swipe on a reel, however gently it was thrown.
+   * Land a swipe on the next reel the moment the finger leaves.
    *
-   * Android's own pager commits the next page only past half a screen, which on a phone
-   * this tall is the hard shove the reader has to give for every clip. So the shelf
-   * decides instead: movement past an eighth of a screen lands the neighbour, and one
-   * swipe still buys one reel even when the thumb was thrown hard. iOS keeps the system
-   * pager, which snaps off the fling and already reads right.
+   * Android's own pager commits a page only past half a screen, which is the hard shove
+   * the reader has to give for every clip, and a snap that waits for the fling to run out
+   * and then animates hangs a second in the middle of the screen. So the shelf answers at
+   * release with a jump instead of an animation, one page for one swipe, and holds that
+   * page while the fling dies under it. iOS keeps the system pager, which snaps off the
+   * fling and already reads right.
    */
-  const settle = (to: number) => {
+  const land = (to: number, velocity: number) => {
     const from = dragFrom.current;
     dragFrom.current = -1;
-    if (!height || from < 0 || !pager.current) return;
+    if (!height || from < 0) return;
     const moved = to - from;
-    const page = Math.round(from / height);
-    let target = Math.round(to / height);
-    if (moved > height * 0.12) target = page + 1;
-    else if (moved < -height * 0.12) target = page - 1;
+    // A throw is read in the unit the platform reports it: Android counts pixels a
+    // second, iOS points, and a swipe that hardly moved but was flicked still means
+    // the next clip.
+    const thrown = Platform.OS === 'android' ? Math.abs(velocity) > 260 : Math.abs(velocity) > 0.35;
+    let target = Math.round(from / height);
+    if (moved > height * 0.12 || (thrown && velocity > 0)) target += 1;
+    else if (moved < -height * 0.12 || (thrown && velocity < 0)) target -= 1;
     target = Math.max(0, Math.min(slides.length - 1 + (endCard ? 1 : 0), target));
+    pinned.current = target;
     const offset = target * height;
-    if (Math.abs(to - offset) > 1) pager.current.scrollToOffset({ offset, animated: true });
+    if (Math.abs(to - offset) > 1) pager.current?.scrollToOffset({ offset, animated: false });
   };
 
   const onEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    // A thrown swipe settles on its own first, and the momentum end has the honest
-    // distance it travelled; acting here would fight it mid-flight.
-    if (Math.abs(e.nativeEvent.velocity?.y ?? 0) > 0.04) return;
-    settle(e.nativeEvent.contentOffset.y);
+    land(e.nativeEvent.contentOffset.y, e.nativeEvent.velocity?.y ?? 0);
   };
 
   /** The reel on screen is the reel being watched, so it is counted once. */
@@ -825,9 +839,9 @@ export default function ReelsScreen() {
           decelerationRate="fast"
           scrollEventThrottle={16}
           onScroll={onScroll}
-          onScrollBeginDrag={e => { dragFrom.current = e.nativeEvent.contentOffset.y; }}
+          onScrollBeginDrag={e => { dragFrom.current = e.nativeEvent.contentOffset.y; pinned.current = -1; }}
           onScrollEndDrag={Platform.OS === 'ios' ? undefined : onEndDrag}
-          onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : e => settle(e.nativeEvent.contentOffset.y)}
+          onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : () => { pinned.current = -1; }}
           initialNumToRender={2}
           maxToRenderPerBatch={2}
           windowSize={5}

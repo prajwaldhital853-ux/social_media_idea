@@ -3,7 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // The app speaks to the same door the website speaks to: the site origin, whose
 // /api paths the edge forwards to the Django backend. Auth rides on the same
 // HttpOnly cookie pair, the same device id and the same csrf echo as the site.
-export const API_BASE = 'https://exposing.neptech.online';
+//
+// The name matters as much as the path. Both halves of a member's account have to be
+// read from one database, or a phone signs in to a copy of yesterday's person and a
+// message sent from the website never reaches it. The site's own name is the one the
+// box answers.
+export const API_BASE = 'https://exposing.online';
 
 const TIMEOUT_MS = 12000;
 

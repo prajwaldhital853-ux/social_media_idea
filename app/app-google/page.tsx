@@ -28,6 +28,7 @@ export default function AppGooglePage() {
   const [step, setStep] = useState<Step>({ kind: 'button' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState('');
   const [digits, setDigits] = useState('');
   const [resendIn, setResendIn] = useState(0);
 
@@ -59,10 +60,23 @@ export default function AppGooglePage() {
     return () => clearTimeout(id);
   }, [resendIn]);
 
-  /** Sends the seat home and leaves the history of a browser nobody owns out of it. */
+  /**
+   * Sends the seat home and leaves the history of a browser nobody owns out of it.
+   *
+   * A jump written by the page itself is what a browser is allowed to refuse, and a
+   * refused jump is a signed-in reader stranded on a page with no way back to the app.
+   * So the link is put on the screen as well: the same address, opened by a tap, which no
+   * browser second-guesses.
+   */
   const handoff = (parts: Record<string, string>) => {
     const q = new URLSearchParams({ ...parts, nonce: nonce.current });
-    window.location.replace(`${SCHEME}?${q.toString()}`);
+    const link = `${SCHEME}?${q.toString()}`;
+    setSent(link);
+    try {
+      window.location.replace(link);
+    } catch {
+      /* the link on the screen is the answer to a browser that will not jump */
+    }
   };
 
   const takeSeat = async (res: Response): Promise<boolean> => {
@@ -187,7 +201,7 @@ export default function AppGooglePage() {
           signed in. Nothing you type is sent through the app.
         </p>
 
-        {step.kind === 'button' && clientId ? (
+        {step.kind === 'button' && clientId && !sent ? (
           <GoogleButton
             clientId={clientId}
             onToken={token => { void signInWith(token); }}
@@ -196,9 +210,21 @@ export default function AppGooglePage() {
           />
         ) : null}
 
-        {step.kind === 'button' && !clientId && !error ? <p style={lead}>Loading Google sign-in…</p> : null}
+        {step.kind === 'button' && !clientId && !error && !sent ? <p style={lead}>Loading Google sign-in…</p> : null}
 
-        {step.kind === 'code' ? (
+        {sent ? (
+          <div style={{ width: '100%' }}>
+            <p style={lead}>
+              You are signed in. Exposing should be open with your account. If it is not,
+              tap once and it comes.
+            </p>
+            <a href={sent} style={{ ...cta, display: 'block', textDecoration: 'none' }}>
+              Open Exposing
+            </a>
+          </div>
+        ) : null}
+
+        {step.kind === 'code' && !sent ? (
           <div style={{ width: '100%' }}>
             <p style={lead}>
               This is a new device, so a code was emailed to you. Type it here to finish and
