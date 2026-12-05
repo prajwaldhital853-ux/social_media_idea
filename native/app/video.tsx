@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent,
+  Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent, Platform,
   Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -484,6 +484,39 @@ export default function ReelsScreen() {
     if (slides.length - i <= 2) void more();
   };
 
+  /** Where the thumb came down, so the shelf can tell how far one swipe carried. */
+  const dragFrom = useRef(-1);
+
+  /**
+   * Land a swipe on a reel, however gently it was thrown.
+   *
+   * Android's own pager commits the next page only past half a screen, which on a phone
+   * this tall is the hard shove the reader has to give for every clip. So the shelf
+   * decides instead: movement past an eighth of a screen lands the neighbour, and one
+   * swipe still buys one reel even when the thumb was thrown hard. iOS keeps the system
+   * pager, which snaps off the fling and already reads right.
+   */
+  const settle = (to: number) => {
+    const from = dragFrom.current;
+    dragFrom.current = -1;
+    if (!height || from < 0 || !pager.current) return;
+    const moved = to - from;
+    const page = Math.round(from / height);
+    let target = Math.round(to / height);
+    if (moved > height * 0.12) target = page + 1;
+    else if (moved < -height * 0.12) target = page - 1;
+    target = Math.max(0, Math.min(slides.length - 1, target));
+    const offset = target * height;
+    if (Math.abs(to - offset) > 1) pager.current.scrollToOffset({ offset, animated: true });
+  };
+
+  const onEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // A thrown swipe settles on its own first, and the momentum end has the honest
+    // distance it travelled; acting here would fight it mid-flight.
+    if (Math.abs(e.nativeEvent.velocity?.y ?? 0) > 0.04) return;
+    settle(e.nativeEvent.contentOffset.y);
+  };
+
   /** The reel on screen is the reel being watched, so it is counted once. */
   useEffect(() => {
     const slide = slides[index];
@@ -782,13 +815,16 @@ export default function ReelsScreen() {
           renderItem={renderItem}
           getItemLayout={(_data, i) => ({ length: height, offset: height * i, index: i })}
           style={st.scroll}
-          pagingEnabled
+          pagingEnabled={Platform.OS === 'ios'}
           showsVerticalScrollIndicator={false}
           bounces={false}
           overScrollMode="never"
           decelerationRate="fast"
           scrollEventThrottle={16}
           onScroll={onScroll}
+          onScrollBeginDrag={e => { dragFrom.current = e.nativeEvent.contentOffset.y; }}
+          onScrollEndDrag={Platform.OS === 'ios' ? undefined : onEndDrag}
+          onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : e => settle(e.nativeEvent.contentOffset.y)}
           initialNumToRender={2}
           maxToRenderPerBatch={2}
           windowSize={5}
