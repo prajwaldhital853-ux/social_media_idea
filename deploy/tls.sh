@@ -3,11 +3,18 @@
 # domain or the DNS changed.
 #
 #   sh tls.sh exposing.example.com you@example.com
+#   sh tls.sh api.exposing.example.com you@example.com
 #   sh tls.sh --force                      # re-issue the configured domain now
+#   sh tls.sh exposing.example.com you@example.com extra.example.com   # more names, one cert
 #
 # Run this from the server, inside deploy/, after `docker compose up -d`. It is not
 # needed for routine renewals: the certbot container in the compose file renews on
 # its own twice a day using the webroot, which works while the site stays up.
+#
+# With no arguments it takes EXPOSING_DOMAIN, which is the API host. For the member site
+# name it explicitly, and it picks up the www alias on its own: nginx answers both from
+# one certificate, and a lineage that covers only the apex makes every www visitor land
+# on a TLS handshake that has no name they asked for.
 #
 # This one uses the standalone challenge instead of the webroot, which means it owns
 # port 80 for about twenty seconds and takes the site down while it runs. That is the
@@ -28,6 +35,14 @@ fi
 
 domain="${1:-}"
 email="${2:-}"
+# Spelled out instead of `shift $#`: a top-level `[ $# -gt 0 ] && shift $#` exits 1 when
+# there is nothing to shift, and set -e takes the script down on the run where nobody
+# passed extra names, which is the common one.
+if [ $# -ge 2 ]; then shift 2; elif [ $# -eq 1 ]; then shift 1; fi
+# Anything past the contact address is another name on the same certificate. Let's
+# Encrypt allows up to 100, and one lineage for apex plus alias is what nginx reads:
+# the paths below are written from the first name only.
+extras="$*"
 
 env_get() {
     # No sourcing of .env: values can contain spaces, and `.` would then try to run
@@ -39,13 +54,20 @@ env_get() {
 [ -n "$email" ] || email="$(env_get TLS_CONTACT_EMAIL)"
 
 if [ -z "$domain" ]; then
-    echo "usage: sh tls.sh <domain> <contact-email>" >&2
+    echo "usage: sh tls.sh <domain> <contact-email> [extra names...]" >&2
     echo "(or set EXPOSING_DOMAIN and TLS_CONTACT_EMAIL in deploy/.env)" >&2
     exit 2
 fi
 if [ -z "$email" ]; then
     echo "Let's Encrypt wants a contact address for expiry notices: sh tls.sh $domain you@example.com" >&2
     exit 2
+fi
+
+if [ "$domain" = "$(env_get EXPOSING_SITE_DOMAIN)" ]; then
+    case " $extras " in
+        *" www.$domain "*) ;;
+        *) extras="$extras www.$domain" ;;
+    esac
 fi
 
 if docker compose version >/dev/null 2>&1; then
@@ -62,41 +84,49 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "checking that ${domain} really points at this box"
+echo "checking that every name below resolves to this box"
 # IPv4 only, on purpose. The box answers on the address Docker publishes, and a lookup
 # that returns an AAAA record first would make this comparison fail on a correctly
 # configured domain and refuse the certificate.
 first_v4() { grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1; }
 public_ip="$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null | first_v4 || true)"
-answered_ip="$(getent hosts "$domain" 2>/dev/null | awk '{print $1}' | first_v4 || true)"
-if [ -z "$answered_ip" ]; then
-    answered_ip="$(nslookup -type=A "$domain" 2>/dev/null | grep -E '^Address: ' | awk '{print $2}' | first_v4 || true)"
-fi
-if [ -z "$answered_ip" ]; then
-    echo "FAIL: ${domain} does not resolve yet. Point its A record at ${public_ip:-this box} first." >&2
-    exit 1
-fi
-if [ -n "$public_ip" ] && [ "$answered_ip" != "$public_ip" ]; then
-    echo "FAIL: ${domain} resolves to ${answered_ip} but this box is ${public_ip}." >&2
-    echo "Issuing now would fail the http-01 check, and Cloudflare would keep sending" >&2
-    echo "visitors to the old host. Fix the record (or the grey cloud icon) and rerun." >&2
-    exit 1
-fi
-echo "  ${domain} -> ${answered_ip}, this box -> ${public_ip:-unknown}"
+for name in "$domain" $extras; do
+    answered_ip="$(getent hosts "$name" 2>/dev/null | awk '{print $1}' | first_v4 || true)"
+    if [ -z "$answered_ip" ]; then
+        answered_ip="$(nslookup -type=A "$name" 2>/dev/null | grep -E '^Address: ' | awk '{print $2}' | first_v4 || true)"
+    fi
+    if [ -z "$answered_ip" ]; then
+        echo "FAIL: ${name} does not resolve yet. Point its A record at ${public_ip:-this box} first." >&2
+        exit 1
+    fi
+    if [ -n "$public_ip" ] && [ "$answered_ip" != "$public_ip" ]; then
+        echo "FAIL: ${name} resolves to ${answered_ip} but this box is ${public_ip}." >&2
+        echo "Issuing now would fail the http-01 check, and Cloudflare would keep sending" >&2
+        echo "visitors to the old host. Fix the record (or the grey cloud icon) and rerun." >&2
+        exit 1
+    fi
+    echo "  ${name} -> ${answered_ip}"
+done
+echo "  this box -> ${public_ip:-unknown}"
 
 # Port 80 has to be free for the standalone server.
 $COMPOSE stop nginx >/dev/null 2>&1 || true
+
+names=""
+for name in "$domain" $extras; do
+    names="$names -d $name"
+done
 
 echo "requesting the certificate"
 set +e
 if [ "$FORCE" = "1" ]; then
     $COMPOSE run --rm --no-deps --publish 80:80 --entrypoint "" certbot \
         certbot certonly --standalone --force-renewal \
-        -d "$domain" -m "$email" --agree-tos --non-interactive
+        $names -m "$email" --agree-tos --non-interactive
 else
     $COMPOSE run --rm --no-deps --publish 80:80 --entrypoint "" certbot \
         certbot certonly --standalone \
-        -d "$domain" -m "$email" --agree-tos --non-interactive
+        $names -m "$email" --agree-tos --non-interactive
 fi
 rc=$?
 set -e

@@ -5,6 +5,12 @@ const API_ORIGIN = process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001';
 
 const nextConfig = {
   reactStrictMode: true,
+  // The single-file server a container wants, and the one thing that must NOT be set
+  // while Vercel still builds this app: their own output mode owns the same directory,
+  // and a standalone server.js in the way of it is how a working deploy starts failing.
+  // Vercel sets VERCEL=1 at build time, so the platform decides this rather than a row
+  // someone has to remember to pass.
+  ...(!process.env.VERCEL ? { output: 'standalone' } : {}),
   // The API is Django and wants trailing slashes; let its own slash handling
   // through instead of rewriting /api/x/ to /api/x first.
   skipTrailingSlashRedirect: true,

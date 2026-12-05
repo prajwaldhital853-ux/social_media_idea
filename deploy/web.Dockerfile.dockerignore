@@ -1,0 +1,57 @@
+# What stays out of the Next.js image's build context.
+#
+# BuildKit reads `<dockerfile-name>.dockerignore` before `.dockerignore` when the
+# dockerfile is named with `-f`, so this file and the root one are allowed to disagree:
+# the Python image excludes app/, components/ and lib/ because a Django process has no
+# use for them, and this image is nothing but those three directories plus their build
+# inputs. Both contexts are the repository root.
+#
+# Written as a blocklist for the same reason the other one is: excluding a directory
+# prunes its children, and a later `!` re-inclusion has behaved differently between the
+# classic builder and BuildKit. Everything the build needs is at the root and unlisted.
+
+# The other apps. `admin` is the staff console, its own Next project with its own
+# node_modules; native and mobile are the phone shells.
+admin/
+native/
+mobile/
+backend/
+
+# Installed trees and build output from somewhere else. node_modules on the host is
+# Windows binaries; the build stages install and compile their own.
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Repository machinery, and the files a running container must never inherit.
+.git/
+.qa/
+.qoder/
+.devin/
+deploy/.env
+deploy/.env.local
+deploy/backups/
+deploy/*.dump
+deploy/*.dump.enc
+deploy/*.log
+*.md
+HANDOFF.md
+README.md
+
+# Media the site does not serve. Anything under app/ or public/ stays: `app/icon.png`
+# and `app/apple-icon.png` ARE the favicon and the iOS home icon, so a blanket image
+# exclusion here is how a deploy ends up with no logo.
+branding/
+*.pdf
+*.mp4
+*.log
+
+# Local Python state, in case a build is run from a tree that has it.
+__pycache__/
+**/__pycache__/
+*.pyc
