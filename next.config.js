@@ -56,12 +56,27 @@ if (!reportingOn || !uploadToken) {
   const { withSentryConfig } = require('@sentry/nextjs');
 
   module.exports = withSentryConfig(
-    { ...nextConfig, env: { ...nextConfig.env, ...inlined } },
+    {
+      ...nextConfig,
+      env: { ...nextConfig.env, ...inlined },
+      // The SDK says it turns map generation on by itself, and on this build it did not:
+      // a `--target build` image off the same layer tree holds zero .js.map files, so the
+      // upload step had nothing to send and the release sat empty while events arrived.
+      // Asking Next for the maps by name is the documented knob and it is the one that
+      // works. The upload deletes them again, so nothing here is served to a browser.
+      productionBrowserSourceMaps: true,
+    },
     {
       org: process.env.SENTRY_ORG || 'exposing',
       project: process.env.SENTRY_PROJECT || 'exposing-frontend',
       authToken: uploadToken,
       release: commit ? { name: commit } : undefined,
+      // An app-router build puts most of its real code in shared numbered chunks, and the
+      // default upload list only covers chunks under static/chunks/app and /pages. The
+      // first crash this ever reported pointed at chunks/5826-<hash>.js, which that list
+      // walks straight past: widening it is the difference between a file name and a line
+      // a person can read.
+      widenClientFileUpload: true,
       // A build log that reads like a stack trace scares whoever is watching the
       // deploy, and the outcome is the same either way.
       // The per-file dump is 120 lines a runtime, which buries the two lines in a
