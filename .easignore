@@ -1,20 +1,18 @@
-# EAS packs this whole repository for every build and the upload costs 577 MB of
-# it, because without this file the CLI falls back on every .gitignore in the tree
-# and one of them keeps native/google-services.json out. That file is the app's
-# Firebase identity: an APK packed without it can never register with FCM, so no
-# card ever reaches the phone. The archive is therefore stated here instead, from
-# the repository root, and it carries the app folder and nothing else.
+# EAS packs this whole repository for every build, and one of the .gitignore files in
+# the tree keeps native/google-services.json out of it. That file is the app's Firebase
+# identity: an APK built without it can never register with FCM, so no card reaches the
+# phone. When an .easignore exists at the repository root it replaces every .gitignore,
+# so the archive is stated here instead and it carries the app folder and nothing else.
+#
+# The exception is written as `!/native`, without a trailing slash. With the slash the
+# folder itself stays ignored, the copier never walks into it, and the build gets an
+# empty archive that dies with "package.json does not exist".
 /*
-!/native/
-
-native/.expo/
-native/android/
-native/ios/
-native/dist/
-native/web-build/
-native/*.log
-native/.env
-native/.env.*
-# The Apple half of Firebase and every private key stay on this machine.
-native/GoogleService-Info.plist
-native/*.p8
+!/native
+.expo
+android
+ios
+dist
+web-build
+*.p8
+GoogleService-Info.plist
