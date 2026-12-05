@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useNavigation } from 'expo-router';
 import Icon from './Icon';
@@ -141,6 +141,14 @@ function ClipStage({
     p.timeUpdateEventInterval = 0.25;
   });
   const [playing, setPlaying] = useState(false);
+  /**
+   * Whether the clip has shown a frame yet. A phone's own recording keeps the index that
+   * says where the pictures are at the *end* of the file, so the player reads the whole
+   * clip before it can paint the first one, and on a phone network that is a few seconds
+   * of the card's black with nothing on it. The ring says the file is coming; the first
+   * frame, or a clock that has started, retires it.
+   */
+  const [framed, setFramed] = useState(false);
   const [muted, setMuted] = useState(feedQuiet);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(duration || 0);
@@ -264,7 +272,10 @@ function ClipStage({
       setCurrent(0);
       setFailed(false);
     });
-    const playingChange = player.addListener('playingChange', e => setPlaying(e.isPlaying));
+    const playingChange = player.addListener('playingChange', e => {
+      setPlaying(e.isPlaying);
+      if (e.isPlaying) setFramed(true);
+    });
     const time = player.addListener('timeUpdate', e => setCurrent(e.currentTime));
     return () => {
       status.remove();
@@ -366,7 +377,7 @@ function ClipStage({
           nativeControls={false}
           contentFit="contain"
           fullscreenOptions={{ enable: false }}
-          onFirstFrameRender={() => onBuffering?.(false)}
+          onFirstFrameRender={() => { setFramed(true); onBuffering?.(false); }}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
@@ -396,7 +407,13 @@ function ClipStage({
         </View>
       )}
 
-      {!playing && !failed && (
+      {!failed && !framed && (
+        <View pointerEvents="none" style={styles.wait}>
+          <ActivityIndicator size="small" color="rgba(255,255,255,.82)" />
+        </View>
+      )}
+
+      {playing || failed || !framed ? null : (
         <View pointerEvents="none" style={styles.play}>
           <Icon name="reelPlay" size={28} color="#FFFFFF" />
         </View>
@@ -453,6 +470,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(15,20,25,.72)',
+  },
+
+  // The clip is still reading its own file: the same black, with a ring that says so.
+  wait: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // `.av-flash`

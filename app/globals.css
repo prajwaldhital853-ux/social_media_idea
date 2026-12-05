@@ -4019,6 +4019,28 @@ body::-webkit-scrollbar {
   cursor: pointer;
 }
 
+/* A phone's own recording keeps the index that says where its pictures are at the END of
+   the file, so the player reads most of the clip before it can paint the first frame. On
+   a phone network that is a few seconds of plain black, which reads as a broken post. The
+   ring says the file is coming, and the first frame retires it. */
+.av-wait {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.9);
+  animation: btn-spin 0.85s linear infinite;
+  z-index: 4;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-wait { animation-duration: 2.4s; }
+}
+
 .av-flash {
   position: absolute;
   inset: 0;

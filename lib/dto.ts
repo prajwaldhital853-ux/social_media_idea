@@ -32,12 +32,40 @@ const reactionKind = (kind: string): ReactionKind => (KINDS.includes(kind as Rea
  * Files live behind `/media/`, which next.config.js proxies to the API. Rebuilding
  * the URL on the current origin keeps every asset first-party no matter which host
  * the API happened to be listening on when it was uploaded.
+ *
+ * The API also names the bucket its files actually sit in. A `/media/` request is
+ * answered with a redirect to that bucket, which costs a whole trip to the server
+ * before a single byte of the picture moves, and a page of cards pays it once per
+ * file. When the server has said where the files are, the client asks the bucket
+ * itself and the redirect is gone; when it has not, nothing changes.
  */
 const ORIGIN = typeof window === 'undefined' ? '' : window.location.origin;
+let MEDIA_BASE = '';
+
+export function setMediaBase(value: unknown): void {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return;
+  const next = value.replace(/\/+$/, '');
+  if (next === MEDIA_BASE) return;
+  MEDIA_BASE = next;
+  // The first media request on a cold page pays for a DNS lookup and a TLS handshake
+  // of its own. Asking for them the moment the address is known gets them out of the
+  // way while the feed is still arriving.
+  if (ORIGIN) {
+    const warm = document.createElement('link');
+    warm.rel = 'preconnect';
+    warm.href = MEDIA_BASE;
+    warm.crossOrigin = 'anonymous';
+    document.head.appendChild(warm);
+  }
+}
+
 export function mediaUrl(value: string | undefined | null): string {
-  if (!value || !ORIGIN) return value || '';
+  if (!value) return value || '';
   const cut = value.indexOf('/media/');
-  return cut < 0 ? value : ORIGIN + value.slice(cut);
+  if (cut < 0) return value;
+  if (!MEDIA_BASE) return ORIGIN ? ORIGIN + value.slice(cut) : value;
+  const tail = value.slice(cut + '/media/'.length).replace(/^\/+/, '');
+  return `${MEDIA_BASE}/${tail}`;
 }
 
 const NOTE_KIND: Record<string, NotificationKind> = {
@@ -484,6 +512,7 @@ function clipMb(limits: any): number {
 }
 
 export function mapSettings(config: any): Settings {
+  setMediaBase(config.mediaBase);
   return {
     threshold: Number(config.threshold ?? 3),
     coinPrice: Number(config.coinPrice ?? 10),

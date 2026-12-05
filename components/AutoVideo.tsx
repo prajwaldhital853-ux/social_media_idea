@@ -83,6 +83,8 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<{ dir: 'left' | 'right'; id: number } | null>(null);
   const [needGesture, setNeedGesture] = useState(false);
+  /** Whether the clip has painted a frame yet, which is what the waiting ring stands on. */
+  const [framed, setFramed] = useState(false);
   const [shape, setShape] = useState<{ fit: 'wide' | 'tall'; ratio: number } | null>(null);
   const mutedRef = useRef(shared ? feedQuiet : false);
   const userPaused = useRef(false);
@@ -266,14 +268,18 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
   useEffect(() => {
     const el = video.current;
     if (!el) return;
+    setFramed(el.readyState >= 2);
     const onTime = () => setCurrent(el.currentTime);
     const onMeta = () => { setTotal(el.duration || dur || 0); measure(); };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     const onEnd = () => setPlaying(false);
-    const onReady = () => { if (wantPlay.current && el.paused) attemptPlay(); };
+    const onReady = () => { setFramed(true); if (wantPlay.current && el.paused) attemptPlay(); };
     const onWaiting = () => onBuffering?.(true);
     const onResumed = () => onBuffering?.(false);
+    // A clip the server no longer has never paints, and a ring that spins over a dead
+    // frame for ever claims work that is not happening.
+    const onDied = () => setFramed(true);
     el.addEventListener('timeupdate', onTime);
     el.addEventListener('loadedmetadata', onMeta);
     el.addEventListener('loadeddata', onReady);
@@ -283,6 +289,7 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
     el.addEventListener('waiting', onWaiting);
     el.addEventListener('playing', onResumed);
     el.addEventListener('canplay', onResumed);
+    el.addEventListener('error', onDied);
     return () => {
       el.removeEventListener('timeupdate', onTime);
       el.removeEventListener('loadedmetadata', onMeta);
@@ -293,6 +300,7 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
       el.removeEventListener('waiting', onWaiting);
       el.removeEventListener('playing', onResumed);
       el.removeEventListener('canplay', onResumed);
+      el.removeEventListener('error', onDied);
     };
   }, [src, dur, attemptPlay, onBuffering, measure]);
 
@@ -433,7 +441,8 @@ export default function AutoVideo({ src, dur, ratio, active = true, observe = fa
           <b>10s</b>
         </span>
       )}
-      {!playing && (
+      {!framed && <span className="av-wait" aria-hidden="true" />}
+      {!playing && framed && (
         <button type="button" className="video-play" aria-label="Play video" onClick={e => { e.stopPropagation(); if (onOpen) onOpen(); else togglePlay(); }}>
           {PLAY_SVG}
         </button>

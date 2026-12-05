@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ApiError, api, adoptSession, forgetSession, loadIdentity } from './api';
+import { ApiError, api, adoptSession, forgetSession, loadIdentity, setMediaBase } from './api';
 import { I18N, TranslationKey } from './i18n';
 import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
@@ -225,8 +225,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (saved === 'dark' || saved === 'light') setModeState(saved);
       } catch { /* nothing kept yet */ }
       try {
-        const row = await api.get<{ features?: Record<string, unknown> }>('/api/meta/');
+        const row = await api.get<{ features?: Record<string, unknown>; mediaBase?: string }>('/api/meta/');
         const table = row?.features;
+        setMediaBase(row?.mediaBase);
         if (table && typeof table === 'object') {
           const next: Record<string, boolean> = {};
           for (const [key, value] of Object.entries(table)) next[key] = value !== false;

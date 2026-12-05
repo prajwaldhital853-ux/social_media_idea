@@ -293,9 +293,24 @@ export const api = {
  * A bare storage key is the file's own name and is hung under `/media/`, the door
  * the site serves it from, because a player handed `uploads/x.mp4` reads the API's
  * root as the origin and asks for a file that is not there.
+ *
+ * `/media/` answers a file the bucket holds with a redirect to the bucket, and that
+ * redirect is a whole trip to the server before a single byte of the picture moves:
+ * a feed of cards pays it once per card, and a clip pays it before it can even read
+ * its own length. So when the server names the bucket, the phone asks the bucket and
+ * the trip is gone. Until it does, every file keeps walking through `/media/`.
  */
+const MEDIA_CUT = '/media/';
+let mediaBase = '';
+
+export function setMediaBase(value: unknown): void {
+  if (typeof value === 'string' && /^https?:\/\//i.test(value)) mediaBase = value.replace(/\/+$/, '');
+}
+
 export function mediaUrl(url?: string | null): string | null {
   if (!url) return null;
+  const cut = url.indexOf(MEDIA_CUT);
+  if (mediaBase && cut >= 0) return `${mediaBase}/${url.slice(cut + MEDIA_CUT.length).replace(/^\/+/, '')}`;
   if (/^(https?:|data:|file:|blob:)/i.test(url)) return url;
   const path = url.replace(/^\/+/, '');
   return `${API_BASE}/media/${path.startsWith('media/') ? path.slice(6) : path}`;

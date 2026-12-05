@@ -168,11 +168,35 @@ def report_threshold():
         return int(getattr(settings, 'EXPOSING_REPORT_THRESHOLD', 3))
 
 
+def media_base():
+    """The bucket's own domain, for a client that is allowed to ask it directly.
+
+    Every picture and clip is served from `/media/`, which answers a bucket-backed
+    file with a redirect to the bucket's domain. That redirect is a whole request to
+    this server, through the edge, before the bytes are even asked for, and it is paid
+    again for every file on a feed page. A client that reads this door goes to the
+    bucket first and skips it; one that does not keeps using `/media/`, which still
+    answers exactly as it did.
+
+    Nothing is published unless the box actually keeps its bytes in the bucket, so a
+    deployment that stores uploads on its own volume tells the client nothing and the
+    old door stands.
+    """
+    try:
+        from . import r2_store
+        if not r2_store.live():
+            return ''
+    except Exception:  # noqa: BLE001 - a box with no bucket reads as a box with no bucket
+        return ''
+    return getattr(settings, 'R2_PUBLIC_DOMAIN', '') or ''
+
+
 def client_config():
     terms = coin_terms()
     return {
         'features': features(),
         'packages': shelf(),
+        'mediaBase': media_base(),
         'categories': market_categories(),
         'countries': COUNTRIES,
         'minAge': MIN_AGE,
