@@ -134,9 +134,9 @@ function rememberGroup(group: ChatGroup | null | undefined): void {
   const was = snapshot.groups[key];
   const next: ChatGroup = {
     ...group,
-    faces: group.faces.length ? group.faces : (was?.faces || []),
-    members: group.members.length ? group.members : (was?.members || []),
-    count: group.count || was?.count || (group.members.length || was?.count || 0),
+    faces: group.faces?.length ? group.faces : (was?.faces || []),
+    members: group.members?.length ? group.members : (was?.members || []),
+    count: group.count || was?.count || (group.members?.length || was?.count || 0),
     adminCard: group.adminCard || was?.adminCard || null,
   };
   emit({ groups: { ...snapshot.groups, [key]: next } });
@@ -969,7 +969,7 @@ async function groupWrite(
     rememberGroup(page.group);
     rememberAll(page.members);
     const group = snapshot.groups[roomKey(roomId)];
-    if (group) rememberGroup({ ...group, members: page.members.length ? page.members : group.members });
+    if (group) rememberGroup({ ...group, members: page.members?.length ? page.members : group.members });
     return true;
   } catch (err) {
     showToast(errText(err, 'The group could not be changed.'));
@@ -1243,8 +1243,12 @@ function openEventStream(
         else if (line.startsWith('data:')) data += line.slice(5).trim();
       }
       if (!data) continue;
-      let row: Record<string, unknown> = {};
+      let row: Record<string, unknown>;
       try { row = JSON.parse(data) as Record<string, unknown>; } catch { continue; }
+      // A body of `null` or a bare word parses without complaint and then throws wherever
+      // the wire reaches for a field, and this runs inside an XHR event that no boundary of
+      // this app stands over.
+      if (!row || typeof row !== 'object') continue;
       onEvent(name, row);
     }
     cutting = false;

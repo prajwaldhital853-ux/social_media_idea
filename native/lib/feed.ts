@@ -19,6 +19,17 @@ export const REACTIONS: { kind: ReactionKind; emoji: string }[] = [
 
 const KINDS: ReactionKind[] = REACTIONS.map(r => r.kind);
 
+/**
+ * A list field read as a list.
+ *
+ * `row.media || []` covers a key the server left out but not a key it filled with an
+ * object or a string, and a `.map` on that throws while the card is being painted. Every
+ * mapping below asks this instead, so a differently shaped answer costs the one cell
+ * rather than the feed.
+ */
+export const list = (raw: unknown): Record<string, unknown>[] =>
+  (Array.isArray(raw) ? raw : []) as Record<string, unknown>[];
+
 export const reactionEmoji = (kind: ReactionKind): string =>
   REACTIONS.find(r => r.kind === kind)?.emoji || '👍';
 
@@ -193,7 +204,7 @@ const mediaMap = (row: unknown): Record<number, Partial<Record<ReactionKind, num
 
 /** Sums a kind tally the way the card's own count does: every feeling, all at once. */
 export const totalOf = (kinds: Partial<Record<ReactionKind, number>>): number =>
-  Object.values(kinds).reduce<number>((n, v) => n + (v || 0), 0);
+  Object.values(kinds || {}).reduce<number>((n, v) => n + (v || 0), 0);
 
 /** The top three feelings on a row, count first then Like's own order. */
 export const mixOf = (
@@ -202,6 +213,7 @@ export const mixOf = (
 ): ReactionKind[] => {
   const merged: Record<string, number> = {};
   for (const table of [kinds, ...extra]) {
+    if (!table) continue;
     for (const [kind, n] of Object.entries(table)) {
       merged[kind] = (merged[kind] || 0) + (n || 0);
     }
@@ -214,7 +226,7 @@ export const mixOf = (
 };
 
 export function mapPost(row: Record<string, unknown>): Post {
-  const media: MediaCell[] = ((row.media || []) as Record<string, unknown>[]).map((m, i) => ({
+  const media: MediaCell[] = list(row.media).map((m, i) => ({
     id: int(m.id),
     kind: m.kind === 'video' ? 'video' : 'image',
     src: mediaUrl(str(m.url || m.file)) || '',
@@ -259,7 +271,7 @@ export function mapPost(row: Record<string, unknown>): Post {
     views: int(row.views),
     reactionKinds: kindMap(row.reaction_kinds),
     mediaKinds: mediaMap(row.media_reaction_kinds),
-    people: ((row.reaction_people || []) as Record<string, unknown>[]).map(p => ({
+    people: list(row.reaction_people).map(p => ({
       id: int(p.id),
       name: str(p.name),
       kind: reactionKind(p.kind),
@@ -267,7 +279,7 @@ export function mapPost(row: Record<string, unknown>): Post {
     })),
     myReaction: row.my_reaction ? reactionKind(row.my_reaction) : undefined,
     myMediaReactions: myMedia,
-    notices: ((row.notices || []) as Record<string, unknown>[]).map(n => ({
+    notices: list(row.notices).map(n => ({
       text: str(n.text),
       reason: str(n.reason) || undefined,
       by: str(n.by) || undefined,
@@ -361,7 +373,7 @@ export function mapComment(row: Record<string, unknown>, myId?: number): Comment
     mine: !!myId && int(row.author) === myId,
     authorId: int(row.author),
     isAuthor: row.is_post_author === true,
-    notices: ((row.notices || []) as Record<string, unknown>[]).map(n => ({
+    notices: list(row.notices).map(n => ({
       text: str(n.text),
       reason: str(n.reason) || undefined,
       by: str(n.by) || undefined,

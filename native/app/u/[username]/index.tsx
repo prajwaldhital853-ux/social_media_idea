@@ -358,8 +358,9 @@ export default function ProfileScreen() {
         rows: prev.rows.flatMap(p => (p.id !== row.id ? [p] : keep ? [row] : [])),
       });
       setPosts(prev => ({ ...prev, rows: prev.rows.map(p => (p.id === row.id ? row : p)) }));
-      setReels(stays(row.media.some(m => m.kind === 'video')));
-      setPhotos(stays(row.media.some(m => m.kind === 'image')));
+      const cells = Array.isArray(row.media) ? row.media : [];
+      setReels(stays(cells.some(m => m.kind === 'video')));
+      setPhotos(stays(cells.some(m => m.kind === 'image')));
       showToast(edited.line);
       return;
     }

@@ -18,7 +18,7 @@ interface Props {
  */
 export default function ChatGroupAvatar({ group, size = 52 }: Props) {
   const { theme } = useApp();
-  const faces = ((group?.faces || []) as ChatPerson[]).filter(Boolean).slice(0, 2);
+  const faces = ((Array.isArray(group?.faces) ? group.faces : []) as ChatPerson[]).filter(Boolean).slice(0, 2);
   const half = Math.round(size * 0.62);
   const src = group?.avatar ? mediaUrl(group.avatar) : null;
   return (

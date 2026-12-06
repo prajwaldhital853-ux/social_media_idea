@@ -206,7 +206,10 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
         try {
           data = JSON.parse(String(ev.data));
         } catch { return; }
-        if (data.kind === 'message') ingest(meId, person.id, data.message);
+        // A frame whose body is `null` parses without complaint, and reading `kind` off it
+        // throws inside a socket event React has no part in.
+        if (!data || typeof data !== 'object') return;
+        if (data.kind === 'message' && data.message) ingest(meId, person.id, data.message);
         else if (data.kind === 'typing') heardTyping(data);
         else if (data.kind === 'read') applyReceipt(person.id, 'read');
         else if (data.kind === 'delivered') applyReceipt(person.id, 'delivered');
@@ -241,7 +244,7 @@ export default function ChatThreadView({ handle = '', roomId = '', seed = '', pr
         // The room is open, so a word that lands is a word that was read on arrival.
         void markGroupRead(meId, roomId, true);
       },
-      reaction: frame => applyReaction(roomKey(roomId), String(frame?.message ?? ''), (frame.kinds || {}) as Record<string, unknown>),
+      reaction: frame => applyReaction(roomKey(roomId), String(frame?.message ?? ''), (frame?.kinds || {}) as Record<string, unknown>),
       typing: heardTyping,
       // A room has no receipt: one stamp cannot speak for the crowd, so the door sends
       // none and the pair's `applyReceipt` is simply never reached here.

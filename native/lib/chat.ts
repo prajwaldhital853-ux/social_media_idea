@@ -474,7 +474,7 @@ export const chat: ChatDoors = {
   async inbox(meId, cursor) {
     const query: Query = cursor ? { cursor } : {};
     const page = await api.get<Page<InboxRow>>('/api/messages/inbox/', query);
-    const rows = page.results.reduce<InboxCard[]>((out, row) => {
+    const rows = (Array.isArray(page.results) ? page.results : []).reduce<InboxCard[]>((out, row) => {
       const count = Number(row.unread) || 0;
       // A room's row carries a `group` instead of a `user`, and its words belong to the
       // room rather than to a pair, so the message is mapped with the room id and no `to`.
@@ -502,7 +502,7 @@ export const chat: ChatDoors = {
   async thread(username, meId, otherId, cursor) {
     const page = await api.get<ThreadPage>(`/api/messages/${username}/`, cursor ? { cursor } : undefined);
     return {
-      rows: page.results.map((row) => mapMessage(row, meId, otherId)),
+      rows: (Array.isArray(page.results) ? page.results : []).map((row) => mapMessage(row, meId, otherId)),
       next: page.next_cursor,
       hasMore: page.has_more,
     };
@@ -545,7 +545,7 @@ export const chat: ChatDoors = {
       ? { q: needle, ...(limit ? { limit } : {}) }
       : { ...(limit ? { limit } : {}) };
     const page = await api.get<Page<unknown>>(needle ? '/api/users/' : '/api/users/suggested/', query);
-    return page.results.map((row) => mapPerson(row)).filter((p): p is ChatPerson => !!p);
+    return (Array.isArray(page.results) ? page.results : []).map((row) => mapPerson(row)).filter((p): p is ChatPerson => !!p);
   },
   async person(username) {
     const row = await api.get<Record<string, unknown>>(`/api/profiles/${username}/`);

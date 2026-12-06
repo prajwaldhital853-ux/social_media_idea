@@ -9,17 +9,31 @@ import type { VideoPlayer } from 'expo-video';
  */
 const voices = new Set<VideoPlayer>();
 
+/**
+ * A clip the phone has already taken back answers nothing.
+ *
+ * Every call below reaches a native decoder, and expo-video releases a player the moment
+ * its view goes away — which can happen before this registry is told. Asking a dead player
+ * to pause throws out of a cleanup or an unmount, and a throw nobody is standing over is
+ * what used to end the app.
+ */
+function quiet(player: VideoPlayer): void {
+  try {
+    player.pause();
+  } catch { /* the decoder is already gone */ }
+}
+
 export function claimVoice(player: VideoPlayer): void {
   voices.add(player);
 }
 
 export function releaseVoice(player: VideoPlayer): void {
   voices.delete(player);
-  player.pause();
+  quiet(player);
 }
 
 export function hushExcept(player: VideoPlayer): void {
-  voices.forEach(other => { if (other !== player && !other.muted) other.pause(); });
+  voices.forEach(other => { if (other !== player && !other.muted) quiet(other); });
 }
 
 /**
@@ -31,5 +45,5 @@ export function hushExcept(player: VideoPlayer): void {
  * it keeps allocated is the lag that ends in a crash.
  */
 export function quietAll(): void {
-  voices.forEach(other => { other.pause(); });
+  voices.forEach(other => { quiet(other); });
 }

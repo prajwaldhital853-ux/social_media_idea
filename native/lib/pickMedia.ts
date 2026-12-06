@@ -1,4 +1,4 @@
-import * as ImageManipulator from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageResult } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { ApiError, api } from './api';
 
@@ -142,6 +142,30 @@ export async function chooseStill(maxMb = MAX_STILL_MB): Promise<Still | null> {
 /** The framing step a screen with a crop sheet runs the picked picture through. */
 export type FrameStep = (still: Still) => Promise<Still | null>;
 
+/**
+ * The picture pulled down to `edge` and written back out as a JPEG.
+ *
+ * The ceiling goes on the *load* and not only on the shrink. The old call decoded the
+ * whole camera file into a bitmap and cut that down, so a 108-megapixel photo asked the
+ * app for a few hundred megabytes of native heap in the one moment the feed is already
+ * holding a clip decoder — and a phone does not throw a JavaScript error for that, it
+ * ends the process. Decoding capped means the full picture is never in memory, and the
+ * `resize` afterwards still lands the exact edge the payload reports.
+ */
+async function shrink(uri: string, width: number, height: number, edge: number): Promise<ImageResult> {
+  const target = fit(width || edge, height || edge, edge);
+  const context = ImageManipulator.manipulate(uri, { maxWidth: edge, maxHeight: edge });
+  if (target) context.resize(target);
+  const made = await context.renderAsync();
+  try {
+    return await made.saveAsync({ compress: 0.86, format: SaveFormat.JPEG });
+  } finally {
+    // The decoded bitmap is the memory the phone cannot afford to keep, and letting the
+    // garbage collector decide when to hand it back is how a second pick used to fail.
+    made.release();
+  }
+}
+
 /** What `profileImage(file, max)` leaves on the site: the edge, then the upload. */
 export async function uploadStill(
   still: Still,
@@ -149,12 +173,7 @@ export async function uploadStill(
   name: string,
   onProgress?: (pct: number) => void,
 ): Promise<{ uri: string; url: string }> {
-  const resize = fit(still.width || edge, still.height || edge, edge);
-  const sized = await ImageManipulator.manipulateAsync(
-    still.uri,
-    resize ? [{ resize }] : [],
-    { compress: 0.86, format: ImageManipulator.SaveFormat.JPEG },
-  );
+  const sized = await shrink(still.uri, still.width, still.height, edge);
   const up = await api.upload(
     { uri: sized.uri, name: `${name}.jpg`, type: 'image/jpeg' },
     (pct) => onProgress?.(Math.min(99, pct)),
@@ -224,12 +243,7 @@ export async function pickAttachments(
     if (images >= ask.photoCount) throw new Error(`You can attach up to ${ask.photoCount} photos.`);
     const name = asset.fileName || 'photo.jpg';
     if (asset.fileSize && asset.fileSize > ask.photoMb * 1048576) throw new Error(tooBig('Photo', ask.photoMb, asset.fileSize));
-    const resize = fit(asset.width || POST_EDGE, asset.height || POST_EDGE, POST_EDGE);
-    const sized = await ImageManipulator.manipulateAsync(
-      asset.uri,
-      resize ? [{ resize }] : [],
-      { compress: 0.86, format: ImageManipulator.SaveFormat.JPEG },
-    );
+    const sized = await shrink(asset.uri, asset.width, asset.height, POST_EDGE);
     const up = await api.upload(
       { uri: sized.uri, name, type: 'image/jpeg' },
       (pct) => onProgress?.(name, Math.min(99, pct)),
@@ -238,8 +252,8 @@ export async function pickAttachments(
       uri: sized.uri,
       url: up.url,
       kind: 'image',
-      width: resize?.width || Math.round(asset.width || 0),
-      height: resize?.height || Math.round(asset.height || 0),
+      width: sized.width || Math.round(asset.width || 0),
+      height: sized.height || Math.round(asset.height || 0),
       duration: 0,
     });
     images += 1;

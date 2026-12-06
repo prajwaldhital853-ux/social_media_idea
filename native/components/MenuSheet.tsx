@@ -83,7 +83,7 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
   };
 
   const links: { key: string; label: string; icon: Glyph; path: string; native?: boolean }[] = [
-    ...(me ? [{ key: 'profile', label: t('profile'), icon: 'person' as Glyph, path: `/u/${me.username}`, native: true }] : []),
+    ...(me?.username ? [{ key: 'profile', label: t('profile'), icon: 'person' as Glyph, path: `/u/${me.username}`, native: true }] : []),
     { key: 'messages', label: t('messages'), icon: 'chat' as Glyph, path: '/messages' },
     { key: 'saved', label: t('saved'), icon: 'bookmark' as Glyph, path: '/saved', native: true },
     { key: 'wallet', label: t('wallet'), icon: 'wallet' as Glyph, path: '/wallet', native: true },
@@ -150,7 +150,7 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
           {me && (
             <Pressable
               accessibilityRole="link"
-              onPress={() => { onClose(); router.push(`/u/${me.username}`); }}
+              onPress={() => { onClose(); if (me.username) router.push(`/u/${me.username}`); }}
               style={({ pressed }) => [s.profile, { backgroundColor: theme.surface }, pressed ? s.dim : null]}
             >
               <Avatar

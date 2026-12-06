@@ -69,7 +69,7 @@ export const SHIPPED_PACKAGES: PromoPackage[] = [
 /** `mapSettings(meta).packages`, at the same door and with the same fallback. */
 export function packagesOf(config: unknown): PromoPackage[] {
   const row = (config || {}) as Record<string, any>;
-  const packs = (row.packages || []) as Array<Record<string, any>>;
+  const packs = (Array.isArray(row.packages) ? row.packages : []) as Array<Record<string, any>>;
   if (!packs.length) return SHIPPED_PACKAGES;
   return packs.map(p => ({
     id: String(p.id ?? ''),

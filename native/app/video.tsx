@@ -658,10 +658,10 @@ export default function ReelsScreen() {
     share.open({
       url: `${API_BASE}/video/${slide.post.id}-${slide.mediaIndex}`,
       title: `${slide.post.name || slide.post.username} on Exposing`,
-      text: slide.post.text.slice(0, 140),
+      text: (slide.post.text || '').slice(0, 140),
       preview: {
         title: slide.post.name || slide.post.username,
-        subtitle: slide.post.text.slice(0, 120),
+        subtitle: (slide.post.text || '').slice(0, 120),
         video: slide.media.src,
       },
       onShared: people => void recordShare(slide.post, people),

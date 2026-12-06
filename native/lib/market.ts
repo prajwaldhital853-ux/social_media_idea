@@ -1,5 +1,5 @@
 import { ApiError, api, mediaUrl } from './api';
-import type { NoticeRow } from './feed';
+import { type NoticeRow, list } from './feed';
 
 /**
  * The offers the app has read, shaped the way the site shapes them, and the two
@@ -44,7 +44,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : v === null || v
 const int = (v: unknown): number => (typeof v === 'number' ? v : Number(v) || 0);
 
 export function mapListing(row: Record<string, unknown>): Listing {
-  const shots = ((row.images || []) as Record<string, unknown>[])
+  const shots = list(row.images)
     .map((i, at) => ({
       id: int(i.id),
       src: mediaUrl(str(i.url)) || '',
@@ -70,7 +70,7 @@ export function mapListing(row: Record<string, unknown>): Listing {
     media,
     ts: Date.parse(str(row.created_at)) || Date.now(),
     status: raw === 'sold' || raw === 'hidden' || raw === 'removed' ? (raw as Listing['status']) : 'active',
-    notices: ((row.notices || []) as Record<string, unknown>[]).map(n => ({
+    notices: list(row.notices).map(n => ({
       text: str(n.text),
       reason: str(n.reason) || undefined,
       by: str(n.by) || undefined,

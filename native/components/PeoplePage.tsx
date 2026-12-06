@@ -128,7 +128,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
   const loadAsks = useCallback(() => {
     if (!username) return;
     api.get<{ results?: Record<string, unknown>[] }>('/api/follows/requests/')
-      .then(row => setAsks(((row?.results || []) as { request_id: unknown }[]).map(r => ({
+      .then(row => setAsks(((Array.isArray(row?.results) ? row.results : []) as { request_id: unknown }[]).map(r => ({
         ...mapPerson(r),
         request_id: Number(r.request_id),
       }))))

@@ -1,6 +1,6 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Dimensions, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import * as ImageManipulator from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import Svg, { Circle, Defs, Mask, Rect } from 'react-native-svg';
@@ -185,13 +185,33 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
     const sh = Math.max(1, Math.min(Math.round(size.h / g.scale), nat.h - sy));
     const shrink = Math.min(1, ask.max / Math.max(sw, sh));
     const out = { width: Math.max(1, Math.round(sw * shrink)), height: Math.max(1, Math.round(sh * shrink)) };
+    // The picture is decoded capped before anything is cut out of it. Cutting a camera
+    // file used to build the whole hundred-megapixel bitmap in the app's own heap first,
+    // and a phone does not hand that back as a JavaScript error for a boundary to catch:
+    // it ends the process. The crop rectangle is then moved into the space the decoder
+    // actually delivered, so the piece which comes out is the piece the reader framed.
+    const ceiling = Math.max(1200, ask.max * 2);
     try {
-      const made = await ImageManipulator.manipulateAsync(
-        ask.uri,
-        [{ crop: { originX: sx, originY: sy, width: sw, height: sh } }, { resize: out }],
-        { compress: 0.94, format: ImageManipulator.SaveFormat.JPEG },
-      );
-      settle({ uri: made.uri, width: made.width, height: made.height });
+      const base = await ImageManipulator
+        .manipulate(ask.uri, { maxWidth: ceiling, maxHeight: ceiling })
+        .renderAsync();
+      const k = base.width > 0 && nat.w > 0 ? base.width / nat.w : 1;
+      const ox = Math.round(sx * k);
+      const oy = Math.round(sy * k);
+      const made = await ImageManipulator
+        .manipulate(base)
+        .crop({
+          originX: ox,
+          originY: oy,
+          width: Math.max(1, Math.min(Math.round(sw * k), Math.round((base.width || nat.w) - ox))),
+          height: Math.max(1, Math.min(Math.round(sh * k), Math.round((base.height || nat.h) - oy))),
+        })
+        .resize(out)
+        .renderAsync();
+      base.release();
+      const saved = await made.saveAsync({ compress: 0.94, format: SaveFormat.JPEG });
+      made.release();
+      settle({ uri: saved.uri, width: saved.width, height: saved.height });
     } catch {
       setFailed('This photo could not be cropped. Try another one.');
       setBusy(false);

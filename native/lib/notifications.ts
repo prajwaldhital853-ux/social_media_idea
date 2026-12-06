@@ -260,18 +260,24 @@ export async function markRead(id: number): Promise<void> {
 /**
  * The route a bell opens, in the shape `usePathname` reports it. An empty string means
  * no route in this app does: the notice is either the browser's page or its own row.
+ *
+ * Every branch below names a segment of a real route, so a row that arrived without the
+ * id or the handle it is about answers with nothing. `app/_layout.tsx` pushes this string
+ * from the phone's own notification listener, which is not inside any boundary: an ask for
+ * `/post/` with no post on the end is a route expo-router refuses to find, and a throw
+ * nobody can catch is how a tapped card used to close the app.
  */
 export function landingPath(to?: Landing): string {
   if (!to) return '';
   if ('web' in to) return '';
-  if (to.app === 'thread') return `/messages/${to.handle}`;
-  if (to.app === 'room') return `/messages/g/${to.id}`;
+  if (to.app === 'thread') return to.handle ? `/messages/${to.handle}` : '';
+  if (to.app === 'room') return to.id ? `/messages/g/${to.id}` : '';
   if (to.app === 'inbox') return '/messages';
-  if (to.app === 'post') return `/post/${to.id}`;
-  if (to.app === 'listing') return `/marketplace/${to.id}`;
-  if (to.app === 'profile') return `/u/${to.handle}`;
+  if (to.app === 'post') return to.id ? `/post/${to.id}` : '';
+  if (to.app === 'listing') return to.id ? `/marketplace/${to.id}` : '';
+  if (to.app === 'profile') return to.handle ? `/u/${to.handle}` : '';
   if (to.app === 'wallet') return '/wallet';
-  if (to.app === 'walletProof') return `/wallet/proof/${to.id}`;
+  if (to.app === 'walletProof') return to.id ? `/wallet/proof/${to.id}` : '';
   if (to.app === 'walletPromotions') return '/wallet/promotions';
   return '';
 }
