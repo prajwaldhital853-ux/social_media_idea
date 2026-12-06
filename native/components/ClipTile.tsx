@@ -159,6 +159,9 @@ function ClipStage({
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(duration || 0);
   const [failed, setFailed] = useState(false);
+  // Whether this clip has already been re-opened on its own after an error. One silent
+  // second ask, then the card says what it knows.
+  const askedAgain = useRef(false);
   const [flash, setFlash] = useState<'play' | 'pause' | null>(null);
   const [badge, setBadge] = useState<Zone | null>(null);
   const frame = useRef({ w: 0 });
@@ -290,10 +293,20 @@ function ClipStage({
 
   useEffect(() => {
     const status = player.addListener('statusChange', e => {
+      if (e.status === 'error' && !askedAgain.current) {
+        // Ask the same address once before the card says the clip is gone. A player that
+        // errored holds a source it will not read again, so the clip is opened afresh rather
+        // than merely asked to play.
+        askedAgain.current = true;
+        player.replace(src);
+        onBuffering?.(true);
+        return;
+      }
       setFailed(e.status === 'error');
       onBuffering?.(e.status === 'loading');
     });
     const load = player.addListener('sourceLoad', e => {
+      askedAgain.current = false;
       setTotal(e.duration || duration || 0);
       setCurrent(0);
       setFailed(false);
@@ -309,7 +322,7 @@ function ClipStage({
       playingChange.remove();
       time.remove();
     };
-  }, [player, duration, onBuffering]);
+  }, [player, duration, onBuffering, src]);
 
   useEffect(() => () => {
     if (tapTimer.current) clearTimeout(tapTimer.current);
@@ -335,12 +348,20 @@ function ClipStage({
       showFlash('pause');
     } else {
       userPaused.current = false;
+      if (failed) {
+        // A card that gave up on the clip is re-asked, not replayed.
+        askedAgain.current = false;
+        setFailed(false);
+        player.replace(src);
+        showFlash('play');
+        return;
+      }
       setFailed(false);
       hushExcept(player);
       player.play();
       showFlash('play');
     }
-  }, [player, showFlash]);
+  }, [failed, player, showFlash, src]);
 
   const doSeek = useCallback((zone: Zone) => {
     const span = player.duration || total || 0;

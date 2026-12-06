@@ -298,7 +298,6 @@ export default function SignupScreen() {
               {busy ? t('botCheck') : t('signup')}
             </Text>
           </Pressable>
-          <Text style={s.botNote}>{t('botOpen')}</Text>
         </View>
       )}
 
@@ -338,7 +337,6 @@ const s = StyleSheet.create({
   submitOn: { backgroundColor: theme.ink },
   submitText: { fontSize: 15, fontWeight: '700', color: theme.muted },
   submitTextOn: { color: theme.paper },
-  botNote: { fontSize: 12, color: theme.muted, textAlign: 'center', marginTop: 10 },
   footer: { marginTop: 16, fontSize: 14, color: theme.muted, textAlign: 'center' },
   link: { fontSize: 14, color: theme.brand },
 });

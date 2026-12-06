@@ -287,7 +287,6 @@ export default function LoginScreen() {
               {busy ? t('botCheck') : t('signIn')}
             </Text>
           </Pressable>
-          <Text style={s.botNote}>{t('botOpen')}</Text>
           <Pressable style={s.forgot} onPress={() => router.push('/forgot')}>
             <Text style={s.forgotText}>{t('forgot')}</Text>
           </Pressable>
@@ -389,7 +388,6 @@ const s = StyleSheet.create({
   submitTextOn: { color: theme.paper },
   forgot: { alignItems: 'center', marginTop: 12, paddingVertical: 2 },
   forgotText: { fontSize: 14, color: theme.muted },
-  botNote: { fontSize: 12, color: theme.muted, textAlign: 'center', marginTop: 10 },
   lockTitle: { fontSize: 20, fontWeight: '800', color: theme.ink, marginBottom: 8, textAlign: 'center' },
   lockDetail: { fontSize: 14, color: theme.muted, textAlign: 'center', marginBottom: 10 },
   lockClock: { fontSize: 26, fontWeight: '800', color: theme.brand, textAlign: 'center' },

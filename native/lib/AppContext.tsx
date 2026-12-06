@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, adoptSession, forgetSession, loadIdentity, setMediaBase } from './api';
 import { I18N, TranslationKey } from './i18n';
@@ -212,7 +213,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<'en' | 'ne'>('en');
   const [mode, setModeState] = useState<Mode>('light');
   const [features, setFeatures] = useState<Record<string, boolean>>({});
+  const [metaKnown, setMetaKnown] = useState(false);
   const theme = mode === 'dark' ? dark : light;
+
+  /**
+   * The server's own card: where the pictures live and which doors are open.
+   *
+   * A phone learns both from one read, and a read that never happened — the first run after
+   * an install, a tunnel that was not up yet — leaves the app walking every clip through the
+   * API door instead of the bucket and every switch on the answer it did not get. So the
+   * question is asked once at the boot and again whenever the phone hands the app back, until
+   * it is answered.
+   */
+  const readMeta = useCallback(async () => {
+    try {
+      const row = await api.get<{ features?: Record<string, unknown>; mediaBase?: string }>('/api/meta/');
+      const table = row?.features;
+      setMediaBase(row?.mediaBase);
+      if (table && typeof table === 'object') {
+        const next: Record<string, boolean> = {};
+        for (const [key, value] of Object.entries(table)) next[key] = value !== false;
+        setFeatures(next);
+      }
+      return true;
+    } catch {
+      // A meta read that failed leaves every door open, as on the site.
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (metaKnown) return undefined;
+    const sub = AppState.addEventListener('change', next => {
+      if (next !== 'active') return;
+      void readMeta().then(setMetaKnown);
+    });
+    return () => sub.remove();
+  }, [metaKnown, readMeta]);
 
   useEffect(() => {
     (async () => {
@@ -226,23 +263,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const saved = await AsyncStorage.getItem(MODE_KEY);
         if (saved === 'dark' || saved === 'light') setModeState(saved);
       } catch { /* nothing kept yet */ }
-      try {
-        const row = await api.get<{ features?: Record<string, unknown>; mediaBase?: string }>('/api/meta/');
-        const table = row?.features;
-        setMediaBase(row?.mediaBase);
-        if (table && typeof table === 'object') {
-          const next: Record<string, boolean> = {};
-          for (const [key, value] of Object.entries(table)) next[key] = value !== false;
-          setFeatures(next);
-        }
-      } catch { /* a meta read that failed leaves every door open, as on the site */ }
+      setMetaKnown(await readMeta());
       try {
         const row = await api.get<Me>('/api/auth/me/');
         if (row && typeof row.id === 'number') setMe(row);
       } catch { /* signed out, or the network is away */ }
       setBooted(true);
     })();
-  }, []);
+  }, [readMeta]);
 
   // The chime switch is the site's own preference, read back before the first bell.
   useEffect(() => { void readSoundPreference(); }, []);
@@ -285,13 +313,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * empty token. Anything else the trip can end as is a check the member did not answer,
    * and posting the password anyway would be the app dodging its own door — which is what
    * made the site's check look like it was missing here.
+   *
+   * `mode` goes with the ask because the check may have to show itself: a box drawn in the
+   * palette the member is already looking at reads as part of the app, and a black slab on
+   * a light page reads as something that got dropped in.
    */
   const botAnswer = useCallback(async (): Promise<{ token: string; error?: string }> => {
-    const trip = await askTurnstile();
+    const trip = await askTurnstile(mode);
     if (trip.kind === 'none') return { token: '' };
     if (trip.kind === 'token') return { token: trip.token };
     return { token: '', error: t(trip.kind === 'cancelled' ? 'needBotCheck' : 'botFailed') };
-  }, [t]);
+  }, [mode, t]);
 
   const readSession = useCallback(async (): Promise<AuthUser | null> => {
     const row = await api.get<Me>('/api/auth/me/');

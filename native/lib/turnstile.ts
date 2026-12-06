@@ -3,27 +3,66 @@ import * as WebBrowser from 'expo-web-browser';
 import { API_BASE, api } from './api';
 
 /**
- * The bot check, answered outside the app.
+ * The bot check, answered inside the app.
  *
  * Turnstile measures a browser tab, and a native view has no tab to measure: there is no
- * referrer, no plugin list, no real navigation. So the member leaves for one page on the
- * site, the widget runs where it already runs, and the answer comes back through the
- * app's own tab. `expo-web-browser` is already compiled into this build for the Google
- * round trip, so this costs no new native dependency and no fresh APK.
+ * referrer, no plugin list, no real navigation. So the site's own page is carried into the
+ * app instead — a view nobody can see, holding the one page the widget already runs on,
+ * with the answer sent back through the bridge. The member stays on the form they were on.
+ *
+ * That hidden page is a guess about what Cloudflare will accept, and a guess can be wrong:
+ * a managed check sometimes decides it wants a finger on a box. When it does, the view is
+ * brought forward inside the app and the member ticks it there. Only if the page itself
+ * never answers does the member leave for a browser tab, which is the older door and stays
+ * as the safety net rather than the usual route.
  *
  * The token is good for one verification and three hundred seconds, which is why it is
  * asked for at the moment of the press rather than held from when the screen opened. The
  * number that ties the answer to this attempt lives in this call and nowhere else: once
- * the press is over there is nothing left for a later link to be checked against.
+ * the press is over there is nothing left for a later message to be checked against.
  */
 const HANDOFF_PATH = 'auth/handoff';
 const HANDOFF_LINK = 'exposing://auth/handoff';
+
+/** How long the check runs unseen before the app stops waiting on it and shows the box. */
+export const QUIET_PATIENCE = 5000;
 
 export type TurnstileTrip =
   | { kind: 'token'; token: string }
   | { kind: 'none' }
   | { kind: 'cancelled' }
   | { kind: 'failed' };
+
+/**
+ * The hidden page, run by the host that is mounted beside the navigator.
+ *
+ * `asked` is the number this file minted for the press and `tone` is the app's palette, so
+ * a box that has to be shown arrives in the colours the member is already looking at. The
+ * site key is not passed down: the page reads it from /api/meta/ the same way the site's
+ * own forms do, and the view never holds the member's seat.
+ */
+export type QuietAsk = (asked: string, tone: string) => Promise<TurnstileTrip>;
+
+let quiet: QuietAsk | null = null;
+
+/** A hidden check that never answered is not asked twice in one run of the app. */
+let quietRefused = false;
+
+/**
+ * Hang the hidden check on the library, for as long as the host is mounted.
+ *
+ * The host owns the view because a view is a thing on screen: it has to be rendered
+ * somewhere, and the somewhere has to outlive the press that asked for it.
+ */
+export function mountBotCheck(ask: QuietAsk): () => void {
+  quiet = ask;
+  return () => { if (quiet === ask) quiet = null; };
+}
+
+/** Report that the hidden page could not be used, so the next press goes straight to the tab. */
+export function quietIsBroken(): void {
+  quietRefused = true;
+}
 
 function nonce(): string {
   let out = '';
@@ -52,7 +91,7 @@ function param(raw: string, key: string): string {
  * A server with no site key published has nothing to ask, and the door is posted at with
  * no answer rather than sending the member out for a box that does not exist.
  */
-export async function askTurnstile(): Promise<TurnstileTrip> {
+export async function askTurnstile(tone: string = 'dark'): Promise<TurnstileTrip> {
   let siteKey = '';
   try {
     const meta = await api.get<{ turnstileSiteKey?: string }>('/api/meta/');
@@ -62,11 +101,29 @@ export async function askTurnstile(): Promise<TurnstileTrip> {
   }
   if (!siteKey) return { kind: 'none' };
   const asked = nonce();
-  const target = `${API_BASE}/app-turnstile?nonce=${asked}`;
+  const held = quiet;
+  if (held && !quietRefused) {
+    const out = await held(asked, tone);
+    // Anything the hidden page actually finished with is the answer: a token, a server
+    // that turned the check off, or a member who closed the box on purpose. Only a page
+    // that never came back is a reason to try the older door.
+    if (out.kind !== 'failed') return out;
+    quietIsBroken();
+  }
+  return openTab(`${API_BASE}/app-turnstile?nonce=${asked}`, asked);
+}
+
+/**
+ * The older door: one page on the site, in the browser the phone already trusts.
+ *
+ * Kept because a WebView is a harder place for Cloudflare to be satisfied in than a real
+ * tab, and a member who cannot sign in has no use for an invisible check.
+ */
+async function openTab(target: string, asked: string): Promise<TurnstileTrip> {
   try {
     const res = await WebBrowser.openAuthSessionAsync(target, HANDOFF_LINK);
     if (res.type !== 'success') return { kind: 'cancelled' };
-    const token = takeTurnstile(res.url, asked);
+    const token = takeHandoff(res.url, asked);
     return token ? { kind: 'token', token } : { kind: 'cancelled' };
   } catch {
     return { kind: 'failed' };
@@ -74,13 +131,15 @@ export async function askTurnstile(): Promise<TurnstileTrip> {
 }
 
 /**
- * Reads the answer off the link the tab came back on.
+ * Reads the answer off the link the check came back on.
  *
  * The number this app minted before it left has to be the one that returns, and a link
  * that does not carry it is thrown away rather than adopted: anything else sitting behind
- * that scheme can otherwise hand the app a token it never asked for.
+ * that scheme can otherwise hand the app a token it never asked for. The page is asked to
+ * speak through the bridge and this is the same door for a navigation, so both halves of
+ * the handover are checked the same way.
  */
-function takeTurnstile(raw: string | null | undefined, asked: string): string {
+export function takeHandoff(raw: string | null | undefined, asked: string): string {
   if (!raw) return '';
   const link = Linking.parse(raw);
   // `exposing://auth/handoff` reads as a host and a path, not a path: `auth` is the
@@ -91,4 +150,16 @@ function takeTurnstile(raw: string | null | undefined, asked: string): string {
   if (path !== HANDOFF_PATH) return '';
   if (param(raw, 'nonce') !== asked) return '';
   return param(raw, 'cf_token');
+}
+
+/**
+ * The address the hidden view is loaded with.
+ *
+ * Built here so the view and this file cannot drift apart on the two halves of the
+ * handover: the number the page is shown is the number the answer has to carry, and the
+ * page never sees the member's seat, only this number.
+ */
+export function quietTarget(asked: string, tone: string): string {
+  const q = new URLSearchParams({ nonce: asked, quiet: '1', theme: tone === 'light' ? 'light' : 'dark' });
+  return `${API_BASE}/app-turnstile?${q.toString()}`;
 }

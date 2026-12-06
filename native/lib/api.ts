@@ -12,6 +12,9 @@ export const API_BASE = 'https://exposing.online';
 
 const TIMEOUT_MS = 12000;
 
+/** The seat's own token is read on the way in, and a hung tunnel must not hold the splash. */
+const CSRF_WAIT_MS = 8000;
+
 const CSRF_KEY = 'exposing.native.csrf';
 const DEVICE_KEY = 'exposing.native.device';
 const ACCESS_KEY = 'exposing.native.access';
@@ -86,6 +89,53 @@ export async function loadIdentity(): Promise<void> {
   csrf = (await AsyncStorage.getItem(CSRF_KEY)) || '';
   access = (await AsyncStorage.getItem(ACCESS_KEY)) || '';
   refreshTok = (await AsyncStorage.getItem(REFRESH_KEY)) || '';
+  // A seat carried over from an earlier run is asked for its own token before anything
+  // else is written. The phone keeps the copy an auth door once handed it, and the jar
+  // underneath it rotates on its own schedule, so an app that starts a day later is
+  // holding yesterday's answer and every write it makes is refused by its own seat.
+  if (access) await syncCsrf();
+}
+
+/**
+ * Read the token back out of the jar this app holds but cannot look into.
+ *
+ * The website lifts `exposing_csrf` out of `document.cookie` on every write, so a token
+ * the server rotated behind its back is never stale there. A phone has no such read: an
+ * app update, an account switch or a refresh whose answer was lost leaves it echoing a
+ * token its own cookies no longer carry, and the member sees a like that does nothing, a
+ * phone that never rings and a switch refused for a reason nobody can name.
+ */
+export async function syncCsrf(): Promise<boolean> {
+  // Bounded on purpose: the boot and a sign-in both wait on this, and a tunnel that hangs
+  // is a phone that shows a splash forever rather than one that simply writes with an old
+  // token until the answer arrives.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CSRF_WAIT_MS);
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/csrf/`, {
+      method: 'GET',
+      headers: { Accept: 'application/json', 'X-Device-Id': device || newDevice() },
+      credentials: 'include',
+      signal: controller.signal,
+    });
+    if (!res.ok) return false;
+    const row = (await parseBody(res)) as Record<string, unknown> | null;
+    const value = row && typeof row.csrf === 'string' ? row.csrf : '';
+    if (!value) return false;
+    rememberCsrf(value);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The security middleware's own sentence, and the only one this replay is for. */
+function csrfRefusal(data: unknown): boolean {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const detail = (data as Record<string, unknown>).detail;
+  return typeof detail === 'string' && detail.startsWith('CSRF token missing');
 }
 
 function rememberCsrf(value: string): void {
@@ -130,6 +180,9 @@ export async function adoptSession(seat: { access?: string; refresh?: string; cs
     [REFRESH_KEY, refreshTok],
     [CSRF_KEY, csrf],
   ] as [string, string][]);
+  // A handoff that came back without the token still came back with a jar holding one,
+  // and the browser that finished the sign-in wrote it. Asked for, not guessed at.
+  if (!csrf) await syncCsrf();
 }
 
 function withQuery(path: string, query?: Query): string {
@@ -178,6 +231,7 @@ async function request<T>(
   body?: unknown,
   query?: Query,
   replay = true,
+  resynced = false,
 ): Promise<T> {
   const unsafe = method !== 'GET';
   const controller = new AbortController();
@@ -196,9 +250,10 @@ async function request<T>(
   } finally {
     clearTimeout(timer);
   }
+  const data = await parseBody(res);
   if (res.status === 401 && replay && refreshable(path)) {
     const outcome = await refreshSession();
-    if (outcome === 'ok') return request<T>(method, path, body, query, false);
+    if (outcome === 'ok') return request<T>(method, path, body, query, false, resynced);
     // Nobody answered, so nobody said this session is over: report the network
     // and leave the signed-in state alone rather than throwing the 401 onward.
     if (outcome === 'unreachable') {
@@ -207,11 +262,16 @@ async function request<T>(
     // The server refused the seat itself, so the copy in storage is worth nothing.
     if (outcome === 'rejected') void forgetSession();
   }
-  const data = await parseBody(res);
+  // A write refused for the token this app echoes is not a write the member did wrong.
+  // The jar moved, so the copy is read back and the same ask is made once more; a second
+  // refusal is a real one and is reported as it stands.
+  if (res.status === 403 && unsafe && !resynced && csrfRefusal(data) && await syncCsrf()) {
+    return request<T>(method, path, body, query, replay, true);
+  }
   if (!res.ok) throw new ApiError(res.status, data);
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     const row = data as Record<string, unknown>;
-    if (typeof row.csrf === 'string') rememberCsrf(row.csrf);
+    if (typeof row.csrf === 'string' && row.csrf) rememberCsrf(row.csrf);
     rememberTokens(row);
   }
   return data as T;

@@ -71,6 +71,12 @@ export default function ReelPlayer({
   // A clip whose bytes will not arrive (a file the last deploy left behind) is said out
   // loud instead of left as a black slide that spins forever.
   const [failed, setFailed] = useState(false);
+  // Whether this address has already been asked a second time on its own. A clip that
+  // errored is a clip whose bytes did not arrive, and the slide cannot tell a file that is
+  // gone from a socket the phone dropped while it was still waking up — which is exactly
+  // what the first run after an install looks like from the inside. One silent re-ask is
+  // what a member would do by hand; two is a loop.
+  const askedAgain = useRef(false);
   const box = useRef({ w: 0, h: 0 });
   const userPaused = useRef(false);
   const held = useRef(false);
@@ -172,12 +178,20 @@ export default function ReelPlayer({
     const status = player.addListener('statusChange', e => {
       buffering.current?.(e.status === 'loading');
       if (e.status === 'error') {
+        if (!askedAgain.current) {
+          // Ask the same address again before saying anything about it. `play` on a source
+          // the player gave up on does nothing, so the clip is opened afresh.
+          askedAgain.current = true;
+          player.replace(src);
+          return;
+        }
         setFailed(true);
         // The skeleton is lifted; the slide says what is wrong with it instead.
         buffering.current?.(false);
       }
     });
     const load = player.addListener('sourceLoad', e => {
+      askedAgain.current = false;
       setFailed(false);
       setTotal(e.duration || duration || 0);
       setCurrent(0);
@@ -190,7 +204,7 @@ export default function ReelPlayer({
       playingChange.remove();
       time.remove();
     };
-  }, [player, duration]);
+  }, [player, duration, src]);
 
   useEffect(() => () => {
     if (tapTimer.current) clearTimeout(tapTimer.current);
@@ -209,6 +223,19 @@ export default function ReelPlayer({
     flashTimer.current = setTimeout(() => setFlash(null), 620);
   }, [reveal]);
 
+  /**
+   * Opens the clip's address again.
+   *
+   * This is the whole of what the slide's "tap to try it again" promises: a player that has
+   * errored holds a source it will not read a second time, so `play` alone is a button that
+   * does nothing.
+   */
+  const reopen = useCallback(() => {
+    askedAgain.current = false;
+    setFailed(false);
+    player.replace(src);
+  }, [player, src]);
+
   const togglePlay = useCallback(() => {
     if (player.playing) {
       userPaused.current = true;
@@ -216,12 +243,17 @@ export default function ReelPlayer({
       showFlash('pause');
     } else {
       userPaused.current = false;
+      if (failed) {
+        reopen();
+        showFlash('play');
+        return;
+      }
       setFailed(false);
       hushExcept(player);
       player.play();
       showFlash('play');
     }
-  }, [player, showFlash]);
+  }, [failed, player, reopen, showFlash]);
 
   const doSeek = useCallback((zone: Zone) => {
     const span = player.duration || total || 0;

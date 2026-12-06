@@ -3,6 +3,7 @@ import { Animated, Easing, Linking, StyleSheet, View } from 'react-native';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { AppProvider, useApp } from '../lib/AppContext';
 import BootSplash from '../components/BootSplash';
+import BotCheckHost from '../lib/BotCheckHost';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ShareProvider } from '../lib/ShareHost';
 import { readGoogleHandoff, type GoogleHandoff } from '../lib/google';
@@ -202,6 +203,9 @@ function Screens() {
       <GoogleHandoffHost />
       <PaletteVeil />
       <BootSplash />
+      {/* Above the splash and the veil on purpose: a check that has to be seen is the top
+          thing on the phone, whatever else was mid-flight when it was asked for. */}
+      <BotCheckHost />
     </View>
   );
 }
