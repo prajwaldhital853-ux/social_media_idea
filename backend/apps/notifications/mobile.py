@@ -135,18 +135,28 @@ def _fan_out(row, card):
 def _message(dev, card, data, badge):
     """One Expo message: the browser's card, dressed for the operating system.
 
-    `collapseId` is what lets the fifth message in a thread replace the fourth on
-    the lock screen instead of stacking five buzzes over the same two lines, and
-    it is the same tag the browser already groups by.
+    `tag` goes at the top of the message, not inside `android`, because that is where the push
+    service reads it: a card whose tag is already on the shade is replaced by the new one, which
+    is the messenger shape the owner asked for. A kept tag also means one live card per thread
+    rather than a pile, so the fifth message does not become five buzzes over the same two lines.
+
+    `collapseId` is the same idea before delivery: messages that never reached a switched-off
+    phone collapse into one, and it is the same tag the browser already groups by.
+
+    The body is the newest line only. The browser's card carries the sender's last few lines,
+    which reads well in a web tray and badly as a phone card, where the reader wants the one
+    message that just arrived.
     """
     silent = not dev.sound
+    body = (card.get('body') or '').split('\n')[-1]
     return {
         'to': dev.token,
         'title': card.get('title') or 'Exposing',
-        'body': (card.get('body') or '')[:300],
+        'body': body[:300],
         'data': data,
         'ttl': TTL_SECONDS,
         'priority': 'high',
+        'tag': (card.get('tag') or f'bell:{data["note"]}')[:120],
         'collapseId': card.get('tag') or f'bell:{data["note"]}'[:120],
         'sound': None if silent else 'default',
         'android': {
@@ -154,7 +164,6 @@ def _message(dev, card, data, badge):
             # Long-pressing the card says "3 new messages" rather than "1".
             'notificationCount': badge,
             'sticky': False,
-            'tag': card.get('tag') or '',
         },
         'ios': {
             'sound': None if silent else 'default',
