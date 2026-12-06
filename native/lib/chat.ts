@@ -1,4 +1,5 @@
 import { api, API_BASE, mediaUrl, streamHeaders, type Page, type Query } from './api';
+import { readMeta } from './meta';
 import { reactionKind, reactionRank, type ReactionKind } from './feed';
 
 // The same ceilings the site's composer and the backend both enforce.
@@ -466,7 +467,7 @@ const cards = (rows: unknown): ChatPerson[] => (Array.isArray(rows) ? rows : [])
 export const chat: ChatDoors = {
   async messagesOff() {
     // Only an explicit `false` closes the door, the way the site reads its config.
-    const meta = await api.get<Record<string, unknown>>('/api/meta/');
+    const meta = await readMeta();
     const features = meta?.features as Record<string, unknown> | undefined;
     return features?.messages === false;
   },

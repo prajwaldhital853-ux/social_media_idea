@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import { API_BASE, api } from './api';
+import { readMeta } from './meta';
 
 /**
  * Google's own sheet, inside the app.
@@ -20,12 +21,11 @@ export type GoogleAttempt =
 
 export async function signInWithGoogle(): Promise<GoogleAttempt> {
   let clientId = '';
-  try {
-    const meta = await api.get<{ googleClientId?: string; features?: Record<string, unknown> }>('/api/meta/');
-    if (meta?.features?.googleLogin !== false && typeof meta?.googleClientId === 'string') {
-      clientId = meta.googleClientId;
-    }
-  } catch { /* the server is away, so there is no door to open */ }
+  const meta = await readMeta();
+  const features = (meta?.features || {}) as Record<string, unknown>;
+  if (features.googleLogin !== false && typeof meta?.googleClientId === 'string') {
+    clientId = meta.googleClientId;
+  }
   // Google refuses a sheet before it is drawn when the build's own signing certificate is
   // not one this phone's Google app knows, and the refusal arrives as a number. Without it
   // the reader only sees the app leave for a browser, which is the thing they asked about.

@@ -1,4 +1,4 @@
-import { api } from './api';
+import { readMeta } from './meta';
 
 /**
  * The console's post-limits desk, read at the same door the member site reads it.
@@ -47,12 +47,7 @@ export function limitsOf(config: unknown): Limits {
 }
 
 export async function fetchLimits(): Promise<Limits> {
-  try {
-    return limitsOf(await api.get<unknown>('/api/meta/'));
-  } catch {
-    // A meta read that failed leaves every ceiling at its shipped number, as on the site.
-    return SHIPPED;
-  }
+  return limitsOf(await readMeta());
 }
 
 /** `PromoPackage` on the site: one door a campaign can be bought through. */
@@ -86,9 +81,5 @@ export function packagesOf(config: unknown): PromoPackage[] {
 }
 
 export async function fetchPackages(): Promise<PromoPackage[]> {
-  try {
-    return packagesOf(await api.get<unknown>('/api/meta/'));
-  } catch {
-    return SHIPPED_PACKAGES;
-  }
+  return packagesOf(await readMeta());
 }

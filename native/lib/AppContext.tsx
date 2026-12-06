@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ApiError, api, adoptSession, forgetSession, loadIdentity, setMediaBase } from './api';
+import { ApiError, api, adoptSession, forgetSession, loadIdentity } from './api';
+import { featuresOf, readMeta as readSharedMeta } from './meta';
 import { I18N, TranslationKey } from './i18n';
 import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff, type GoogleRoundTrip } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
@@ -226,20 +227,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * it is answered.
    */
   const readMeta = useCallback(async () => {
-    try {
-      const row = await api.get<{ features?: Record<string, unknown>; mediaBase?: string }>('/api/meta/');
-      const table = row?.features;
-      setMediaBase(row?.mediaBase);
-      if (table && typeof table === 'object') {
-        const next: Record<string, boolean> = {};
-        for (const [key, value] of Object.entries(table)) next[key] = value !== false;
-        setFeatures(next);
-      }
-      return true;
-    } catch {
-      // A meta read that failed leaves every door open, as on the site.
-      return false;
-    }
+    // The shared card: the composer, the shelf, the message switch and the bot check all
+    // read the same door, and one trip is the whole point of asking it this way.
+    const row = await readSharedMeta();
+    if (!row) return false;
+    setFeatures(featuresOf(row));
+    return true;
   }, []);
 
   useEffect(() => {

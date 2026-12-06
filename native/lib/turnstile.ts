@@ -1,6 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { API_BASE, api } from './api';
+import { API_BASE } from './api';
+import { readMeta } from './meta';
 
 /**
  * The bot check, answered inside the app.
@@ -93,12 +94,8 @@ function param(raw: string, key: string): string {
  */
 export async function askTurnstile(tone: string = 'dark'): Promise<TurnstileTrip> {
   let siteKey = '';
-  try {
-    const meta = await api.get<{ turnstileSiteKey?: string }>('/api/meta/');
-    if (typeof meta?.turnstileSiteKey === 'string') siteKey = meta.turnstileSiteKey;
-  } catch {
-    return { kind: 'none' };
-  }
+  const meta = await readMeta();
+  if (typeof meta?.turnstileSiteKey === 'string') siteKey = meta.turnstileSiteKey;
   if (!siteKey) return { kind: 'none' };
   const asked = nonce();
   const held = quiet;
