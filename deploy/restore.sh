@@ -156,6 +156,18 @@ run, and you read each result before the next one.
      lets the box take writes again; without it the database sits in read-only
      recovery and reports nothing wrong.
 
+     Then create the one file that makes any of the above be read at all:
+         touch /path/to/the/new/data/directory/recovery.signal
+     Since Postgres 12 the settings are only consulted when recovery.signal, or
+     standby.signal, sits in the data directory. Without it the server does a plain crash
+     recovery using the WAL already inside pg_wal, opens for writes at the moment the base
+     backup was taken, and logs nothing unusual. That is the worst failure this document
+     can carry: the box comes back answering queries, everyone believes the recovery
+     finished, and every row written after the base backup is simply gone. Proven the hard
+     way on 2026-12-06 against a Postgres 18 cluster: with the three settings above and no
+     signal file, redo started and finished within 0.01s of the same LSN the base backup
+     reported, and 341 archived segments were never opened.
+
      Off this box the segments are not segments: each one leaves as an encrypted tar under
      a .tar.gz.enc suffix in wal/, because raw WAL is the database's write history in the
      open and the bucket should never have held it. So the whole run has to be materialised
@@ -172,15 +184,30 @@ run, and you read each result before the next one.
      ending segment to the moment asked for. A tar of a segment is unpacked under the name
      Postgres will ask for, which is why it was tarred rather than encrypted raw.
 
-  7. Start only the database, with the /wal volume mounted where step 6 expects it,
-     and watch the log until it says "database system is ready to accept connections"
-     after "consistent recovery state reached":
+  7. Start only the database, with the directory from step 6 mounted where
+     restore_command expects it, and watch the log:
          docker compose up -d postgres
          docker compose logs -f --tail=100 postgres
+     Four lines have to appear, in this order, before anything else is believed:
+         redo starts at ...
+         consistent recovery state reached at ...
+         selected new timeline ID: 2
+         archive recovery complete
+     Then, and only then, "database system is ready to accept connections".
+     Do not treat that last line as the finish signal on its own. A server that is still
+     in recovery prints it too, and a server that never entered recovery prints it fastest
+     of all, which is how step 6's missing signal file looked like a successful restore.
 
   8. Check the moment you actually landed on, before any user touches it:
          docker compose exec -T postgres psql -U exposing -d exposing -c \
              'select max(created_at) from comments_comment;'
+     The number must be at or just under the timestamp from step 6. If it is the base
+     backup's own date, the WAL was never replayed, whatever the log said.
+     Where the pre-incident database is still reachable, do not eyeball this. Ask both
+     sides the same question and require the same answer, table by table:
+         select count(*) from comments_comment where created_at <= '<the target>';
+     That count is what the recovered copy must hold. It is the only check here that
+     separates a recovery that stopped at the target from one that never started.
      Then start the rest, and delete the tarball from step 4 once you are sure.
 EOF
     exit 0
