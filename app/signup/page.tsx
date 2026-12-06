@@ -40,7 +40,7 @@ const banLine = (res: AuthResult, t: (key: TranslationKey, vars?: Record<string,
     { time: Math.max(1, Math.ceil((res.retryIn || 0) / 60)) });
 
 export default function SignupPage() {
-  const { db, t, feature, waking, setDb, showToast, signupAccount, verifyCode, resendCode } = useApp();
+  const { db, t, feature, setDb, showToast, signupAccount, verifyCode, resendCode } = useApp();
   const router = useRouter();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -260,7 +260,6 @@ export default function SignupPage() {
       <div className="login-container signup-container">
         <div className="login-content signup-content">
           <BrandLogo height={56} className="login-brand" href="/" />
-          {waking ? <p className="auth-notice" role="status">{t('waking')}</p> : null}
           <AuthCode
             title={t('codeTitle')}
             detail={t('codeVerifyDetail', { email })}
@@ -289,7 +288,6 @@ export default function SignupPage() {
         <BrandLogo height={56} className="login-brand" href="/" />
         <h1 className="login-title">{t('signupTitle')}</h1>
         <p className="signup-sub">{t('signupSub')}</p>
-        {waking ? <p className="auth-notice" role="status">{t('waking')}</p> : null}
 
         {feature('facebookLogin') && !API_ENABLED && (
           <button type="button" className="social-btn" onClick={() => socialAccount('facebook', { name: 'Puja Rai', username: 'puja_fb', email: 'puja.rai@facebook.demo', dob: '1997-09-22', city: 'Dharan' })}>{IC.fb}<span>{t('facebook')}</span></button>

@@ -23,7 +23,7 @@ const clock = (s: number) => {
 };
 
 export default function ModernLogin() {
-  const { db, t, ready, theme, waking, login, signin, verifyCode, resendCode, googleSignIn, showToast } = useApp();
+  const { db, t, ready, theme, login, signin, verifyCode, resendCode, googleSignIn, showToast } = useApp();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -259,7 +259,6 @@ export default function ModernLogin() {
       <div className="login-content">
         <BrandLogo height={64} className="login-brand" href="/" />
         <h1 className="login-title">{t('loginTitle')}</h1>
-        {waking ? <p className="auth-notice" role="status">{t('waking')}</p> : null}
 
         {step.kind === 'form' && lockedFor === null ? <>
           {showGoogle && (
