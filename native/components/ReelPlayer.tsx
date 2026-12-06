@@ -100,11 +100,25 @@ export default function ReelPlayer({
    */
   const want = useRef(false);
   want.current = active && !failed && !userPaused.current;
+  /**
+   * Whether the screen holding this slide is the one the reader is on, and whether the app
+   * is in front of them at all. `freezeOnBlur` keeps a left-behind slide mounted and stops
+   * it re-rendering, which also means its subscriptions keep answering: an app coming back
+   * to the foreground used to hand the voice to a reel three screens deep, and nothing on
+   * the page the reader actually reached had any reason to take it back. That is the sound
+   * that follows them everywhere and only dies when the app is closed.
+   */
+  const onScreen = useRef(true);
+  const inFront = useRef(true);
   const nav = useNavigation();
 
   useEffect(() => {
-    const away = nav.addListener('blur', () => player.pause());
+    const away = nav.addListener('blur', () => {
+      onScreen.current = false;
+      player.pause();
+    });
     const back = nav.addListener('focus', () => {
+      onScreen.current = true;
       if (!want.current) return;
       hushExcept(player);
       player.play();
@@ -120,12 +134,14 @@ export default function ReelPlayer({
    * while the app is not in front, so the reader hears the reel they walked away from, and
    * comes back to a clip that has run on past the slide under their thumb. The clip stops
    * with the app and takes up at the second it left off, so the one they were watching is
-   * still the one they watch. A clip the reader stopped themselves stays stopped.
+   * still the one they watch. A clip the reader stopped themselves stays stopped, and so
+   * does one whose screen they left: only the shelf under their eyes is asked again.
    */
   useEffect(() => {
     const sub = AppState.addEventListener('change', next => {
-      if (next !== 'active') player.pause();
-      else if (want.current) {
+      inFront.current = next === 'active';
+      if (!inFront.current) player.pause();
+      else if (want.current && onScreen.current) {
         hushExcept(player);
         player.play();
       }
@@ -136,7 +152,7 @@ export default function ReelPlayer({
   // The reel on screen is the reel being watched, and it is the only one with a voice.
   // A clip the reader stopped themselves stays stopped when they scroll back to it.
   useEffect(() => {
-    if (active && !failed && !userPaused.current) {
+    if (active && onScreen.current && inFront.current && !failed && !userPaused.current) {
       hushExcept(player);
       player.play();
     } else {

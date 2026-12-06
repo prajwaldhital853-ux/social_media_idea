@@ -332,7 +332,7 @@ export function watchTaps(handlers: {
       return;
     }
     if (res.actionIdentifier === 'reply') {
-      const typed = (res as Notifications.NotificationActionResponse).userText;
+      const typed = res.userText;
       if (typed && typed.trim()) {
         void answerFromCard(data, typed);
         return;

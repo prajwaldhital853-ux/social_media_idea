@@ -72,6 +72,10 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
     try {
       await api.post(`/api/auth/saved/${row.id}/switch/`, {});
       await readSession();
+      // And again once the new seat is kept. The first hush runs before the round trip, and
+      // a clip the profile starts drawing on the way back has taken the voice by then, so it
+      // would be the one left speaking over the account that did not ask for it.
+      quietAll();
       clearGraph();
       clearSaves();
       clearWallet();
