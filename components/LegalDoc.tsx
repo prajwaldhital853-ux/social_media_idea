@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ReactNode, useEffect, useState } from 'react';
 import AppShell from './AppShell';
 import { useApp } from '@/lib/AppContext';
-import { api } from '@/lib/api';
+import { api, API_ENABLED } from '@/lib/api';
 import type { LegalDocData, LegalDocId } from '@/lib/legal';
 import { IC } from '@/lib/icons';
 
@@ -81,7 +81,7 @@ export default function LegalDoc({ title, doc, self, children }: LegalDocProps) 
   // or the bundled sentences stay on screen, which is the same document minus the edit.
   const [stored, setStored] = useState<LegalDocData | null>(null);
   useEffect(() => {
-    if (!self) return undefined;
+    if (!self || !API_ENABLED) return undefined;
     let live = true;
     api.get<LegalDocData>(`/api/legal/${self}/`)
       .then((row) => {
