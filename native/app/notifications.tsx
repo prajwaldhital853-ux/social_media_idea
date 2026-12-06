@@ -11,7 +11,7 @@ import NotificationRow from '../components/NotificationRow';
 import { useApp } from '../lib/AppContext';
 import { API_BASE } from '../lib/api';
 import {
-  clearNotes, loadNotes, loadNotesMore, markAllRead, markRead, pullNotesBadge,
+  clearNotes, landingPath, loadNotes, loadNotesMore, markAllRead, markRead, pullNotesBadge,
   toggleSound, useNotes, type Note,
 } from '../lib/notifications';
 import { syncPushSound } from '../lib/push';
@@ -142,15 +142,12 @@ export default function NotificationsScreen() {
     if (!to || 'web' in to) void markRead(note.id);
     if (!to) return;
     if ('web' in to) { openWeb(to.web); return; }
-    if (to.app === 'thread') { router.push(`/messages/${to.handle}`); return; }
-    if (to.app === 'room') { router.push(`/messages/g/${to.id}`); return; }
-    if (to.app === 'post') { router.push(`/post/${to.id}`); return; }
-    if (to.app === 'listing') { router.push(`/marketplace/${to.id}`); return; }
-    if (to.app === 'profile') { router.push(`/u/${to.handle}`); return; }
-    if (to.app === 'wallet') { router.push('/wallet'); return; }
-    if (to.app === 'walletProof') { router.push(`/wallet/proof/${to.id}`); return; }
-    if (to.app === 'walletPromotions') { router.push('/wallet/promotions'); return; }
-    router.push('/messages');
+    // One table for both doors. The tray's tap used to rebuild this list itself and asked
+    // for a route named `/post/` whenever a card arrived without the id it is about: a
+    // destination expo-router refuses to match, thrown from a press handler no error
+    // boundary of this app stands over. A notice with no readable target lands on the
+    // inbox, which is where a notice always is anyway.
+    router.push(landingPath(to) || '/messages');
   }, [openWeb, router]);
 
   /**
