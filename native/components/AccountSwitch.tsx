@@ -3,6 +3,7 @@ import { ActivityIndicator, Dimensions, Modal, Pressable, StyleSheet, Text, View
 import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
+import { noteStep } from '../lib/ErrorGuard';
 import { clearGraph, clearSaves } from '../lib/graph';
 import { quietAll } from '../lib/mediaVoice';
 import { forgetShelf } from '../lib/market';
@@ -66,6 +67,10 @@ export default function AccountSwitch({ onToast }: Props) {
   const stand = async (row: SavedRow) => {
     if (busy) return;
     setBusy(row.id);
+    // The mark this step leaves behind is what a switch that ends the app can be read from:
+    // a phone that dies inside the move writes the first line and never the second, and the
+    // problems page under Settings shows both stamps. See `noteStep` in `lib/ErrorGuard`.
+    noteStep(`leaving this seat for @${row.username}`);
     // The clips the seat now losing its place had on the air are stopped before the new
     // tokens land. A switch that only swaps the tokens leaves every page the old seat walked
     // through mounted behind this one, so without this the old account's clips keep speaking
@@ -109,6 +114,7 @@ export default function AccountSwitch({ onToast }: Props) {
     setTimeout(() => {
       router.dismissAll();
       router.replace({ pathname: '/feed', params: { flashed: line } });
+      noteStep('stood on the new seat');
     }, SETTLE_MS);
   };
 

@@ -42,6 +42,18 @@ export function noteRoute(path: string): void {
   route = path || route;
 }
 
+/**
+ * A step, written into the same notebook as an error.
+ *
+ * A process the phone ends leaves nothing for this file to catch: no boundary saw a throw
+ * and no handler was asked. A mark made before a move and one made after it turn that
+ * silence into an answer — the pair that opens without closing names the step the app died
+ * inside, and the two stamps say how long it was standing there.
+ */
+export function noteStep(message: string): void {
+  record({ at: Date.now(), message: `step: ${message}`.slice(0, 300), route, stack: '', kind: 'async' });
+}
+
 function one(error: unknown, kind: ErrorNote['kind']): ErrorNote {
   const e = error instanceof Error ? error : new Error(String(error));
   const line = `${e.name || 'Error'}: ${e.message || 'unknown'}`;
