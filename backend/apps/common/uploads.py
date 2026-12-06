@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .features import notice as feature_notice
-from .media import CLIP_MAX, PDF_MAX, PDF_TYPE, save_upload
+from .media import PDF_MAX, PDF_TYPE, save_upload
 
 MAX_BYTES = 150 * 1024 * 1024
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
@@ -54,6 +54,24 @@ def _is_pdf(upload):
     return head == PDF_HEAD
 
 
+def video_max():
+    """How heavy a clip this door takes: the desk's row, clamped to the wall.
+
+    The number used to be a constant of twenty megabytes, chosen for a deployment that
+    kept clips inside database rows. This box has a bucket now, and a client who wants
+    roomier clips gets a setting rather than a release. `MAX_BYTES` stays a constant
+    because it is the ceiling that protects the worker holding the file, whichever kind
+    the file turns out to be, and because the web server in front of it was sized to it.
+    """
+    wall = MAX_BYTES // 1024 ** 2
+    try:
+        from apps.adminpanel import settings_store
+        asked = int(settings_store.get('limit_video_mb') or wall)
+    except Exception:  # noqa: BLE001 - no desk table to read means the wall stands
+        asked = wall
+    return max(1, min(asked, wall)) * 1024 ** 2
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def upload(request):
@@ -71,7 +89,7 @@ def upload(request):
         if refused:
             return refused
     if upload.size > MAX_BYTES:
-        return Response({'detail': 'File is larger than 150 MB.'}, status=400)
+        return Response({'detail': f'File is larger than {MAX_BYTES // 1024 ** 2} MB.'}, status=400)
     # A receipt is pages of text and a stamp, so it gets its own ceiling rather than
     # the one a video needs, and it is the only type here verified by its bytes: what
     # comes back out is opened by a person at the bank desk.
@@ -83,15 +101,16 @@ def upload(request):
             }, status=400)
         if not _is_pdf(upload):
             return Response({'detail': 'That file is not a PDF, whatever its name says.'}, status=400)
-    # A clip is kept in the database now, because on a hosted server that is the only
-    # place a rebuild cannot erase, and a row carries a lighter ceiling than a disk
-    # ever did. Naming the number here is what turns a vanished reel into a file the
-    # member can trim.
-    if kind == 'video' and upload.size > CLIP_MAX:
-        return Response({
-            'detail': f'A clip heavier than {CLIP_MAX // 1024 ** 2} MB has nowhere to be kept. '
-                      'Trim it shorter or export it at a lower quality.',
-        }, status=400)
+    # The clip ceiling is the post-limits desk's row, so the file a member is asked to
+    # stay under is the file that lands. The composers read the same number off
+    # `/api/meta/`, which is published from this function rather than a second constant.
+    if kind == 'video':
+        ceiling = video_max()
+        if upload.size > ceiling:
+            return Response({
+                'detail': f'A clip heavier than {ceiling // 1024 ** 2} MB is not accepted. '
+                          'Trim it shorter or export it at a lower quality.',
+            }, status=400)
 
     extension = EXTENSIONS[upload.content_type]
     name = f'uploads/{secrets.token_hex(12)}{extension}'.lower()

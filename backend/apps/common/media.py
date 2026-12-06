@@ -55,11 +55,9 @@ PDF_TYPE = 'application/pdf'
 # A bank receipt is a few pages of text and one stamp. Two megabytes is generous for
 # either, and the ceiling is what stops an upload door from becoming storage.
 PDF_MAX = 2 * 1024 * 1024
-# A clip now lives in a database row, so its ceiling is the database and the request
-# worker's memory rather than a disk quota. Twenty megabytes is a minute of phone
-# video at the length the post desk allows, and one clip of it is a rounding error
-# beside a hosted plan's storage while a hundred of them is a plan to move up.
-CLIP_MAX = 20 * 1024 * 1024
+# A clip's ceiling is not here: it is the post-limits desk's row, read at the door that
+# refuses the file (see apps/common/uploads.py), so a client asking for roomier clips gets
+# a setting instead of a release.
 BLOB_TYPES = IMAGE_TYPES | VIDEO_TYPES | {PDF_TYPE}
 SERVED_TYPES = IMAGE_TYPES | VIDEO_TYPES
 

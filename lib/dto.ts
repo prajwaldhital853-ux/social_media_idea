@@ -499,10 +499,10 @@ export function mapFollow(edge: any): Follow {
 }
 
 /**
- * The size a composer holds a clip to. The desk publishes the ceiling a member is
- * asked to stay under and the store publishes the heaviest file it can keep, since a
- * clip now lives in a database row a deploy cannot erase. The lower number is the
- * only one that is true on both sides, and it saves a phone an upload that cannot
+ * The size a composer holds a clip to. The desk publishes the ceiling a member is asked
+ * to stay under, and the store publishes the heaviest file the upload endpoint will take,
+ * which is that same row clamped to the ceiling every file shares. The lower number is
+ * the only one that is true on both sides, and it saves a phone an upload that cannot
  * finish.
  */
 function clipMb(limits: any): number {

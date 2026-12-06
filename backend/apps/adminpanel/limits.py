@@ -8,13 +8,14 @@ to read.
 
 The screen also prints what the platform refuses *today*, because the two lists are
 not the same and pretending otherwise is how a seat ends up believing a save banner:
-the upload endpoint has one hard ceiling (150 MB per file, whatever the file is), and
-the composer's own caps are the only place four photos and sixty seconds have ever
-been counted. Raising a number here publishes the new rule; the site has to read it,
-and the footer says which door the other half of that work lives behind.
+the upload endpoint has one hard ceiling that no row can lift (150 MB per file, whatever
+the file is), the size of one video is read from this desk at that endpoint, and four
+photos and sixty seconds are still counted only in the composer. Raising a number here
+publishes the new rule; the site has to read it, and the footer says which door the other
+half of that work lives behind.
 """
 
-from apps.common import media, uploads
+from apps.common import uploads
 
 from . import rbac, settings_store
 from .journal import record
@@ -48,6 +49,7 @@ def server_guard():
     """What the API itself refuses today, read from the code that refuses it."""
     return {
         'upload_mb': round(uploads.MAX_BYTES / 1024.0 ** 2),
+        'video_mb': round(uploads.video_max() / 1024.0 ** 2),
         'kinds': sorted(uploads.IMAGE_TYPES | uploads.VIDEO_TYPES),
     }
 
@@ -56,8 +58,9 @@ def warned(key, value):
     """The sentence for a number the desk saves but the server cannot yet honour."""
     if key == 'limit_video_mb' and value > server_guard()['upload_mb']:
         return (f'A video over {server_guard()["upload_mb"]} MB is still turned away by the upload endpoint, '
-                'which is site code and has its own ceiling. This desk publishes the new number at '
-                'GET /api/limits/config/; the endpoint has to read it for the file to actually land.')
+                'which carries one ceiling for every file and was sized to the web server in front of it. '
+                'Up to that number this row is the rule: the endpoint reads it, and it goes on standing '
+                'at GET /api/limits/config/ for the composer.')
     if key == 'limit_photo_mb' and value > server_guard()['upload_mb']:
         return (f'A photo over {server_guard()["upload_mb"]} MB is turned away by the upload endpoint '
                 'whichever list it is measured against.')
@@ -141,10 +144,11 @@ def public_config():
             'seconds': values['limit_video_seconds'],
             'each_mb': values['limit_video_mb'],
             'each_bytes': values['limit_video_mb'] * 1024 ** 2,
-            # The desk's number is what a member is asked to stay under; this is the
-            # heavier file the store cannot hold, since a clip now lives in a database
-            # row rather than on a disk a deploy wipes. The composer obeys the lower.
-            'store_mb': media.CLIP_MAX // 1024 ** 2,
+            # The heaviest clip the upload endpoint will actually take. It is this row
+            # clamped to the wall the file shares with every other kind, so a composer
+            # that obeys the lower of the two is obeying the server rather than a second
+            # rule nobody wrote down.
+            'store_mb': server_guard()['video_mb'],
         },
         'server_upload_mb': server_guard()['upload_mb'],
     }

@@ -151,7 +151,7 @@ def post_limits():
             'text': {'characters': 2000},
             'photo': {'per_post': 4, 'each_mb': 5, 'each_bytes': 5 * 1024 ** 2},
             'video': {'per_post': 1, 'seconds': 60, 'each_mb': 150, 'each_bytes': 150 * 1024 ** 2,
-                      'store_mb': 20},
+                      'store_mb': 150},
             'server_upload_mb': 150,
         }
 

@@ -1194,14 +1194,14 @@ export interface LimitsBlock {
 export interface LimitsConfig {
   text: { characters: number };
   photo: { per_post: number; each_mb: number; each_bytes: number };
-  video: { per_post: number; seconds: number; each_mb: number; each_bytes: number };
+  video: { per_post: number; seconds: number; each_mb: number; each_bytes: number; store_mb: number };
   server_upload_mb: number;
 }
 
 export interface LimitsDesk {
   blocks: LimitsBlock[];
   contract: Record<string, number>;
-  server: { upload_mb: number; kinds: string[] };
+  server: { upload_mb: number; video_mb: number; kinds: string[] };
   published: LimitsConfig;
   oversized: string[];
   can_write: boolean;

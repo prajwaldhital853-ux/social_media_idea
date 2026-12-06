@@ -259,7 +259,8 @@ DEFAULTS = {
     'limit_video_seconds': (60, 'int', 'Length of one video (seconds)',
                             'The composer measures the clip and refuses past this.', 'platform'),
     'limit_video_mb': (150, 'int', 'Size of one video (MB)',
-                       'The heaviest file the upload endpoint is expected to take.', 'platform'),
+                       'The upload endpoint refuses a clip heavier than this, up to the wall it keeps '
+                       'for every file.', 'platform'),
     # The wording a suspension email ends with. Contract 6.4 promises the person
     # an appeal route, and 6.6 makes these editable from the dashboard. The Client
     # handed over the platform's own boxes, so the default is an address that is read

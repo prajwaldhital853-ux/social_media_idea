@@ -225,7 +225,8 @@ export default function LimitsScreen() {
                   <div className="term-body">
                     <b className="term-text">What the upload endpoint refuses today</b>
                     <em className="term-note">
-                      any file over {quote.server_upload_mb} MB, whichever box it was measured against
+                      any file over {quote.server_upload_mb} MB, and a clip over{' '}
+                      {quote.video.store_mb} MB, which is this desk&apos;s video row stopped at that wall
                     </em>
                   </div>
                 </li>
@@ -263,9 +264,10 @@ export default function LimitsScreen() {
             <p className="panel-foot">
               {IC.disk}
               <span>
-                The ceiling is a single site-wide one, {desk.server.upload_mb} MB per file, whatever the
-                file turns out to be ({desk.server.kinds.slice(0, 4).join(', ')}…). Raising a number above
-                it changes what a person is allowed to attach and does not change what the endpoint accepts.
+                The wall is a single site-wide one, {desk.server.upload_mb} MB per file, whatever the
+                file turns out to be ({desk.server.kinds.slice(0, 4).join(', ')}…). Below it the video box
+                is the number the endpoint applies, {desk.server.video_mb} MB today. Raising a box past
+                the wall changes what a person is asked for and not what the server accepts.
               </span>
             </p>
           </section>

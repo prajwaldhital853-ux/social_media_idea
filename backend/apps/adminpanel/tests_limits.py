@@ -6,19 +6,21 @@ typed number reaches an open door a browser can read without a seat, and that a 
 that takes `0` or `four` is refused in the words a person typed it with.
 
 The part worth more tests than the rest is the honesty about what the platform refuses
-today. The upload endpoint has one ceiling, 150 MB per file, and the composer's four
-photos and sixty seconds have only ever lived in the React component. A desk that saved
-"20 photos" and said nothing would leave a seat believing the site now takes twenty.
-So the desk prints the server's real limit next to the six dials, and saving a number
-above it comes back with the sentence that says which code has to read the published
-config before the file actually lands.
+today. The upload endpoint has one ceiling no row can lift, 150 MB per file, the size of
+one video is read from this desk at that endpoint, and the composer's four photos and
+sixty seconds still live only in the React component. A desk that saved "20 photos" and
+said nothing would leave a seat believing the site now takes twenty. So the desk prints
+the server's real limit next to the six dials, and saving a number above it comes back
+with the sentence that says which half of the work the desk cannot do on its own.
 """
 
 from unittest import mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
 from apps.accounts.auth import issue_access
+from apps.common import uploads
 from apps.common.testutils import make_user
 from apps.moderation.models import AuditLog
 
@@ -117,6 +119,26 @@ class WriteTests(RbacTestCase):
         self.assertTrue(saved.data['warnings'])
         self.assertIn('turned away by the upload endpoint', saved.data['warnings'][0])
         self.assertEqual(saved.data['config']['video']['each_mb'], 300)
+
+    def test_the_clip_the_upload_endpoint_refuses_is_the_one_this_desk_named(self):
+        """The size used to be a constant inside the endpoint, which no seat could move."""
+        self.desk.post(DESK_URL, {'limit_video_mb': '30'}, format='json')
+        self.assertEqual(uploads.video_max(), 30 * 1024 ** 2)
+        self.assertEqual(APIClient().get(CONFIG_URL).data['video']['store_mb'], 30,
+                         'a composer is told the ceiling the door will actually use')
+        self.desk.post(DESK_URL, {'limit_video_mb': '400'}, format='json')
+        self.assertEqual(uploads.video_max(), uploads.MAX_BYTES,
+                         'a row above the wall cannot lift it')
+
+    def test_a_clip_heavier_than_the_row_is_refused_in_the_number_the_row_carries(self):
+        self.desk.post(DESK_URL, {'limit_video_mb': '1'}, format='json')
+        member = APIClient()
+        member.cookies['exposing_access'] = issue_access(make_user('clip_member', password='Test-Pass-9271'))
+        turned_away = member.post('/api/uploads/', {'file': SimpleUploadedFile(
+            'reel.mp4', b'\x00\x00\x00\x18ftypmp42' + b'x' * (2 * 1024 ** 2), content_type='video/mp4',
+        )}, format='multipart')
+        self.assertEqual(turned_away.status_code, 400, turned_away.data)
+        self.assertIn('heavier than 1 MB', turned_away.data['detail'])
 
     def test_the_desk_writes_one_audit_row_naming_every_number_it_changed(self):
         self.desk.post(DESK_URL, {'limit_photo_count': '5', 'limit_video_seconds': '90'}, format='json')
