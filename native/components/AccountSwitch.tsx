@@ -5,6 +5,7 @@ import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
 import { clearGraph, clearSaves } from '../lib/graph';
 import { quietAll } from '../lib/mediaVoice';
+import { forgetShelf } from '../lib/market';
 import { clearWallet } from '../lib/wallet';
 import Avatar from './Avatar';
 import Icon from './Icon';
@@ -74,6 +75,7 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
       clearGraph();
       clearSaves();
       clearWallet();
+      forgetShelf();
       setAt(null);
       onToast(`${t('switchedTo')} @${row.username}`);
       onSwitched?.();
@@ -106,6 +108,7 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
     clearGraph();
     clearSaves();
     clearWallet();
+    forgetShelf();
     // Down to the door and back, not on top of it. A push leaves the whole old seat
     // stacked behind the login form — frozen, mounted and holding a decoder each — which
     // is the lag and the crash the reader meets on the far side of the switch. The door

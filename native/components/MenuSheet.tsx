@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/AppContext';
 import { API_BASE } from '../lib/api';
 import { clearGraph, clearSaves } from '../lib/graph';
+import { forgetShelf } from '../lib/market';
 import { clearWallet } from '../lib/wallet';
 import Avatar from './Avatar';
 import Icon, { type IconName } from './Icon';
@@ -99,6 +100,7 @@ function MenuSheet({ open, onClose, onToast, onSignedOut }: Props) {
       clearGraph();
       clearSaves();
       clearWallet();
+      forgetShelf();
     } finally {
       setBusy(false);
       onClose();

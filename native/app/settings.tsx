@@ -14,6 +14,7 @@ import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
 import { mapPerson, type Person } from '../lib/feed';
 import { clearGraph, clearSaves } from '../lib/graph';
+import { forgetShelf } from '../lib/market';
 import { clearWallet } from '../lib/wallet';
 import { disablePush, enablePush, readPush, type PushState } from '../lib/push';
 import useAppWake from '../lib/useAppWake';
@@ -196,6 +197,7 @@ export default function SettingsScreen() {
     clearGraph();
     clearSaves();
     clearWallet();
+    forgetShelf();
     router.replace('/');
   };
 
@@ -638,6 +640,7 @@ function DeleteSheet({ email, onClose, onToast }: {
       clearGraph();
       clearSaves();
       clearWallet();
+      forgetShelf();
       onClose();
       router.replace({ pathname: '/', params: { flashed: t('accountDeleted') } });
     } catch (err) {
