@@ -458,24 +458,37 @@ services:
   # /api on admin.<site> and forwards it to the same api:8000 as every other door, so the
   # credential never crosses an origin and there is no CORS preflight on any console call.
   #
-  # Nothing about this container is secret. It holds no keys, reads no env, and its only
-  # reachable port is the one nginx proxies to on the private network.
+  # Nothing in this container's build holds a key. The auth token that files source maps
+  # is mounted for the one build step that needs it, and the running container gets a DSN,
+  # which is a public address, not a secret.
   admin:
     build:
       context: ..
       dockerfile: deploy/admin.Dockerfile
       args:
         EXPOSING_API_ORIGIN: http://api:8000
+        # Its own mailbox once one exists. Until then it falls back to the member app's
+        # DSN and is told apart by the environment stamp below, because a staff crash filed
+        # next to a member crash reads as a member bug and gets fixed by the wrong person.
+        NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN_CONSOLE:-${SENTRY_DSN_FRONTEND:-}}
+        SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+        # Suffixed rather than plain: two apps that ship under one release name still have
+        # to be separable in the issue list.
+        EXPOSING_ENV: ${EXPOSING_ENV:-production}-console
+      secrets:
+        - sentry_auth
     image: exposing-admin:latest
     restart: unless-stopped
     # Lower than the member site's: this process renders pages for a handful of staff
     # tabs, not for every reader on the internet, and it has no static traffic to serve.
     mem_limit: 512m
     stop_grace_period: 20s
-    # No environment at all, on purpose. The console reads no process.env row and its
-    # /api rewrites were baked at build, so a container serving the staff doors is the
-    # one place on this box where an empty environment is the correct answer rather than
-    # an omission.
+    environment:
+      # The server half of the console reads its DSN at runtime rather than from the
+      # compiled bundle, so the row has to reach the container as well as the build.
+      SENTRY_DSN: ${SENTRY_DSN_CONSOLE:-${SENTRY_DSN_FRONTEND:-}}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      EXPOSING_ENV: ${EXPOSING_ENV:-production}-console
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
