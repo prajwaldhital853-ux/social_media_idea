@@ -197,6 +197,12 @@ function ClipStage({
 
   useEffect(() => {
     if (poster) return undefined;
+    // A tile built while its screen was already behind another never hears the `blur` that
+    // would have told it so, because the listeners attach after the event they were waiting
+    // for. Ask the screen where the reader is instead of waiting to be told: a clip mounted
+    // by a seat change, a re-read or a list that grew while the page was away is otherwise
+    // on the air from the second it exists, and it takes the shelf's voice with it.
+    onScreen.current = nav.isFocused();
     const away = nav.addListener('blur', () => {
       onScreen.current = false;
       player.pause();

@@ -30,6 +30,9 @@ interface Props {
   onToast: (message: string) => void;
 }
 
+/** How long the switch waits before it moves the reader, in milliseconds. */
+const SETTLE_MS = 400;
+
 export default function AccountSwitch({ onToast }: Props) {
   const { me, theme, t, readSession, signOut } = useApp();
   const router = useRouter();
@@ -96,8 +99,17 @@ export default function AccountSwitch({ onToast }: Props) {
     // the memory the phone dies of a few seconds later. Bringing the stack down to its first
     // page is the only move that unmounts them, and the words travel with the reader as
     // `flashed` because the page that would have shown them is one of the pages going away.
-    router.dismissAll();
-    router.replace({ pathname: '/feed', params: { flashed: line } });
+    //
+    // The move waits for a beat. The sheet this ran from is a native dialog, and `setBusy`
+    // above takes it down in the same commit that would take the pages under it; a dialog
+    // torn away by a pop it was standing in is one of the ways a phone reports the switch as
+    // the app vanishing rather than as an error. The pages leaving behind also hand their
+    // decoders back on a microtask, and the feed arriving wants a dozen of them: the beat
+    // between the two is what keeps the old seat's buffers out of the new shelf's.
+    setTimeout(() => {
+      router.dismissAll();
+      router.replace({ pathname: '/feed', params: { flashed: line } });
+    }, SETTLE_MS);
   };
 
   const drop = async (row: SavedRow) => {

@@ -119,6 +119,10 @@ export default function ReelPlayer({
   const nav = useNavigation();
 
   useEffect(() => {
+    // Same ask as the card's tile: a slide built while its page was already behind another
+    // never hears the `blur` that would have said so, because the listeners attach after the
+    // event they were waiting for.
+    onScreen.current = nav.isFocused();
     const away = nav.addListener('blur', () => {
       onScreen.current = false;
       player.pause();
