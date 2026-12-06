@@ -74,11 +74,25 @@ function NoteReader() {
  */
 function PushHost() {
   const router = useRouter();
+  const { booted } = useApp();
   const notes = useNotes();
+  const [tap, setTap] = useState('');
+
   useEffect(() => watchTaps({
-    open: path => router.push(path),
+    // Held, not pushed. A card tapped on a cold start is read before this app has any
+    // screens at all: `booted` is still false, the Stack below has not been mounted, and a
+    // push into a navigator that does not exist yet is dropped on the floor. The reader was
+    // left on the opening with the page they asked for never arriving.
+    open: path => setTap(path),
     web: url => { void Linking.openURL(url).catch(() => { /* the browser will say */ }); },
-  }), [router]);
+  }), []);
+
+  useEffect(() => {
+    if (!booted || !tap) return;
+    setTap('');
+    router.push(tap);
+  }, [booted, tap, router]);
+
   useEffect(() => {
     void syncBadge(notes.unread);
   }, [notes.unread]);

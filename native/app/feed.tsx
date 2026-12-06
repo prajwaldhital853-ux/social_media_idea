@@ -466,6 +466,7 @@ export default function FeedScreen() {
         // tap-to-dismiss had this scroller eating the first tap in a comment sheet and
         // dropping the keyboard. The site's sheets sit outside the feed's scroller.
         keyboardShouldPersistTaps="always"
+        showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
         onEndReached={onEndReached}
