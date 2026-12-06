@@ -156,15 +156,21 @@ run, and you read each result before the next one.
      lets the box take writes again; without it the database sits in read-only
      recovery and reports nothing wrong.
 
-     Off this box the segments are ciphertext under walenc/, and cp cannot decrypt, so
-     the whole run has to be materialised before recovery starts rather than fetched
-     one segment at a time. rclone does that through the same crypt remote the sync job
-     builds, and the plain password is what it takes, not the obscured one:
-         docker compose run --rm --entrypoint rclone offsite copy walcrypt:/ /wal-fetch
-     A gap in that run is the failure this whole chain is built to avoid, so read the
-     segment names back before trusting a moment in time: they are the last 16-hex-digit
-     field of each decrypted name, and they must be unbroken from the base backup's
-     ending segment to the moment you asked for.
+     Off this box the segments are not segments: each one leaves as an encrypted tar under
+     a .tar.gz.enc suffix in wal/, because raw WAL is the database's write history in the
+     open and the bucket should never have held it. So the whole run has to be materialised
+     before recovery starts rather than fetched one file at a time, and cp cannot decrypt:
+         docker compose run --rm --entrypoint rclone offsite copy \
+             b2:exposing-backups-2026/wal /wal-fetch-enc --include "*.tar.gz.enc"
+         for f in /wal-fetch-enc/*.tar.gz.enc; do
+           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSWORD \
+               -in "$f" | tar -xz -C /wal-fetch
+         done
+     Point restore_command at /wal-fetch, the directory the segment names land back in.
+     A gap in that run is the failure this whole chain exists to avoid, so read the names
+     back before trusting a moment in time: they must be unbroken from the base backup's
+     ending segment to the moment asked for. A tar of a segment is unpacked under the name
+     Postgres will ask for, which is why it was tarred rather than encrypted raw.
 
   7. Start only the database, with the /wal volume mounted where step 6 expects it,
      and watch the log until it says "database system is ready to accept connections"

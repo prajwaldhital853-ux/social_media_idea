@@ -577,6 +577,40 @@ services:
         max-file: "3"
     networks: [internal]
 
+  # Encrypts each archived WAL segment into its own tar, into the staging volume the
+  # offsite container ships from. Its own service rather than a step inside dbdump: that
+  # one sleeps a day because the agreement asks for a daily dump, and a WAL that is
+  # encrypted once a day leaves a day of writes with no off-box copy, which is precisely
+  # the distance point-in-time recovery exists to close.
+  #
+  # On the backup image because that is where openssl lives. The rclone image has tar and
+  # gzip but no openssl, and its crypt layer cannot be driven against this bucket's
+  # S3-compatible endpoint: a prefix the bucket has never held is refused outright and
+  # HeadObject on a bucket-scoped key answers 403.
+  walpack:
+    build:
+      context: .
+      dockerfile: backup.Dockerfile
+    image: exposing-backup:latest
+    restart: unless-stopped
+    env_file: .env
+    entrypoint: ["/bin/sh", "/scripts/walpack.sh"]
+    volumes:
+      - ./walpack.sh:/scripts/walpack.sh:ro
+      - dbdump:/backups
+      - wal:/wal:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    networks: [internal]
+
   # Off-box copy. rclone speaks S3 to Cloudflare R2 and to Backblaze B2 from
   # environment keys alone, so there is no config file to lose.
   #
@@ -610,13 +644,11 @@ services:
       RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${B2_SECRET_ACCESS_KEY:-}
       RCLONE_CONFIG_B2_ENDPOINT: ${B2_ENDPOINT:-}
       EXPOSING_OFFSITE_REMOTE: ${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}
-      # The rclone crypt password for the WAL copy, in rclone's obscured form
-      # (`rclone obscure '<password>'`). Blank leaves the segments plaintext in the
-      # bucket, which sync.sh says out loud on every start. The value is NOT the
-      # password itself: store the password in deploy/.env as WAL_CRYPT_PASSWORD and
-      # the obscured string as WAL_CRYPT_KEY, because a crypt remote reads the
-      # obscured form and restore needs the plain one.
-      WAL_CRYPT_PASSWORD: ${WAL_CRYPT_KEY:-}
+      # Where walpack.sh stages the encrypted segments. This container only ships what is
+      # already finished: it no longer mounts the raw wal volume, because the process that
+      # copies backups off the box has no reason to hold the database's write history in
+      # the open on its own filesystem.
+      WAL_PACK_DIR: /backups/walenc
       BACKUP_INTERVAL: ${BACKUP_INTERVAL:-3600}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       WAL_RETENTION_DAYS: ${WAL_RETENTION_DAYS:-8}
@@ -628,7 +660,6 @@ services:
     volumes:
       - ./sync.sh:/scripts/sync.sh:ro
       - dbdump:/backups
-      - wal:/wal:ro
       # Read-only again for the same reason nginx mounts it read-only: the process that
       # copies what members posted should not also be able to delete it.
       - media:/media:ro
