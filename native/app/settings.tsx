@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Easing, KeyboardAvoidingView, Linking, Modal, Platform,
+  Animated, Easing, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -11,7 +11,7 @@ import Icon, { type IconName } from '../components/Icon';
 import { Toast } from '../components/Chrome';
 import VerifiedBadge from '../components/VerifiedBadge';
 import { useApp } from '../lib/AppContext';
-import { API_BASE, ApiError, api } from '../lib/api';
+import { ApiError, api } from '../lib/api';
 import { mapPerson, type Person } from '../lib/feed';
 import { clearGraph, clearSaves } from '../lib/graph';
 import { clearWallet } from '../lib/wallet';
@@ -100,11 +100,6 @@ export default function SettingsScreen() {
   }, []);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-
-  const openWeb = useCallback((path: string) => {
-    showToast(t('opensWeb'));
-    Linking.openURL(`${API_BASE}${path}`).catch(() => { /* the toast already said it */ });
-  }, [showToast, t]);
 
   /**
    * The blocked list and the pending asks both belong to the server, so they are
@@ -354,7 +349,7 @@ export default function SettingsScreen() {
                   accessibilityRole="link"
                   accessibilityLabel={t(row.label)}
                   onPress={() => {
-                    if (!row.doc) { openWeb('/contact'); return; }
+                    if (!row.doc) { router.push('/contact'); return; }
                     router.push({ pathname: '/legal/[doc]', params: { doc: row.doc } });
                   }}
                   style={[st.legalRow, { borderBottomColor: theme.line }, i === LEGAL_ROWS.length - 1 ? st.legalEnd : null]}

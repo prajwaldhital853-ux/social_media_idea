@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../../../components/Chrome';
 import AccountSwitch from '../../../components/AccountSwitch';
+import ClipTile from '../../../components/ClipTile';
 import CreateChooser from '../../../components/CreateChooser';
 import CropSheet, { type CropSheetHandle } from '../../../components/CropSheet';
 import FeedSkeleton, { ShimmerClock } from '../../../components/FeedSkeleton';
@@ -953,6 +954,14 @@ export default function ProfileScreen() {
                       onPress={() => openMedia(post.id)}
                       style={[s.cell, { width: gridWidth, height: Math.round(gridWidth * 14 / 9), backgroundColor: theme.surface }]}
                     >
+                      {clip?.src ? (
+                        <ClipTile
+                          poster
+                          src={clip.src}
+                          duration={clip.duration}
+                          onOpen={() => openMedia(post.id)}
+                        />
+                      ) : null}
                       <View style={s.cellPlay}>
                         <Icon name="video" size={26} color="#FFFFFF" />
                       </View>
@@ -1118,7 +1127,7 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        <SiteFooter onContact={() => openWeb('/contact')} />
+        <SiteFooter />
       </ScrollView>
 
       <BottomNav

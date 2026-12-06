@@ -428,7 +428,7 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
               </>
             )}
           </View>
-          <SiteFooter onContact={() => openWeb('/contact')} />
+          <SiteFooter />
         </ScrollView>
       )}
 

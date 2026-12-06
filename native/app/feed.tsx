@@ -254,7 +254,7 @@ export default function FeedScreen() {
     if (me) readSaves();
     void pull(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, !!me]);
+  }, [tab, me?.id]);
 
   // Every arrival at Home is a fresh reading rather than a replay of the ids the last
   // visit left behind. A cold open has already asked, so only a return re-pulls.

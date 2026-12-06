@@ -5,6 +5,7 @@ import { I18N, TranslationKey } from './i18n';
 import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff, type GoogleRoundTrip } from './google';
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
+import { quietAll } from './mediaVoice';
 import { turnstileToken } from './turnstile';
 import { dark, light, type Mode, type Theme } from './theme';
 
@@ -466,6 +467,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Asked before the network, because the clips the seat had running are the thing most
+    // likely to outlive it: screens a stack left mounted keep their players alive, and a
+    // reader who signs out or adds a seat would otherwise carry them into the next account.
+    quietAll();
     try { await api.post('/api/auth/logout/'); } catch { /* the seat ends locally regardless */ }
     // The phone's address is dropped while the seat can still prove it owns it: the
     // door is scoped to the caller, so after the tokens are gone nobody can reach it.

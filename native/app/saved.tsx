@@ -174,7 +174,7 @@ export default function SavedScreen() {
       void pull('posts', null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!me]);
+  }, [me?.id]);
 
   useFocusEffect(useCallback(() => { reRead(false); }, [reRead]));
 

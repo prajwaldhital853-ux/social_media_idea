@@ -68,7 +68,7 @@ export default function PostScreen() {
     if (me) void readSaves();
     pull();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, !!me]);
+  }, [id, me?.id]);
 
   // The site re-reads its screen when the tab wakes; this is the same answer for the
   // same moment, and it is what keeps the thread's heading and the card's tally from

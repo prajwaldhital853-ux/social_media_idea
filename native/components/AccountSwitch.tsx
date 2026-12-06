@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
 import { clearGraph, clearSaves } from '../lib/graph';
+import { quietAll } from '../lib/mediaVoice';
 import { clearWallet } from '../lib/wallet';
 import Avatar from './Avatar';
 import Icon from './Icon';
@@ -63,6 +64,10 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
   const stand = async (row: SavedRow) => {
     if (busy) return;
     setBusy(row.id);
+    // The clips the seat now losing its place had on the air are stopped before the new
+    // tokens land. A switch repaints the screens a stack left mounted rather than tearing
+    // them down, so without this the old account's clips keep speaking under the new one.
+    quietAll();
     try {
       await api.post(`/api/auth/saved/${row.id}/switch/`, {});
       await readSession();
@@ -101,7 +106,11 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
     clearGraph();
     clearSaves();
     clearWallet();
-    router.push('/');
+    // Down to the door and back, not on top of it. A push leaves the whole old seat
+    // stacked behind the login form — frozen, mounted and holding a decoder each — which
+    // is the lag and the crash the reader meets on the far side of the switch. The door
+    // sends a signed-in phone to the feed on its own, so this lands where push did.
+    router.dismissAll();
   };
 
   const screen = Dimensions.get('window');

@@ -13,12 +13,7 @@ import { LEGAL_DOC_IDS } from '../lib/legal';
 
 type DocId = typeof LEGAL_DOC_IDS[number];
 
-interface Props {
-  /** The app has no complaint form yet, so the site's own page answers the tap. */
-  onContact: () => void;
-}
-
-export default function SiteFooter({ onContact }: Props) {
+export default function SiteFooter() {
   const { theme, t } = useApp();
   const router = useRouter();
 
@@ -27,7 +22,7 @@ export default function SiteFooter({ onContact }: Props) {
     { key: 'terms', label: t('terms'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'terms' as DocId } }) },
     { key: 'user-policy', label: t('userPolicy'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'user-policy' as DocId } }) },
     { key: 'cookies', label: t('cookies'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'cookies' as DocId } }) },
-    { key: 'contact', label: t('contact'), go: onContact },
+    { key: 'contact', label: t('contact'), go: () => router.push('/contact') },
   ];
 
   return (

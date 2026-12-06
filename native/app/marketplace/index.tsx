@@ -193,7 +193,7 @@ export default function MarketplaceScreen() {
     if (loc !== '') f.location = loc;
     void ask(stamp, f, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at, !!me]);
+  }, [at, me?.id]);
 
   // Coming back to the market re-reads it, the way the site's list does on a tab wake.
   useFocusEffect(useCallback(() => {

@@ -396,7 +396,7 @@ export default function ReelsScreen() {
     if (me) readSaves();
     void pull();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!me]);
+  }, [me?.id]);
 
   // Every arrival at the shelf is a fresh reading, and every clip it holds gets its
   // author's follow edge asked once, so the badge on the rail says what the site's does.

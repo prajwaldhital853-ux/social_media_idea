@@ -96,6 +96,12 @@ interface Props {
   /** The page's own "the tap went somewhere" signal, so an overlay can close with it. */
   onTap?: () => void;
   onBuffering?: (waiting: boolean) => void;
+  /**
+   * A cover instead of a clip: the tile paints the video's first picture and stops. The
+   * profile's reel grid is the site's `<video preload="metadata" muted>`, and a grid where
+   * every cell keeps a decoder open on the glass is a grid the phone cannot hold.
+   */
+  poster?: boolean;
 }
 
 type Zone = 'left' | 'right';
@@ -106,7 +112,7 @@ type Zone = 'left' | 'right';
  * decoder alive for each of them.
  */
 export default function ClipTile(props: Props) {
-  const { active } = props;
+  const { active, poster } = props;
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
   const [shown, setShown] = useState(true);
   const [near, setNear] = useState(true);
@@ -125,20 +131,20 @@ export default function ClipTile(props: Props) {
 
   return (
     <View ref={box} collapsable={false} style={styles.wrap}>
-      {on && near ? <ClipStage {...props} live={on && shown} /> : null}
+      {on && near ? <ClipStage {...props} live={on && shown && !poster} /> : null}
     </View>
   );
 }
 
 /** The clip itself, built when the tile comes near the glass and dropped when it leaves. */
 function ClipStage({
-  src, duration, live, onOpen, seek = false, timecode = true, onTap, onBuffering,
+  src, duration, live, onOpen, seek = false, timecode = true, onTap, onBuffering, poster = false,
 }: Props & { live: boolean }) {
   const { t } = useApp();
   const player = useVideoPlayer(src, p => {
     p.loop = true;
-    p.muted = feedQuiet;
-    p.timeUpdateEventInterval = 0.25;
+    p.muted = poster ? true : feedQuiet;
+    p.timeUpdateEventInterval = poster ? 0 : 0.25;
   });
   const [playing, setPlaying] = useState(false);
   /**
@@ -149,7 +155,7 @@ function ClipStage({
    * frame, or a clock that has started, retires it.
    */
   const [framed, setFramed] = useState(false);
-  const [muted, setMuted] = useState(feedQuiet);
+  const [muted, setMuted] = useState(poster ? true : feedQuiet);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(duration || 0);
   const [failed, setFailed] = useState(false);
@@ -178,13 +184,16 @@ function ClipStage({
   const nav = useNavigation();
 
   // The clip holds the shelf's voice only while it is mounted, and it loses it, paused,
-  // on the way out. One voice is what stops two clips talking over each other.
+  // on the way out. One voice is what stops two clips talking over each other. A cover has
+  // no voice to hold: it is mute from the first picture to the last.
   useEffect(() => {
+    if (poster) return undefined;
     claimVoice(player);
     return () => releaseVoice(player);
-  }, [player]);
+  }, [player, poster]);
 
   useEffect(() => {
+    if (poster) return undefined;
     const away = nav.addListener('blur', () => {
       onScreen.current = false;
       player.pause();
@@ -204,7 +213,7 @@ function ClipStage({
       away();
       back();
     };
-  }, [nav, player]);
+  }, [nav, player, poster]);
 
   /**
    * The phone's own version of a tab sent to the back. Android lets the decoder run on
@@ -214,6 +223,7 @@ function ClipStage({
    * themselves stays stopped, because the ask reads the same want the page does.
    */
   useEffect(() => {
+    if (poster) return undefined;
     const sub = AppState.addEventListener('change', next => {
       inFront.current = next === 'active';
       if (!inFront.current) player.pause();
@@ -223,7 +233,7 @@ function ClipStage({
       }
     });
     return () => sub.remove();
-  }, [player]);
+  }, [player, poster]);
 
   /**
    * A clip the page wants and does not have gets asked again. The first ask can be refused
@@ -245,22 +255,38 @@ function ClipStage({
   }, [live, player]);
 
   useEffect(() => {
+    if (poster) return;
     if (live && onScreen.current && !failed && !userPaused.current) {
       hushExcept(player);
       player.play();
     } else {
       player.pause();
     }
-  }, [live, failed, player]);
+  }, [live, failed, player, poster]);
+
+  /**
+   * A cover is asked for exactly one picture. The player runs so the decoder is forced to
+   * hand a frame up — a prepared-but-never-started clip leaves the surface empty on a
+   * phone — and it is stopped the moment that frame is rendered, so the grid holds no
+   * running clip while the reader scrolls. The tile's own `near` gate is what keeps the
+   * count down: a cell off the glass never builds a player at all.
+   */
+  useEffect(() => {
+    if (!poster) return undefined;
+    player.play();
+    return () => { player.pause(); };
+  }, [player, poster]);
 
   useEffect(() => { player.muted = muted; }, [muted, player]);
 
   // Every tile on the shelf listens to the one choice the reader made somewhere on it.
+  // A cover stays out of that room: it is quiet whatever the feed was asked to be.
   useEffect(() => {
+    if (poster) return undefined;
     const follow = (quiet: boolean) => setMuted(quiet);
     soundRoom.add(follow);
     return () => { soundRoom.delete(follow); };
-  }, []);
+  }, [poster]);
 
   useEffect(() => {
     const status = player.addListener('statusChange', e => {
@@ -377,7 +403,11 @@ function ClipStage({
           nativeControls={false}
           contentFit="contain"
           fullscreenOptions={{ enable: false }}
-          onFirstFrameRender={() => { setFramed(true); onBuffering?.(false); }}
+          onFirstFrameRender={() => {
+            setFramed(true);
+            onBuffering?.(false);
+            if (poster) player.pause();
+          }}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
@@ -391,7 +421,7 @@ function ClipStage({
         </View>
       )}
 
-      {flash && !failed && (
+      {!poster && flash && !failed && (
         <Animated.View
           pointerEvents="none"
           style={[styles.flash, { opacity: reveal }]}
@@ -400,7 +430,7 @@ function ClipStage({
         </Animated.View>
       )}
 
-      {badge && !failed && (
+      {!poster && badge && !failed && (
         <View pointerEvents="none" style={[styles.badge, badge === 'left' ? styles.badgeLeft : styles.badgeRight]}>
           <Icon name={badge === 'left' ? 'seekBack' : 'seekFwd'} size={20} color="#FFFFFF" />
           <Text allowFontScaling={false} style={styles.badgeText}>10s</Text>
@@ -413,13 +443,13 @@ function ClipStage({
         </View>
       )}
 
-      {playing || failed || !framed ? null : (
+      {poster || playing || failed || !framed ? null : (
         <View pointerEvents="none" style={styles.play}>
           <Icon name="reelPlay" size={28} color="#FFFFFF" />
         </View>
       )}
 
-      {!failed && (
+      {!poster && !failed && (
         <View style={styles.hud} pointerEvents="box-none">
           <View style={styles.duration}>
             <Text allowFontScaling={false} style={styles.durationText}>
