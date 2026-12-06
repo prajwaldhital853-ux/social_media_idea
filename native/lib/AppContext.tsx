@@ -6,7 +6,7 @@ import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff, 
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
 import { quietAll } from './mediaVoice';
-import { turnstileToken } from './turnstile';
+import { askTurnstile } from './turnstile';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
@@ -278,6 +278,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return s;
   }, [lang]);
 
+  /**
+   * The bot check, asked the way the site asks it: no answer, no request.
+   *
+   * A server with no check published has nothing to ask, so `none` carries on with an
+   * empty token. Anything else the trip can end as is a check the member did not answer,
+   * and posting the password anyway would be the app dodging its own door — which is what
+   * made the site's check look like it was missing here.
+   */
+  const botAnswer = useCallback(async (): Promise<{ token: string; error?: string }> => {
+    const trip = await askTurnstile();
+    if (trip.kind === 'none') return { token: '' };
+    if (trip.kind === 'token') return { token: trip.token };
+    return { token: '', error: t(trip.kind === 'cancelled' ? 'needBotCheck' : 'botFailed') };
+  }, [t]);
+
   const readSession = useCallback(async (): Promise<AuthUser | null> => {
     const row = await api.get<Me>('/api/auth/me/');
     if (row && typeof row.id === 'number') {
@@ -308,7 +323,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // The check is answered in the app's own tab before the password is posted, because
     // the door asks it first: a press with no answer there is refused before the phone
     // ever learns whether the address holds a member.
-    const cfToken = await turnstileToken();
+    const ask = await botAnswer();
+    if (ask.error) return { ok: false, detail: ask.error };
+    const cfToken = ask.token;
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/login/', {
         email, password, device_id: api.deviceId(), cf_token: cfToken,
@@ -319,7 +336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
       throw err;
     }
-  }, [withSeat]);
+  }, [botAnswer, withSeat]);
 
   /**
    * Google's own sheet, opened inside the app. The credential is spent at the same door
@@ -402,7 +419,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (payload: SignupPayload): Promise<AuthResult> => {
-    const cfToken = await turnstileToken();
+    const ask = await botAnswer();
+    if (ask.error) return { ok: false, detail: ask.error };
+    const cfToken = ask.token;
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/signup/', {
         ...payload, device_id: api.deviceId(), cf_token: cfToken,
@@ -413,10 +432,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError) return authFromData(rowOf(err.data), err.status);
       throw err;
     }
-  }, [withSeat]);
+  }, [botAnswer, withSeat]);
 
   const requestReset = useCallback(async (email: string): Promise<ResetAsk> => {
-    const cfToken = await turnstileToken();
+    const ask = await botAnswer();
+    if (ask.error) return { error: ask.error };
+    const cfToken = ask.token;
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/reset/', {
         email, device_id: api.deviceId(), cf_token: cfToken,
@@ -431,7 +452,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError) return { error: err.detail };
       throw err;
     }
-  }, []);
+  }, [botAnswer]);
 
   const verifyReset = useCallback(async (challenge: string, code: string): Promise<ResetVerify> => {
     try {

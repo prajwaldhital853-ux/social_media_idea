@@ -54,7 +54,7 @@ export default function ForgotScreen() {
         setResendLeft(Math.max(0, res.resendIn ?? 120));
         setStep('code');
       })
-      .catch(() => setError(t('waking')))
+      .catch(() => setError(t('netDown')))
       .finally(() => setBusy(false));
   };
 
@@ -94,7 +94,7 @@ export default function ForgotScreen() {
         setNotice(res.detail || t('codeVerified'));
         setStep('new');
       })
-      .catch(() => setError(t('waking')))
+      .catch(() => setError(t('netDown')))
       .finally(() => setBusy(false));
   };
 
@@ -110,7 +110,7 @@ export default function ForgotScreen() {
         setNotice(t('resetDone'));
         setError('');
       })
-      .catch(() => setError(t('waking')))
+      .catch(() => setError(t('netDown')))
       .finally(() => setBusy(false));
   };
 
@@ -146,9 +146,10 @@ export default function ForgotScreen() {
             onPress={send}
           >
             <Text style={[s.submitText, email.trim() && !busy ? s.submitTextOn : null]}>
-              {busy ? t('checking') : t('sendCode')}
+              {busy ? t('botCheck') : t('sendCode')}
             </Text>
           </Pressable>
+          <Text style={s.botNote}>{t('botOpen')}</Text>
         </View>
       ) : null}
 
@@ -264,6 +265,7 @@ const s = StyleSheet.create({
   submitOn: { backgroundColor: theme.ink },
   submitText: { fontSize: 15, fontWeight: '700', color: theme.muted },
   submitTextOn: { color: theme.paper },
+  botNote: { fontSize: 12, color: theme.muted, textAlign: 'center', marginTop: 10 },
   actions: { alignItems: 'center', marginTop: 14 },
   link: { fontSize: 14, color: theme.brand },
   linkOff: { color: theme.muted },

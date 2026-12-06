@@ -126,7 +126,7 @@ export default function SignupScreen() {
         }
         setError(res.detail || t('e_email'));
       })
-      .catch(() => setError(t('waking')))
+      .catch(() => setError(t('netDown')))
       .finally(() => setBusy(false));
   };
 
@@ -138,7 +138,7 @@ export default function SignupScreen() {
         if (res.ok && res.user) return done(res.user.name || res.user.username || '');
         setError(res.detail || t('wrongCode'));
       })
-      .catch(() => setError(t('waking')))
+      .catch(() => setError(t('netDown')))
       .finally(() => setBusy(false));
   };
 
@@ -160,7 +160,7 @@ export default function SignupScreen() {
         setError('');
         return res.resendIn;
       })
-      .catch(() => setError(t('waking')))
+      .catch(() => setError(t('netDown')))
       .finally(() => setBusy(false));
   };
 
@@ -295,9 +295,10 @@ export default function SignupScreen() {
           ) : null}
           <Pressable style={[s.submit, !busy ? s.submitOn : null]} disabled={busy} onPress={submit}>
             <Text style={[s.submitText, !busy ? s.submitTextOn : null]}>
-              {busy ? t('checking') : t('signup')}
+              {busy ? t('botCheck') : t('signup')}
             </Text>
           </Pressable>
+          <Text style={s.botNote}>{t('botOpen')}</Text>
         </View>
       )}
 
@@ -337,6 +338,7 @@ const s = StyleSheet.create({
   submitOn: { backgroundColor: theme.ink },
   submitText: { fontSize: 15, fontWeight: '700', color: theme.muted },
   submitTextOn: { color: theme.paper },
+  botNote: { fontSize: 12, color: theme.muted, textAlign: 'center', marginTop: 10 },
   footer: { marginTop: 16, fontSize: 14, color: theme.muted, textAlign: 'center' },
   link: { fontSize: 14, color: theme.brand },
 });

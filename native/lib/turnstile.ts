@@ -92,9 +92,3 @@ function takeTurnstile(raw: string | null | undefined, asked: string): string {
   if (param(raw, 'nonce') !== asked) return '';
   return param(raw, 'cf_token');
 }
-
-/** What an auth door sends: the answer, or nothing to send. */
-export async function turnstileToken(): Promise<string> {
-  const trip = await askTurnstile();
-  return trip.kind === 'token' ? trip.token : '';
-}
