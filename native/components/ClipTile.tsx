@@ -224,13 +224,18 @@ function ClipStage({
    * reader opened next and comes back a minute past the frame they left. The clip stops
    * with the app and is asked again at the second it left off; a card the reader stopped
    * themselves stays stopped, because the ask reads the same want the page does.
+   *
+   * Only the page the reader is standing on is asked again, exactly as in the ticker below.
+   * A screen the stack left behind is frozen, not gone: it still hears this event, and every
+   * clip on it still wants its voice, so an unguarded ask is the old account — or the account
+   * that was just switched out of — starting to speak over the page the reader is on.
    */
   useEffect(() => {
     if (poster) return undefined;
     const sub = AppState.addEventListener('change', next => {
       inFront.current = next === 'active';
       if (!inFront.current) player.pause();
-      else if (want.current) {
+      else if (want.current && onScreen.current) {
         hushExcept(player);
         player.play();
       }

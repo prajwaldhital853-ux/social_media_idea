@@ -677,7 +677,7 @@ export default function ProfileScreen() {
                 <Pressable accessibilityRole="button" accessibilityLabel={t('saved')} onPress={() => router.push('/saved')} style={s.iconBtn} hitSlop={4}>
                   <Icon name="bookmark" size={20} color={theme.ink} />
                 </Pressable>
-                <AccountSwitch onToast={showToast} onSwitched={() => { loadPerson(); void pullShelf('posts'); }} />
+                <AccountSwitch onToast={showToast} />
                 <Pressable accessibilityRole="button" accessibilityLabel={t('share')} onPress={() => void shareProfile()} style={s.iconBtn} hitSlop={4}>
                   <Icon name="share" size={20} color={theme.ink} />
                 </Pressable>

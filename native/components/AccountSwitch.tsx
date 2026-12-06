@@ -28,11 +28,9 @@ interface SavedRow {
 
 interface Props {
   onToast: (message: string) => void;
-  /** The rows on screen belonged to the seat that just changed. */
-  onSwitched?: () => void;
 }
 
-export default function AccountSwitch({ onToast, onSwitched }: Props) {
+export default function AccountSwitch({ onToast }: Props) {
   const { me, theme, t, readSession, signOut } = useApp();
   const router = useRouter();
   const btn = useRef<React.ComponentRef<typeof View> | null>(null);
@@ -66,14 +64,16 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
     if (busy) return;
     setBusy(row.id);
     // The clips the seat now losing its place had on the air are stopped before the new
-    // tokens land. A switch repaints the screens a stack left mounted rather than tearing
-    // them down, so without this the old account's clips keep speaking under the new one.
+    // tokens land. A switch that only swaps the tokens leaves every page the old seat walked
+    // through mounted behind this one, so without this the old account's clips keep speaking
+    // under the new one.
     quietAll();
+    let line = '';
     try {
       await api.post(`/api/auth/saved/${row.id}/switch/`, {});
       await readSession();
       // And again once the new seat is kept. The first hush runs before the round trip, and
-      // a clip the profile starts drawing on the way back has taken the voice by then, so it
+      // a clip the profile started drawing on the way back has taken the voice by then, so it
       // would be the one left speaking over the account that did not ask for it.
       quietAll();
       clearGraph();
@@ -81,14 +81,23 @@ export default function AccountSwitch({ onToast, onSwitched }: Props) {
       clearWallet();
       forgetShelf();
       setAt(null);
-      onToast(`${t('switchedTo')} @${row.username}`);
-      onSwitched?.();
+      line = `${t('switchedTo')} @${row.username}`;
     } catch (err) {
       onToast(err instanceof ApiError ? err.detail : t('switchFailed'));
       refresh();
+      return;
     } finally {
       setBusy('');
     }
+    // Down to one screen, which is what the site's switch does when it sends the reader to
+    // its feed. The stack here would otherwise keep the old seat's pages mounted behind the
+    // profile, frozen with a media decoder apiece and their own clip still wanting the
+    // voice: that is the account that goes on talking all over the app after it is gone, and
+    // the memory the phone dies of a few seconds later. Bringing the stack down to its first
+    // page is the only move that unmounts them, and the words travel with the reader as
+    // `flashed` because the page that would have shown them is one of the pages going away.
+    router.dismissAll();
+    router.replace({ pathname: '/feed', params: { flashed: line } });
   };
 
   const drop = async (row: SavedRow) => {
