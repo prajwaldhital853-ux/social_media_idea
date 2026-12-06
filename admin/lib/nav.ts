@@ -78,6 +78,7 @@ export const NAV: NavGroup[] = [
     label: 'Platform',
     items: [
       { href: '/welcome', label: 'First-load wording', icon: 'chat', permission: 'welcome_text' },
+      { href: '/legal', label: 'Legal documents', icon: 'shield', permission: 'legal_docs' },
       { href: '/limits', label: 'Post limits', icon: 'sliders', permission: 'post_limits' },
       { href: '/features', label: 'Site features', icon: 'shield', permission: 'site_features' },
     ],

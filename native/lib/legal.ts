@@ -1,10 +1,14 @@
-// The same four documents the website publishes, mirrored from lib/legal.ts so the
+// The same five documents the website publishes, mirrored from lib/legal.ts so the
 // app and the site cannot drift apart in wording. The app renders them in
 // app/legal/[doc].tsx, where a [label](/path) link inside a sentence opens the
 // screen the app owns and sends a mailbox or the developer site to the phone itself.
+// That screen also reads GET /api/legal/<doc>/ and paints the desk copy over these
+// sentences, so an admin rewrite lands in the app without a new build; this file is
+// what a phone shows when the API cannot be reached.
 // Edit the web copy in lib/legal.ts and re-copy it here.
 
-export type LegalDocId = 'terms' | 'privacy' | 'user-policy' | 'cookies';
+
+export type LegalDocId = 'terms' | 'privacy' | 'user-policy' | 'cookies' | 'refund-policy';
 
 export interface LegalSection {
   h: string;
@@ -18,14 +22,14 @@ export interface LegalDocData {
   sections: LegalSection[];
 }
 
-export const LEGAL_DOC_IDS: LegalDocId[] = ['terms', 'privacy', 'user-policy', 'cookies'];
+export const LEGAL_DOC_IDS: LegalDocId[] = ['terms', 'privacy', 'user-policy', 'cookies', 'refund-policy'];
 
 export const UPDATED = '6 December 2026';
 
 const terms: LegalDocData = {
   updated: UPDATED,
   intro:
-    'These terms are a contract between you and Exposing Pvt Ltd, the operator of Exposing. They govern the website at exposing.online, the Exposing phone app, and everything you do on either: the account you open, what you post, what you buy and sell, the Coins you spend and the promotions you run. Three further documents are part of the same contract and are linked from the sections below, so the rule that applies to a thing you are reading about is never more than one tap away: the [Privacy Policy](/legal/privacy), the [User Policy](/legal/user-policy) and the [Cookie and Storage Policy](/legal/cookies).',
+    'These terms are a contract between you and Exposing Pvt Ltd, the operator of Exposing. They govern the website at exposing.online, the Exposing phone app, and everything you do on either: the account you open, what you post, what you buy and sell, the Coins you spend and the promotions you run. Four further documents are part of the same contract and are linked from the sections below, so the rule that applies to a thing you are reading about is never more than one tap away: the [Privacy Policy](/legal/privacy), the [User Policy](/legal/user-policy), the [Cookie and Storage Policy](/legal/cookies) and the [Refund Policy](/legal/refund-policy).',
   sections: [
     {
       h: 'Who we are and what this service is',
@@ -94,11 +98,11 @@ const terms: LegalDocData = {
     {
       h: 'Coins, the Wallet and payments',
       paras: [
-        'Coins are the platform credit, and the only thing they buy is reach: a promotion for your own post or listing. The price per Coin is set by the platform and shown in your [Wallet](/wallet) at the moment you buy, where the amount is also written out in rupees for you. Today it is NPR 20 per Coin, the smallest purchase is 100 Coins and the largest single request is 10,000. The price can change, and what is shown in the Wallet when you ask is what you are charged.',
+        'Coins are the platform credit, and the only thing they buy is reach: a promotion for your own post or listing. The price per Coin is set on our console and shown in your [Wallet](/wallet) at the moment you buy, where the amount is also written out in rupees for you. The smallest purchase is 100 Coins, and the purchase form will not take a request above 10,000 Coins at a time. The price can change, and what the Wallet shows you when you ask is what you are charged.',
         'There is no card, wallet-provider or payment gateway on this platform. Nobody at Exposing can take a card number, and nobody here should ever ask you for one. To buy Coins you transfer the amount yourself to the bank account or QR shown in the Wallet, which is held in the name of Exposing Pvt Ltd, and then submit the bank transfer number with the date and the amount. You may attach a screenshot of the payment and, if your bank gives you one, a receipt file up to 2 MB.',
-        'A staff member reads your request against the money that actually arrived before any Coin is added. Until then the request simply reads pending, and only one coin request can be open at a time. You may cancel a pending request yourself; nothing was ever added, so nothing needs returning. If our staff refuse a request, we tell you why, and where a payment was made but refused, write to [info@exposing.online](mailto:info@exposing.online) with the transfer number and we will trace it.',
+        'A staff member reads your request against the money that actually arrived before any Coin is added. Until then the request simply reads pending, and only one coin request can be open at a time. A pending request cannot be withdrawn from the Wallet screen: if you filed one by mistake, write to [info@exposing.online](mailto:info@exposing.online) with the transfer number and the desk closes it, and since nothing was ever added, nothing needs returning. Until that is done you cannot file a fresh request. If our staff refuse a request, we tell you why, and where a payment was made but refused, write to the same address with the transfer number and we will trace it.',
         'Coins have no cash value outside Exposing. They are not a deposit, not e-money, not a currency and not transferable to another account. They earn nothing, they are not insured, and they are lost if an account is closed for a breach of the [User Policy](/legal/user-policy).',
-        'A refund is possible only for an approved purchase where none of the Coins from that purchase have been spent, and it covers the whole purchase or nothing. One refund can be open on an account at a time, and none can be asked while a promotion request is pending. Asking locks those Coins so they cannot fund a campaign until the desk has answered; a request we refuse closes that purchase for good. Send the request from the Wallet. We handle it within up to 3 business days, a weekend or a holiday not counting, and a refund we agree is paid to you by hand by the desk, which can take a further working day to reach your account. For any of this, the mailbox is [info@exposing.online](mailto:info@exposing.online).',
+        'A refund is possible only for an approved purchase where none of the Coins from that purchase have been spent, and it covers the whole purchase or nothing. One refund can be open on an account at a time, and none can be asked while a promotion request is pending. Asking locks those Coins so they cannot fund a campaign until the desk has answered; a request we refuse closes that purchase for good. Send the request from the Wallet. We handle it within up to 3 business days, a weekend or a holiday not counting, and a refund we agree is paid to you by hand by the desk, which can take a further working day to reach your account. Every part of that rule, including what stops a refund, is written out in the [Refund Policy](/legal/refund-policy). For any of this, the mailbox is [info@exposing.online](mailto:info@exposing.online).',
         'A payment proof you attach is not kept forever: once a request has been decided, its screenshot and receipt file are cleared after the retention window the platform sets, which is 30 days today. The record of the transaction itself stays, because money needs an audit trail. What that means for your data is in the [Privacy Policy](/legal/privacy).',
         'You are responsible for your own tax treatment of anything you buy or sell through Exposing. Your [Wallet history](/wallet) shows the ledger; keep your own bank records beside it.'
       ]
@@ -110,7 +114,7 @@ const terms: LegalDocData = {
         'The packages, their Coin cost, their length and their reach ceiling are shown on the promotion screen and can be added to, repriced or retired by the platform at any time. As they stand today they run from 150 Coins for 5 days up to 1,500 Coins for 30 days.',
         'A campaign you submit is pending until a moderator approves it, and a pending campaign has spent nothing: the Coins are still in your wallet. The Coins leave your balance when the campaign is approved and its clock starts. A campaign that is refused was never charged, so there is nothing to return.',
         'While a campaign is running the post or listing it promotes is frozen: you cannot edit or delete it mid-run, because the thing members were shown must stay the thing they were shown. End the campaign first.',
-        'If a campaign is stopped before its end date, the part of the run that never happened is credited back pro-rata, counted from the day the campaign actually started rather than the day you ordered it. A campaign that runs to its end date refunds nothing, and a campaign with no end date credits nothing when it is stopped, because there is no honest number to give you. If our moderators remove the content behind a live campaign, the campaign is ended and its unspent part is credited back to you.',
+        'If a campaign is stopped before its end date, the part of the run that never happened is credited back pro-rata, counted from the day the campaign actually started rather than the day you ordered it. A campaign that runs to its end date refunds nothing, and a campaign with no end date credits nothing when it is stopped, because there is no honest number to give you. If our moderators remove the content behind a live campaign, the campaign is ended and its unspent part is credited back to you. That credit is Coins rather than rupees, and the whole money rule is in the [Refund Policy](/legal/refund-policy).',
         'Promoted content obeys every rule in the [User Policy](/legal/user-policy), including the advertising rules in it. A post that would be removed as ordinary content is removed as an ad. Where a campaign is closed for a reason that is ours rather than yours, write to [info@exposing.online](mailto:info@exposing.online) and we will look at the spend that never ran.',
         'You get counts: impressions, taps, profile visits and messages attributed to the campaign. You never get a list of which member saw your ad, and we do not sell or hand out such a list. How the counts are produced, and what we record about who was shown an ad, is stated plainly in the [Privacy Policy](/legal/privacy).'
       ]
@@ -658,9 +662,120 @@ const cookies: LegalDocData = {
   ]
 };
 
+const refund: LegalDocData = {
+  updated: UPDATED,
+  intro:
+    'This page is the whole rule about money coming back. It covers the only two things a member pays for on Exposing: Coins, which are bought with rupees by bank transfer, and the reach those Coins spend on a promotion. It is part of the contract in the [Terms of Service](/legal/terms), and it says which of the two kinds of "refund" you are reading about, because a rupee refund and a Coin credit are different things. In one line: an approved purchase can come back in rupees in full while none of its Coins have been spent, a campaign that never ran comes back as Coins, and money paid for anything else stays paid.',
+  sections: [
+    {
+      h: 'What a Coin is, and what is not on this page',
+      paras: [
+        'Coins are a credit on your account inside Exposing and nothing else. The only thing they can buy is a promotion: a paid run that shows your own post or listing to the members you choose. A Coin is not money, not e-money, not a deposit and not a currency. It has no cash value outside the platform, it cannot be sent to another member, and it cannot be turned back into rupees except through the rule in section 4.',
+        'A Marketplace sale is not a payment to Exposing. Nothing in the [Marketplace](/marketplace) is bought with Coins, we never hold a buyer money, we are not a party to any sale, we do not arrange delivery and we do not guarantee an item. So there is no marketplace refund for us to give: if a deal with another member goes wrong, the doors are the report on the listing and [complaints@exposing.online](mailto:complaints@exposing.online), and what we can do about it is set out in the [Terms of Service](/legal/terms).',
+        'Nobody at Exposing can take a card number, and nobody here should ever ask you for one. If somebody claims to be staff and asks for card details, an OTP, or a payment to a different account, that is a fraud, not a refund.'
+      ]
+    },
+    {
+      h: 'How a Coin purchase is paid for',
+      paras: [
+        'You move the money yourself. The [Wallet](/wallet) shows a bank account held in the name of Exposing Pvt Ltd, together with a QR, the price per Coin and the rupee total. You make an ordinary bank transfer or a QR payment, then file the request with the bank transfer number, the date and the amount, and attach a screenshot of the payment. If your bank issues a receipt file, you may attach that too, up to 2 MB.',
+        'This shape decides everything below. The money is matched to your request by a person reading a bank record, not by a gateway holding it, so a refund is also paid by hand rather than reversed with one click.',
+        'Because of that, the bank transfer number you write is what makes any of this possible. A request the desk cannot match to money that actually arrived is refused, and an ask for a refund on an unmatched payment cannot be settled either. Copy the reference from your own bank record rather than from a screenshot somebody sent you.'
+      ]
+    },
+    {
+      h: 'While a purchase is still pending',
+      paras: [
+        'From the moment you file a request until a staff member reads it against the money that arrived, the request is pending. Nothing has been added to your balance during that time, so there is nothing to refund: a pending request is an ask, not money we are holding. Only one coin request can stand on an account at a time.',
+        'A pending request cannot be withdrawn from the Wallet screen. If you filed one by mistake, or the amount was wrong, write to [info@exposing.online](mailto:info@exposing.online) with the transfer number and ask for it to be closed. The desk refuses it, no Coin was ever added, and nothing needs returning. Until that is done, you cannot file a fresh request.',
+        'If a request is refused, you are told why in the same sentence the desk writes. If money really did arrive against a request that was refused, or against no request at all, write to the same address with the transfer number and we trace it.'
+      ]
+    },
+    {
+      h: 'When a rupee refund is possible',
+      paras: [
+        'A refund is asked for in the [Wallet](/wallet), on one of your approved purchases, and the desk can only say yes when every one of these holds. The Coins from each purchase are tracked as their own lot, which is what lets the rule be about a single purchase rather than about your balance.',
+      ],
+      list: [
+        'The purchase was approved. A pending request is not a refund case.',
+        'Not one Coin from that purchase has been spent. A lot that is even partly used can never be refunded.',
+        'The desk has not already refused a refund on that purchase. One refusal closes it for good.',
+        'No other refund ask of yours is still open with the desk. One at a time.',
+        'You have no promotion request pending. A campaign waiting for approval locks the wallet against a refund ask until it is decided.',
+        'You attach the payment screenshot and write a reason. Both are required, and the reason is the sentence the desk reads.'
+      ]
+    },
+    {
+      h: 'When there is no refund',
+      list: [
+        'A purchase whose Coins were partly spent. The platform does not price a Coin by when it was bought, so there is no honest half-refund to compute.',
+        'Coins spent on a campaign that ran. Reach was delivered, and reach was what was bought. A promotion is an estimate drawn from our own counters, never a guarantee of views, followers or sales, as the [Terms of Service](/legal/terms) states.',
+        'A campaign you end yourself from your own screen. Ending it early on your choice credits nothing back.',
+        'A campaign that ran to its end date, or one that had no end date and was stopped, since there is no unspent window to measure.',
+        'A second ask on a purchase the desk has already refused.',
+        'Coins that were in your balance when the account was closed for a breach of the [User Policy](/legal/user-policy). A balance does not survive being closed for breaking the rules.',
+        'Anything you paid to another member, or to anybody outside the platform, including a person who said they were Exposing staff.',
+        'A refund to a card. There is no card on this platform, so nothing can be pushed back to one.'
+      ]
+    },
+    {
+      h: 'The whole purchase or nothing',
+      paras: [
+        'There is no partial refund. When the desk agrees, it returns the rupees you paid for that purchase in full, because the purchase is one transfer matched to one lot, and splitting either one is how a money record stops being auditable.',
+        'Filing the ask also locks that lot. From the moment the request is standing, those Coins cannot fund a campaign until the desk has answered. If you may need a campaign to start today, do not open a refund ask first.'
+      ]
+    },
+    {
+      h: 'How long it takes, and how the money arrives',
+      paras: [
+        'A refund request is handled within up to 3 business days. A weekend or a public holiday does not count towards that, so a request filed on a Friday is a Monday request.',
+        'You get an answer either way, and the answer is mailed to you as well as shown in the Wallet. Approval and payment are two moments: the desk approves, then somebody at the platform makes the payout by hand through the bank, and that can take a further working day to reach your account.',
+        'There is no automatic refund, no instant reversal and no self-service payout anywhere on the platform. A member screen can file the ask; only a staff seat can pay it, and a staff seat cannot pay a purchase it has already refused.',
+        'You cannot be charged a fee for a refund, and nobody will ever ask you to pay one to receive it. If a message claims a refund is waiting behind a small transfer, it is not from us.'
+      ]
+    },
+    {
+      h: 'A campaign that did not run is credited in Coins',
+      paras: [
+        'A promotion you submit has spent nothing while it is pending, so a refusal needs no refund: the Coins simply stay in your balance.',
+        'Once a campaign is approved its Coins leave the balance and its clock starts. If our staff stop that campaign before its end date, the part of the run that never happened is credited back pro-rata, measured from the day the campaign actually started rather than the day you ordered it. If our moderators remove the content behind a live campaign, the campaign is ended and the same unspent part is credited back.',
+        'That credit is Coins, not rupees, and it lands in your balance to fund a later campaign. It is not a route to getting money off the platform: the only route to rupees is the untouched-lot rule in section 4.',
+        'The reach a campaign gets is counted and shown to you as impressions, taps, profile visits and messages. Those numbers are our own counters, and a campaign that underperformed them is not a refund case, because no number was ever promised to you.'
+      ]
+    },
+    {
+      h: 'Wrong amounts, two transfers, and money sent elsewhere',
+      paras: [
+        'Less than the price: the desk sees the transfer that arrived, not the one you meant. It approves what matches, asks you for the rest, or refuses the request. Nothing is credited on trust and nothing is topped up from our side.',
+        'More than the price: write to [info@exposing.online](mailto:info@exposing.online) with the transfer number rather than waiting for your ledger to balance itself. The extra rupees are returned by hand once the desk has matched the two records.',
+        'Twice: two transfers for one request is one purchase and one credit. The second transfer is returned by hand, not converted into Coins.',
+        'Sent somewhere else: a transfer to an account that is not ours is not something the platform can see or unwind, and we cannot refund money that never reached us. Check the account number and the name on the Wallet screen of exposing.online or the app itself, every time, and treat a number that arrives in a message as a fraud.'
+      ]
+    },
+    {
+      h: 'If you delete your account',
+      paras: [
+        'Closing your own account from [Settings](/settings) is free and takes a typed confirmation and a code, and it removes the wallet with it: the balance, the ledger and any lot that had not been refunded yet. A balance deleted along with the account is not returned afterwards.',
+        'So the honest order is: spend the Coins, or ask for a refund on a purchase whose lot is untouched, and wait for the desk to answer, before you delete.',
+        'An account closed by the platform for a breach of the [User Policy](/legal/user-policy) keeps no refund right either. What happens to your other data when an account ends, and the money records that stay behind for auditing, is in the [Privacy Policy](/legal/privacy).'
+      ]
+    },
+    {
+      h: 'Who decides, and where to write',
+      paras: [
+        'For a refund on an approved purchase: the [Wallet](/wallet), the purchase, the refund button, the screenshot and the reason.',
+        'For everything the button does not cover, a pending request you want closed, money paid twice or too much, a campaign credit you believe is wrong, or a refund that was approved and never reached you: [info@exposing.online](mailto:info@exposing.online), with your username and the bank transfer number. Complaints about how a decision was handled go to [complaints@exposing.online](mailto:complaints@exposing.online), and the [Contact page](/contact) puts every mailbox in one place.',
+        'A staff seat with the Coins desk permission reads the request against the money that arrived and writes the answer. Every decision is recorded with the seat that took it and the reason it gave, which is why a refusal is final rather than a matter of asking twice.',
+        'The rest of the contract is in the [Terms of Service](/legal/terms), what may be posted is in the [User Policy](/legal/user-policy), and what we keep of your payment records is in the [Privacy Policy](/legal/privacy).'
+      ]
+    }
+  ]
+};
+
 export const LEGAL_DOCS: Record<LegalDocId, LegalDocData> = {
   terms,
   privacy,
   'user-policy': userPolicy,
-  cookies
+  cookies,
+  'refund-policy': refund
 };

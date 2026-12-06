@@ -1,16 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import AppShell from './AppShell';
 import { useApp } from '@/lib/AppContext';
+import { api } from '@/lib/api';
 import type { LegalDocData, LegalDocId } from '@/lib/legal';
 import { IC } from '@/lib/icons';
 
 interface LegalDocProps {
   title: string;
+  /** The wording this build ships with, painted until the desk copy arrives. */
   doc: LegalDocData;
-  /** The page being read, so the footer never offers a link back to itself. */
+  /** The page being read, which is the row the desk copy is read from, and which
+      keeps the footer from offering a link back to the page already open. */
   self?: LegalDocId;
   children?: ReactNode;
 }
@@ -18,14 +21,15 @@ interface LegalDocProps {
 interface OtherDoc {
   href: string;
   key: LegalDocId;
-  label: 'terms' | 'privacy' | 'userPolicy' | 'cookies';
+  label: 'terms' | 'privacy' | 'userPolicy' | 'cookies' | 'refundPolicy';
 }
 
 const OTHERS: OtherDoc[] = [
   { href: '/legal/terms', key: 'terms', label: 'terms' },
   { href: '/legal/privacy', key: 'privacy', label: 'privacy' },
   { href: '/legal/user-policy', key: 'user-policy', label: 'userPolicy' },
-  { href: '/legal/cookies', key: 'cookies', label: 'cookies' }
+  { href: '/legal/cookies', key: 'cookies', label: 'cookies' },
+  { href: '/legal/refund-policy', key: 'refund-policy', label: 'refundPolicy' }
 ];
 
 // A paragraph may carry `[label](/legal/privacy)`. Those are the links the middle
@@ -33,7 +37,14 @@ const OTHERS: OtherDoc[] = [
 // someone has to scroll to.
 const LINK_MARK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 
+// This copy is written on the staff console as well as in the bundle, so an href
+// comes out of a database field here rather than out of a source file. Anything that
+// is not a path on this site, a plain web link or a mailbox is painted as the words
+// the admin typed, without the anchor, rather than handed to the browser.
+const SAFE_HREF = /^(\/(?!\/)|https?:\/\/|mailto:)/i;
+
 function anchor(label: string, href: string, key: string): ReactNode {
+  if (!SAFE_HREF.test(href)) return label;
   if (/^(https?:)?\/\//.test(href) || href.startsWith('mailto:')) {
     const external = /^https?:\/\//.test(href);
     return (
@@ -65,15 +76,32 @@ function Rich({ text }: { text: string }) {
 
 export default function LegalDoc({ title, doc, self, children }: LegalDocProps) {
   const { t } = useApp();
-  const sections = doc.sections;
+  // The desk copy wins as soon as it answers. A page that is half-written on the
+  // console is not shown: the sections have to arrive as a list with something in it,
+  // or the bundled sentences stay on screen, which is the same document minus the edit.
+  const [stored, setStored] = useState<LegalDocData | null>(null);
+  useEffect(() => {
+    if (!self) return undefined;
+    let live = true;
+    api.get<LegalDocData>(`/api/legal/${self}/`)
+      .then((row) => {
+        if (!live || !row || !Array.isArray(row.sections) || !row.sections.length) return;
+        setStored({ updated: String(row.updated || ''), intro: String(row.intro || ''), sections: row.sections });
+      })
+      .catch(() => { /* offline, demo, or the row was never written */ });
+    return () => { live = false; };
+  }, [self]);
+  const sections = (stored || doc).sections;
+  const updated = (stored || doc).updated;
+  const intro = (stored || doc).intro;
   return (
     <AppShell>
       <article className="legal-doc legal-mono">
         <header className="legal-head">
           <span className="legal-mark">{IC.shield}</span>
           <h1>{title}</h1>
-          <p className="legal-updated">{t('lastUpdated')}: {doc.updated}</p>
-          <p className="legal-intro"><Rich text={doc.intro} /></p>
+          <p className="legal-updated">{t('lastUpdated')}: {updated}</p>
+          <p className="legal-intro"><Rich text={intro} /></p>
         </header>
 
         <nav className="legal-toc" aria-label={`${title} contents`}>

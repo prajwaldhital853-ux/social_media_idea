@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../lib/AppContext';
-import { LEGAL_DOCS, LEGAL_DOC_IDS, type LegalDocId } from '../../lib/legal';
+import { api } from '../../lib/api';
+import { LEGAL_DOCS, LEGAL_DOC_IDS, type LegalDocData, type LegalDocId } from '../../lib/legal';
 import { dark as theme } from '../../lib/theme';
 
 // The documents carry `[label](/legal/privacy)` so a rule can point at the clause
@@ -11,6 +12,18 @@ import { dark as theme } from '../../lib/theme';
 // a mailbox or the developer site, goes to the phone's own handler.
 const LINK_MARK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 const APP_TABS = ['/contact', '/settings', '/wallet', '/marketplace', '/messages'];
+// The wording is editable on the admin console, so a link is now somebody's typing
+// rather than ours. Anything that is not a site path, a web address or a mailbox is
+// painted as plain text, because a `javascript:` href handed to Linking is a hole.
+const SAFE_HREF = /^(\/(?!\/)|https?:\/\/|mailto:)/i;
+
+const TITLE_KEYS: Record<LegalDocId, 'terms' | 'privacy' | 'userPolicy' | 'cookies' | 'refundPolicy'> = {
+  terms: 'terms',
+  privacy: 'privacy',
+  'user-policy': 'userPolicy',
+  cookies: 'cookies',
+  'refund-policy': 'refundPolicy',
+};
 
 function segments(text: string) {
   const parts: { text: string; href?: string }[] = [];
@@ -19,7 +32,7 @@ function segments(text: string) {
   let hit = mark.exec(text);
   while (hit) {
     if (hit.index > cursor) parts.push({ text: text.slice(cursor, hit.index) });
-    parts.push({ text: hit[1], href: hit[2] });
+    parts.push({ text: hit[1], href: SAFE_HREF.test(hit[2]) ? hit[2] : undefined });
     cursor = hit.index + hit[0].length;
     hit = mark.exec(text);
   }
@@ -33,8 +46,22 @@ export default function LegalScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ doc?: string }>();
   const docId = (LEGAL_DOC_IDS.includes(params.doc as LegalDocId) ? params.doc : 'terms') as LegalDocId;
-  const doc = LEGAL_DOCS[docId];
-  const titleKey = docId === 'terms' ? 'terms' : docId === 'privacy' ? 'privacy' : docId === 'user-policy' ? 'userPolicy' : 'cookies';
+  // What the console published wins over what this build ships with, so a wording
+  // change reaches a phone on the next open of the page instead of the next APK.
+  const [stored, setStored] = useState<LegalDocData | null>(null);
+  useEffect(() => {
+    let live = true;
+    setStored(null);
+    api.get<LegalDocData>(`/api/legal/${docId}/`)
+      .then((row) => {
+        if (!live || !row || !Array.isArray(row.sections) || !row.sections.length) return;
+        setStored({ updated: String(row.updated || ''), intro: String(row.intro || ''), sections: row.sections });
+      })
+      .catch(() => { /* offline, demo, or the page was never written on the desk */ });
+    return () => { live = false; };
+  }, [docId]);
+  const doc = stored || LEGAL_DOCS[docId];
+  const titleKey = TITLE_KEYS[docId];
   const others = LEGAL_DOC_IDS.filter(d => d !== docId);
 
   const go = (id: LegalDocId) => router.push({ pathname: '/legal/[doc]', params: { doc: id } });
@@ -74,24 +101,21 @@ export default function LegalScreen() {
         <Text style={s.intro}>{rich(doc.intro)}</Text>
 
         {doc.sections.map((section, i) => (
-          <View key={section.h} style={s.section}>
+          <View key={`s${i}`} style={s.section}>
             <Text style={s.sectionTitle}>{i + 1}. {section.h}</Text>
-            {(section.paras || []).map((p) => (
-              <Text key={p.slice(0, 24)} style={s.para}>{rich(p)}</Text>
+            {(section.paras || []).map((p, at) => (
+              <Text key={`p${i}-${at}`} style={s.para}>{rich(p)}</Text>
             ))}
-            {(section.list || []).map((item) => (
-              <Text key={item.slice(0, 24)} style={s.listItem}>{'•'} {rich(item)}</Text>
+            {(section.list || []).map((item, at) => (
+              <Text key={`l${i}-${at}`} style={s.listItem}>{'•'} {rich(item)}</Text>
             ))}
           </View>
         ))}
 
         <View style={s.legalRow}>
-          {others.map((id) => {
-            const key = id === 'terms' ? 'terms' : id === 'privacy' ? 'privacy' : id === 'user-policy' ? 'userPolicy' : 'cookies';
-            return (
-              <Text key={id} style={s.link} onPress={() => go(id)}>{t(key)}</Text>
-            );
-          })}
+          {others.map((id) => (
+            <Text key={id} style={s.link} onPress={() => go(id)}>{t(TITLE_KEYS[id])}</Text>
+          ))}
           <Text style={s.link} onPress={() => router.push('/contact' as never)}>{t('contact')}</Text>
         </View>
         <Text style={s.copy}>{'Exposing is operated by Exposing Pvt Ltd and built by NepTech Solutions, New Baneshwor, Kathmandu, Nepal.'}</Text>

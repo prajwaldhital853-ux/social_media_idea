@@ -489,3 +489,41 @@ class StaffNotice(models.Model):
 
     def __str__(self):
         return f'{self.kind} -> {self.recipient.username}'
+
+
+class LegalDocument(models.Model):
+    """One legal page, as the desk last wrote it.
+
+    The website ships with its own copy of every document baked into the bundle, so a
+    fresh install, an offline demo build and a browser whose API call failed all still
+    show a full page. This table is what members are handed as soon as a seat saves a
+    row here, and what the console editor opens: `views_legal` answers the public read
+    from these rows and refuses to serve a document with nothing in it.
+
+    The clauses live in one JSON list rather than in child rows because a legal page is
+    read, published and reviewed as a single document. Half a clause saved is a state no
+    member should ever be shown a contract in, and no screen reads one section alone.
+
+    `slug` is the URL segment the site and the app already use, so a new document is a
+    row here plus a thin page, not a rename of anything.
+    """
+
+    slug = models.SlugField(max_length=32, unique=True)
+    title = models.CharField(max_length=80, blank=True)
+    updated = models.CharField(max_length=40)
+    intro = models.TextField(blank=True)
+    sections = models.JSONField(default=list, blank=True)
+    # Which seat last published this page, and when. A legal page is a promise, so the
+    # console has to be able to say who made it, beside the audit row saying the same.
+    written_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='legal_documents_written',
+    )
+    written_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['slug']
+
+    def __str__(self):
+        return f'{self.slug} ({len(self.sections or [])} clauses)'

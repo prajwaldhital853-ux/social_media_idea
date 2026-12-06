@@ -279,6 +279,7 @@ export default function SettingsPage() {
             <Link href="/legal/terms">{t('terms')}</Link>
             <Link href="/legal/user-policy">{t('userPolicy')}</Link>
             <Link href="/legal/cookies">{t('cookies')}</Link>
+            <Link href="/legal/refund-policy">{t('refundPolicy')}</Link>
             <Link href="/contact">{t('contact')}</Link>
           </nav>
         </section>

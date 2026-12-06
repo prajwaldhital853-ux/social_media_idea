@@ -61,6 +61,7 @@ CATALOG = (
     ('exports', 'CSV exports', 'safety', (ADMIN,)),
     ('platform_settings', 'Platform settings', 'platform', (ADMIN,)),
     ('welcome_text', 'Welcome message, tagline, contacts', 'platform', (ADMIN,)),
+    ('legal_docs', 'Legal documents', 'platform', (ADMIN,)),
     ('post_limits', 'Default post limits', 'platform', (ADMIN,)),
     ('site_features', 'Turn marketplace, video, wallet, messages or promotions off', 'platform', (ADMIN,)),
     ('categories', 'Marketplace categories', 'platform', (ADMIN,)),

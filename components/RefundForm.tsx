@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useApp } from '@/lib/AppContext';
 import { api, API_ENABLED } from '@/lib/api';
 import { mapCoinRequest } from '@/lib/dto';
@@ -152,6 +153,11 @@ export default function RefundForm({ request, onClose }: { request: CoinRequest;
           {t('refundSubmit')} · {request.coins} {t('coins')}
         </button>
         <p className="wallet-hint refund-lock-note">{t('refundLocks')}</p>
+        {/* Sending this freezes the lot, so the whole rule sits one tap away rather
+            than in a tab the person has to go and look for afterwards. */}
+        <p className="wallet-hint">
+          <Link href="/legal/refund-policy" target="_blank" rel="noopener noreferrer">{t('refundPolicy')}</Link>
+        </p>
       </form>
     </div>
   );

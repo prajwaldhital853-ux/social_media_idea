@@ -22,6 +22,7 @@ export default function SiteFooter() {
     { key: 'terms', label: t('terms'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'terms' as DocId } }) },
     { key: 'user-policy', label: t('userPolicy'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'user-policy' as DocId } }) },
     { key: 'cookies', label: t('cookies'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'cookies' as DocId } }) },
+    { key: 'refund-policy', label: t('refundPolicy'), go: () => router.push({ pathname: '/legal/[doc]', params: { doc: 'refund-policy' as DocId } }) },
     { key: 'contact', label: t('contact'), go: () => router.push('/contact') },
   ];
 

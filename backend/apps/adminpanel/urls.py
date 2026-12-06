@@ -1,8 +1,8 @@
 from django.urls import path
 
 from . import (views_alerts, views_audit, views_bell, views_coins, views_export, views_features, views_limits,
-               views_overview, views_people, views_promotions, views_review, views_safety, views_session,
-               views_staff, views_welcome)
+               views_legal, views_overview, views_people, views_promotions, views_review, views_safety,
+               views_session, views_staff, views_welcome)
 
 urlpatterns = [
     path('admin/session/', views_session.admin_session),
@@ -72,6 +72,13 @@ urlpatterns = [
     path('admin/welcome/', views_welcome.welcome_desk),
     path('admin/welcome/mail-test/', views_welcome.welcome_mail_test),
     path('welcome/', views_welcome.welcome_public),
+    # The legal pages. `legal/<slug>` is the open read a visitor uses before they have an
+    # account; the two `admin/legal` doors are the desk that writes the same sentences,
+    # and they are named before nothing else because `legal` is a literal segment.
+    path('legal/<slug:slug>/', views_legal.legal_public),
+    path('admin/legal/', views_legal.legal_desk),
+    path('admin/legal/<slug:slug>/reset/', views_legal.legal_reset),
+    path('admin/legal/<slug:slug>/', views_legal.legal_write),
     # Contract 6.8. `packages` and `algorithm` are literal segments, so they are
     # listed before the id routes and stay readable as desks rather than campaigns.
     path('admin/promotions/packages/', views_promotions.package_desk),

@@ -3142,3 +3142,44 @@ html {
 html::-webkit-scrollbar { width: 8px; }
 html::-webkit-scrollbar-thumb { background: #C6CCD4; border-radius: 4px; }
 html::-webkit-scrollbar-track { background: transparent; }
+
+/* The legal desk edits a whole document, so it is not a list of rows: each clause
+   is a card holding its own three boxes, and the numbers down the left are the
+   numbering the member sees. The side panel is the contents list, so the seat can
+   read the page structure without scrolling the editor. */
+.legal-desk { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.legal-desk > [data-legal='side'] { position: sticky; top: 12px; }
+
+.legal-clauses { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+
+.legal-clause {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  padding: 12px 13px 4px;
+}
+
+.legal-clause-head { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+.legal-clause-head > b {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 11.6px;
+  font-variant-numeric: tabular-nums;
+}
+.legal-clause-head .field { margin-bottom: 0; }
+
+.legal-contents { margin: 0; padding-left: 20px; color: var(--muted); font-size: 12.8px; line-height: 1.6; }
+.legal-contents li { overflow-wrap: anywhere; }
+.legal-contents li + li { margin-top: 3px; }
+.legal-contents em { color: var(--brand); font-style: normal; }
+
+@media (max-width: 1100px) {
+  .legal-desk { grid-template-columns: minmax(0, 1fr); }
+  .legal-desk > [data-legal='side'] { position: static; }
+}

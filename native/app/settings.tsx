@@ -72,11 +72,12 @@ const flagsFrom = (row: Record<string, unknown>): Record<string, boolean> => {
 };
 
 /** The five doors the site's Privacy card closes its list with. */
-const LEGAL_ROWS: { label: 'privacy' | 'terms' | 'userPolicy' | 'cookies' | 'contact'; doc: string }[] = [
+const LEGAL_ROWS: { label: 'privacy' | 'terms' | 'userPolicy' | 'cookies' | 'refundPolicy' | 'contact'; doc: string }[] = [
   { label: 'privacy', doc: 'privacy' },
   { label: 'terms', doc: 'terms' },
   { label: 'userPolicy', doc: 'user-policy' },
   { label: 'cookies', doc: 'cookies' },
+  { label: 'refundPolicy', doc: 'refund-policy' },
   { label: 'contact', doc: '' },
 ];
 

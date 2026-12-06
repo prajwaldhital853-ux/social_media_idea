@@ -1211,3 +1211,30 @@ export interface LimitsDesk {
   config?: LimitsConfig;
   errors?: string[];
 }
+
+/** One clause of a legal page: a heading, its paragraphs, and an optional list. */
+export interface LegalClause {
+  h: string;
+  paras: string[];
+  list?: string[];
+}
+
+/** One legal page as the desk holds it. `stored` is false while the platform's own
+    wording is what members are shown, which is also the wording the editor opens with. */
+export interface LegalPage {
+  slug: string;
+  title: string;
+  updated: string;
+  intro: string;
+  sections: LegalClause[];
+  stored: boolean;
+  clauses: number;
+  lines: number;
+  by: string | null;
+  at: string | null;
+}
+
+export interface LegalDesk {
+  docs: LegalPage[];
+  detail?: string;
+}
