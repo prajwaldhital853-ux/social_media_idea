@@ -375,7 +375,14 @@ export function setMediaBase(value: unknown): void {
 export function mediaUrl(url?: string | null): string | null {
   if (!url) return null;
   const cut = url.indexOf(MEDIA_CUT);
-  if (mediaBase && cut >= 0) return `${mediaBase}/${url.slice(cut + MEDIA_CUT.length).replace(/^\/+/, '')}`;
+  if (cut >= 0) {
+    // A row keeps the host that was answering when the file was written, and that host
+    // can be retired under it — which is how every uploaded clip began failing to play on
+    // a phone that had not yet been told where the bucket lives. Only the file's own name
+    // is trusted, and it is hung under the address the app knows today.
+    const tail = url.slice(cut + MEDIA_CUT.length).replace(/^\/+/, '');
+    return `${mediaBase || `${API_BASE}/media`}/${tail}`;
+  }
   if (/^(https?:|data:|file:|blob:)/i.test(url)) return url;
   const path = url.replace(/^\/+/, '');
   return `${API_BASE}/media/${path.startsWith('media/') ? path.slice(6) : path}`;
