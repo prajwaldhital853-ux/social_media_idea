@@ -598,7 +598,11 @@ services:
     volumes:
       - ./walpack.sh:/scripts/walpack.sh:ro
       - dbdump:/backups
-      - wal:/wal:ro
+      # Read-write, unlike the shipper: this container is the thing that retires a raw
+      # segment once its ciphertext twin exists, and nothing else prunes /wal. It is still
+      # the only container that both reads the write history and can delete from it, and it
+      # never sends a byte anywhere.
+      - wal:/wal
     depends_on:
       postgres:
         condition: service_healthy

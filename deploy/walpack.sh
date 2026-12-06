@@ -36,6 +36,8 @@ STAGE="${WAL_PACK_DIR:-/backups/walenc}"
 AFTER="${WAL_PACK_AFTER_MIN:-5}"
 KEEP="${WAL_RETENTION_DAYS:-8}"
 INTERVAL="${WAL_PACK_INTERVAL:-900}"
+# How long the raw segment itself stays on this disk once its ciphertext twin exists.
+RAW_KEEP="${WAL_RAW_KEEP_HOURS:-26}"
 
 stamp() { date -u +%Y%m%d-%H%M%S; }
 log() { echo "[exposing-walpack $(stamp)] $*"; }
@@ -44,7 +46,7 @@ log() { echo "[exposing-walpack $(stamp)] $*"; }
 [ -n "${BACKUP_PASSWORD:-}" ] || { log "FATAL: BACKUP_PASSWORD is unset, so nothing can be encrypted. The same key the dumps use."; exit 1; }
 mkdir -p "$STAGE"
 
-log "packing $WAL_SRC into $STAGE every ${INTERVAL}s, settling ${AFTER}min, keeping ${KEEP}d"
+log "packing $WAL_SRC into $STAGE every ${INTERVAL}s, settling ${AFTER}min, keeping ${KEEP}d packed and ${RAW_KEEP}h raw"
 
 while :; do
     packed=0
@@ -79,12 +81,43 @@ while :; do
     find "$STAGE" -maxdepth 1 -name '*.tar.gz.enc' -mtime +"$KEEP" -delete 2>/dev/null || true
     find "$STAGE" -maxdepth 1 -name '*.tar.gz.enc.sha256' -mtime +"$KEEP" -delete 2>/dev/null || true
 
+    # The raw archive is the copy this chain never pruned. The stage ages out and the bucket
+    # ages out, while /wal only grows: measured at 5.4 GB and 349 segments 28 hours after
+    # this box started archiving, which is about 4.6 GB a day against 66 GB of free disk.
+    # A full disk here does not slow the site down, it stops Postgres, so the backup chain
+    # would have been the thing that caused the outage.
+    #
+    # A segment is only removed once its ciphertext twin is sitting in the stage, because
+    # that twin is what leaves the box. The newest day of raw WAL stays as a local copy for
+    # the restore procedure in restore.sh, and because Postgres never reads this directory
+    # after archiving, dropping it costs the running database nothing.
+    gone=0
+    orphan=0
+    for f in "$WAL_SRC"/*; do
+        [ -f "$f" ] || continue
+        [ -n "$(find "$f" -maxdepth 0 -mmin "+$((RAW_KEEP * 60))" 2>/dev/null)" ] || continue
+        if [ -f "$STAGE/$(basename "$f").tar.gz.enc" ]; then
+            if rm -f "$f"; then
+                gone=$((gone + 1))
+            fi
+        else
+            # No twin means packing never succeeded for this one, so it stays and says so.
+            orphan=$((orphan + 1))
+        fi
+    done
+    if [ "$orphan" -gt 0 ]; then
+        log "WARN: $orphan old segment(s) in $WAL_SRC have no packed twin. They are kept, and the raw archive will not shrink until packing works."
+    fi
+
     if [ "$packed" -gt 0 ]; then
         log "packed $packed segment(s)"
     elif [ "$skipped" -gt 0 ]; then
         log "$skipped segment(s) still settling, nothing new packed"
     else
         log "no new segments to pack"
+    fi
+    if [ "$gone" -gt 0 ]; then
+        log "dropped $gone raw segment(s) older than ${RAW_KEEP}h, their ciphertext is in $STAGE"
     fi
 
     sleep "$INTERVAL"
