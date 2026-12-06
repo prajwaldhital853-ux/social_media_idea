@@ -71,8 +71,28 @@ function asKey(base64url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+/**
+ * The registration a subscribe can actually be asked of.
+ *
+ * `register()` answers once the worker is *installed*, and a `pushManager.subscribe()`
+ * handed a registration that has not activated yet is refused outright — which is the
+ * silent half of "the switch is lit and nothing arrives": the first visit to a freshly
+ * deployed console failed between reading the key and filing the address, and the failure
+ * was only ever a line in the log. `ready` waits for the activation, and a worker that
+ * never activates is given six seconds before it is called a failure like any other.
+ */
 async function worker(): Promise<ServiceWorkerRegistration> {
-  return navigator.serviceWorker.register(SW_PATH);
+  const started = navigator.serviceWorker.register(SW_PATH);
+  // A refused install leaves nothing to wait for, so the rejection is carried forward
+  // rather than left screaming in the console.
+  started.catch(() => undefined);
+  const ready = navigator.serviceWorker.ready;
+  const patience = new Promise<ServiceWorkerRegistration>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The notification worker did not start.')), 6000);
+    ready.then(reg => { clearTimeout(timer); resolve(reg); }, err => { clearTimeout(timer); reject(err); });
+  });
+  await started;
+  return patience;
 }
 
 function keysOf(sub: PushSubscription) {
