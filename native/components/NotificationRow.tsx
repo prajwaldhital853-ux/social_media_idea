@@ -5,7 +5,8 @@ import Icon, { type IconName } from './Icon';
 import VerifiedBadge from './VerifiedBadge';
 import { useApp } from '../lib/AppContext';
 import { ago } from '../lib/feed';
-import { cellFor, tapFollow, useGraph } from '../lib/graph';
+import { answerAsk, askFrom, cellFor, tapFollow, useGraph } from '../lib/graph';
+import { markRead } from '../lib/notifications';
 import type { Theme } from '../lib/theme';
 import type { Note, NoteKind } from '../lib/notifications';
 
@@ -58,8 +59,18 @@ export default function NotificationRow({
   useGraph();
   const actor = note.actor;
   const asked = note.kind === 'follow' && !!actor && !!me && actor.username !== me.username;
+  // The row answers the ask that is actually standing, in the same order the site's row
+  // uses: confirm or delete it here, and only once it is settled does a follow pill
+  // appear in its place.
+  const askId = asked ? askFrom(actor!.username) : undefined;
   const state = asked ? cellFor(actor!.username)?.follow || 'none' : 'none';
   const ink = kindInk(note.kind, theme);
+
+  const answer = (yes: boolean) => {
+    void answerAsk(actor!.username, askId as number, yes, onToast).then((done) => {
+      if (done) void markRead(note.id);
+    });
+  };
 
   return (
     <View style={[st.row, !note.read ? { backgroundColor: theme.brandTint } : null]}>
@@ -97,7 +108,26 @@ export default function NotificationRow({
           </Text>
         </View>
       </Pressable>
-      {asked && (
+      {asked && askId ? (
+        <View style={st.askActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('confirm')}
+            onPress={() => answer(true)}
+            style={[st.ask, { backgroundColor: theme.brand }]}
+          >
+            <Text allowFontScaling={false} style={[st.askText, { color: theme.onBrand }]}>{t('confirm')}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('delete')}
+            onPress={() => answer(false)}
+            style={[st.ask, st.askGhost, { borderColor: theme.line }]}
+          >
+            <Text allowFontScaling={false} style={[st.askText, st.askGhostText, { color: theme.ink }]}>{t('delete')}</Text>
+          </Pressable>
+        </View>
+      ) : asked && (
         <Pressable
           accessibilityRole="button"
           onPress={() => void tapFollow(actor!.username, onToast)}
@@ -155,5 +185,19 @@ const st = StyleSheet.create({
     borderColor: 'transparent',
   },
   followText: { fontSize: 12.5, fontWeight: '700' },
+  // `.request-actions`: the two answers a standing ask deserves, in the sizes the
+  // followers page already uses for the same pair.
+  askActions: { flexDirection: 'row', gap: 7, flexShrink: 0 },
+  ask: {
+    flexShrink: 0,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  askGhost: { backgroundColor: 'transparent' },
+  askText: { fontSize: 12, fontWeight: '700' },
+  askGhostText: { fontWeight: '600' },
   dot: { width: 10, height: 10, borderRadius: 5, flexShrink: 0 },
 });

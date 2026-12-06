@@ -20,6 +20,10 @@ export interface GraphCell {
 const cells = new Map<string, GraphCell>();
 /** Asked once per name: a page of ten posts from four authors is four calls, not forty. */
 const asked = new Set<string>();
+/** Who holds an ask waiting on this seat, and the row that answers it. The site reads
+ *  both directions off its session graph; the app carries only the waiting asks, which
+ *  is all a Confirm button needs to know. */
+const asks = new Map<string, number>();
 const saves = new Set<number>();
 let savesRead = false;
 
@@ -67,6 +71,63 @@ export function setGraph(username: string, next: GraphCell): void {
 }
 
 /**
+ * One name, read again. The phone has no live wire, so an edge the other side moved
+ * (an ask answered on a laptop, a request taken back) stays in this store wearing its
+ * old word until something forces the read. The bell list does that for the people it
+ * shows, because a row that says "Requested" for a follow already accepted is a lie
+ * the reader has to act on.
+ */
+export function refreshGraph(username: string): void {
+  if (!username) return;
+  asked.delete(username);
+  cells.delete(username);
+  askGraph(username);
+}
+
+/** The ask this seat is sitting on from that account, as the row that answers it. */
+export const askFrom = (username: string): number | undefined => asks.get(username);
+
+/** Replace the waiting set with what the server just said it is. */
+export function rememberAsks(rows: { username: string; request_id: number }[]): void {
+  asks.clear();
+  for (const row of rows) {
+    if (row.username && row.request_id) asks.set(row.username, row.request_id);
+  }
+  wake();
+}
+
+/**
+ * Confirm or delete an ask from wherever it is being read.
+ *
+ * The username travels beside the row id because the id is a snapshot: the asker may
+ * have withdrawn, or another device may have answered first, and the server resolves
+ * the standing edge by the pair. Approving somebody answers their question only. It
+ * never follows them back, which is a second decision on a second tap.
+ */
+export async function answerAsk(
+  username: string,
+  askId: number,
+  yes: boolean,
+  onRefused: (message: string) => void,
+): Promise<boolean> {
+  try {
+    await api.post(`/api/follows/requests/${askId}/${yes ? 'accept' : 'decline'}/`, { username });
+  } catch (err) {
+    onRefused(err instanceof ApiError ? err.detail : 'Could not answer that request.');
+    return false;
+  }
+  asks.delete(username);
+  const before = cells.get(username);
+  if (before) {
+    // The pill's own answer is left standing: approving or refusing them says nothing
+    // about whether this seat follows them.
+    cells.set(username, { ...before, follows_me: yes });
+  }
+  wake();
+  return true;
+}
+
+/**
  * The button's other half: an unfollow, or a request taken back. The pill drops
  * the moment the tap lands and comes back if the server says no.
  */
@@ -97,6 +158,7 @@ export async function tapUnfollow(
 export function clearGraph(): void {
   cells.clear();
   asked.clear();
+  asks.clear();
   wake();
 }
 

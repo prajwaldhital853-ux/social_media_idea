@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Vibration } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, type Page } from './api';
+import { refreshGraph, rememberAsks } from './graph';
 import { mapPerson, type Person } from './feed';
 
 /**
@@ -141,6 +142,26 @@ export function mapNote(row: Record<string, unknown>): Note {
   };
 }
 
+/**
+ * The asks waiting on this seat, and the edge states the rows about them print.
+ *
+ * The site keeps both directions of the follow graph in one store its session read
+ * hydrates, so a bell row can answer a request on the spot. The phone holds neither:
+ * the asks come from their own door, and every account a follow bell names gets its
+ * state read again, or a request the other side answered upstairs would go on reading
+ * "Requested" down here forever.
+ */
+function settleFollows(rows: Note[]): void {
+  const names = rows.filter(r => r.kind === 'follow' && r.actor?.username).map(r => r.actor!.username);
+  for (const name of new Set(names)) refreshGraph(name);
+  api.get<{ results?: Record<string, unknown>[] }>('/api/follows/requests/')
+    .then((page) => rememberAsks((page?.results || []).map(row => ({
+      username: String(row.username || ''),
+      request_id: Number(row.request_id),
+    }))))
+    .catch(() => rememberAsks([]));
+}
+
 /** Page one. A refresh takes the server's window whole, so a row that went away stays gone. */
 export async function loadNotes(owner: string, opts?: { refresh?: boolean }): Promise<void> {
   if (!owner || snap.loading) return;
@@ -157,6 +178,7 @@ export async function loadNotes(owner: string, opts?: { refresh?: boolean }): Pr
       loading: false,
       error: '',
     });
+    settleFollows(rows);
   } catch (err) {
     emit({
       loaded: snap.owner === owner ? snap.loaded : false,
@@ -181,6 +203,7 @@ export async function loadNotesMore(): Promise<void> {
       loading: false,
       error: '',
     });
+    settleFollows(rows);
   } catch (err) {
     emit({
       loading: false,
