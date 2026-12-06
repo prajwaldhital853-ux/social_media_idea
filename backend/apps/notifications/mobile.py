@@ -147,17 +147,23 @@ def _message(dev, card, data, badge):
     which reads well in a web tray and badly as a phone card, where the reader wants the one
     message that just arrived.
 
-    The Android card is written once, inside `data`, and nothing at the top of the message.
-    A title and a body up there turn the message into a card of its own, and the phone's push
-    service then draws it itself whenever the app is not on screen: that drawing has no way to
-    carry the Reply box, and it is given a fresh number every time, so a thread becomes one new
-    card per message instead of one live card that updates. Writing the card only in `data`
-    hands it to the app's own builder, which reads `tag` (so the next message from the same
-    person replaces the card on the shade, and a swipe-away clears it for a new one), the
-    `categoryId` (the Reply and Mark-as-read buttons) and the `channelId` (the sound). Nothing
-    is lost when the app is closed: the builder runs in the phone's own service before any
-    JavaScript, and if the app never answers in three seconds the library shows the card with
-    its banner, list, sound and badge anyway. iOS wants its alert at the top of the message.
+    The Android card is written twice on purpose: once at the top of the message and once
+    inside `data`. A message with only `data` is handed to the app, which reads `title`,
+    `message`, `channelId` and `categoryId` off it and bolts the Reply and Mark-as-read
+    buttons on — and an app the member swiped away is not handed anything, because Android
+    will not wake a stopped app for a message with no card of its own. That is the card that
+    never arrived. A message carrying a title and a body at the top is drawn by the phone's
+    own push service whatever the app is doing, so it lands on the shade even when Exposing
+    is gone; when the app is still alive the top of the message is not drawn and the copy in
+    `data` is, which is the one with buttons. Both halves carry the same tag, so the phone is
+    holding one card for a thread either way. iOS wants its alert at the top of the message.
+
+    The top half is not decoration and must not be taken out to buy the buttons. On
+    2026-12-06 it was, on the theory that the library's own service draws the `data` copy
+    before any JavaScript runs. Measured on the owner's phone: Expo took every message, no
+    ticket failed, nothing was logged against a single send, and no card appeared. A card
+    that never lands cannot be answered, folded or restyled, so the alert stays at the top
+    and the buttons wait for a phone that is still holding the app.
     """
     silent = not dev.sound
     body = (card.get('body') or '').split('\n')[-1]
@@ -198,6 +204,8 @@ def _message(dev, card, data, badge):
         presented['categoryId'] = CATEGORY
     return {
         'to': dev.token,
+        'title': title,
+        'body': body[:300],
         'data': presented,
         'ttl': TTL_SECONDS,
         'priority': 'high',
@@ -207,9 +215,6 @@ def _message(dev, card, data, badge):
         # default one, which a member who switched the chime off would still hear.
         # `sound` is left out of this block because Android takes it from the channel and
         # the field itself wants a bundled file, not the word `default`.
-        # `title` and `body` are deliberately absent above: see the note in this function's
-        # docstring. With them the phone draws a buttonless card of its own and every
-        # message becomes a new one, which is the shape the owner asked to have taken back.
         'android': {
             'channelId': channel,
             'tag': tag,
