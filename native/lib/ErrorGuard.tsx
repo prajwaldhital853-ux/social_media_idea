@@ -145,6 +145,8 @@ interface BoundaryProps {
   children: ReactNode;
   /** Changing this clears the card: it is the route the reader is standing on. */
   resetKey?: string;
+  /** The way out for a page that fails again the moment it is retried. */
+  onEscape?: () => void;
 }
 
 interface BoundaryState {
@@ -177,7 +179,20 @@ export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   render(): ReactNode {
     return this.state.problem
-      ? <Failure note={this.state.problem} onRetry={() => this.setState({ problem: null })} />
+      ? (
+        <Failure
+          note={this.state.problem}
+          onRetry={() => this.setState({ problem: null })}
+          onEscape={this.props.onEscape
+            ? () => {
+              // Cleared before the walk, so a page that fails again on arrival is caught as
+              // a fresh failure rather than left behind as a card nobody can leave.
+              this.setState({ problem: null });
+              this.props.onEscape?.();
+            }
+            : undefined}
+        />
+      )
       : this.props.children;
   }
 }
@@ -204,7 +219,7 @@ export function whenNote(stamp: number): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()] || ''} ${clock}`;
 }
 
-function Failure({ note, onRetry }: { note: ErrorNote; onRetry: () => void }) {
+function Failure({ note, onRetry, onEscape }: { note: ErrorNote; onRetry: () => void; onEscape?: () => void }) {
   const { theme, t } = useApp();
   return (
     <View style={[st.wrap, { backgroundColor: theme.paper }]}>
@@ -229,6 +244,16 @@ function Failure({ note, onRetry }: { note: ErrorNote; onRetry: () => void }) {
         >
           <Text allowFontScaling={false} style={[st.ctaText, { color: theme.onBrand }]}>{t('crashRetry')}</Text>
         </Pressable>
+        {!!onEscape && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('crashHome')}
+            onPress={onEscape}
+            style={({ pressed }) => [st.exit, { borderColor: theme.line }, pressed ? st.exitPressed : null]}
+          >
+            <Text allowFontScaling={false} style={[st.exitText, { color: theme.ink }]}>{t('crashHome')}</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -250,4 +275,7 @@ const st = StyleSheet.create({
   route: { fontSize: 12, marginTop: 4 },
   cta: { borderRadius: 10, paddingVertical: 13, alignItems: 'center' },
   ctaText: { fontSize: 15, fontWeight: '700' },
+  exit: { borderRadius: 10, borderWidth: 1, paddingVertical: 12, alignItems: 'center', marginTop: 10 },
+  exitText: { fontSize: 14, fontWeight: '600' },
+  exitPressed: { opacity: 0.86 },
 });

@@ -243,10 +243,15 @@ const styles = StyleSheet.create({
  */
 function Guard({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
   useEffect(() => {
     noteRoute(path);
   }, [path]);
-  return <ErrorBoundary resetKey={path}>{children}</ErrorBoundary>;
+  return (
+    <ErrorBoundary resetKey={path} onEscape={() => router.replace('/feed')}>
+      {children}
+    </ErrorBoundary>
+  );
 }
 
 export default function RootLayout() {
