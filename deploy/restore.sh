@@ -156,6 +156,16 @@ run, and you read each result before the next one.
      lets the box take writes again; without it the database sits in read-only
      recovery and reports nothing wrong.
 
+     Off this box the segments are ciphertext under walenc/, and cp cannot decrypt, so
+     the whole run has to be materialised before recovery starts rather than fetched
+     one segment at a time. rclone does that through the same crypt remote the sync job
+     builds, and the plain password is what it takes, not the obscured one:
+         docker compose run --rm --entrypoint rclone offsite copy walcrypt:/ /wal-fetch
+     A gap in that run is the failure this whole chain is built to avoid, so read the
+     segment names back before trusting a moment in time: they are the last 16-hex-digit
+     field of each decrypted name, and they must be unbroken from the base backup's
+     ending segment to the moment you asked for.
+
   7. Start only the database, with the /wal volume mounted where step 6 expects it,
      and watch the log until it says "database system is ready to accept connections"
      after "consistent recovery state reached":

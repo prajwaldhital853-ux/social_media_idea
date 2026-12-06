@@ -26,6 +26,29 @@ WAL_KEEP="${WAL_RETENTION_DAYS:-8}"
 # The physical base backup is what that WAL replays onto, so it outlives the segments
 # around it rather than being pruned first.
 BASE_KEEP="${BASE_RETENTION_DAYS:-30}"
+
+# WAL is the half of the off-box set that used to leave the box as plaintext. The dumps
+# are ciphertext because the dump job encrypts before writing, but an archived segment is
+# raw Postgres: every row that ever changed, member emails and payment references
+# included, is readable by anything that can read the bucket, and a bucket-scoped key is
+# exactly that. So a rclone crypt remote is layered over whichever bucket was chosen and
+# the segments go through it. Filename encryption stays on, which also stops the segment
+# list itself from being a publishable timeline of the database.
+#
+# It writes to its own prefix rather than into wal/. The ordering law for a backup change
+# is that the new copy is proven before the old one is removed, and the two only stay
+# separable, and the old set only safely deletable in one command, if they never share a
+# prefix. Blank password means "not configured yet" and keeps the old behaviour, loudly.
+WAL_CRYPT_PASSWORD="${WAL_CRYPT_PASSWORD:-}"
+if [ -n "$WAL_CRYPT_PASSWORD" ]; then
+    export RCLONE_CONFIG_WALCRYPT_TYPE=crypt
+    export RCLONE_CONFIG_WALCRYPT_REMOTE="${REMOTE}/walenc"
+    export RCLONE_CONFIG_WALCRYPT_PASSWORD="$WAL_CRYPT_PASSWORD"
+    export RCLONE_CONFIG_WALCRYPT_FILENAME_ENCRYPTION=standard
+    WAL_DEST="walcrypt:/"
+else
+    WAL_DEST="${REMOTE}/wal"
+fi
 # Members' files. Empty means "not asked for", which is how a box with no bucket for
 # them keeps running its database backups instead of failing on a remote that is not set.
 MEDIA_REMOTE="${EXPOSING_MEDIA_REMOTE:-}"
@@ -57,6 +80,11 @@ if [ -z "$KEYS_SET" ]; then
 fi
 
 log "pushing ${SRC} and ${WAL_SRC} to ${REMOTE} every ${INTERVAL}s"
+if [ -n "$WAL_CRYPT_PASSWORD" ]; then
+    log "wal segments travel encrypted, into ${REMOTE}/walenc"
+else
+    log "WARN: WAL_CRYPT_PASSWORD is unset, so wal segments leave this box as plaintext. Every row a member ever changed is inside them."
+fi
 [ -n "$MEDIA_REMOTE" ] && log "pushing ${MEDIA_SRC} to ${MEDIA_REMOTE}" || log "EXPOSING_MEDIA_REMOTE is unset: uploads stay on this box only"
 
 while :; do
@@ -95,11 +123,11 @@ while :; do
 
         # A half-copied WAL set is worse than none: restoring to a chosen moment
         # needs an unbroken run of segments.
-        if out=$(rclone copy "$WAL_SRC" "$REMOTE/wal" \
+        if out=$(rclone copy "$WAL_SRC" "$WAL_DEST" \
                     --ignore-existing --no-update-modtime \
                     --transfers 4 --checkers 8 2>&1); then
-            rclone delete "$REMOTE/wal" --min-age "${WAL_KEEP}d" >/dev/null 2>&1 || true
-            log "wal copied, retention ${WAL_KEEP}d applied"
+            rclone delete "$WAL_DEST" --min-age "${WAL_KEEP}d" >/dev/null 2>&1 || true
+            log "wal copied to ${WAL_DEST}, retention ${WAL_KEEP}d applied"
         else
             show "$out"
             log "WARN: wal copy failed. Point-in-time recovery is at risk until this recovers."

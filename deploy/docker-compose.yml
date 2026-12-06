@@ -610,6 +610,13 @@ services:
       RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${B2_SECRET_ACCESS_KEY:-}
       RCLONE_CONFIG_B2_ENDPOINT: ${B2_ENDPOINT:-}
       EXPOSING_OFFSITE_REMOTE: ${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}
+      # The rclone crypt password for the WAL copy, in rclone's obscured form
+      # (`rclone obscure '<password>'`). Blank leaves the segments plaintext in the
+      # bucket, which sync.sh says out loud on every start. The value is NOT the
+      # password itself: store the password in deploy/.env as WAL_CRYPT_PASSWORD and
+      # the obscured string as WAL_CRYPT_KEY, because a crypt remote reads the
+      # obscured form and restore needs the plain one.
+      WAL_CRYPT_PASSWORD: ${WAL_CRYPT_KEY:-}
       BACKUP_INTERVAL: ${BACKUP_INTERVAL:-3600}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       WAL_RETENTION_DAYS: ${WAL_RETENTION_DAYS:-8}
