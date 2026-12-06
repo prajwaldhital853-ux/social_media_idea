@@ -183,6 +183,16 @@ run, and you read each result before the next one.
      back before trusting a moment in time: they must be unbroken from the base backup's
      ending segment to the moment asked for. A tar of a segment is unpacked under the name
      Postgres will ask for, which is why it was tarred rather than encrypted raw.
+     To read the run back, the 24 hex digits are timeline(8) plus one segment number split
+     in two: the middle 8 are the logical file and the last 8 are that segment's INDEX
+     WITHIN the file, not a byte offset. The position in the history is therefore
+     middle * (4GB / wal_segment_size) + last, which at 16MB segments means middle*256 +
+     last, so ...000000FF is followed by ...01000000. Read the last field as an offset and
+     the check invents gaps that are not there; that false alarm cost a full re-run on
+     2026-12-06, on a bucket whose real run was unbroken across all 349 segments.
+     Files in that directory that are not 24 hex digits are not segments: a .backup or
+     .history suffix marks a base backup or a timeline fork, and archive_status/ and
+     summaries/ are directories. Ignore them rather than reporting them as missing.
 
   7. Start only the database, with the directory from step 6 mounted where
      restore_command expects it, and watch the log:
