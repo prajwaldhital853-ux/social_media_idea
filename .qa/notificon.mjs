@@ -56,6 +56,17 @@ const result = await page.evaluate(async (src, SMALL, LARGE) => {
 
   const large = read(LARGE);
 
+  // The card's square, with the colour taken out of it. The brand art is a red iris on black,
+  // and the owner asked for the notification's mark without the red, so every pixel is set to
+  // its own luminance: the shape is kept exactly as drawn and nothing is left to tint.
+  const flat = large.data;
+  const fp = flat.data;
+  for (let i = 0; i < fp.length; i += 4) {
+    const lum = Math.round(0.299 * fp[i] + 0.587 * fp[i + 1] + 0.114 * fp[i + 2]);
+    fp[i] = lum; fp[i + 1] = lum; fp[i + 2] = lum;
+  }
+  large.ctx.putImageData(flat, 0, 0);
+
   const preview = document.createElement('canvas');
   preview.width = LARGE * 3 + 80; preview.height = LARGE + 40;
   const p = preview.getContext('2d');
