@@ -11,6 +11,7 @@ urlpatterns = [
     path('auth/otp/', views.otp_verify),
     path('auth/otp/resend/', views.otp_resend),
     path('auth/refresh/', views.refresh),
+    path('auth/csrf/', views.csrf),
     path('auth/logout/', views.logout),
     path('auth/unlock/', views.unlock_request),
     path('auth/unlock/confirm/', views.unlock_confirm),

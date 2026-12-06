@@ -243,7 +243,11 @@ def switch_account(request, pk):
     if device_id:
         user.last_device = device_id[:80]
     user.save(update_fields=['last_ip', 'last_device'])
-    return _set_cookie(set_auth_cookies(resp, user, device_id), key)
+    # `request` is what puts the new seat in the body as well as the jar. A phone reads
+    # its own storage rather than the jar, so without it the switch moves the browser and
+    # leaves the app holding the seat it just spent: the next refresh hands the old
+    # account back, and the old account's clips are the ones still on the air.
+    return _set_cookie(set_auth_cookies(resp, user, device_id, request=request), key)
 
 
 @api_view(['DELETE'])

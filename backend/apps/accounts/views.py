@@ -749,6 +749,27 @@ def refresh(request):
     return set_auth_cookies(resp, session.user, session.device_id, request=request)
 
 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+@authentication_classes([])
+def csrf(request):
+    """The token a phone has to echo back, for a jar it cannot read.
+
+    A browser lifts `exposing_csrf` out of its own cookies at the moment of every write,
+    so a token rotated behind its back is never stale there. A phone holds the same jar
+    with no way to look in it: it keeps the copy the last auth door handed over in its
+    body, and a seat that rotated after that (a switch, a refresh whose answer was lost
+    on the way) then meets its own writes with "CSRF token missing or mismatched" - which
+    reads to the member as a like that does nothing and a phone that never rings.
+
+    Nothing is revealed here that the caller is not already holding: the answer is the
+    value of the cookie on this very request, and a client with no jar gets an empty one.
+    """
+    resp = Response({'csrf': request.COOKIES.get('exposing_csrf', '')})
+    resp['Cache-Control'] = 'no-store'
+    return resp
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def logout(request):

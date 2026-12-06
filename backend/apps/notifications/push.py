@@ -13,6 +13,7 @@ With no key set, every function here does nothing at all and the bell keeps
 working on its own, which is what a development database should get.
 """
 
+import base64
 import json
 import logging
 import threading
@@ -52,14 +53,31 @@ PREVIEW_LINES = 5
 PREVIEW_WIDTH = 90
 
 
+def _public_ok():
+    """Whether the public half is something a browser can be handed.
+
+    This value goes straight into `pushManager.subscribe`, and one character out
+    of place makes the browser throw before it ever files its address — which took
+    the whole web-push door down on the box whose env row carried a stray quote on
+    the end. A key that no browser accepts is no key, so the switch reads off
+    instead of lighting over an address that can never be written to.
+    """
+    value = str(settings.VAPID_PUBLIC_KEY or '').strip()
+    try:
+        raw = base64.urlsafe_b64decode(value + '=')
+    except ValueError:
+        return False
+    return len(raw) == 65 and raw[0] == 4
+
+
 def configured():
     """Both halves of the pair, or none of it. A key set in only one place is a
     server that subscribes browsers it can never write to."""
-    return bool(settings.VAPID_PUBLIC_KEY and settings.VAPID_PRIVATE_KEY)
+    return bool(settings.VAPID_PRIVATE_KEY and _public_ok())
 
 
 def public_key():
-    return settings.VAPID_PUBLIC_KEY if configured() else ''
+    return str(settings.VAPID_PUBLIC_KEY or '').strip() if configured() else ''
 
 
 def normalize_origin(value):
