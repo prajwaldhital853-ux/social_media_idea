@@ -1,6 +1,6 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Dimensions, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageManipulatorContext, type ImageRef } from 'expo-image-manipulator';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import Svg, { Circle, Defs, Mask, Rect } from 'react-native-svg';
@@ -191,15 +191,17 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
     // it ends the process. The crop rectangle is then moved into the space the decoder
     // actually delivered, so the piece which comes out is the piece the reader framed.
     const ceiling = Math.max(1200, ask.max * 2);
+    const loaded = ImageManipulator.manipulate(ask.uri, { maxWidth: ceiling, maxHeight: ceiling });
+    let base: ImageRef | null = null;
+    let cut: ImageManipulatorContext | null = null;
+    let made: ImageRef | null = null;
     try {
-      const base = await ImageManipulator
-        .manipulate(ask.uri, { maxWidth: ceiling, maxHeight: ceiling })
-        .renderAsync();
+      base = await loaded.renderAsync();
       const k = base.width > 0 && nat.w > 0 ? base.width / nat.w : 1;
       const ox = Math.round(sx * k);
       const oy = Math.round(sy * k);
-      const made = await ImageManipulator
-        .manipulate(base)
+      cut = ImageManipulator.manipulate(base);
+      made = await cut
         .crop({
           originX: ox,
           originY: oy,
@@ -208,13 +210,18 @@ const CropSheet = forwardRef<CropSheetHandle>(function CropSheet(_props, ref) {
         })
         .resize(out)
         .renderAsync();
-      base.release();
       const saved = await made.saveAsync({ compress: 0.94, format: SaveFormat.JPEG });
-      made.release();
       settle({ uri: saved.uri, width: saved.width, height: saved.height });
     } catch {
       setFailed('This photo could not be cropped. Try another one.');
       setBusy(false);
+    } finally {
+      // Each of these holds a bitmap, and the sheet hands out another one on the very next
+      // tap. Waiting for the collector is how the second crop used to be the one that died.
+      made?.release();
+      cut?.release();
+      base?.release();
+      loaded.release();
     }
   };
 

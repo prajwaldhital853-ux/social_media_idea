@@ -160,9 +160,10 @@ async function shrink(uri: string, width: number, height: number, edge: number):
   try {
     return await made.saveAsync({ compress: 0.86, format: SaveFormat.JPEG });
   } finally {
-    // The decoded bitmap is the memory the phone cannot afford to keep, and letting the
-    // garbage collector decide when to hand it back is how a second pick used to fail.
+    // The decoded bitmap is the memory the phone cannot afford to keep, and waiting for the
+    // garbage collector to notice it is what made a second pick in a row fail.
     made.release();
+    context.release();
   }
 }
 
