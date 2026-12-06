@@ -146,30 +146,58 @@ def _message(dev, card, data, badge):
     The body is the newest line only. The browser's card carries the sender's last few lines,
     which reads well in a web tray and badly as a phone card, where the reader wants the one
     message that just arrived.
+
+    Android gets the card inside `data` and nothing at the top of the message. A title and a
+    body at the top become a vendor notification block, which the phone's own system draws when
+    the app is closed — and a card the system draws is a card this app never built, so it has no
+    buttons on it. Written into `data` instead, the phone hands the message to the notifications
+    library, which reads `title`, `message`, `channelId` and `categoryId` off it and bolts the
+    Reply and Mark-as-read buttons on. iOS wants its alert at the top of the message, so it
+    keeps the old shape.
     """
     silent = not dev.sound
     body = (card.get('body') or '').split('\n')[-1]
+    title = card.get('title') or 'Exposing'
+    tag = (card.get('tag') or f'bell:{data["note"]}')[:120]
+    channel = QUIET_CHANNEL if silent else CHANNEL
+    if (dev.platform or 'android') == 'ios':
+        return {
+            'to': dev.token,
+            'title': title,
+            'body': body[:300],
+            'data': data,
+            'ttl': TTL_SECONDS,
+            'priority': 'high',
+            'tag': tag,
+            'collapseId': tag,
+            'sound': None if silent else 'default',
+            'ios': {
+                'sound': None if silent else 'default',
+                'badge': badge,
+                'categoryIdentifier': CATEGORY if card.get('actions') else None,
+            },
+        }
+    presented = dict(data)
+    presented.update({
+        'title': title,
+        'message': body[:300],
+        'channelId': channel,
+        'badge': str(badge),
+        'tag': tag,
+        # Long-pressing the card says "3 new messages" rather than "1".
+        'notificationCount': str(badge),
+        'sticky': 'false',
+    })
+    if not silent:
+        presented['sound'] = 'default'
+    if card.get('actions'):
+        presented['categoryId'] = CATEGORY
     return {
         'to': dev.token,
-        'title': card.get('title') or 'Exposing',
-        'body': body[:300],
-        'data': data,
+        'data': presented,
         'ttl': TTL_SECONDS,
         'priority': 'high',
-        'tag': (card.get('tag') or f'bell:{data["note"]}')[:120],
-        'collapseId': card.get('tag') or f'bell:{data["note"]}'[:120],
-        'sound': None if silent else 'default',
-        'android': {
-            'channelId': QUIET_CHANNEL if silent else CHANNEL,
-            # Long-pressing the card says "3 new messages" rather than "1".
-            'notificationCount': badge,
-            'sticky': False,
-        },
-        'ios': {
-            'sound': None if silent else 'default',
-            'badge': badge,
-            'categoryIdentifier': CATEGORY if card.get('actions') else None,
-        },
+        'collapseId': tag,
     }
 
 

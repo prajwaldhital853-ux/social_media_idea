@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { API_BASE, api } from './api';
+import { capWords } from './chat';
 import { landingOf, landingPath, markRead, SOUND_KEY, type NoteKind } from './notifications';
 
 /**
@@ -115,6 +116,11 @@ async function permitted(): Promise<boolean> {
 /**
  * Make the two channels and the card's buttons. Android keeps these forever, so
  * this is cheap to call again and is what the chime switch re-runs.
+ *
+ * The buttons are registered on Android too, and not only for symmetry: a card built
+ * by the notifications library looks its buttons up by name in a store the phone keeps
+ * on disk, so a card that arrives with a name nothing ever registered is a card with no
+ * way to answer it. (`mobile.py` names this category on every Android message.)
  */
 async function prepare(): Promise<void> {
   if (Platform.OS === 'android') {
@@ -138,13 +144,15 @@ async function prepare(): Promise<void> {
         sound: null,
       }),
     ]);
-    return;
   }
   await Notifications.setNotificationCategoryAsync(CATEGORY, [
-    // Both buttons are the card's own two taps. `Reply` opens the thread rather than
-    // a box typed into the lock screen: the words a reply needs are on the page, and
-    // a half-written sentence sent from a notification cannot be taken back.
-    { identifier: 'reply', buttonTitle: 'Reply' },
+    // `Reply` is a box typed on the card: the words go to the thread from the shade, and
+    // the app is not needed to send them. `Mark as read` empties the card without answering.
+    {
+      identifier: 'reply',
+      buttonTitle: 'Reply',
+      textInput: { submitButtonTitle: 'Send', placeholder: 'Type a reply' },
+    },
     { identifier: 'read', buttonTitle: 'Mark as read' },
   ]);
 }
@@ -284,6 +292,26 @@ function landingOfCard(data: CardData): string {
 }
 
 /**
+ * The reply typed into the card, posted to the same door the thread's own box uses.
+ *
+ * Nothing here is held for the app to send later: a card answered on a lock screen is
+ * answered now, and the two doors differ only in whether the words go to a room or to a
+ * person. A send that fails leaves the card where it was, and the tap that opens the
+ * thread is still the honest way to answer.
+ */
+async function answerFromCard(data: CardData, text: string): Promise<void> {
+  const body = capWords(text.trim());
+  if (!body) return;
+  const room = data.target_type === 'group' ? String(data.target_id || '') : '';
+  try {
+    if (room) await api.post(`/api/messages/groups/${room}/`, { text: body });
+    else if (data.handle) await api.post(`/api/messages/${data.handle}/`, { text: body });
+    else return;
+    if (data.note) await markRead(Number(data.note));
+  } catch { /* the card stays, and a card is a reminder that works */ }
+}
+
+/**
  * One tap on a card, from wherever the phone was. `open` is the router of the page
  * that hosts this, and `web` is the site's own door for the notice a warning is.
  */
@@ -302,6 +330,13 @@ export function watchTaps(handlers: {
     if (res.actionIdentifier === 'read' && data.note) {
       void markRead(Number(data.note));
       return;
+    }
+    if (res.actionIdentifier === 'reply') {
+      const typed = (res as Notifications.NotificationActionResponse).userText;
+      if (typed && typed.trim()) {
+        void answerFromCard(data, typed);
+        return;
+      }
     }
     const path = landingOfCard(data);
     if (path) {
