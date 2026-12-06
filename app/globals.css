@@ -1660,8 +1660,30 @@ a:focus:not(:focus-visible) {
 .gbtn {
   display: flex;
   justify-content: center;
+  position: relative;
   min-height: 40px;
   margin-bottom: 8px;
+}
+
+/* Held means the bot check has not answered. The button stays on the page and takes
+   a transparent shield, because a control that disappears and returns reads as a
+   broken page while a dim one that explains itself reads as a wait. */
+.gbtn-box {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  justify-content: center;
+}
+
+.gbtn-held .gbtn-box {
+  opacity: .45;
+}
+
+.gbtn-guard {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: not-allowed;
 }
 
 .social-btn {

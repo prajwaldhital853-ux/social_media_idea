@@ -230,8 +230,14 @@ export default function ModernLogin() {
     }
   };
 
+  // The check sits below the Google button, so the button is held until it answers,
+  // for the same reason the sign-in button is: a sheet that opens while the box is
+  // still spinning gets a token the server has not been given, and a person who is
+  // turned away after picking their account blames the page, not the wait.
+  const botHeld = !!db.settings.turnstileSiteKey && !cfToken;
   // Google's own button hands back the token; this is the half that spends it.
   const googleToken = async (token: string) => {
+    if (botHeld) return setError(t('needBotCheck'));
     setError('');
     try {
       const res = await googleSignIn({ id_token: token });
@@ -257,7 +263,15 @@ export default function ModernLogin() {
 
         {step.kind === 'form' && lockedFor === null ? <>
           {showGoogle && (
-            <GoogleButton clientId={db.settings.googleClientId!} onToken={googleToken} onError={setError} fallback={null} />
+            <GoogleButton
+              clientId={db.settings.googleClientId!}
+              onToken={googleToken}
+              onError={setError}
+              fallback={null}
+              blocked={botHeld}
+              holdNote={t('needBotCheck')}
+              onBlocked={() => setError(t('needBotCheck'))}
+            />
           )}
           {showGoogle && <div className="login-divider">{t('or')}</div>}
 
