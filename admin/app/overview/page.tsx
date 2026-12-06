@@ -48,6 +48,7 @@ const TILE_COLOR: Record<string, string> = {
   promotions: '#3C4450',
   storage: 'var(--green-ink)',
   coins_moved: 'var(--ink)',
+  mail: 'var(--amber-ink)',
 };
 const KIND_COLOR: Record<string, string> = {
   post: 'var(--brand)',
@@ -219,6 +220,7 @@ function TileCard({ tile, threshold }: { tile: Tile; threshold?: Threshold }) {
       {tile.kind === 'promotions' && <PromoBody tile={tile} win={win}/>}
       {tile.kind === 'storage' && <StorageBody tile={tile} threshold={threshold}/>}
       {tile.kind === 'ledger' && <LedgerBody tile={tile} win={win}/>}
+      {tile.kind === 'mail' && <MailBody tile={tile}/>}
 
       {link && (
         <Link className="tile-link" href={link}>
@@ -239,6 +241,7 @@ const TILE_ICON: Record<string, JSX.Element> = {
   promotions: IC.pulse,
   storage: IC.disk,
   coins_moved: IC.coin,
+  mail: IC.mega,
 };
 
 function Split({ items }: { items: [string, string][] }) {
@@ -363,7 +366,7 @@ function StorageBody({ tile, threshold }: { tile: Tile; threshold?: Threshold })
   return (
     <>
       <b className="tile-number">{tile.state === 'unknown' ? '-' : humanBytes(tile.bytes)}</b>
-      <span className="tile-unit">{tile.state === 'unknown' ? 'no disk on this server' : `${num(tile.files)} uploaded files`}</span>
+      <span className="tile-unit">{tile.state === 'unknown' ? 'storage not measurable here' : `${num(tile.files)} uploaded files`}</span>
       {kinds.length > 0 && (
         <ul className="bars">
           {kinds.slice(0, 4).map(([kind, count]) => (
@@ -395,6 +398,38 @@ function LedgerBody({ tile, win }: { tile: Tile; win: string }) {
         ['30 days', num(tile.spent_month)],
         ['Bought in 30 d', num(tile.credited_month)],
       ]}/>
+    </>
+  );
+}
+
+/** The mail plan, read off what this site actually posted rather than the provider page.
+ *  A free quota runs out mid-signup and the only symptom is a code that never arrives. */
+function MailBody({ tile }: { tile: Tile }) {
+  const rows: [string, number, number][] = [
+    ['today', tile.sent_today || 0, tile.limit_day || 1],
+    ['month', tile.sent_month || 0, tile.limit_month || 1],
+  ];
+  return (
+    <>
+      <b className="tile-number">{num(tile.left_today)}</b>
+      <span className="tile-unit">emails left on this provider day</span>
+      <ul className="bars">
+        {rows.map(([label, used, limit]) => (
+          <li key={label} title={`${num(used)} of ${num(limit)}`}>
+            <span className="bar-kind">{label}</span>
+            <span className="bar-track">
+              <i style={{ width: `${Math.min(100, (used / limit) * 100)}%` }}/>
+            </span>
+            <b>{num(used)}</b>
+          </li>
+        ))}
+      </ul>
+      <Split items={[
+        ['Allowed a day', num(tile.limit_day)],
+        ['Allowed a month', num(tile.limit_month)],
+        ['Left this month', num(tile.left_month)],
+      ]}/>
+      <p className="tile-note">{tile.detail}</p>
     </>
   );
 }

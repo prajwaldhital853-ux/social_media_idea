@@ -25,6 +25,14 @@ DEFAULTS = {
                                'Raises an alert when a payment proof is older than this.', 'payments'),
     'alert_storage_gb': (Decimal('5'), 'dec', 'Storage alert at (GB)',
                         'Raises an alert once uploaded media passes this much space.', 'safety'),
+    'alert_email_day': (100, 'int', 'Emails a day before the mail runs out',
+                        'What the mail provider allows in one UTC day. The Resend free plan is 100; raise this '
+                        'row when the plan changes. At or over it, the desk mails the staff seats once.',
+                        'safety'),
+    'alert_email_month': (3000, 'int', 'Emails a month before the mail runs out',
+                          'What the mail provider allows in one calendar month. The Resend free plan is 3,000. '
+                          'The same one letter per crossing, on its own row, because a plan can run out mid-month.',
+                          'safety'),
     'alert_staff_lockouts': (2, 'int', 'Staff lockouts that count as a pattern',
                              'Raises an alert when this many seats lock inside an hour.', 'safety'),
     'alert_autohide_day': (10, 'int', 'Auto-hides a day that looks like a wave',

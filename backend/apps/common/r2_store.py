@@ -63,6 +63,19 @@ def get(key):
         raise
 
 
+def objects():
+    """Every key the bucket holds, with its size, page by page.
+
+    Asked for by the storage card, which cannot walk a directory that is not on
+    this box. R2 charges nothing for a read, so the walk costs latency only, and
+    the caller caches the answer for minutes rather than per paint.
+    """
+    paginator = _client().get_paginator('list_objects_v2')
+    for page in paginator.paginate(Bucket=settings.R2_BUCKET):
+        for obj in page.get('Contents', []):
+            yield obj['Key'], obj['Size']
+
+
 def delete(key):
     """One object out, tolerated when it was never there."""
     from botocore.exceptions import ClientError, BotoCoreError

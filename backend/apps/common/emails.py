@@ -15,6 +15,10 @@ from apps.common.tasks import safe_link, send_branded_email, send_welcome_email
 
 logger = logging.getLogger(__name__)
 
+# A roster can be long, and a warning letter is no reason to spend the very quota it is
+# warning about. Past ten seats the desk bell carries the news instead.
+_STAFF_MAIL_MAX = 10
+
 
 def _queue(task, *args):
     """Post one letter without letting the mail broker fail the business write."""
@@ -290,6 +294,69 @@ def console_link(path):
         logger.exception('Could not read the console address setting')
         door = ''
     return f'{door}{path}' if door else path
+
+
+def staff_inboxes():
+    """Every address the people who run this console read, in the order they are found.
+
+    The seats with the Admin and Superadmin role, plus any superuser row that was never
+    given a seat, plus the two inbox lines the desk writes under Settings. Deduplicated
+    because one person is usually named in more than one of those places, and a letter
+    that arrives twice reads as a system that is not watching itself.
+    """
+    found = []
+    from django.contrib.auth import get_user_model
+
+    def add(value):
+        for one in _addresses(value):
+            if one not in found:
+                found.append(one)
+
+    try:
+        from apps.adminpanel.models import StaffAccount
+        from apps.adminpanel.settings_store import get
+
+        seats = StaffAccount.objects.filter(is_enabled=True).filter(
+            role__in=(StaffAccount.Role.ADMIN, StaffAccount.Role.SUPERADMIN),
+        ).select_related('user')
+        for seat in seats:
+            add(seat.user.email)
+        for user in get_user_model().objects.filter(is_active=True, is_superuser=True):
+            add(user.email)
+        add(get('report_inbox'))
+        add(get('request_inbox'))
+    except Exception:
+        logger.exception('Could not read the staff roster for a warning letter')
+    return found[:_STAFF_MAIL_MAX]
+
+
+def queue_mail_cap_email(period, sent, limit, day):
+    """Say out loud that the mail plan is spent, before a member waits for a code.
+
+    One letter per period rather than one per scan: the condition stays true until
+    somebody raises the ceiling, and a warning that arrives every ten minutes is a
+    warning nobody reads.
+    """
+    subject = f'Exposing has used its {period}ly email limit'
+    for address in staff_inboxes():
+        queue_event_email(
+            address,
+            subject,
+            'The email quota is used up',
+            f'Exposing has sent {sent} emails this {period}, and the plan '
+            f'allows {limit}. Until the ceiling is raised or the plan is changed, the provider '
+            'refuses the rest, so a member who asks for a code gets nothing.',
+            details=(
+                ('Allowed', f'{limit} per {period}'),
+                ('Sent', str(sent)),
+                ('Provider day', day),
+            ),
+            cta_label='Open the alerts desk',
+            cta_path=console_link('/alerts'),
+            footnote='This letter goes to the Admin and Superadmin seats and to the two inbox '
+                     'addresses under Settings, once per period it is crossed.',
+        )
+    return len(staff_inboxes())
 
 
 def queue_coin_request_email(coin_request):

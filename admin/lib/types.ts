@@ -92,7 +92,7 @@ export interface SeriesPoint {
 /** One tile, whose shape follows its `kind`, the card that reads it owns the fields. */
 export interface Tile {
   id: string;
-  kind: 'rate' | 'queue' | 'coins' | 'promotions' | 'storage' | 'ledger';
+  kind: 'rate' | 'queue' | 'coins' | 'promotions' | 'storage' | 'ledger' | 'mail';
   label: string;
   href: string;
 
@@ -139,6 +139,16 @@ export interface Tile {
   spent_week?: number;
   spent_month?: number;
   credited_month?: number;
+
+  day?: string;
+  sent_today?: number;
+  sent_month?: number;
+  limit_day?: number;
+  limit_month?: number;
+  left_today?: number;
+  left_month?: number;
+  over_day?: boolean;
+  over_month?: boolean;
 }
 
 export interface HealthCheck {

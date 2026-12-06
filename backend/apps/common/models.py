@@ -24,6 +24,29 @@ class MediaBlob(models.Model):
         return f'{self.key} ({self.size} bytes)'
 
 
+class MailTally(models.Model):
+    """Letters posted, one row per provider day.
+
+    The mail provider counts messages and stops answering at a daily ceiling, and no
+    other table here sees all of them: the Outbox keeps only the letters a person
+    waits on for days, and a one-time code is deliberately not among them. Without
+    this row the desk finds out it ran out of email when a signup does.
+
+    The day is UTC because that is the clock the provider's quota resets on, not the
+    one a reader in Kathmandu looks at.
+    """
+
+    day = models.DateField(unique=True)
+    sent = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-day']
+
+    def __str__(self):
+        return f'{self.day} ({self.sent} sent)'
+
+
 class Outbox(models.Model):
     """A letter this deployment promised to post, kept until a provider answers.
 

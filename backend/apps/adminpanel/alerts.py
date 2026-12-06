@@ -26,6 +26,8 @@ from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common import mailquota
+from apps.common.emails import queue_mail_cap_email
 from apps.moderation.models import AuditLog, Report
 from apps.wallet.models import CoinRequest
 
@@ -105,6 +107,7 @@ THRESHOLDS = (
     'alert_coin_coins_hour', 'alert_storage_gb', 'alert_disk_percent', 'alert_db_size_mb',
     'alert_staff_lockouts', 'alert_web_stale_minutes', 'alert_backup_stale_hours',
     'alert_error_rate', 'alert_backlog_jobs', 'alert_backlog_minutes',
+    'alert_email_day', 'alert_email_month',
 )
 
 
@@ -323,6 +326,43 @@ def _storage(media, limit_gb, now):
             context={'bytes': media['bytes'], 'files': media['files'], 'limit_gb': float(limit_gb)},
         ),
     }
+
+
+def _mail_quota(now):
+    """The mail plan is spent, which is the outage nobody notices until a code is missing.
+
+    A quota crossing is a date, not a boolean: the daily ceiling is crossed again
+    tomorrow, and the row has to say so rather than sit open forever. `period` in the
+    context is what was last warned about, so the letter goes out once per crossing and
+    a condition that lasts a week produces one sentence rather than a hundred.
+    """
+    used = mailquota.usage(now)
+    found = {}
+    for key, period, label, sent_key in (
+        ('mail_day_cap', 'day', 'daily', 'sent_today'),
+        ('mail_month_cap', 'month', 'monthly', 'sent_month'),
+    ):
+        sent = used[sent_key]
+        limit = used[f'limit_{period}']
+        if sent < limit:
+            continue
+        marker = used['day'] if period == 'day' else used['day'][:7]
+        row = AdminAlert.objects.filter(key=key).first()
+        before = (row.context or {}).get('period') if row else None
+        item = _raise(
+            key, key,
+            f'{limit} {label} emails used up',
+            f'{sent} letters have gone out this {period} against a ceiling of {limit}. The provider '
+            'refuses the rest, so a password reset or a sign-up code will simply not arrive. Raise the '
+            'ceiling on the alerts desk once the plan changes, or the mail stops on schedule.',
+            '/alerts',
+            severity=AdminAlert.Severity.CRITICAL,
+            context={'sent': sent, 'limit': limit, 'period': marker},
+        )
+        if before != marker:
+            queue_mail_cap_email(period, sent, limit, used['day'])
+        found[key] = item
+    return found
 
 
 def _server(now):
@@ -581,6 +621,7 @@ def scan(now=None, media=None):
     found.update(_autohide_wave(thresholds['alert_autohide_day'], now))
     found.update(_staff_lockouts(thresholds['alert_staff_lockouts'], now))
     found.update(_storage(media, thresholds['alert_storage_gb'], now))
+    found.update(_mail_quota(now))
     found.update(_report_spike(thresholds['alert_report_spike'], now))
     found.update(_signup_wave(thresholds['alert_signup_wave'], now))
     found.update(_login_attack(thresholds['alert_login_locks'], now))

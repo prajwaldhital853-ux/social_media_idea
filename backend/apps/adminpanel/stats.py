@@ -21,6 +21,9 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.comments.models import Comment
+from apps.common import mailquota, r2_store
+from apps.common.media import PDF_TYPE
+from apps.common.models import MediaBlob
 from apps.follows.models import Follow
 from apps.marketplace.models import Listing
 from apps.moderation.models import AuditLog, Report
@@ -225,43 +228,90 @@ def _coins_moved(cutoffs):
 
 
 def storage_used(refresh=False):
-    """Bytes under MEDIA_ROOT, cached: a directory walk is the one number here
-    that is not a query, and this screen re-reads it every time it is opened.
+    """Bytes this site actually stores, cached: this screen re-reads it on every open.
 
-    A deployed API may have no disk at all, which is reported as `unknown`, the
-    difference between "nothing stored" and "cannot tell" is the whole point.
+    Where the bytes are depends on the deployment. A box that keeps media in the
+    bucket has no directory to walk, and a row's `size` is what was uploaded rather
+    than what the bucket ended up holding, so the listing is the number the card is
+    allowed to claim. A disk mount is read by walking it.
+
+    A store that cannot be read reports `unknown`, never zero: the difference
+    between "nothing stored" and "cannot tell" is the whole point.
     """
     if not refresh:
         hit = cache.get(STORAGE_CACHE_KEY)
         if hit is not None:
             return hit
+    payload = _bucket_used() if r2_store.live() else _disk_used()
+    cache.set(STORAGE_CACHE_KEY, payload, STORAGE_CACHE_SECONDS)
+    return payload
+
+
+def _tally(keys_and_sizes):
+    """Bytes, files and a per-extension count, from whatever holds them."""
+    kinds, total, files = {}, 0, 0
+    for name, size in keys_and_sizes:
+        extension = os.path.splitext(name)[-1].lower().lstrip('.') or 'other'
+        kinds[extension] = kinds.get(extension, 0) + 1
+        total += size
+        files += 1
+    return total, files, kinds
+
+
+def _bucket_used():
+    started = time.time()
+    try:
+        total, files, kinds = _tally(r2_store.objects())
+    except Exception as error:
+        return {
+            'bytes': 0, 'files': 0, 'by_kind': {}, 'state': 'unknown',
+            'detail': f'The media bucket could not be read: {type(error).__name__}.',
+        }
+    # A receipt PDF is the one upload the bucket never sees: /media must not answer
+    # for a document, so its bytes stay in the row the desk reads through a signed
+    # link. A card that ignored them would report less than the site stores.
+    held = MediaBlob.objects.filter(content_type=PDF_TYPE).aggregate(
+        files=Count('id'), bytes=Coalesce(Sum('size'), 0))
+    total += int(held['bytes'] or 0)
+    kinds['pdf'] = kinds.get('pdf', 0) + int(held['files'] or 0)
+    files += int(held['files'] or 0)
+    return {
+        'bytes': total,
+        'files': files,
+        'by_kind': dict(sorted(kinds.items(), key=lambda kv: -kv[1])[:6]),
+        'state': 'ok',
+        'detail': f'{files} files read from the bucket in '
+                  f'{round(time.time() - started, 2)}s.',
+        'measured_at': int(time.time()),
+    }
+
+
+def _disk_used():
     root = str(settings.MEDIA_ROOT)
     payload = {'bytes': 0, 'files': 0, 'by_kind': {}, 'state': 'unknown', 'detail': ''}
     if not os.path.isdir(root):
         payload['detail'] = 'No media directory on this server.'
-    else:
-        started = time.time()
-        kinds, total, files = {}, 0, 0
-        for dirpath, _dirs, names in os.walk(root):
-            for name in names:
-                try:
-                    size = os.path.getsize(os.path.join(dirpath, name))
-                except OSError:
-                    continue
-                extension = os.path.splitext(name)[-1].lower().lstrip('.') or 'other'
-                kinds[extension] = kinds.get(extension, 0) + 1
-                total += size
-                files += 1
-        payload.update({
-            'bytes': total,
-            'files': files,
-            'by_kind': dict(sorted(kinds.items(), key=lambda kv: -kv[1])[:6]),
-            'state': 'ok',
-            'detail': f'{files} files scanned in {round(time.time() - started, 2)}s.',
-            'measured_at': int(time.time()),
-        })
-    cache.set(STORAGE_CACHE_KEY, payload, STORAGE_CACHE_SECONDS)
+        return payload
+    started = time.time()
+    sizes = ((name, _size_of(dirpath, name))
+             for dirpath, _dirs, names in os.walk(root) for name in names)
+    total, files, kinds = _tally((name, size) for name, size in sizes if size is not None)
+    payload.update({
+        'bytes': total,
+        'files': files,
+        'by_kind': dict(sorted(kinds.items(), key=lambda kv: -kv[1])[:6]),
+        'state': 'ok',
+        'detail': f'{files} files scanned in {round(time.time() - started, 2)}s.',
+        'measured_at': int(time.time()),
+    })
     return payload
+
+
+def _size_of(dirpath, name):
+    try:
+        return os.path.getsize(os.path.join(dirpath, name))
+    except OSError:
+        return None
 
 
 def _storage_tile(media):
@@ -277,6 +327,29 @@ def _storage_tile(media):
         'by_kind': media['by_kind'],
         'detail': media['detail'],
         'limit_gb': float(limit),
+    }
+
+
+def _mail_tile():
+    """The mail provider's day, next to the disk it shares a plan with.
+
+    A free quota runs out in the middle of a signup and the only symptom is a member
+    who never gets a code, so the number has to sit where somebody looks before that
+    happens rather than in the provider's own console.
+    """
+    used = mailquota.usage()
+    over = used['over_day'] or used['over_month']
+    return {
+        'id': 'mail',
+        'kind': 'mail',
+        'label': 'Emails sent',
+        'href': '/alerts',
+        'state': 'over' if over else 'ok',
+        'detail': (f'Counted on the provider day {used["day"]} UTC. '
+                   + ('The ceiling is spent, so the next letter is refused and a member '
+                      'who asks for a code gets nothing.' if over else
+                      'The plan still answers, so a code arrives when it is asked for.')),
+        **used,
     }
 
 
@@ -323,6 +396,7 @@ def tiles(cutoffs, media=None):
         _promotions(cutoffs),
         _storage_tile(media),
         _coins_moved(cutoffs),
+        _mail_tile(),
     ]
     return out
 
