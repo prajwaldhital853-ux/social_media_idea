@@ -335,15 +335,26 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # A public absolute URL is required by mail clients. Blank uses the Exposing icon
 # on SITE_URL; deployments can point this at their own CDN without a code change.
 EMAIL_LOGO_URL = os.environ.get('EMAIL_LOGO_URL') or ''
+# Emails quote a link back to the site; on Render the frontend lives on another
+# host, so this is the browser origin rather than the API's own. It is also the
+# address a push card is drawn from: the worker that shows it lives under one
+# origin, and that origin is what the browser prints as the source of the card.
+SITE_URL = (os.environ.get('EXPOSING_SITE_URL') or 'https://exposing.online').rstrip('/')
 # Render's free web services refuse outbound SMTP on 25, 465 and 587, so on that
 # host EMAIL_BACKEND is apps.common.email.EmailBackend and this key is the mail
 # settings. Both exist because neither provider works on the other's network.
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY') or ''
 RESEND_API_URL = os.environ.get('RESEND_API_URL') or 'https://api.resend.com/emails'
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
-# Emails quote a link back to the site; on Render the frontend lives on another
-# host, so this is the browser origin rather than the API's own.
-SITE_URL = (os.environ.get('EXPOSING_SITE_URL') or 'https://exposing.neptech.online').rstrip('/')
+# Every address a browser is allowed to hold a filed push worker under. A card
+# written to an address from any other origin lands on a site that no longer
+# exists, so the sender checks the row against this list before it signs. The
+# console is listed beside the member site because a staff seat is woken here.
+PUSH_ORIGINS = _env_list(
+    'EXPOSING_PUSH_ORIGINS',
+    'https://exposing.online,https://www.exposing.online,'
+    'https://user-admin-user.exposing.online',
+)
 
 # Web Push (VAPID). A pair generated once with `python manage.py pushkeys` and
 # kept here as raw base64url — no PEM, because an environment key cannot hold

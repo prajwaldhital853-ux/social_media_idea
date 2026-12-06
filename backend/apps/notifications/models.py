@@ -49,6 +49,12 @@ class PushSubscription(models.Model):
     endpoint = models.CharField(max_length=512, unique=True)
     p256dh = models.CharField(max_length=120)
     auth = models.CharField(max_length=64)
+    # Which Exposing address the browser was standing on when it handed the
+    # endpoint over. The endpoint itself never says: it belongs to the push
+    # service, and one service carries every site that uses it. Without this the
+    # server cannot tell a live desk from a worker left behind on a domain that
+    # was retired, and a card sealed for the old one opens the old site.
+    origin = models.CharField(max_length=80, blank=True)
     # A push service that refuses one address over and over is an address that
     # is gone. Counting the refusals is how the row stops being signed for.
     fails = models.PositiveSmallIntegerField(default=0)

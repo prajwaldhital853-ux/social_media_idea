@@ -17,7 +17,7 @@ import json
 import logging
 import threading
 import time
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 from django.conf import settings
 from django.db import connections
@@ -62,6 +62,61 @@ def public_key():
     return settings.VAPID_PUBLIC_KEY if configured() else ''
 
 
+def normalize_origin(value):
+    """`scheme://host[:port]` off whatever a header or a setting handed over.
+
+    A browser sends the page address with a trailing slash in some builds and
+    without it in others, and a setting written by hand gets one. The comparison
+    below is exact, so everything is cut to the same shape first.
+    """
+    link = str(value or '').strip().rstrip('/')
+    parsed = urlparse(link)
+    if not parsed.scheme or not parsed.netloc:
+        return ''
+    return f'{parsed.scheme}://{parsed.netloc}'
+
+
+def allowed_origins():
+    """The addresses a card is worth sealing for.
+
+    The push endpoint names the browser's push service, never our site, so the
+    only record of which Exposing a worker was filed under is the row written at
+    subscribe time. A card sent to an address from a retired domain still lights
+    up a browser, still prints the dead site as its source and still opens a
+    build nobody maintains — so it is not sent, and the row goes.
+
+    A development box gets its own page addresses for free, because the file
+    under test is the one the operator is looking at.
+    """
+    origins = {normalize_origin(settings.SITE_URL)}
+    for item in settings.PUSH_ORIGINS:
+        origins.add(normalize_origin(item))
+    if settings.DEBUG:
+        for item in settings.WS_ORIGINS:
+            origins.add(normalize_origin(item))
+    origins.discard('')
+    return origins
+
+
+def origin_of(request):
+    """Which address the browser was standing on when it handed the endpoint over.
+
+    `Origin` is the browser's own word and cannot be set from a script, so it
+    comes first; a plain same-origin fetch from an older engine leaves it out, and
+    then the referer names the page. Both missing is a client that is not a
+    browser, and the site address is the only honest answer left.
+    """
+    for header in ('HTTP_ORIGIN', 'HTTP_REFERER'):
+        origin = normalize_origin(request.META.get(header))
+        if origin:
+            return origin
+    return normalize_origin(settings.SITE_URL)
+
+
+def serves(origin):
+    return origin in allowed_origins()
+
+
 def queue(row_pk):
     """Hand one bell row to the push thread. Never fails the write that made it.
 
@@ -88,11 +143,26 @@ def _fan_out(recipient_id, payload):
         # A thread must not inherit the request's connection: the request
         # returns and puts it back in the pool while this is still holding it.
         connections.close_all()
-        subs = list(PushSubscription.objects.filter(user_id=recipient_id))
+        rows = list(PushSubscription.objects.filter(user_id=recipient_id))
+        keep = allowed_origins()
+        subs = [row for row in rows if row.origin in keep]
+        stale = [row for row in rows if row.origin not in keep]
         # Silence is the reason a card that never arrived could not be traced:
         # "the switch is on" says nothing about whose browser the server holds.
-        if not subs:
+        if not rows:
             logger.warning('push: nobody holds a filed browser for account %s', recipient_id)
+            return
+        if stale:
+            # Dropping the row is what sends the member to the live address: the
+            # site re-files this same browser on the next load, under the origin
+            # it was opened from, and from then the card reads correctly.
+            gone = PushSubscription.objects.filter(pk__in=[row.pk for row in stale]).delete()[0]
+            logger.warning(
+                'push: %d browser(s) for account %s were filed outside the live addresses (%s) and dropped',
+                gone, recipient_id, ' '.join(sorted(r.origin or 'unknown' for r in stale))[:200],
+            )
+        if not subs:
+            logger.warning('push: no filed browser left for account %s after the origin check', recipient_id)
             return
         for sub in subs:
             _send(sub, payload)

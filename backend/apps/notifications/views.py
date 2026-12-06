@@ -452,7 +452,13 @@ def push_config(request):
 @permission_classes([IsAuthenticated])
 def push_subscribe(request):
     """File one browser. Sending the same endpoint again moves it to whoever is
-    signed in now, which is what a shared family machine does all day."""
+    signed in now, which is what a shared family machine does all day.
+
+    The browser's own address is written with it, because the endpoint says only
+    which push service to knock on. A worker filed under a domain Exposing no
+    longer runs would draw a card whose source line and links belong to that old
+    site, so an address from anywhere else is refused here rather than filed and
+    filtered out on every send."""
     endpoint = str(request.data.get('endpoint') or '')[:512]
     keys = request.data.get('keys') or {}
     p256dh = str(keys.get('p256dh') or '')[:120]
@@ -462,9 +468,18 @@ def push_subscribe(request):
     # could aim the platform's notifications at any host and any origin they own.
     if not endpoint.startswith('https://') or not p256dh or not auth:
         return Response({'detail': 'That browser subscription is not usable.'}, status=400)
+    origin = push.origin_of(request)
+    if not push.serves(origin):
+        return Response({
+            'detail': f'Exposing sends browser alerts from {settings.SITE_URL} only. '
+                      'Open that address and switch them on there.',
+        }, status=400)
     row, _ = PushSubscription.objects.update_or_create(
         endpoint=endpoint,
-        defaults={'user': request.user, 'p256dh': p256dh, 'auth': auth, 'fails': 0},
+        defaults={
+            'user': request.user, 'p256dh': p256dh, 'auth': auth,
+            'fails': 0, 'origin': origin,
+        },
     )
     return Response({'subscribed': True, 'id': row.pk})
 
