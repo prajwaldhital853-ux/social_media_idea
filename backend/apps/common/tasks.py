@@ -9,8 +9,6 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from . import mailquota
-
 LOGO_FILE = Path(__file__).with_name('email_assets') / 'exposing-logo.png'
 LOGO_CID = 'exposing-logo'
 
@@ -78,11 +76,7 @@ def _send(subject, to, template, context, text_lines, support, logo_url=''):
     if image is not None:
         letter.attach(image)
     letter.attach_alternative(render_to_string(template, context), 'text/html')
-    if letter.send(fail_silently=False):
-        # Every letter the site posts goes through this line, which is the only place
-        # the provider's daily ceiling can be counted from. A refused send is not
-        # charged, so the tally follows what the provider actually took.
-        mailquota.record()
+    letter.send(fail_silently=False)
 
 
 def _support_lines(contact):

@@ -119,7 +119,13 @@ def payload(message):
 
 
 class EmailBackend(BaseEmailBackend):
-    """POSTs each message to Resend's API. `RESEND_API_KEY` is the only setting it needs."""
+    """POSTs each message to Resend's API. `RESEND_API_KEY` is the only setting it needs.
+
+    Every letter that leaves this class is stamped on the day's tally, because this is
+    the one place all mail passes: the Outbox, a signup code, a refund note. Resend's
+    ceiling counts messages rather than people, so one stamp per accepted POST is the
+    same unit the provider bills on.
+    """
 
     def __init__(self, *args, api_key=None, url=None, timeout=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -132,6 +138,11 @@ class EmailBackend(BaseEmailBackend):
             raise ImproperlyConfigured(
                 'EMAIL_BACKEND points at the Resend API but RESEND_API_KEY is empty, so nothing can be sent.'
             )
+        # Read here rather than at the top of the module: this file gets imported
+        # while the app registry is still being built (the Outbox needs `MailError`),
+        # and the tally lives in a model.
+        from . import mailquota
+
         sent = 0
         for message in messages:
             request = urllib.request.Request(
@@ -167,5 +178,6 @@ class EmailBackend(BaseEmailBackend):
                 if self.fail_silently:
                     continue
                 raise MailError(f'Could not reach Resend: {err}') from err
+            mailquota.record()
             sent += len(message.recipients())
         return sent
