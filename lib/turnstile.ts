@@ -47,6 +47,10 @@ function loadTurnstile(): Promise<any> {
 
 /** Draws the widget into `box` and hands every answer back to `handlers`.
  *
+ * `appearance` is left alone for a form the member is looking at, and set to
+ * `interaction-only` for a page sitting inside the phone app: a box nobody has to answer
+ * stays unpainted there, and Cloudflare shows one only when it genuinely needs a tap.
+ *
  * Returns the wipe function. A token is good for one verification and three hundred
  * seconds, so a form that keeps its answer after a refused sign-in is a form whose
  * next press cannot work: the caller wipes, the widget re-answers, and for a person at
@@ -54,11 +58,13 @@ function loadTurnstile(): Promise<any> {
  */
 export async function renderTurnstile(
   box: HTMLElement, siteKey: string, handlers: TurnstileHandlers, theme: string,
+  appearance?: string,
 ): Promise<() => void> {
   const api = await loadTurnstile();
   let id = api.render(box, {
     sitekey: siteKey,
     theme,
+    ...(appearance ? { appearance } : {}),
     callback: (token: string) => handlers.token(token),
     'expired-callback': () => handlers.token(''),
     'timeout-callback': () => handlers.token(''),

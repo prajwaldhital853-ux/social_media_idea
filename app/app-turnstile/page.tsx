@@ -12,24 +12,46 @@ import Turnstile from '@/components/Turnstile';
  * the same address the Google round trip uses for the same reason: a phone is only
  * asked to prove it is a phone inside a browser it already trusts.
  *
+ * `quiet=1` is that same handover with the furniture taken out. The app carries this
+ * page inside itself in a view nobody can see, so the member never leaves the app and
+ * never sees a page about proving they are human. The widget is drawn in
+ * `interaction-only` appearance, which paints nothing while the check runs on its own
+ * and shows a box only when Cloudflare actually wants a tap; if it does, the app brings
+ * this same page forward instead of opening a tab. The words travel home two ways: a
+ * message to the view's owner, and the link a browser would follow.
+ *
  * `nonce` is what makes the handover mean something. The app minted it before it left,
- * it comes back on the link, and a link that does not carry the number the app is
+ * it comes back with the answer, and an answer that does not carry the number the app is
  * holding is thrown away rather than adopted.
  */
 const SCHEME = 'exposing://auth/handoff';
 
+declare global {
+  interface Window {
+    /** The bridge RN WebView hangs on the page's window when a native view is holding it. */
+    ReactNativeWebView?: { postMessage: (message: string) => void };
+  }
+}
+
 export default function AppTurnstilePage() {
   const nonce = useRef('');
+  const quiet = useRef(false);
   const [siteKey, setSiteKey] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [tone, setTone] = useState('dark');
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const asked = q.get('nonce') || '';
-    if (!/^[0-9a-f]{32}$/.test(asked)) {
-      setError('This link has no request behind it. Go back to the app and try signing in again.');
+    const value = q.get('nonce') || '';
+    quiet.current = q.get('quiet') === '1';
+    const asked = /^[0-9a-f]{32}$/.test(value) ? value : '';
+    if (q.get('theme') === 'light') setTone('light');
+    if (!asked) {
+      const note = 'This link has no request behind it. Go back to the app and try signing in again.';
+      setError(note);
+      if (quiet.current) tell({ kind: 'failed', message: note });
       return;
     }
     nonce.current = asked;
@@ -37,22 +59,69 @@ export default function AppTurnstilePage() {
       .then(res => res.json())
       .then(row => {
         if (!row?.turnstileSiteKey) {
+          if (quiet.current) {
+            tell({ kind: 'none' });
+            return;
+          }
           setError('This server has no bot check turned on, so the app does not need one. Sign in again from the app.');
           return;
         }
         setSiteKey(String(row.turnstileSiteKey));
       })
-      .catch(() => setError('The server is not answering right now. Wait a moment and try again.'));
+      .catch(() => {
+        const note = 'The server is not answering right now. Wait a moment and try again.';
+        setError(note);
+        if (quiet.current) tell({ kind: 'failed', message: note });
+      });
   }, []);
+
+  /**
+   * Says out loud when the check has stopped being silent.
+   *
+   * An interaction-only widget paints an iframe only when it wants a finger on it, so the
+   * frame's own height is the whole question. The app is holding this page in a view nobody
+   * can see, and this is what tells that view to bring itself forward instead of waiting out
+   * its patience over a box that was never going to answer on its own.
+   */
+  useEffect(() => {
+    if (!quiet.current || !siteKey || done) return undefined;
+    const tick = setInterval(() => {
+      const frame = document.querySelector<HTMLIFrameElement>('.turnstile iframe');
+      if (frame && frame.getBoundingClientRect().height > 0) {
+        clearInterval(tick);
+        tell({ kind: 'needed' });
+      }
+    }, 300);
+    return () => clearInterval(tick);
+  }, [siteKey, done]);
 
   const onToken = (token: string) => {
     if (!token) return;
     // The answer is good for one check and three hundred seconds, and the app wants it
-    // now, so the tab hands it over and stops holding it.
+    // now, so the page hands it over and stops holding it.
     setDone(true);
-    const q = new URLSearchParams({ cf_token: token, nonce: nonce.current });
-    window.location.replace(`${SCHEME}?${q.toString()}`);
+    if (quiet.current) tell({ kind: 'token', token, nonce: nonce.current });
+    const back = new URLSearchParams({ cf_token: token, nonce: nonce.current });
+    window.location.replace(`${SCHEME}?${back.toString()}`);
   };
+
+  if (quiet.current) {
+    // Nothing but the box. The app owns the frame, the colour and the cancel.
+    return (
+      <main style={bare}>
+        {siteKey && !done ? (
+          <Turnstile
+            siteKey={siteKey}
+            attempt={attempt}
+            theme={tone}
+            appearance="interaction-only"
+            onToken={onToken}
+            onFailed={message => { tell({ kind: 'failed', message }); setAttempt(n => n + 1); }}
+          />
+        ) : null}
+      </main>
+    );
+  }
 
   return (
     <main style={page}>
@@ -93,6 +162,20 @@ export default function AppTurnstilePage() {
   );
 }
 
+/** Tells the view that is holding this page, when there is one. */
+function tell(row: Record<string, unknown>) {
+  try {
+    window.ReactNativeWebView?.postMessage(JSON.stringify(row));
+  } catch { /* a page with nobody listening says nothing, and the app keeps its own time */ }
+}
+
+const bare: React.CSSProperties = {
+  minHeight: '100dvh',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  background: 'transparent',
+};
 const page: React.CSSProperties = {
   minHeight: '100dvh',
   display: 'flex',

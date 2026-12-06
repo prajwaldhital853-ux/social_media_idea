@@ -14,10 +14,11 @@ import { renderTurnstile } from '@/lib/turnstile';
  * `attempt` is the wipe: bump it after a submit and the widget is torn down and drawn
  * again, which is the only way to get a second answer out of a single-use token.
  */
-export default function Turnstile({ siteKey, attempt = 0, theme = 'auto', onToken, onFailed }: {
+export default function Turnstile({ siteKey, attempt = 0, theme = 'auto', appearance, onToken, onFailed }: {
   siteKey: string;
   attempt?: number;
   theme?: string;
+  appearance?: string;
   onToken: (token: string) => void;
   onFailed?: (message: string) => void;
 }) {
@@ -34,7 +35,7 @@ export default function Turnstile({ siteKey, attempt = 0, theme = 'auto', onToke
     renderTurnstile(box.current, siteKey, {
       token: token => { if (alive) live.current.onToken(token); },
       error: message => { if (alive) live.current.onFailed?.(message); },
-    }, theme).then(fn => {
+    }, theme, appearance).then(fn => {
       // The script can finish after this effect has already been replaced, and wiping
       // a box that is gone is an exception inside somebody else's loader.
       if (alive) wipe = fn;
@@ -44,7 +45,7 @@ export default function Turnstile({ siteKey, attempt = 0, theme = 'auto', onToke
       alive = false;
       if (wipe) wipe();
     };
-  }, [siteKey, attempt, theme]);
+  }, [siteKey, attempt, theme, appearance]);
 
   if (!siteKey) return null;
   return <div className="turnstile" ref={box} />;
