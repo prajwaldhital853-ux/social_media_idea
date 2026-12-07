@@ -248,10 +248,14 @@ function ClipStage({
     if (poster) return undefined;
     const sub = AppState.addEventListener('change', next => {
       inFront.current = next === 'active';
-      if (!inFront.current) player.pause();
-      else if (want.current && onScreen.current) {
+      // The phone can take the decoder back while this callback is on its way: the app
+      // going away and the tile going away arrive at nearly the same moment, and a throw
+      // nobody is standing over at teardown is the screen going blank on the way out.
+      if (!inFront.current) {
+        try { player.pause(); } catch { /* already released */ }
+      } else if (want.current && onScreen.current) {
         hushExcept(player);
-        player.play();
+        try { player.play(); } catch { /* already released */ }
       }
     });
     return () => sub.remove();

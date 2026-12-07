@@ -150,10 +150,13 @@ export default function ReelPlayer({
   useEffect(() => {
     const sub = AppState.addEventListener('change', next => {
       inFront.current = next === 'active';
-      if (!inFront.current) player.pause();
-      else if (want.current && onScreen.current) {
+      // Leaving the app can take the decoder back before this callback runs, and a throw
+      // inside a native event nobody is standing over is the screen going out.
+      if (!inFront.current) {
+        try { player.pause(); } catch { /* already released */ }
+      } else if (want.current && onScreen.current) {
         hushExcept(player);
-        player.play();
+        try { player.play(); } catch { /* already released */ }
       }
     });
     return () => sub.remove();
