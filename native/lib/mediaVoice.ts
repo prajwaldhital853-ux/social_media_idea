@@ -32,8 +32,17 @@ export function releaseVoice(player: VideoPlayer): void {
   quiet(player);
 }
 
+/** Whether the phone still holds this decoder. A released player answers nothing. */
+function audible(player: VideoPlayer): boolean {
+  try {
+    return !player.muted;
+  } catch {
+    return false;
+  }
+}
+
 export function hushExcept(player: VideoPlayer): void {
-  voices.forEach(other => { if (other !== player && !other.muted) quiet(other); });
+  voices.forEach(other => { if (other !== player && audible(other)) quiet(other); });
 }
 
 /**

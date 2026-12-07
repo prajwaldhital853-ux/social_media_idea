@@ -63,14 +63,22 @@ type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
 
 function follow(box: Box, on: (seen: number) => void): () => void {
   const check: Watch = () => {
-    box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
-      if (!(h > 0)) return;
-      const shown = Math.min(y + h, SCREEN) - Math.max(y, 0);
-      on(shown / h);
-    });
+    // The measurement lands on the UI thread after the tile may have gone away, and a
+    // throw here is not one tile's problem: it stops the tick for every tile behind it,
+    // whose `near` gate then stays open and keeps its decoder. So each watch is answered
+    // on its own, and a dead one is dropped rather than left to break the round.
+    try {
+      box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        try {
+          if (!(h > 0)) return;
+          const shown = Math.min(y + h, SCREEN) - Math.max(y, 0);
+          on(shown / h);
+        } catch { /* the tile went away between the ask and the answer */ }
+      });
+    } catch { /* the node is already off the tree */ }
   };
   watches.push(check);
-  if (!beat) beat = setInterval(() => { for (const fn of watches) fn(); }, 600);
+  if (!beat) beat = setInterval(() => { for (const fn of [...watches]) { try { fn(); } catch { /* one tile's tick is not all of them */ } } }, 600);
   check();
   return () => {
     watches = watches.filter(fn => fn !== check);
@@ -287,8 +295,17 @@ function ClipStage({
    */
   useEffect(() => {
     if (!poster) return undefined;
-    player.play();
-    return () => { player.pause(); };
+    // The way out runs in the same commit that tears the surface down, so the player may
+    // already be gone by the time this asks it to stop. `mediaVoice` learned that the
+    // hard way: a throw nobody is standing over at unmount time is the app closing.
+    try {
+      player.play();
+    } catch { /* the decoder is already back with the phone */ }
+    return () => {
+      try {
+        player.pause();
+      } catch { /* already released */ }
+    };
   }, [player, poster]);
 
   useEffect(() => { player.muted = muted; }, [muted, player]);

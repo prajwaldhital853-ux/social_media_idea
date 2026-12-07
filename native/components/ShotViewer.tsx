@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions, FlatList, Image, Modal, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
+import { noteStep } from '../lib/ErrorGuard';
 
 /**
  * The full picture a tap on an ad's photo opens, on the same dark plate the site's
@@ -27,6 +28,14 @@ export default function ShotViewer({ shots, start = 0, onClose }: { shots: Shot[
 
   const at = Math.min(index, shots.length - 1);
   const caption = shots[at]?.caption ?? '';
+
+  // A process the phone ends leaves this file nothing to catch. The pair of marks around
+  // the full picture is what turns a silent close while a profile photo is open into a
+  // step that can be read back on the Problems page.
+  useEffect(() => {
+    noteStep(`zoom open: ${shots.length} shot${shots.length === 1 ? '' : 's'}`);
+    return () => { noteStep('zoom close'); };
+  }, []);
 
   const step = (delta: number) => {
     const next = Math.max(0, Math.min(shots.length - 1, at + delta));
