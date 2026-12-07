@@ -14,6 +14,10 @@ import Avatar from './Avatar';
 import PromoteForm from './PromoteForm';
 import BlockedEcho from './BlockedEcho';
 
+// The same forty faces the comment box and the thread hand out, so a caption, a
+// comment and a message are written with one palette.
+const EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😢', '😡', '👍', '👏', '🙏', '🔥', '❤️', '💯', '🎉', '✨', '🌸', '🍜', '🏔️', '📸', '🥳', '😴', '🤔', '😅', '😊', '🙌', '👌', '✌️', '💖', '😭', '🤣', '💪', '😇', '🥺', '😤', '🤯', '😋', '😘', '😜', '🤗'];
+
 function Composer({ original }: { original?: Post }) {
   const { me, t, closeComposer, addPost, updatePost, showToast, requestPromotion, featureLock, db, pendingPromo } = useApp();
   const promoOff = featureLock('promotion');
@@ -29,6 +33,7 @@ function Composer({ original }: { original?: Post }) {
   const [promote, setPromote] = useState(false);
   const [promoConfig, setPromoConfig] = useState<PromoConfig | null>(null);
   const [closing, setClosing] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -62,6 +67,35 @@ function Composer({ original }: { original?: Post }) {
   useEffect(() => {
     if (stage === 'post') areaRef.current?.focus();
   }, [stage]);
+
+  useEffect(() => {
+    if (!emojiOpen) return;
+    // Clicking anywhere but the tray or its own button puts it away, as it does in a
+    // comment box and a thread.
+    const onDown = (event: PointerEvent) => {
+      const node = event.target as HTMLElement | null;
+      if (node?.closest('.emoji-picker') || node?.closest('.emoji-btn')) return;
+      setEmojiOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [emojiOpen]);
+
+  // A face goes in where the caret was, not at the end, and the caret goes back after
+  // it. Both buttons eat the press that would otherwise blur the field, which is what
+  // keeps a phone's keypad up while a caption is being built.
+  const insertEmoji = (em: string) => {
+    const el = areaRef.current;
+    if (!el) { setText(prev => prev + em); return; }
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + em + text.slice(end));
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + em.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
 
   const attach = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -138,7 +172,11 @@ function Composer({ original }: { original?: Post }) {
   return createPortal(
     <div className={`cp-overlay ${closing ? 'closing' : ''}`} onClick={requestClose}>
       <div className={`cp-card ${stage === 'choose' ? 'cp-choose' : ''}`} ref={dialogRef} tabIndex={-1} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="composer-title" onKeyDown={e => {
-        if (e.key === 'Escape') requestClose();
+        if (e.key === 'Escape') {
+          // The tray goes away first; a second Escape closes the composer.
+          if (emojiOpen) { setEmojiOpen(false); return; }
+          requestClose();
+        }
         if (e.key !== 'Tab') return;
         const nodes = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not([hidden]), textarea, select');
         if (!nodes?.length) return;
@@ -176,7 +214,17 @@ function Composer({ original }: { original?: Post }) {
                   <b className="create-upload-pct">{sending.pct}%</b>
                 </div>
               )}
-              <button type="button" className="cp-attach" disabled={busy} onClick={() => fileRef.current?.click()}>{IC.img} Add photos or video</button>
+              <div className="cp-emoji-row">
+                <button type="button" className="cp-attach" disabled={busy} onClick={() => fileRef.current?.click()}>{IC.img} Add photos or video</button>
+                <button type="button" className="emoji-btn" aria-label="Emoji" aria-expanded={emojiOpen} onPointerDown={e => e.preventDefault()} onClick={() => { setEmojiOpen(v => !v); areaRef.current?.focus({ preventScroll: true }); }}>{IC.smile}</button>
+                {emojiOpen && (
+                  <div className="emoji-picker" role="dialog" aria-label="Choose emoji">
+                    {EMOJIS.map(em => (
+                      <button key={em} type="button" aria-label={`Insert ${em}`} onPointerDown={e => e.preventDefault()} onClick={() => insertEmoji(em)}>{em}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
               {!original && !me?.private && <label className={`cp-promote-toggle${promoOff ? ' f-off' : ''}`} {...(promoOff ? promoOff.props : {})}><span>{t('promoteSection')}<small>{promoOff ? promoOff.msg : 'Optional · paid with Coins'}</small></span><input type="checkbox" checked={promote} onChange={e => {
                 // Ticking the box is where a member finds out the desk is still reading
                 // an earlier order, not after the post is already published.

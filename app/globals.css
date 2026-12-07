@@ -2800,6 +2800,14 @@ a.trend-item:hover { text-decoration: none; }
 .cp-text { min-height: 120px; font-size: 16px; }
 .cp-attach { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
 .cp-attach svg { width: 19px; height: 19px; color: var(--brand); }
+/* The composer's faces. The tray is the comment box's, hung above the row that called
+   it and short enough to clear the caption it covers, so the words stay in sight. */
+.cp-emoji-row { position: relative; display: flex; align-items: center; gap: 8px; }
+.cp-emoji-row .emoji-btn { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.cp-emoji-row .emoji-btn svg { width: 19px; height: 19px; }
+.cp-emoji-row .emoji-btn:hover { background: var(--tint); color: var(--ink); }
+.cp-emoji-row .emoji-btn[aria-expanded='true'] { color: var(--brand); border-color: var(--brand-ring); background: var(--brand-tint); }
+.cp-emoji-row .emoji-picker { right: 0; max-height: 168px; }
 .cp-count { color: var(--muted); font-size: 12px; }
 .cp-foot { display: flex; align-items: center; gap: 16px; }
 .cp-publish { flex: 0 0 auto; min-width: 104px; margin-left: auto; padding: 0 18px; }
