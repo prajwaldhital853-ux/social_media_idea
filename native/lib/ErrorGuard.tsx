@@ -23,6 +23,8 @@ import { useApp } from './AppContext';
 
 const KEY = 'exposing.native.errors';
 const KEEP = 12;
+/** How many of the twelve a fall is allowed to leave behind for the trail that led to it. */
+const STEP_KEEP = 4;
 const DEEP = 900;
 
 export interface ErrorNote {
@@ -31,6 +33,8 @@ export interface ErrorNote {
   route: string;
   stack: string;
   kind: 'render' | 'async';
+  /** A mark of where the reader was standing, rather than something that went wrong. */
+  step?: boolean;
 }
 
 let notes: ErrorNote[] = [];
@@ -51,7 +55,7 @@ export function noteRoute(path: string): void {
  * inside, and the two stamps say how long it was standing there.
  */
 export function noteStep(message: string): void {
-  record({ at: Date.now(), message: `step: ${message}`.slice(0, 300), route, stack: '', kind: 'async' });
+  record({ at: Date.now(), message: `step: ${message}`.slice(0, 300), route, stack: '', kind: 'async', step: true });
 }
 
 function one(error: unknown, kind: ErrorNote['kind']): ErrorNote {
@@ -73,6 +77,16 @@ function one(error: unknown, kind: ErrorNote['kind']): ErrorNote {
  * than a notebook that loses its oldest entries.
  */
 function record(note: ErrorNote): void {
+  if (!note.step) {
+    // A fall outranks the trail that led to it. Walking a profile writes a mark every time
+    // a picture opens and closes, and without this the dozen slots fill with steps and the
+    // one thing worth reading is the first to be thrown away.
+    const steps = notes.filter(n => n.step);
+    if (steps.length > STEP_KEEP) {
+      const cut = new Set(steps.slice(0, steps.length - STEP_KEEP));
+      notes = notes.filter(n => !cut.has(n));
+    }
+  }
   notes = [...notes.slice(-(KEEP - 1)), note];
   void AsyncStorage.setItem(KEY, JSON.stringify(notes)).catch(() => { /* the note stays in memory */ });
 }
