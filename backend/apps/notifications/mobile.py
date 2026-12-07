@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connections
 
 from . import push
@@ -56,6 +57,23 @@ GONE = 'DeviceNotRegistered'
 # a strike against the phone.
 MIXED = 'PUSH_TOO_MANY_EXPERIENCE_IDS'
 UNANSWERED = 'unanswered'
+
+# A run of messages from one person is one conversation, not twenty cards. Android only
+# replaces a card that is already on the shade while the app is still alive to draw it
+# (see `_message`), so a phone that put Exposing away would otherwise carry every line
+# of a burst as its own notification. This is the server's half of the same shape.
+FOLD_SECONDS = 45
+
+
+def _folded(recipient_id, tag):
+    """Whether a card for this same thread went out only moments ago.
+
+    Only a chat burst folds: a follow and a comment on the same post are two different
+    things waiting, and a member who reads three new bell items wants three cards.
+    """
+    if not tag.startswith('message:'):
+        return False
+    return not cache.add(f'mpush:{recipient_id}:{tag}', 1, FOLD_SECONDS)
 
 
 def configured():
@@ -98,6 +116,10 @@ def _deliver(row_pk):
         if row is None or row.kind in push.QUIET:
             return
         card = push._payload(row)
+        if _folded(row.recipient_id, card.get('tag') or ''):
+            # The thread's newest line is on the card already; a second card for the
+            # same two lines is the pile the member asked us to stop writing.
+            return
     except Exception:
         logger.exception('Could not build a phone notification')
         return
