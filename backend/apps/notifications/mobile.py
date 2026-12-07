@@ -44,6 +44,12 @@ BATCH = 100
 CHANNEL = 'exposing'
 QUIET_CHANNEL = 'exposing-quiet'
 
+# The card's own picture, hosted by the site: the full-colour lockup. A card drawn by
+# the phone itself takes no large icon from the app's bundle, so this is the one field
+# that puts the wordmark on it. Fetched by the phone when the card is drawn, so it
+# costs nothing until a card is on a shade.
+LOGO_IMAGE = 'https://exposing.online/exposing-logo.png'
+
 # iOS shows a card's buttons only when the app declared that group of buttons
 # ahead of time under this name, which is what the app's category registration is.
 CATEGORY = 'exposing-message'
@@ -58,10 +64,11 @@ GONE = 'DeviceNotRegistered'
 MIXED = 'PUSH_TOO_MANY_EXPERIENCE_IDS'
 UNANSWERED = 'unanswered'
 
-# A run of messages from one person is one conversation, not twenty cards. Android only
-# replaces a card that is already on the shade while the app is still alive to draw it
-# (see `_message`), so a phone that put Exposing away would otherwise carry every line
-# of a burst as its own notification. This is the server's half of the same shape.
+# A run of messages from one person is one conversation, not twenty cards. The first
+# card of a burst is heard; every message after it inside the window still goes out,
+# on the same tag, so the phone swaps the card for the newest line without a sound
+# and without a second buzz. Swallowing the folded message instead would leave the
+# old card standing there with the stale line on it, which is what the member saw.
 FOLD_SECONDS = 45
 
 
@@ -70,6 +77,8 @@ def _folded(recipient_id, tag):
 
     Only a chat burst folds: a follow and a comment on the same post are two different
     things waiting, and a member who reads three new bell items wants three cards.
+    A folded message is not stopped — it goes out on the quiet channel, where the tag
+    does the replacing (see `_message`).
     """
     if not tag.startswith('message:'):
         return False
@@ -116,17 +125,14 @@ def _deliver(row_pk):
         if row is None or row.kind in push.QUIET:
             return
         card = push._payload(row)
-        if _folded(row.recipient_id, card.get('tag') or ''):
-            # The thread's newest line is on the card already; a second card for the
-            # same two lines is the pile the member asked us to stop writing.
-            return
+        folded = _folded(row.recipient_id, card.get('tag') or '')
     except Exception:
         logger.exception('Could not build a phone notification')
         return
-    _fan_out(row, card)
+    _fan_out(row, card, folded)
 
 
-def _fan_out(row, card):
+def _fan_out(row, card, folded=False):
     badge = 0
     try:
         devices = list(PushDevice.objects.filter(user_id=row.recipient_id))
@@ -154,13 +160,13 @@ def _fan_out(row, card):
         }
         for start in range(0, len(devices), BATCH):
             chunk = devices[start:start + BATCH]
-            messages = [_message(dev, card, data, badge) for dev in chunk]
+            messages = [_message(dev, card, data, badge, folded) for dev in chunk]
             _deliver_chunk(chunk, messages)
     except Exception:
         logger.exception('Could not deliver a phone notification')
 
 
-def _message(dev, card, data, badge):
+def _message(dev, card, data, badge, folded=False):
     """One Expo message: the browser's card, dressed for the operating system.
 
     `tag` goes at the top of the message, not inside `android`, because that is where the push
@@ -192,8 +198,12 @@ def _message(dev, card, data, badge):
     ticket failed, nothing was logged against a single send, and no card appeared. A card
     that never lands cannot be answered, folded or restyled, so the alert stays at the top
     and the buttons wait for a phone that is still holding the app.
+
+    A folded message rides the same shape but goes out silent: the tag names the card that
+    is already on the shade, the phone swaps its words for the newest line, and the quiet
+    channel keeps the burst to one buzz instead of one per message.
     """
-    silent = not dev.sound
+    silent = not dev.sound or folded
     body = (card.get('body') or '').split('\n')[-1]
     title = card.get('title') or 'Exposing'
     tag = (card.get('tag') or f'bell:{data["note"]}')[:120]
@@ -209,11 +219,8 @@ def _message(dev, card, data, badge):
             'tag': tag,
             'collapseId': tag,
             'sound': None if silent else 'default',
-            'ios': {
-                'sound': None if silent else 'default',
-                'badge': badge,
-                'categoryIdentifier': CATEGORY if card.get('actions') else None,
-            },
+            'badge': badge,
+            'categoryId': CATEGORY if card.get('actions') else None,
         }
     presented = dict(data)
     presented.update({
@@ -224,7 +231,6 @@ def _message(dev, card, data, badge):
         'tag': tag,
         # Long-pressing the card says "3 new messages" rather than "1".
         'notificationCount': str(badge),
-        'sticky': 'false',
     })
     if not silent:
         presented['sound'] = 'default'
@@ -237,20 +243,17 @@ def _message(dev, card, data, badge):
         'data': presented,
         'ttl': TTL_SECONDS,
         'priority': 'high',
+        'tag': tag,
         'collapseId': tag,
-        # The channel is what the phone's own drawing has to be told: it carries the
-        # sound, the buzz and the importance, and a card naming no channel lands on the
-        # default one, which a member who switched the chime off would still hear.
-        # `sound` is left out of this block because Android takes it from the channel and
-        # the field itself wants a bundled file, not the word `default`.
-        'android': {
-            'channelId': channel,
-            'tag': tag,
-            'collapseKey': tag,
-            'priority': 'high',
-            'notificationCount': badge,
-            'sticky': False,
-        },
+        # Every field below is a documented top-level field of an Expo message. An
+        # `android` block by the same names is not: earlier sends carried one and the
+        # service read none of it, so a card drawn while the app was closed took its
+        # channel from the manifest default and a member who switched the chime off
+        # still heard it. `sound` stays off this block on purpose: Android takes it
+        # from the channel.
+        'channelId': channel,
+        'categoryId': CATEGORY if card.get('actions') else None,
+        'richContent': {'image': LOGO_IMAGE},
     }
 
 

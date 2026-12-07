@@ -15,7 +15,7 @@ export default function ChatEmojiTray({ onPick }: Props) {
   const { t, theme } = useApp();
   return (
     <View style={[styles.tray, { backgroundColor: theme.paper, borderColor: theme.line }]}>
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always">
         <View style={styles.grid} accessibilityRole="list" accessibilityLabel={t('emojiPicker')}>
           {EMOJIS.map(em => (
             <Pressable
