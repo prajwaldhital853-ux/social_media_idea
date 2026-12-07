@@ -114,7 +114,6 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  const [windowPending, setWindowPending] = useState(false);
   const [lifted, setLifted] = useState(false);
   const [compact, setCompact] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -336,20 +335,20 @@ export default function FeedScreen() {
     },
   );
 
-  // The window opens ten rows at a time as the reader reaches the seam, and only when
-  // it runs past the rows the server has sent does the cursor get asked for more.
+  // Two things happen at the seam. The window opens over rows already in hand, which
+  // costs no network and so shows no loader, and the cursor is asked for the page
+  // after them while the reader still has rows to walk through. Asking only after the
+  // window had eaten every fetched row is what made a normal scroll stop and wait.
   const onEndReached = () => {
     const before = listRef.current;
     if (limit < before.rows.length) {
       if (windowTimer.current) clearTimeout(windowTimer.current);
-      setWindowPending(true);
       windowTimer.current = setTimeout(() => {
+        windowTimer.current = null;
         setLimit(l => Math.min(before.rows.length, l + PAGE));
-        setWindowPending(false);
       }, 180);
-      return;
     }
-    if (!before.done) void more();
+    if (!before.done && before.rows.length - limit < PAGE * 2) void more();
   };
 
   const refresh = () => {
@@ -415,7 +414,7 @@ export default function FeedScreen() {
 
   const footer = () => {
     if (fillingList) return undefined;
-    if ((windowPending || loadingMore) && hasMore) return <MoreRows />;
+    if (loadingMore && hasMore) return <MoreRows />;
     if (!me && list.done && rows.length && !error) {
       return <Notice message={t('keepReading')} action={t('signIn')} onAction={signIn} />;
     }
@@ -470,7 +469,10 @@ export default function FeedScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         onEndReached={onEndReached}
-        onEndReachedThreshold={0.5}
+        // A feed card is taller than the screen on a phone, so half a viewport of
+        // runway is one row of warning. Two and a half is the length the reader
+        // walks while the next page is already on its way.
+        onEndReachedThreshold={2.5}
         // Scrolling back up pulled every row leaving the band off the tree, and the
         // card that came back replayed its own mount: image boxes re-measured, captions
         // re-wrapped. A wider band plus a slower recycle batch keeps the rows that were
