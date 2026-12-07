@@ -3,11 +3,23 @@ import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { API_BASE } from '../../lib/api';
-import { loadShareCard, type ShareTarget } from '../../lib/chat';
+import { appPath, loadShareCard, type ShareTarget } from '../../lib/chat';
 import { useApp } from '../../lib/AppContext';
 
 // A shared link is read once per thread, not once per repaint of the bubble.
 const cards = new Map<string, ShareCardData>();
+
+// The cache is a convenience, not an archive. A reader who walks fifty threads in an
+// evening would otherwise carry fifty card bodies for the rest of the session, so the
+// oldest goes when the shelf is full; a card that comes back is re-read, as it was.
+const KEEP = 60;
+
+function remember(key: string, row: ShareCardData | null): void {
+  cards.set(key, row);
+  if (cards.size <= KEEP) return;
+  const oldest = cards.keys().next().value;
+  if (oldest !== undefined && oldest !== key) cards.delete(oldest);
+}
 
 type ShareCardData = Awaited<ReturnType<typeof loadShareCard>>;
 
@@ -36,12 +48,12 @@ export default function ChatShareCard({ target, preview, mine }: Props) {
     let live = true;
     void loadShareCard(target)
       .then((row) => {
-        cards.set(key, row);
+        remember(key, row);
         if (live) setData(row);
       })
       // A card that cannot be read leaves the plain link, which is what the site keeps.
       .catch(() => {
-        cards.set(key, null);
+        remember(key, null);
         if (live) setData(null);
       });
     return () => { live = false; };
@@ -69,10 +81,11 @@ export default function ChatShareCard({ target, preview, mine }: Props) {
     </View>
   );
   if (preview) return body;
-  // A post has a page of its own in the app; a reel shelf and an advert do not
-  // yet, so those two still open the page the card was copied from.
+  // Every page the card can be copied from has a screen in the app: a post, a reel
+  // shelf and an advert all open here rather than in a browser tab.
   const open = () => {
-    if (target.kind === 'post' && /^\d+$/.test(target.postId)) router.push(`/post/${target.postId}`);
+    const inside = appPath(`${API_BASE}${target.path}`);
+    if (inside) router.push(inside as never);
     else void Linking.openURL(`${API_BASE}${target.path}`);
   };
   return (

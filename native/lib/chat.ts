@@ -356,10 +356,58 @@ export function shareTarget(url: string): ShareTarget | null {
   return null;
 }
 
+/**
+ * The app's own route for a link someone sent in a thread.
+ *
+ * The site and the app read the same pages, so a link copied off the browser has an
+ * app screen already drawn for it. Anything the app has no screen for, and every
+ * host but ours, answers null so the caller opens the browser instead.
+ */
+const OURS = API_BASE.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+
+const ours = (host: string): boolean => {
+  const h = host.toLowerCase();
+  return h === OURS || h.endsWith('.exposing.online');
+};
+
+export function appPath(url: string): string | null {
+  const host = /^https?:\/\/([^/?#]+)/.exec(url);
+  if (!host || !ours(host[1])) return null;
+  const rest = url.slice(host[0].length);
+  const cut = /^([^?#]*)([^#]*)/.exec(rest);
+  const path = (cut && cut[1]) || '';
+  const tail = (cut && cut[2]) || '';
+  const one = /^\/([^/]+)\/([^/?#]+)(\/.*)?$/.exec(path);
+  const section = one ? one[1].toLowerCase() : '';
+  const value = one ? decodeURIComponent(one[2]) : '';
+  if (section === 'post') return `/post/${encodeURIComponent(value)}`;
+  if (section === 'video') return `/video?reel=${encodeURIComponent(value)}`;
+  if (section === 'marketplace') return value ? `/marketplace/${encodeURIComponent(value)}` : '/marketplace';
+  if (section === 'legal') return `/legal/${encodeURIComponent(value)}`;
+  if (section === 'u') {
+    const sub = one && (one[3] === '/followers' || one[3] === '/following') ? one[3] : '';
+    return `/u/${encodeURIComponent(value)}${sub}`;
+  }
+  if (section === 'messages') {
+    const room = /^\/messages\/g\/([^/?#]+)$/.exec(path);
+    if (room) return `/messages/g/${encodeURIComponent(decodeURIComponent(room[1]))}`;
+    if (value === 'g') return '/messages';
+    return one ? `/messages/${encodeURIComponent(value)}` : '/messages';
+  }
+  if (path === '/' || path === '') return '/feed';
+  const flat = ['/feed', '/marketplace', '/messages', '/notifications', '/saved',
+    '/settings', '/wallet', '/contact', '/search', '/create'].includes(path) ? path : '';
+  if (flat === '/search') {
+    const q = /[?&]q=([^&]*)/.exec(tail);
+    return q ? `/search?q=${q[1]}` : '/search';
+  }
+  return flat ? `${flat}${tail}` : null;
+}
+
 export const linkOf = (text: string): string | null => {
   const hit = /https?:\/\/\S+/.exec(text);
   return hit ? hit[0] : null;
-}
+};
 
 /** Message text split so a link can be underlined and tapped on its own. */
 export function textParts(text: string): { url: boolean; part: string }[] {

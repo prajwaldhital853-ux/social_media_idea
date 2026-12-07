@@ -3,12 +3,13 @@ import {
   Animated, Easing, Linking, PanResponder, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import ChatAvatar from './Avatar';
 import ChatShareCard from './ShareCard';
 import { ReactionArt } from '../Icon';
 import { useApp } from '../../lib/AppContext';
 import {
-  ago, linkOf, mixOf, shareTarget, textParts, TICK_READ,
+  ago, appPath, linkOf, mixOf, shareTarget, textParts, TICK_READ,
   type ChatMsg, type ChatPerson,
 } from '../../lib/chat';
 import type { ReactionKind } from '../../lib/feed';
@@ -49,6 +50,7 @@ interface Props {
  */
 function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, onWho, onReads }: Props) {
   const { theme, lang, t } = useApp();
+  const router = useRouter();
   const mine = row.from === meId;
   const shift = useRef(new Animated.Value(0)).current;
   const mark = useRef<View | null>(null);
@@ -98,6 +100,13 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
   const tickColor = receipt === 'read' ? TICK_READ : (mine ? 'rgba(255,255,255,0.62)' : theme.muted);
   const link = row.deleted ? null : linkOf(row.text);
   const shared = link ? shareTarget(link) : null;
+  // A link to one of our own pages has a screen drawn for it in the app already, so it
+  // goes there instead of a browser tab. A stranger's link still opens the browser.
+  const openLink = (url: string) => {
+    const inside = appPath(url);
+    if (inside) router.push(inside as never);
+    else void Linking.openURL(url);
+  };
   const on = mine ? '#FFFFFF' : theme.ink;
   const chips = row.deleted ? [] : mixOf(row.reactions);
   // One face answers a line and the reader's own face answers next to it; the rest of the
@@ -184,7 +193,7 @@ function ChatBubble({ row, meId, other, isRoom, face, onReply, onMenu, onReact, 
                         <Text
                           key={i}
                           style={{ textDecorationLine: 'underline', color: mine ? '#FFFFFF' : theme.brand }}
-                          onPress={() => void Linking.openURL(part.part)}
+                          onPress={() => openLink(part.part)}
                         >
                           {part.part.replace(/^https?:\/\//, '')}
                         </Text>
