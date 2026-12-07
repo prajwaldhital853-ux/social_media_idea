@@ -6,8 +6,10 @@
 # Age-based deletion here is explicit and narrow.
 set -eu
 
-# Backblaze B2 is the default because it is the bucket that exists: the off-box set
-# lives in exposing-backups-2026. R2 has no backups bucket, only the public media one.
+# Backblaze B2 is the primary because it is the bucket that has always existed: the
+# off-box set lives in exposing-backups-2026. A second remote under a second provider
+# can be named in EXPOSING_OFFSITE_REMOTE_2, and the same set is written there too,
+# so a bad day at one company leaves the other holding every file.
 REMOTE="${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}"
 # Its own interval, and deliberately not BACKUP_INTERVAL. The agreement states daily
 # dumps, so the dump job sleeps a day, but a WAL copy that also runs once a day means
@@ -69,20 +71,37 @@ if [ -z "$KEYS_SET" ]; then
     exit 1
 fi
 
+# The second copy rides the same loop, the same intervals and the same retention as
+# the primary, so both buckets hold the same set and a restore is written against one
+# shape, not two. Unlike the primary, a missing key here is a warning and not a
+# refusal: a box backing up to one bucket must keep doing that while its owner sorts
+# the second one out.
+SECONDARY="${EXPOSING_OFFSITE_REMOTE_2:-}"
+if [ -n "$SECONDARY" ]; then
+    case "${SECONDARY%%:*}" in
+        r2) SEC_KEYS_SET="${RCLONE_CONFIG_R2_ACCESS_KEY_ID:-}" ;;
+        b2) SEC_KEYS_SET="${RCLONE_CONFIG_B2_ACCESS_KEY_ID:-}" ;;
+        *)  SEC_KEYS_SET="" ;;
+    esac
+    if [ -z "$SEC_KEYS_SET" ]; then
+        log "WARN: EXPOSING_OFFSITE_REMOTE_2 is ${SECONDARY} but the ${SECONDARY%%:*} remote has no keys, so the second copy is off"
+        SECONDARY=""
+    fi
+fi
+
 log "pushing ${SRC} and ${WAL_PACKED} to ${REMOTE} every ${INTERVAL}s"
+[ -n "$SECONDARY" ] && log "the same set also goes to ${SECONDARY}"
 [ -n "$MEDIA_REMOTE" ] && log "pushing ${MEDIA_SRC} to ${MEDIA_REMOTE}" || log "EXPOSING_MEDIA_REMOTE is unset: uploads stay on this box only"
 
-while :; do
-    # The probe asks the bucket, never the bare remote. A bucket-scoped key is the
-    # right grant for a backup box, and it refuses ListBuckets: `rclone lsd b2:`
-    # answers "not entitled" on a healthy bucket, which would read as the storage
-    # being down and skip every copy forever.
-    if ! out=$(rclone lsd "$REMOTE" 2>&1); then
-        show "$out"
-        log "WARN: the storage remote is unreachable; retrying next cycle"
-    else
-        # Dumps. The .sha256 sidecar travels with them so a restore can prove what
-        # it fetched is the file that was written.
+# One full pass of the copy half of the job against one remote: the dumps with their
+# digests, the packed WAL and the base backups, each with its own retention. Written
+# once and called once per remote, so a second copy is the same rules rather than a
+# second script that can drift.
+push_set() {
+    dst="$1"
+
+    # Dumps. The .sha256 sidecar travels with them so a restore can prove what
+    # it fetched is the file that was written.
 # Every copy below carries --ignore-existing and --no-update-modtime, and neither is
 # decoration. Every name written here is stamped to the second and never rewritten, so
 # an object the bucket already holds is finished, and re-matching it buys nothing.
@@ -95,47 +114,80 @@ while :; do
 # --checksum is left off for the same reason it was kept off the WAL: it is a read, and a
 # packed segment only reaches its final name once tar, gzip and openssl have all exited 0,
 # which is the same guarantee in a form this bucket's endpoint can actually pay for.
-        if out=$(rclone copy "$SRC" "$REMOTE/db" \
-                    --include "exposing-*.dump.enc" --include "exposing-*.dump.enc.sha256" \
-                    --ignore-existing --no-update-modtime \
-                    --transfers 4 --checkers 8 2>&1); then
-            rclone delete "$REMOTE/db" --min-age "${DUMP_KEEP}d" \
-                --include "exposing-*.dump.enc*" >/dev/null 2>&1 || true
-            log "dumps copied, retention ${DUMP_KEEP}d applied"
-        else
-            show "$out"
-            log "WARN: dump copy failed"
-        fi
+    if out=$(rclone copy "$SRC" "$dst/db" \
+                --include "exposing-*.dump.enc" --include "exposing-*.dump.enc.sha256" \
+                --ignore-existing --no-update-modtime \
+                --transfers 4 --checkers 8 2>&1); then
+        rclone delete "$dst/db" --min-age "${DUMP_KEEP}d" \
+            --include "exposing-*.dump.enc*" >/dev/null 2>&1 || true
+        log "dumps copied to ${dst}, retention ${DUMP_KEEP}d applied"
+    else
+        show "$out"
+        log "WARN: dump copy failed for ${dst}"
+    fi
 
-        # A half-copied WAL set is worse than none: restoring to a chosen moment
-        # needs an unbroken run of segments. An empty stage is worse than either, because
-        # it copies nothing and reports green, so the absence is said out loud.
-        if [ -z "$(ls -A "$WAL_PACKED" 2>/dev/null)" ]; then
-            log "WARN: ${WAL_PACKED} holds no packed segments, so no WAL left this box this cycle. walpack is not running, or /wal is not mounted."
-        elif out=$(rclone copy "$WAL_PACKED" "$REMOTE/wal" \
+    # A half-copied WAL set is worse than none: restoring to a chosen moment
+    # needs an unbroken run of segments. The empty stage is said out loud once per
+    # cycle, outside this pass, because the check is about the staging volume and
+    # would otherwise be repeated once per remote.
+    if [ "$WAL_STAGE_EMPTY" = 0 ]; then
+        if out=$(rclone copy "$WAL_PACKED" "$dst/wal" \
                     --ignore-existing --no-update-modtime \
                     --transfers 4 --checkers 8 2>&1); then
-            rclone delete "$REMOTE/wal" --min-age "${WAL_KEEP}d" \
+            rclone delete "$dst/wal" --min-age "${WAL_KEEP}d" \
                 --include "*.tar.gz.enc*" >/dev/null 2>&1 || true
-            log "wal copied, retention ${WAL_KEEP}d applied"
+            log "wal copied to ${dst}, retention ${WAL_KEEP}d applied"
         else
             show "$out"
-            log "WARN: wal copy failed. Point-in-time recovery is at risk until this recovers."
+            log "WARN: wal copy failed for ${dst}. Point-in-time recovery is at risk until this recovers."
+        fi
+    fi
+
+    # The base backups are what that WAL replays onto. They leave the box already
+    # encrypted by the dump job, so a bucket leak costs ciphertext; a base backup
+    # that stays on the box is no backup at all, since the box is where the
+    # failure is.
+    if [ -d "$SRC/base" ]; then
+        if out=$(rclone copy "$SRC/base" "$dst/base" \
+                    --ignore-existing --no-update-modtime \
+                    --transfers 2 --checkers 4 2>&1); then
+            rclone delete "$dst/base" --min-age "${BASE_KEEP}d" >/dev/null 2>&1 || true
+            log "base backups copied to ${dst}, retention ${BASE_KEEP}d applied"
+        else
+            show "$out"
+            log "WARN: base copy failed for ${dst}. Without a base backup the WAL archive restores nothing."
+        fi
+    fi
+}
+
+while :; do
+    # The probe asks the bucket, never the bare remote. A bucket-scoped key is the
+    # right grant for a backup box, and it refuses ListBuckets: `rclone lsd b2:`
+    # answers "not entitled" on a healthy bucket, which would read as the storage
+    # being down and skip every copy forever.
+    if ! out=$(rclone lsd "$REMOTE" 2>&1); then
+        show "$out"
+        log "WARN: the storage remote is unreachable; retrying next cycle"
+    else
+        # The packed-WAL stage is read once per cycle, not once per remote: a run with
+        # nothing finished to ship says so once.
+        WAL_STAGE_EMPTY=0
+        if [ -z "$(ls -A "$WAL_PACKED" 2>/dev/null)" ]; then
+            WAL_STAGE_EMPTY=1
+            log "WARN: ${WAL_PACKED} holds no packed segments, so no WAL left this box this cycle. walpack is not running, or /wal is not mounted."
         fi
 
-        # The base backups are what that WAL replays onto. They leave the box already
-        # encrypted by the dump job, so a bucket leak costs ciphertext; a base backup
-        # that stays on the box is no backup at all, since the box is where the
-        # failure is.
-        if [ -d "$SRC/base" ]; then
-            if out=$(rclone copy "$SRC/base" "$REMOTE/base" \
-                        --ignore-existing --no-update-modtime \
-                        --transfers 2 --checkers 4 2>&1); then
-                rclone delete "$REMOTE/base" --min-age "${BASE_KEEP}d" >/dev/null 2>&1 || true
-                log "base backups copied, retention ${BASE_KEEP}d applied"
+        push_set "$REMOTE"
+
+        # The second copy is a full pass against another bucket at another provider,
+        # probed on its own: a bad day at the second company costs a warning and
+        # never the primary's cycle.
+        if [ -n "$SECONDARY" ]; then
+            if out=$(rclone lsd "$SECONDARY" 2>&1); then
+                push_set "$SECONDARY"
             else
                 show "$out"
-                log "WARN: base copy failed. Without a base backup the WAL archive restores nothing."
+                log "WARN: the second remote is unreachable; the first copy is unaffected"
             fi
         fi
 

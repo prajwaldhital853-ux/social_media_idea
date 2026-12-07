@@ -648,6 +648,10 @@ services:
       RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${B2_SECRET_ACCESS_KEY:-}
       RCLONE_CONFIG_B2_ENDPOINT: ${B2_ENDPOINT:-}
       EXPOSING_OFFSITE_REMOTE: ${EXPOSING_OFFSITE_REMOTE:-b2:exposing-backups-2026}
+      # A second bucket at a second provider, written with the same set, the same
+      # intervals and the same retention. Blank means the box backs up to one place,
+      # exactly as it always has.
+      EXPOSING_OFFSITE_REMOTE_2: ${EXPOSING_OFFSITE_REMOTE_2:-}
       # Where walpack.sh stages the encrypted segments. This container only ships what is
       # already finished: it no longer mounts the raw wal volume, because the process that
       # copies backups off the box has no reason to hold the database's write history in
