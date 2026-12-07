@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
@@ -52,19 +52,24 @@ const QUIET = 'exposing-quiet';
 const CATEGORY = 'exposing-message';
 
 /**
- * A card the app is already showing is still a card: the reader is one tap from the
- * thread either way, and a bell that went silent because the app happened to be open
- * would be a bell they cannot trust.
+ * The handler only consults us while the app is in the hand; a card that lands with
+ * the app closed is drawn by the phone itself and never reaches this gate. So
+ * `active` here is exactly "actively using the app", and holding the card then is
+ * the owner's call: in-app the reader is already on the page, and the bell's own
+ * dot still moves so nothing is lost.
  */
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    // Android takes its noise off the channel the message named; saying `true` here
-    // is what lets that channel be heard at all. `false` drops the card silently.
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
+  handleNotification: async () => {
+    const held = AppState.currentState === 'active';
+    return {
+      shouldShowBanner: !held,
+      shouldShowList: !held,
+      // Android takes its noise off the channel the message named; saying `true` here
+      // is what lets that channel be heard at all. `false` drops the card silently.
+      shouldPlaySound: !held,
+      shouldSetBadge: true,
+    };
+  },
 });
 
 /** The card's own body, as the server wrote it. */
