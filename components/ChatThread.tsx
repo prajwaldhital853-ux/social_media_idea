@@ -1227,11 +1227,10 @@ export default function ChatThread({
                 return;
               }
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-              // The return key writes a line, on every screen, and only Ctrl/Cmd plus it
-              // sends. A message that wants two lines out of itself should not depend on
-              // where the keyboard came from: a phone has no shift within reach while it
-              // writes, and the arrow beside the field was always the door that sends.
-              if (!e.ctrlKey && !e.metaKey) return;
+              // Enter sends and Shift plus Enter writes the next line, which is what a
+              // reader's fingers already assume in a chat box. The arrow beside the field
+              // stays as the door for a phone whose keyboard has no shift within reach.
+              if (e.shiftKey) return;
               e.preventDefault();
               e.currentTarget.form?.requestSubmit();
             }}
@@ -1368,6 +1367,11 @@ export default function ChatThread({
               rows={3}
               maxLength={WORD_CHARS}
               aria-label={t('editMessage')}
+              onKeyDown={e => {
+                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }}
             />
             <p className="chat-edit-note">{t('editMarkNote')}</p>
           </form>

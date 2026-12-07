@@ -706,10 +706,12 @@ export default function Comments({ postId, onClose, mediaIndex }: { postId: stri
                 value={text}
                 onChange={e => setText(capWords(e.target.value))}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                    e.preventDefault();
-                    e.currentTarget.form?.requestSubmit();
-                  }
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                  // Enter posts, Shift plus Enter writes the next line: the same pair the
+                  // chat box answers to, so one rule covers every field a member types in.
+                  if (e.shiftKey) return;
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
                 }}
               />
               <BlockedEcho text={text} words={blocked} fieldRef={inputRef} />
