@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Circle, Svg } from 'react-native-svg';
 import Avatar from '../components/Avatar';
 import Bubble from '../components/Bubble';
+import ChatEmojiTray from '../components/chat/EmojiSheet';
 import { Toast } from '../components/Chrome';
 import Icon from '../components/Icon';
 import Popover, { type Anchor } from '../components/Popover';
@@ -120,6 +121,8 @@ export default function CreatePost() {
   const [busy, setBusy] = useState(false);
   const [escapable, setEscapable] = useState(false);
   const [toast, setToast] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const field = useRef<TextInput>(null);
 
   const dismissed = useRef(false);
   const escapeAt = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -217,6 +220,11 @@ export default function CreatePost() {
   };
 
   const canPost = !busy && progress === null && (text.trim().length > 0 || media.length > 0);
+
+  const insertEmoji = (em: string) => {
+    setText(prev => prev + em);
+    field.current?.focus();
+  };
 
   const publish = async (which: 'post' | 'reel') => {
     if (!me || !canPost) return;
@@ -375,6 +383,7 @@ export default function CreatePost() {
           </View>
 
           <TextInput
+            ref={field}
             value={text}
             onChangeText={setText}
             multiline
@@ -386,6 +395,25 @@ export default function CreatePost() {
             spellCheck={false}
             style={[st.text, { color: theme.ink }]}
           />
+
+          <View style={st.emojiBar}>
+            {/* The same forty faces the comment box and the thread hand out. The tray
+                hangs over the caption, not over the keypad, and nothing here takes the
+                seat away from the field: a phone keeps its keyboard up through a pick. */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('emojiPicker')}
+              onPress={() => { setEmojiOpen(v => !v); field.current?.focus(); }}
+              style={({ pressed }) => [
+                st.emojiBtn,
+                { borderColor: theme.line, backgroundColor: emojiOpen ? theme.brandTint : 'transparent' },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Icon name="smile" size={19} color={emojiOpen ? theme.brand : theme.muted} />
+            </Pressable>
+            {emojiOpen && <ChatEmojiTray onPick={insertEmoji} />}
+          </View>
 
           {!editing && (!!mood || !!place) && (
             <View style={st.chips}>
@@ -788,6 +816,15 @@ const st = StyleSheet.create({
     lineHeight: 25,
     padding: 0,
     textAlignVertical: 'top',
+  },
+  emojiBar: { flexDirection: 'row', alignItems: 'center', marginTop: -2 },
+  emojiBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
