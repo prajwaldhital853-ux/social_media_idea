@@ -343,11 +343,6 @@ export default function SettingsScreen() {
                 onPress={() => void setAlertsOn(alerts !== 'on')}
               />
             </Row>
-            {/* The notebook the error guard keeps. Nothing is sent from the app: the page
-                copies out what happened so a report can name it. */}
-            <Row title={t('crashLog')} sub={t('crashLogHint')} end>
-              <Ghost label={t('crashLog')} onPress={() => router.push('/problems')} />
-            </Row>
             {/* The legal list is one child of the card: the site's own gap sits above
                 the block, and the rows inside it stay flush. */}
             <View>
