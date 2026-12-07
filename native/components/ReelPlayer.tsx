@@ -5,7 +5,7 @@ import { useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
-import { claimVoice, hushExcept, releaseVoice } from '../lib/mediaVoice';
+import { claimVoice, hushExcept, quiet, releaseVoice, speak } from '../lib/mediaVoice';
 
 /**
  * The clip inside a reel, ported from components/AutoVideo.tsx at the phone sizes:
@@ -125,17 +125,19 @@ export default function ReelPlayer({
     onScreen.current = nav.isFocused();
     const away = nav.addListener('blur', () => {
       onScreen.current = false;
-      player.pause();
+      quiet(player);
     });
     const back = nav.addListener('focus', () => {
       onScreen.current = true;
       if (!want.current) return;
       hushExcept(player);
-      player.play();
+      speak(player);
     });
     return () => {
-      away();
-      back();
+      try {
+        away();
+        back();
+      } catch { /* the navigator is already torn down */ }
     };
   }, [nav, player]);
 
@@ -152,11 +154,10 @@ export default function ReelPlayer({
       inFront.current = next === 'active';
       // Leaving the app can take the decoder back before this callback runs, and a throw
       // inside a native event nobody is standing over is the screen going out.
-      if (!inFront.current) {
-        try { player.pause(); } catch { /* already released */ }
-      } else if (want.current && onScreen.current) {
+      if (!inFront.current) quiet(player);
+      else if (want.current && onScreen.current) {
         hushExcept(player);
-        try { player.play(); } catch { /* already released */ }
+        speak(player);
       }
     });
     return () => sub.remove();
@@ -167,9 +168,9 @@ export default function ReelPlayer({
   useEffect(() => {
     if (active && onScreen.current && inFront.current && !failed && !userPaused.current) {
       hushExcept(player);
-      player.play();
+      speak(player);
     } else {
-      player.pause();
+      quiet(player);
     }
   }, [active, failed, player]);
 
@@ -206,10 +207,14 @@ export default function ReelPlayer({
     const playingChange = player.addListener('playingChange', e => setPlaying(e.isPlaying));
     const time = player.addListener('timeUpdate', e => setCurrent(e.currentTime));
     return () => {
-      status.remove();
-      load.remove();
-      playingChange.remove();
-      time.remove();
+      // These run in the commit that takes the slide down, and a released player has
+      // nothing left to unsubscribe.
+      try {
+        status.remove();
+        load.remove();
+        playingChange.remove();
+        time.remove();
+      } catch { /* the player is already back with the phone */ }
     };
   }, [player, duration, src]);
 

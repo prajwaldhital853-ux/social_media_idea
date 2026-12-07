@@ -5,6 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
+import { holdStage } from '../lib/mediaVoice';
 import { noteStep } from '../lib/ErrorGuard';
 
 /**
@@ -32,9 +33,18 @@ export default function ShotViewer({ shots, start = 0, onClose }: { shots: Shot[
   // A process the phone ends leaves this file nothing to catch. The pair of marks around
   // the full picture is what turns a silent close while a profile photo is open into a
   // step that can be read back on the Problems page.
+  //
+  // The stage ask is the memory half of the same moment: a Modal is not a navigation, so
+  // every clip on the page behind this one still believes it is on the glass, holds its
+  // decoder and keeps asking for the shelf's voice — while the picture itself is the
+  // largest bitmap in the process. They take up again on their own once it closes.
   useEffect(() => {
     noteStep(`zoom open: ${shots.length} shot${shots.length === 1 ? '' : 's'}`);
-    return () => { noteStep('zoom close'); };
+    holdStage(true);
+    return () => {
+      holdStage(false);
+      noteStep('zoom close');
+    };
   }, []);
 
   const step = (delta: number) => {

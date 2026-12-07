@@ -5,7 +5,7 @@ import { useNavigation } from 'expo-router';
 import Icon from './Icon';
 import { useApp } from '../lib/AppContext';
 import { fmtDur } from '../lib/feed';
-import { claimVoice, hushExcept, releaseVoice } from '../lib/mediaVoice';
+import { claimVoice, hushExcept, quiet, releaseVoice, speak, stageHeld } from '../lib/mediaVoice';
 
 /**
  * The clip a card plays for itself, ported from components/AutoVideo.tsx at the sizes
@@ -63,6 +63,9 @@ type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
 
 function follow(box: Box, on: (seen: number) => void): () => void {
   const check: Watch = () => {
+    // A full picture is on the glass: nothing behind it needs to know where it is, and the
+    // measure is a trip to the UI thread each tile takes twice a second.
+    if (stageHeld()) return;
     // The measurement lands on the UI thread after the tile may have gone away, and a
     // throw here is not one tile's problem: it stops the tick for every tile behind it,
     // whose `near` gate then stays open and keeps its decoder. So each watch is answered
@@ -213,7 +216,7 @@ function ClipStage({
     onScreen.current = nav.isFocused();
     const away = nav.addListener('blur', () => {
       onScreen.current = false;
-      player.pause();
+      quiet(player);
       // The shelf's sound is a choice made while standing on it. A reader who turned it on,
       // walked to their messages and came back did not ask for it again, so the tile goes
       // quiet on the way out and the flag moves with it for the next clip to mount.
@@ -222,13 +225,17 @@ function ClipStage({
     });
     const back = nav.addListener('focus', () => {
       onScreen.current = true;
-      if (!want.current) return;
+      if (!want.current || stageHeld()) return;
       hushExcept(player);
-      player.play();
+      speak(player);
     });
     return () => {
-      away();
-      back();
+      // The seat can be gone by the time this runs, and a throw in a cleanup is the app
+      // closing rather than a page that stopped.
+      try {
+        away();
+        back();
+      } catch { /* the navigator is already torn down */ }
     };
   }, [nav, player, poster]);
 
@@ -252,10 +259,10 @@ function ClipStage({
       // going away and the tile going away arrive at nearly the same moment, and a throw
       // nobody is standing over at teardown is the screen going blank on the way out.
       if (!inFront.current) {
-        try { player.pause(); } catch { /* already released */ }
-      } else if (want.current && onScreen.current) {
+        quiet(player);
+      } else if (want.current && onScreen.current && !stageHeld()) {
         hushExcept(player);
-        try { player.play(); } catch { /* already released */ }
+        speak(player);
       }
     });
     return () => sub.remove();
@@ -273,20 +280,24 @@ function ClipStage({
   useEffect(() => {
     if (!live) return undefined;
     const id = setInterval(() => {
-      if (!inFront.current || !onScreen.current || !want.current || player.playing) return;
+      if (stageHeld() || !inFront.current || !onScreen.current || !want.current) return;
+      // The phone can take the decoder between two beats, and a dead player answers nothing.
+      try {
+        if (player.playing) return;
+      } catch { return; }
       hushExcept(player);
-      player.play();
+      speak(player);
     }, 1000);
     return () => clearInterval(id);
   }, [live, player]);
 
   useEffect(() => {
     if (poster) return;
-    if (live && onScreen.current && !failed && !userPaused.current) {
+    if (live && !stageHeld() && onScreen.current && !failed && !userPaused.current) {
       hushExcept(player);
-      player.play();
+      speak(player);
     } else {
-      player.pause();
+      quiet(player);
     }
   }, [live, failed, player, poster]);
 
@@ -302,14 +313,8 @@ function ClipStage({
     // The way out runs in the same commit that tears the surface down, so the player may
     // already be gone by the time this asks it to stop. `mediaVoice` learned that the
     // hard way: a throw nobody is standing over at unmount time is the app closing.
-    try {
-      player.play();
-    } catch { /* the decoder is already back with the phone */ }
-    return () => {
-      try {
-        player.pause();
-      } catch { /* already released */ }
-    };
+    speak(player);
+    return () => { quiet(player); };
   }, [player, poster]);
 
   useEffect(() => { player.muted = muted; }, [muted, player]);
@@ -349,10 +354,14 @@ function ClipStage({
     });
     const time = player.addListener('timeUpdate', e => setCurrent(e.currentTime));
     return () => {
-      status.remove();
-      load.remove();
-      playingChange.remove();
-      time.remove();
+      // These run in the commit that takes the surface down, and a released player has
+      // nothing left to unsubscribe.
+      try {
+        status.remove();
+        load.remove();
+        playingChange.remove();
+        time.remove();
+      } catch { /* the player is already back with the phone */ }
     };
   }, [player, duration, onBuffering, src]);
 

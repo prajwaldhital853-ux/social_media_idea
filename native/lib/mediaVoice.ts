@@ -17,9 +17,16 @@ const voices = new Set<VideoPlayer>();
  * to pause throws out of a cleanup or an unmount, and a throw nobody is standing over is
  * what used to end the app.
  */
-function quiet(player: VideoPlayer): void {
+export function quiet(player: VideoPlayer): void {
   try {
     player.pause();
+  } catch { /* the decoder is already gone */ }
+}
+
+/** The same ask the other way: a clip the phone took back mid-call is not a fault. */
+export function speak(player: VideoPlayer): void {
+  try {
+    player.play();
   } catch { /* the decoder is already gone */ }
 }
 
@@ -55,4 +62,25 @@ export function hushExcept(player: VideoPlayer): void {
  */
 export function quietAll(): void {
   voices.forEach(other => { quiet(other); });
+}
+
+/**
+ * How many full pictures are standing between the reader and the shelf behind them.
+ *
+ * A `Modal` is not a navigation: the screen it covers stays mounted, stays focused and
+ * stays on the glass as far as its clips know, so every card behind a zoomed picture keeps
+ * a decoder and keeps asking for the voice back. That is the worst moment for the phone's
+ * memory — the picture itself is the biggest bitmap in the process.
+ */
+let stage = 0;
+
+/** Put a full picture on the glass, and send the clips behind it quiet until it goes. */
+export function holdStage(on: boolean): void {
+  stage = Math.max(0, stage + (on ? 1 : -1));
+  if (on) quietAll();
+}
+
+/** Whether a full picture is up: nothing behind it should measure, play or be re-asked. */
+export function stageHeld(): boolean {
+  return stage > 0;
 }
