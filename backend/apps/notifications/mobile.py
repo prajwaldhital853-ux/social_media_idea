@@ -51,6 +51,12 @@ CATEGORY = 'exposing-message'
 # member cleared the app or its data, so the token belongs to no build any more.
 GONE = 'DeviceNotRegistered'
 
+# A batch that mixes builds is refused whole, and the split that follows can still
+# leave a phone unanswered. That is Expo being full, so it is neither a success nor
+# a strike against the phone.
+MIXED = 'PUSH_TOO_MANY_EXPERIENCE_IDS'
+UNANSWERED = 'unanswered'
+
 
 def configured():
     """Whether this server may write to the Expo service at all.
@@ -237,6 +243,8 @@ def _deliver_chunk(devices, messages):
         logger.warning('push: Expo answered %d messages with %d tickets', len(devices), len(tickets))
         return
     for dev, ticket in zip(devices, tickets):
+        if ticket.get('status') == UNANSWERED:
+            continue
         if ticket.get('status') == 'ok':
             if dev.fails:
                 PushDevice.objects.filter(pk=dev.pk).update(fails=0)
@@ -253,7 +261,7 @@ def _deliver_chunk(devices, messages):
 
 
 def _post(messages):
-    """The one POST a batch costs. A refusal is never a phone's fault.
+    """The one POST a batch costs, split by build when Expo asks for it.
 
     Only tickets are read here, not receipts: a ticket says the token is real,
     which is the one thing worth forgetting a phone over, and it costs nothing.
@@ -262,7 +270,24 @@ def _post(messages):
     a list of them, and a wrapped `{"messages": [...]}` is refused outright with a
     validation error, so every card would die in this function without a phone
     hearing a word of it.
+
+    A member who still holds an older install has phones filed under two projects,
+    and Expo refuses the entire POST rather than delivering the half it can
+    (`PUSH_TOO_MANY_EXPERIENCE_IDS`). Without the split below one stale row silences
+    every notification for that member, which is what happened on 2026-12-07: the
+    bell filled, the web tray filled, and no phone woke.
     """
+    reply = _send(messages)
+    projects = _mixed_projects(reply)
+    if projects is None:
+        return reply
+    if len(messages) < 2:
+        return None
+    return _post_by_project(messages, projects)
+
+
+def _send(messages):
+    """One POST to Expo. A refusal comes back with its reason, not just its status."""
     body = json.dumps(messages).encode('utf-8')
     headers = {
         'Content-Type': 'application/json',
@@ -277,11 +302,60 @@ def _post(messages):
     except urllib.error.HTTPError as err:
         # 400 and 413 mean the body we wrote is wrong, 429 and 5xx that Expo is
         # full. Neither is a reason to stop sending to a phone that works.
-        logger.warning('push: the Expo service refused the batch (%s)', err.code)
-        return None
+        reply = _json(err.read())
+        logger.warning('push: the Expo service refused the batch (%s): %s', err.code, _reason(reply))
+        # A batch that mixes builds is the one refusal worth acting on, so its body
+        # goes back to `_post`, which carries the project list needed to split it.
+        return reply if _mixed_projects(reply) is not None else None
     except Exception:
         logger.exception('The Expo push service could not be reached')
         return None
+
+
+def _json(text):
+    try:
+        return json.loads(text or '{}')
+    except ValueError:
+        return None
+
+
+def _reason(reply):
+    issues = (reply or {}).get('errors') or []
+    return str((issues[0].get('message') if issues else 'no reason given'))[:200]
+
+
+def _mixed_projects(reply):
+    """The project list from a mixed-batch refusal, or None when that is not it."""
+    for issue in (reply or {}).get('errors') or []:
+        if issue.get('code') == MIXED:
+            return issue.get('details') or {}
+    return None
+
+
+def _post_by_project(messages, projects):
+    """Re-post each build's phones on its own, keeping the tickets in order.
+
+    The refusal already names which token belongs to which project, so the split
+    costs one POST per build a member holds rather than a lookup per phone.
+    """
+    owner = {token: project for project, tokens in projects.items() for token in tokens}
+    groups = {}
+    for index, message in enumerate(messages):
+        groups.setdefault(owner.get(message.get('to')) or 'unknown', []).append(index)
+    tickets = [None] * len(messages)
+    for project, rows in groups.items():
+        reply = _send([messages[index] for index in rows])
+        got = (reply or {}).get('data') or []
+        if len(got) != len(rows):
+            logger.warning('push: the %s half of a mixed batch answered %d tickets for %d phones',
+                           project, len(got), len(rows))
+        for index, ticket in zip(rows, got):
+            tickets[index] = ticket
+    for index, ticket in enumerate(tickets):
+        if ticket is None:
+            tickets[index] = {'status': UNANSWERED}
+    return {'data': tickets}
+
 
 
 def _count_failure(dev):
