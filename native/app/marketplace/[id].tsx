@@ -332,6 +332,7 @@ export default function ListingDetailScreen() {
                   source={{ uri: current.src }}
                   accessibilityLabel={row.title}
                   resizeMode="cover"
+                  resizeMethod="resize"
                   style={[StyleSheet.absoluteFill, suspended ? st.heldShot : null]}
                 />
               </Pressable>
@@ -408,7 +409,7 @@ export default function ListingDetailScreen() {
                     i === shown ? null : { opacity: 0.72 },
                   ]}
                 >
-                  <Image source={{ uri: m.src }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+                  <Image source={{ uri: m.src }} resizeMode="cover" resizeMethod="resize" style={StyleSheet.absoluteFill} />
                 </Pressable>
               ))}
             </ScrollView>

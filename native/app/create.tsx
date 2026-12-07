@@ -122,7 +122,7 @@ export default function CreatePost() {
   const [escapable, setEscapable] = useState(false);
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const field = useRef<TextInput>(null);
+  const field = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const dismissed = useRef(false);
   const escapeAt = useRef<ReturnType<typeof setTimeout> | null>(null);

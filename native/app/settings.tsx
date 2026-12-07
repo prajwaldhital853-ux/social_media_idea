@@ -264,10 +264,19 @@ export default function SettingsScreen() {
 
           <Card title={t('account')}>
             <View style={st.account}>
-              <Avatar
-                person={{ id: me.id, name: me.name || me.username, username: me.username, avatar: me.avatar }}
-                size={56}
-              />
+              {/* The notebook the app writes its falls into has no labelled row any more, as
+                  asked. Holding the disc is the door: nothing on the screen changes, and the
+                  page that reads the notes stays reachable. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('crashLog')}
+                onLongPress={() => router.push('/problems')}
+              >
+                <Avatar
+                  person={{ id: me.id, name: me.name || me.username, username: me.username, avatar: me.avatar }}
+                  size={56}
+                />
+              </Pressable>
               <View style={st.meta}>
                 <View style={st.metaName}>
                   <Text allowFontScaling={false} numberOfLines={1} style={[st.metaTitle, { color: theme.ink }]}>

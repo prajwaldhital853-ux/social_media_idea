@@ -199,6 +199,7 @@ export default function CoinProofResubmitPage() {
                       source={{ uri: screenshot }}
                       accessibilityLabel={t('screenshot')}
                       resizeMode="cover"
+                      resizeMethod="resize"
                       style={[s.preview, { borderColor: theme.line }]}
                     />
                     <Pressable

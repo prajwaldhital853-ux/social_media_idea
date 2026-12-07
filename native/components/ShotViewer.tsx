@@ -69,7 +69,7 @@ export default function ShotViewer({ shots, start = 0, onClose }: { shots: Shot[
                 paddingBottom: insets.bottom + (shots.length > 1 ? 92 : 58),
               }]}
             >
-              <Image source={{ uri: item.src }} style={st.photo} resizeMode="contain" accessibilityLabel={`Photo ${i + 1} of ${shots.length}`} />
+              <Image source={{ uri: item.src }} style={st.photo} resizeMode="contain" resizeMethod="resize" accessibilityLabel={`Photo ${i + 1} of ${shots.length}`} />
             </View>
           )}
         />

@@ -122,7 +122,7 @@ export default function MediaViewer({
                 </View>
               ) : item.src ? (
                 <Animated.View style={[s.frame, { transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) }] }]}>
-                  <Image source={{ uri: item.src }} style={s.photo} resizeMode="contain" accessibilityLabel={`Photo ${i + 1} of ${media.length}`} />
+                  <Image source={{ uri: item.src }} style={s.photo} resizeMode="contain" resizeMethod="resize" accessibilityLabel={`Photo ${i + 1} of ${media.length}`} />
                 </Animated.View>
               ) : (
                 <View style={s.frame}>

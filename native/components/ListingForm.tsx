@@ -247,6 +247,7 @@ export default function ListingForm({ categories, existing, onClose, onSaved }: 
                       accessibilityLabel={`Photo ${i + 1}`}
                       style={StyleSheet.absoluteFill}
                       resizeMode="cover"
+                      resizeMethod="resize"
                     />
                     <Pressable
                       accessibilityRole="button"

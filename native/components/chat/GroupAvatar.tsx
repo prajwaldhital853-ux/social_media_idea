@@ -27,7 +27,7 @@ export default function ChatGroupAvatar({ group, size = 52 }: Props) {
       accessibilityIgnoresInvertColors
     >
       {src ? (
-        <Image source={{ uri: src }} style={styles.photo} accessibilityIgnoresInvertColors resizeMode="cover" />
+        <Image source={{ uri: src }} style={styles.photo} accessibilityIgnoresInvertColors resizeMode="cover" resizeMethod="resize" />
       ) : faces.length ? faces.map(person => (
         <View key={person.id} style={styles.face}>
           <ChatAvatar person={person} size={half} />

@@ -245,7 +245,7 @@ export default function SavedScreen() {
       >
         <View style={[st.media, { backgroundColor: theme.surface }]}>
           {img ? (
-            <Image source={{ uri: img.src }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image source={{ uri: img.src }} style={StyleSheet.absoluteFill} resizeMode="cover" resizeMethod="resize" />
           ) : (
             <View style={[StyleSheet.absoluteFill, st.noImg]}>
               <Icon name="store" size={40} color={theme.muted} />

@@ -319,7 +319,7 @@ export default function EditProfile() {
             <View style={s.coverRow}>
               <View style={[s.coverBox, { borderColor: theme.line, backgroundColor: theme.surface }]}>
                 {banner ? (
-                  <Image source={{ uri: banner }} style={s.coverImage} resizeMode="cover" accessibilityLabel={t('changeCover')} />
+                  <Image source={{ uri: banner }} style={s.coverImage} resizeMode="cover" resizeMethod="resize" accessibilityLabel={t('changeCover')} />
                 ) : (
                   <Icon name="photo" size={20} color={theme.muted} />
                 )}

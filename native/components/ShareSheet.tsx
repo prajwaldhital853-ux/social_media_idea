@@ -270,7 +270,7 @@ export default function ShareSheet({ url, title, text, preview, onShared, onClos
               <View style={[s.preview, { backgroundColor: theme.surface }]}>
                 <View style={s.art}>
                   {preview.image ? (
-                    <Image source={{ uri: preview.image }} style={s.artFill} resizeMode="cover" />
+                    <Image source={{ uri: preview.image }} style={s.artFill} resizeMode="cover" resizeMethod="resize" />
                   ) : preview.video ? (
                     <View style={[s.artFill, { backgroundColor: '#0B0F14' }]}>
                       <Icon name="play" size={22} color="#FFFFFF" />

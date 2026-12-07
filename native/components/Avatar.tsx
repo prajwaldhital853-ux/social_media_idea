@@ -34,6 +34,7 @@ const Avatar = React.memo(function Avatar({ person, size = 44 }: { person: Avata
         accessibilityLabel={person.username}
         style={{ width: size, height: size, borderRadius: size / 2 }}
         resizeMode="cover"
+        resizeMethod="resize"
       />
     );
   }

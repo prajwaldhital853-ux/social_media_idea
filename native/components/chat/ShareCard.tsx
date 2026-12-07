@@ -64,7 +64,7 @@ export default function ChatShareCard({ target, preview, mine }: Props) {
     <View style={[styles.card, { backgroundColor: mine ? 'rgba(255,255,255,0.16)' : theme.surface }]}>
       <View style={[styles.art, { backgroundColor: mine ? 'rgba(255,255,255,0.14)' : theme.tint }]}>
         {data.art && !data.video
-          ? <Image source={{ uri: data.art }} style={styles.img} resizeMode="cover" />
+          ? <Image source={{ uri: data.art }} style={styles.img} resizeMode="cover" resizeMethod="resize" />
           : <Ionicons name={target.kind === 'listing' ? 'storefront' : 'videocam'} size={22} color={theme.muted} />}
       </View>
       <View style={styles.copy}>

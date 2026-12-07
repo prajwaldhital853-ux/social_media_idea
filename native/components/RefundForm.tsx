@@ -141,6 +141,7 @@ export default function RefundForm({ request, onClose, onToast }: Props) {
                     accessibilityLabel={t('refundProof')}
                     style={[s.preview, { borderColor: theme.line }]}
                     resizeMode="cover"
+                    resizeMethod="resize"
                   />
                   <Pressable
                     accessibilityRole="button"

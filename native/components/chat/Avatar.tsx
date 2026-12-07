@@ -37,7 +37,7 @@ interface Props {
 export default function ChatAvatar({ person, size = 44 }: Props) {
   const src = person?.avatar ? mediaUrl(person.avatar) : null;
   const round = { width: size, height: size, borderRadius: size / 2 };
-  if (src) return <Image source={{ uri: src }} style={round} />;
+  if (src) return <Image source={{ uri: src }} style={round} resizeMethod="resize" />;
   const [a] = PALETTES[hash(person?.id || person?.username || '') % PALETTES.length];
   return (
     <View style={[round, { backgroundColor: a, alignItems: 'center', justifyContent: 'center' }]}>

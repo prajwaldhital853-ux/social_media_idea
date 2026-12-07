@@ -633,7 +633,7 @@ export default function ProfileScreen() {
         <View style={s.cover}>
           {cover ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('viewCover')} onPress={() => setZoom({ src: cover, caption: `${person.name || person.username} · ${t('viewCover')}` })} style={StyleSheet.absoluteFill}>
-              <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" resizeMethod="resize" />
             </Pressable>
           ) : own ? (
             <Pressable
@@ -879,7 +879,7 @@ export default function ProfileScreen() {
                           onPress={() => setZoom({ src: shot, caption: l.title, shots })}
                           style={StyleSheet.absoluteFill}
                         >
-                          <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                          <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" resizeMethod="resize" />
                         </Pressable>
                       ) : (
                         <View style={[StyleSheet.absoluteFill, s.marketNoImg]}>
@@ -988,6 +988,11 @@ export default function ProfileScreen() {
           ) : (
             <>
               <View style={s.grid}>
+                {/* `resizeMethod` is the difference between this shelf holding a page or
+                    ending the app. Without it Android decodes every original at its own
+                    size — a phone camera's 12 MP picture is ~48 MB of pixels — and a shelf
+                    this long keeps all of them. With it the bitmap is shrunk in native
+                    memory on the way in, to the cell's own size. */}
                 {shownPhotos.map(post => post.media.filter(m => m.kind === 'image').map(m => (
                   <Pressable
                     key={`${post.id}-${m.id}`}
@@ -996,7 +1001,7 @@ export default function ProfileScreen() {
                     onPress={() => openMedia(post.id)}
                     style={[s.cell, { width: gridWidth, height: gridWidth, backgroundColor: theme.surface }]}
                   >
-                    <Image source={{ uri: m.src }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <Image source={{ uri: m.src }} style={StyleSheet.absoluteFill} resizeMode="cover" resizeMethod="resize" />
                   </Pressable>
                 )))}
               </View>
