@@ -301,10 +301,13 @@ server {
     # from this platform's own hosts and the blob previews a composer makes, the bot
     # check is Cloudflare's frame, errors go to Sentry (its ingest host carries a
     # region segment, so both spellings are listed), and chat is a WebSocket on
-    # this origin. Anything else is refused in the browser before it runs, which is
-    # what turns an injected tag into a console note instead of a working script.
+    # this origin. The data: row is the composer's own: the cropper hands the
+    # uploader an inline picture and lib/upload.ts fetches it into a Blob, which
+    # never touches the network but is still a fetch the policy must name. Anything
+    # else is refused in the browser before it runs, which is what turns an injected
+    # tag into a console note instead of a working script.
     add_header X-Frame-Options DENY always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' wss: https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' data: wss: https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
 
     # /api, /ws, /media and /static all come from this include, which is what keeps the
     # site's own door and the phone apps' door behaving identically.
