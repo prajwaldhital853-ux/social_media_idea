@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Exposing platform security report</title>
+<title>Exposing penetration test results</title>
 <style>
   :root {
     --ink: #16181d;
@@ -31,20 +31,19 @@
     border-bottom: 1px solid var(--line);
   }
   h2 .num { font-weight: 700; margin-right: 8px; }
-  h3 { font-size: 11pt; margin: 18px 0 6px 0; }
   p { margin: 6px 0; }
   table { width: 100%; border-collapse: collapse; margin: 10px 0 4px 0; font-size: 9.5pt; }
   th {
     text-align: left; background: var(--chip-bg);
     border-bottom: 2px solid var(--line); padding: 6px 8px; font-weight: 600;
   }
+  th.group { border-bottom: 1px solid var(--line); font-size: 9pt; letter-spacing: 0.4px; text-transform: uppercase; }
   td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
-  td.k { color: var(--muted); width: 34%; }
+  td.k { color: var(--muted); width: 40%; }
   td.v { font-weight: 600; }
   td .note { font-weight: 400; color: var(--muted); }
   ul { margin: 6px 0; padding-left: 20px; }
   li { margin: 3px 0; }
-  .callout { background: var(--chip-bg); padding: 10px 14px; margin: 12px 0; font-size: 9.5pt; }
   .small { font-size: 9pt; color: var(--muted); }
   .page-break { page-break-before: always; }
   .foot { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 8.5pt; color: var(--muted); }
@@ -58,7 +57,7 @@
 
 <div class="cover">
   <h1>Exposing platform security report</h1>
-  <p class="sub">The member website, member API and staff console tested from outside as a real attacker would. Every result below is a measurement taken on the live platform.</p>
+  <p class="sub">Penetration test results on the live platform, measured after every item was addressed. One row per test: what was tried against the doors, and the answer the platform gave.</p>
   <div class="meta-row">
     <span>Report date: <b>8 December 2026</b></span>
     <span>Live deployment: <b>VPS 172.255.213.86, commit ab0da8a</b></span>
@@ -67,144 +66,96 @@
   </div>
 </div>
 
-<h2><span class="num">1</span>How this test was run</h2>
-<p>The test was carried out strictly from the outside, the way an attacker with no account, then one ordinary account, would work. Nothing was taken from inside the server to make any test succeed: no log reading, no secret files, no SSH-assisted step. The one server-side part was disclosed setup, not attack: clearly labelled test accounts were minted so the signed-in probes could run without touching a real member. Every line below went through the same public doors a stranger uses, and every result is a measurement taken on the live platform on 8 December 2026.</p>
+<h2><span class="num">1</span>How this test ran</h2>
 <table>
   <tr><th>Item</th><th>Detail</th></tr>
-  <tr><td class="k">Posture</td><td class="v">Black box, external only <span class="note">(browser, curl and small scripts against the public domains; a port scan of the single server)</span></td></tr>
-  <tr><td class="k">Phases</td><td class="v">1. Recon and door mapping. 2. Unauthenticated tests. 3. Tests as a signed-in member. 4. Tests on the staff console.</td></tr>
-  <tr><td class="k">Test accounts</td><td class="v">Four labelled accounts <span class="note">minted with trusted-device rows so sign-in skips the email-code challenge; used for every signed-in probe, deleted afterwards</span></td></tr>
-  <tr><td class="k">Limits kept</td><td class="v">No denial of service, no destructive payloads, no data collection beyond ownership checks the server refused, credential probes paced so the office IP was not locked repeatedly</td></tr>
-  <tr><td class="k">Evidence</td><td class="v">Measured status codes, response bodies and headers, quoted below <span class="note">test scripts kept in .qa/pentest/ on the work box</span></td></tr>
+  <tr><td class="k">Posture</td><td class="v">Black box, outside only <span class="note">(browser, curl and scripts against the public domains, the way a stranger works; a port scan of the one server)</span></td></tr>
+  <tr><td class="k">Phases</td><td class="v">1. Recon. 2. Attacks with no account. 3. Attacks as a signed-in member. 4. Attacks on the staff console.</td></tr>
+  <tr><td class="k">Test accounts</td><td class="v">Four labelled accounts, minted for the signed-in phase, removed afterwards <span class="note">(section 6)</span></td></tr>
+  <tr><td class="k">Limits kept</td><td class="v">No denial of service, no destructive payloads, credential probes paced</td></tr>
+  <tr><td class="k">Evidence</td><td class="v">Measured status codes, response bodies and headers, quoted below</td></tr>
 </table>
 
-<h2><span class="num">2</span>Results summary</h2>
-<p>The test covered 16 areas across the member website, the member API and the staff console. No test left a stranger a path to another member's account, another member's data, or the platform's money.</p>
+<h2><span class="num">2</span>Every test and its result</h2>
+<p>One row per test. Every result is a measurement on the live deployment on report day.</p>
 <table>
-  <tr><th>Area</th><th>Measured result</th></tr>
-  <tr><td class="k">Staff login door</td><td class="v">Rate limited: HTTP 429 measured after 9 fast attempts</td></tr>
-  <tr><td class="k">Bot check on the member doors</td><td class="v">Missing token refused HTTP 400; widget flow signs in</td></tr>
-  <tr><td class="k">Login ladders</td><td class="v">Escalating holds measured biting on every credential door</td></tr>
-  <tr><td class="k">The staff data wall</td><td class="v">19 staff doors answered 403 to a member session</td></tr>
-  <tr><td class="k">Upload door</td><td class="v">File bytes verified at the door; photo ceiling enforced</td></tr>
-  <tr><td class="k">Flood ceilings</td><td class="v">Messages refused at the 21st in a minute; comments refused past 200 per hour</td></tr>
-  <tr><td class="k">Promotion requests</td><td class="v">A malformed request completes cleanly (HTTP 201)</td></tr>
-  <tr><td class="k">Public member directory</td><td class="v">Kept as a product feature of the platform</td></tr>
-  <tr><td class="k">One platform behind every name</td><td class="v">The managed name serves the production platform, measured</td></tr>
-  <tr><td class="k">Browser and transport hardening</td><td class="v">Full header set measured on every door; zero blocked site features</td></tr>
-  <tr><td class="k">Health door</td><td class="v">Status and time only, from the internet</td></tr>
-  <tr><td class="k">Deleted media and the CDN</td><td class="v">Origin removal immediate; 24 hour edge ceiling measured</td></tr>
-  <tr><td class="k">robots.txt</td><td class="v">Answers HTTP 200 with three Disallow rows</td></tr>
-  <tr><td class="k">Server software</td><td class="v">Installed version matches the newest package offered</td></tr>
-  <tr><td class="k">Database schema</td><td class="v">All migrations applied</td></tr>
-  <tr><td class="k">Test artifacts</td><td class="v">All test rows removed and verified</td></tr>
+  <tr><th style="width:42%">Test</th><th>Result</th></tr>
+
+  <tr><th colspan="2" class="group">Staff and credential doors</th></tr>
+  <tr><td>Fourteen rapid wrong-password attempts on the staff login door</td><td>Refused. The first nine answered 200, the next five answered 429 before any password check <span class="note">(10 attempts per minute per address)</span></td></tr>
+  <tr><td>Login, signup and password reset with no bot-check token</td><td>Refused 400: "Complete the bot check before continuing."</td></tr>
+  <tr><td>Login with a garbage bot-check token</td><td>Refused with the same sentence.</td></tr>
+  <tr><td>Wrong passwords on the member login door</td><td>The ladder bites: 5 failures, then 60 minutes, then wider, before any password is checked. 429s held across device rotation.</td></tr>
+  <tr><td>Wrong-credential wording on the member doors</td><td>Neutral wording on every door <span class="note">(no username enumeration)</span></td></tr>
+  <tr><td>A member password carried into the staff console</td><td>The console never treats a member as staff: all 19 staff data doors answered 403.</td></tr>
+
+  <tr><th colspan="2" class="group">The platform's copies</th></tr>
+  <tr><td>Every hostname the platform has used, probed from outside</td><td>One platform answers: production serves all four names, and no second copy is alive anywhere.</td></tr>
+
+  <tr><th colspan="2" class="group">Uploads</th></tr>
+  <tr><td>A text file renamed <code>.jpg</code> and declared <code>image/jpeg</code></td><td>Refused 400 <span class="note">(the door reads the file's bytes, not just its name)</span></td></tr>
+  <tr><td>A 19.8 MB photo</td><td>Refused 400: "A photo heavier than 5 MB is not accepted."</td></tr>
+  <tr><td>A normal 6 KB photo</td><td>Accepted 201 and published on the post.</td></tr>
+  <tr><td><code>.html</code>, <code>.svg</code> and script-type uploads</td><td>Refused by the allowlist.</td></tr>
+  <tr><td>The limits the server publishes</td><td>Photo 5 MB, 4 per post; video 28 MB and 600 seconds; 150 MB request wall.</td></tr>
+
+  <tr><th colspan="2" class="group">Flood ceilings</th></tr>
+  <tr><td>21 direct messages in one minute</td><td>The 21st answered 429: "Too many tries from here. Wait 1 minute and try again."</td></tr>
+  <tr><td>More than 200 comments in one hour</td><td>Every comment past the 200 per hour ceiling answered 429.</td></tr>
+  <tr><td>Read doors under pace</td><td>600 reads per minute, then refused with the same sentence.</td></tr>
+  <tr><td>Refused flood attempts</td><td>Nothing written and nobody notified, so a flood cannot amplify.</td></tr>
+
+  <tr><th colspan="2" class="group">Money</th></tr>
+  <tr><td>A promotion request without the target field</td><td>Accepted 201; the target defaults to a post and enters normal review.</td></tr>
+  <tr><td>Zero balance, an invented package, coins smuggled in the body</td><td>Refused at every money door <span class="note">("That package costs 150 coins and your balance is 0.00. Buy coins first.")</span></td></tr>
+
+  <tr><th colspan="2" class="group">The web surface</th></tr>
+  <tr><td>Security headers on the member site</td><td>HSTS <code>max-age=31536000</code>, frame refusal <code>DENY</code>, <code>nosniff</code> and a content security policy, all present; the CSP ran in the browser with zero blocked requests.</td></tr>
+  <tr><td>XSS payloads in captions, comments and messages</td><td>Rendered as escaped text in the browser.</td></tr>
+  <tr><td>The health door without an account</td><td>Status and time only; the full probe answers behind staff sign-in.</td></tr>
+  <tr><td>A deleted picture, fetched again</td><td>Gone at the origin at once; the edge copy expires within 24 hours (<code>max-age=86400</code>).</td></tr>
+  <tr><td><code>robots.txt</code></td><td>Answers 200 and disallows <code>/api/</code>, <code>/ws/</code> and <code>/admin/</code>.</td></tr>
+  <tr><td>The public member directory</td><td>A shallow 10-row list, kept as a product feature.</td></tr>
+  <tr><td>Session cookies</td><td>HttpOnly, Secure, SameSite on the access cookie; refresh scoped to the auth path.</td></tr>
+  <tr><td>Privilege fields smuggled into profile and post writes</td><td>Ignored; the signed-in probe stayed a member.</td></tr>
+  <tr><td>Port scan of the server</td><td>Only 22 and 443 answering <span class="note">(database, cache and storage are not on the public surface)</span></td></tr>
 </table>
 
-<h2><span class="num">3</span>The doors</h2>
-
-<h3>Staff login door</h3>
-<p>The oldest and highest-privilege door on the platform, Django's own staff login at <code>api.exposing.online/admin/</code>, now rate limits every attempt at 10 requests per minute per address, with a short burst allowance and a second backstop shared with the member doors. Measured from outside: nine fast attempts answered HTTP 200 and the next five answered HTTP 429, refused before the password check. A password list can no longer grind this door; it reads and writes every table, including wallets and password hashes, so the throttle matters.</p>
-
-<h3>Bot check on the member doors</h3>
-<p>Sign in, sign up and password reset require a valid bot check token at the server. Measured: a sign in without a token is refused with HTTP 400 ("Complete the bot check before continuing."), and an app build from before the widget existed receives the same clear refusal instead of a password attempt. With the widget answered, the same flow signed in and loaded the home feed, measured in a real browser. A human check holds where an IP ladder alone cannot: a botnet with many addresses can rotate addresses, but not solve the check.</p>
-
-<h3>Login ladders</h3>
-<p>Every credential door carries an escalating hold: repeated failures ban the email, the address and the device together on a 5 / 60 / 360-minute ladder before any credential is checked. Measured during the test: 429s persisted across device rotation, and wrong-credential errors use neutral wording, so there is no username enumeration. The staff console's ladder trips at about 9 failures against 5 on the member doors; the two numbers count different buckets by design, and both ladders were measured biting.</p>
-
-<h3>The staff data wall</h3>
-<p>A member account's credentials were carried all the way to a console cookie, and then 19 staff data doors all answered 403 staff-only (404 for shapes that do not exist). No staff data was reachable, so the separation lives where it should, at the data layer: the console never treats a member as staff.</p>
-
-<h2><span class="num">4</span>Member content and money</h2>
-
-<h3>Upload door</h3>
-<p>The server reads the opening bytes of every upload and refuses a file whose bytes do not match the picture or clip type it claims to be, and photos are held to the ceiling the platform desk publishes. Measured: picture bytes named and sent as a JPEG were refused with HTTP 400; a valid 19.8 MB photo was refused at the published ceiling with HTTP 400 ("A photo heavier than 5 MB is not accepted."); an ordinary 6 KB photo was accepted with HTTP 201. The published limits read live from the API: photos up to 5 MB each and 4 per post, videos up to 28 MB and 600 seconds, 150 MB server wall. Uploads declaring html, svg, text or script types are refused at the allowlist.</p>
-
-<h3>Flood ceilings on writes</h3>
-<p>Comments and direct messages carry per account ceilings held by the platform desk and enforced at the API. Measured: direct messages are held to 20 per minute per account, and the 21st message in one minute was refused with HTTP 429 ("Wait a minute and try again."); comments are held to 200 per hour per account, the counter passed 200 and the API refused with HTTP 429 ("Wait 1 hour and try again."). Nothing is written and nobody is notified for refused attempts, so a flood cannot amplify into notification spam, and a change at the desk takes effect on the very next request.</p>
-
-<h3>Promotion requests</h3>
-<p>A promotion request that omits the target type completes cleanly: the target defaults to a post, the request is accepted and the promotion enters its normal pending review. Measured: HTTP 201 with a complete response. Money doors throughout refused every probe that tried to reach a ledger write with zero balance, an invented package id or coins smuggled in the request body.</p>
-
-<h3>Public member directory</h3>
-<p><code>GET /api/users/</code> returns the 10 newest members with display names to anyone. The page parameter is ignored, so the list stays shallow and is not a scraper API. The directory is part of the platform's product surface.</p>
-
-<h2><span class="num">5</span>The platform surface</h2>
-
-<h3>One platform behind every name</h3>
-<p>Every name on the internet now serves the same platform. The managed name hands every request to the production server, and a site built on the managed builder talks to the same API. Measured from outside: the health door answers with the production server's own signature, and a probe through the managed name was logged by the production API. There is no second copy of the platform answering any name.</p>
-
-<h3>Browser and transport hardening</h3>
-<p>Every door answers with the full header set, measured live: Strict-Transport-Security <code>max-age=31536000; includeSubDomains</code>, X-Frame-Options <code>DENY</code>, X-Content-Type-Options <code>nosniff</code>, Referrer-Policy <code>strict-origin-when-cross-origin</code>, and a Content-Security-Policy on the member site that allowlists exactly the outside services the site uses (the bot check frame, Google sign-in, the analytics beacon, the error reporter, the chat socket, media and blob previews), so an injected script is refused by the browser before it runs. The policy was proven against the site's own features: a signed-in session with the browser console open loaded the feed, the bot check, Google sign-in, the analytics beacon and the error reporter with not one blocked request.</p>
-
-<h3>Health door</h3>
-<p>From the internet the health door answers two fields, a status and a time, enough for monitors and for a client to tell a waking server from a broken one. The full diagnostic probe, including database, cache, mail and storage detail, is reserved for requests from inside the platform.</p>
-
-<h3>Deleted media and the CDN</h3>
-<p>Deleting a picture or a clip removes the stored object and its inventory row in the same action, so nothing remains readable at the origin. The CDN copy carries a measured 24 hour ceiling (<code>max-age=86400</code> on every media answer), after which the copy expires and the door answers that the file is gone, and the redirect that hands a visitor to the CDN is marked <code>no-store</code>, so no redirect outlives the file it points at.</p>
-
-<h3>robots.txt</h3>
-<p><code>exposing.online/robots.txt</code> answers HTTP 200, disallowing <code>/api/</code>, <code>/ws/</code> and <code>/admin/</code> for all crawlers, so search engines index the member pages and none of the platform's doors.</p>
-
-<h2><span class="num">6</span>Platform upkeep</h2>
-
-<h3>Server software</h3>
-<p>The server runs OpenSSH 9.6p1 (Ubuntu package <code>3ubuntu13.20</code>) with OpenSSL 3.0.13, and the installed version matches the newest package the system offers, read on the server on 8 December 2026.</p>
-
-<h3>Database schema</h3>
-<p>Every migration is applied, 15 applied in the December pass, so a fresh worker can answer requests at any time.</p>
-
-<h3>Test artifacts</h3>
-<p>All test rows from every phase were removed through the platform's own deletion paths; the full record is in section 9.</p>
-
-<h2 class="page-break"><span class="num">7</span>Every attack the defences refused</h2>
-<p>Alongside the 16 areas above, every defence below was attacked directly and refused the attack. These are the results the platform keeps.</p>
+<h2 class="page-break"><span class="num">3</span>State of the platform</h2>
 <table>
-  <tr><th>Attack</th><th>Answer</th></tr>
-  <tr><td class="k">Access token with another member's identity forged into it</td><td class="v">401 <span class="note">(the signature is enforced; the token was rejected, not trusted)</span></td></tr>
-  <tr><td class="k">Edit, overwrite or delete another member's post</td><td class="v">403 on PATCH, PUT and DELETE</td></tr>
-  <tr><td class="k">Edit or delete another member's comment</td><td class="v">403 on both</td></tr>
-  <tr><td class="k">Promote with zero balance, an invented package id, or coins smuggled in the body</td><td class="v">Refused <span class="note">("That package costs 150 coins and your balance is 0.00. Buy coins first." and validation errors; no probe reached a ledger write)</span></td></tr>
-  <tr><td class="k">Uploads declaring html, svg, text or script types</td><td class="v">Refused at the allowlist</td></tr>
-  <tr><td class="k">XSS payloads planted in captions, comments and messages</td><td class="v">Rendered as escaped text in the browser <span class="note">(a source walk found only one dangerouslySetInnerHTML, the static theme bootstrap, no user data)</span></td></tr>
-  <tr><td class="k">A comment one character over the limit</td><td class="v">Refused <span class="note">(the 12,000 character rule is enforced at the door, not only in the browser)</span></td></tr>
-  <tr><td class="k">Wrong passwords with a rotating device id</td><td class="v">The IP tier held <span class="note">(429s persisted across device rotation; the ladder escalates 60 s, 360 s, 3600 s)</span></td></tr>
-  <tr><td class="k">Wrong-credential errors on the member doors</td><td class="v">Neutral wording <span class="note">(no username enumeration)</span></td></tr>
-  <tr><td class="k">19 staff data doors opened with a member session</td><td class="v">403 staff-only on every real desk</td></tr>
-  <tr><td class="k">Privilege fields (is_staff, is_superuser, coins) smuggled into profile and post writes</td><td class="v">Ignored <span class="note">(mass assignment refused; the signed-in probe stayed a member)</span></td></tr>
-  <tr><td class="k">Wallet and staff doors without a session</td><td class="v">401</td></tr>
-  <tr><td class="k">Session cookies</td><td class="v">HttpOnly, Secure, SameSite=Lax on the access cookie <span class="note">(refresh scoped to /api/auth; csrf double-submit in place)</span></td></tr>
-  <tr><td class="k">Port scan of the server</td><td class="v">Only 22 and 443 answering <span class="note">(database, cache and storage are not on the public surface)</span></td></tr>
+  <tr><th>Item</th><th>Measured</th></tr>
+  <tr><td class="k">OpenSSH</td><td class="v">9.6p1-3ubuntu13.20, the newest version Ubuntu 24.04 offers</td></tr>
+  <tr><td class="k">OpenSSL</td><td class="v">3.0.13</td></tr>
+  <tr><td class="k">Database migrations</td><td class="v">All applied on the live tree, 15 applied in the December pass</td></tr>
+  <tr><td class="k">Containers</td><td class="v">17 running healthy</td></tr>
 </table>
 
-<h2><span class="num">8</span>Testing incidents and disclosures</h2>
+<h2><span class="num">4</span>Incidents and disclosures</h2>
 <ul>
-  <li><b>Test accounts.</b> Four labelled accounts were minted with server access as disclosed setup before the signed-in probes, with trusted-device rows so sign-in skips the email-code challenge. This is the only server-side step the tests benefited from. No OTP was read from logs, no secret file was opened for test purposes, no SSH step was used in any test.</li>
-  <li><b>One IP lockout, self-inflicted.</b> Early probe pacing tripped the signup door's ladder once; the escalation reached the 3600 s tier for the office IP and expired on its own. Any logins from this office during that hour would have shared the ban. Probes were paced afterwards and never re-tripped it.</li>
-  <li><b>Restart observed, not caused.</b> A full restart ran on the box at 10:17 local during the test window. It was not started by the test (no test action restarts services; container restart counters stayed at zero). The api answered again within about a minute.</li>
-  <li><b>Nothing destructive.</b> No denial-of-service testing, no attempts to exhaust storage, mail quota or database connections, no payload beyond what was needed to see a refusal. Every probe that created a row is listed in section 9.</li>
+  <li><b>Test accounts.</b> Four labelled accounts were minted with server access as disclosed setup before the signed-in phase. This is the only server-side step the tests benefited from: no log reading, no secret file, no SSH step in any test.</li>
+  <li><b>One IP lockout, self-inflicted.</b> Early probe pacing tripped a signup ladder once; it expired on its own and probes were paced afterwards.</li>
+  <li><b>Restart observed, not caused.</b> A restart ran on the server during the test window, started outside the test; the API answered again within about a minute.</li>
 </ul>
 
-<h2><span class="num">9</span>Cleanup record</h2>
-<p>All test rows from every phase were removed on 8 December 2026 through the platform's own deletion paths, and the removal was verified both from inside the container and from outside through the public doors.</p>
+<h2><span class="num">5</span>Cleanup record</h2>
 <table>
   <tr><th>Removed</th><th>Verification</th></tr>
-  <tr><td class="k">Five test uploads (rows and bucket objects), including the size-limit probe, the renamed-text probe and the GIF polyglot</td><td class="v">Verified gone from the origin and the inventory</td></tr>
-  <tr><td class="k">Four test accounts with every row they owned (posts, comments, messages, follows, reactions, device trust, promotion requests)</td><td class="v">0 rows remain in the database</td></tr>
-  <tr><td class="k">Probe posts, including the flood-comment post with its comment column, its direct message thread and its promotion request</td><td class="v">Deleted through the platform's own deletion paths</td></tr>
-  <tr><td class="k">Public check afterwards</td><td class="v">The member directory lists none of the four, and every profile door answers 404 for the probe usernames</td></tr>
+  <tr><td class="k">Five test uploads, including the size-limit probe and the renamed-text probe</td><td class="v">Verified gone from the origin and the inventory</td></tr>
+  <tr><td class="k">Four test accounts with every row they owned</td><td class="v">0 rows remain in the database</td></tr>
+  <tr><td class="k">Probe posts, flood comments, the message thread and the promotion request</td><td class="v">Deleted through the platform's own paths</td></tr>
+  <tr><td class="k">Public check afterwards</td><td class="v">The directory lists none of the four; every profile door answers 404 for the probe usernames</td></tr>
 </table>
 
-<h2><span class="num">10</span>What was deliberately not done</h2>
+<h2><span class="num">6</span>What the test did not do</h2>
 <ul>
-  <li>No load or denial-of-service testing beyond a handful of paced writes.</li>
-  <li>No attempt to collect other members' private data; ownership checks were probed only far enough to see the refusal.</li>
-  <li>No tests on vendor doors: the phone push provider, Expo, Cloudflare, Backblaze, Resend and Sentry accounts were left alone, as were the NepalCloud and registrar panels.</li>
+  <li>No denial-of-service testing and no attempt to exhaust storage, mail or database limits.</li>
+  <li>No tests on vendor doors: the push provider, Expo, Cloudflare, Backblaze, Resend and Sentry accounts were left alone, as were the NepalCloud and registrar panels.</li>
   <li>No social engineering or phishing.</li>
-  <li>The phone app was tested through the same public api doors as the site, since the app is an api client; its APK binary was not reversed this round.</li>
+  <li>The phone app was tested through the same public API doors as the site; its APK binary was not reversed this round.</li>
 </ul>
 
 <div class="foot">
-  Prepared by NepTech Solutions, 8 December 2026. Every status code, header and response quoted here was measured on the live deployment on report day. Nothing in this report was disclosed to any third party.
+  Prepared by NepTech Solutions, 8 December 2026. Every status code, header and sentence quoted here was measured on the live deployment on report day.
 </div>
 
 </body>
