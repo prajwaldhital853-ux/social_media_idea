@@ -41,10 +41,10 @@ def left(key, limit, window):
 def client_ip(request):
     """The address this connection came from, read through the trusted proxies.
 
-    Each trusted proxy appends the address it saw to X-Forwarded-For, so the
-    client's real address sits EXPOSING_NUM_PROXIES hops from the end. The hops
-    before it were written by the requester's own headers — naming the first
-    one was how an address could claim to be anybody.
+    The edge proxy writes the only hop this header is allowed to hold: the address
+    it restored from CF-Connecting-IP, or the bare connection address when the
+    caller is not a trusted proxy. The read clamps to however many hops actually
+    arrived, so a short header can never reach past the hop the proxy wrote.
     """
     forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
     proxies = settings.EXPOSING_NUM_PROXIES

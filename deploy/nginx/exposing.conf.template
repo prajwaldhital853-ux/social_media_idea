@@ -75,7 +75,8 @@ limit_req_zone $binary_remote_addr zone=page:20m rate=3000r/m;
 # cloudflare.com/ips-v4 on the box this file was written for. It belongs in a file and not
 # in a fetch at startup: a proxy that asks the internet who it should trust has just made
 # an outbound dependency part of coming up. Re-check the list if a deploy stops recognising
-# real addresses, and keep NUM_PROXIES in deploy/.env at 2 while the cloud is orange.
+# real addresses. Nginx writes that one restored address as the only hop in
+# X-Forwarded-For (see the snippet), so NUM_PROXIES in deploy/.env stays 1.
 #
 # Nothing here is weakened by leaving it on when the record is DNS only: a peer outside
 # these ranges is never rewritten, so $remote_addr stays the connection's real address.
@@ -147,7 +148,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
         limit_req zone=api burst=120 nodelay;
@@ -229,7 +230,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 75s;
         limit_req zone=page burst=200 nodelay;
@@ -272,7 +273,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         # Node answers the page and the chunk together; a cold container on a phone
         # network is slower than a database read, so this is allowed to take longer than

@@ -26,8 +26,8 @@ case "$role" in
         ;;
 
     api)
-        # No --proxy-headers: Nginx appends the real address to X-Forwarded-For
-        # and the application takes the last hop itself (EXPOSING_NUM_PROXIES).
+        # No --proxy-headers: Nginx writes the single X-Forwarded-For hop itself
+        # (the address real_ip restored) and the application reads that hop.
         # Letting Daphne read the header instead would trust whatever the caller
         # wrote first, which is the one thing the rate limiter must not do.
         exec daphne --server-name exposing -b 0.0.0.0 -p "${PORT:-8000}" exposing.asgi:application

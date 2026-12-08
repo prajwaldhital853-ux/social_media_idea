@@ -412,9 +412,11 @@ CSRF_TRUSTED_ORIGINS = _env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
 
 EXPOSING_REPORT_THRESHOLD = int(os.environ.get('EXPOSING_REPORT_THRESHOLD') or '3')
 EXPOSING_RATE_LIMITS = (os.environ.get('EXPOSING_RATE_LIMITS') or '1') == '1'
-# How many trusted proxies sit in front of the app, each appending the address
-# it saw to X-Forwarded-For. Render's edge is one, so the client's real address
-# is the last hop; the ones before it are whatever the requester wrote.
+# How many trusted proxies stand in front of the app, each appending the address it
+# saw to X-Forwarded-For. Nginx forwards none of the visitor's own header: it writes
+# the one address real_ip restored (or the connection address when the caller is not
+# Cloudflare) as the only hop, so the count stays 1 on this box and the requester
+# never gets a vote on what the throttles count.
 EXPOSING_NUM_PROXIES = int(os.environ.get('NUM_PROXIES') or '1')
 
 # Cloudflare Turnstile, the bot check in front of the credential doors. The site key
