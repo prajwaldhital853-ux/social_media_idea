@@ -39,12 +39,21 @@ x-backend: &backend
   env_file: .env
   environment:
     DJANGO_SETTINGS_MODULE: exposing.settings
-    # Own-server deployment. Postgres sits on this docker network rather than
-    # behind a hosted pooler, so Django may keep its sockets open, and Redis is a
-    # requirement rather than a preference: with four API processes an in-memory
-    # channel layer delivers roughly one message in four.
-    DJANGO_CONN_MAX_AGE: "60"
+    # How long Django keeps an idle database socket before closing it. Sixty seconds
+    # is what let the load test's flood leave a full pool standing after the traffic
+    # went home: the pool does not shrink by itself, and the wall it built stayed up
+    # until the containers restarted. Ten seconds means the pool drains itself within
+    # seconds of the spike ending, at the cost of re-opening sockets that idle longer,
+    # which is cheap against a database on this same network.
+    DJANGO_CONN_MAX_AGE: "10"
     DJANGO_CONN_HEALTH_CHECKS: "1"
+    # Django talks to the pooler, not to Postgres itself. The pooler holds a fixed
+    # number of real database sessions and queues everyone else, so a flood slows
+    # down instead of exhausting Postgres, and idle pools drain by themselves. The
+    # codebase already ran this way on Render, so the one thing a transaction pooler
+    # needs from Django - no server-side cursors - is proven for it.
+    POSTGRES_HOST: pgbouncer
+    DJANGO_DISABLE_SERVER_SIDE_CURSORS: "1"
     EXPOSING_REDIS_REQUIRED: "1"
     CELERY_ALWAYS_EAGER: "0"
     # How many hops sit between the visitor and Django, each appending an address it saw
@@ -71,6 +80,8 @@ x-backend: &backend
   networks: [internal]
   depends_on:
     postgres:
+      condition: service_healthy
+    pgbouncer:
       condition: service_healthy
     redis:
       condition: service_healthy
@@ -155,7 +166,7 @@ services:
       - -c
       - maintenance_work_mem=256MB
       - -c
-      - max_connections=100
+      - max_connections=200
       - -c
       - wal_level=replica
       - -c
@@ -217,6 +228,54 @@ services:
         max-file: "3"
     networks: [internal]
 
+  # The connection pooler. Postgres refuses sessions past max_connections, and the
+  # load test (2026-12-08) showed the four API processes together want more than the
+  # old 100 under load: the wall announced itself as server errors on every door at
+  # once, and because Django's pools do not shrink on their own, the errors stayed
+  # after the flood had gone. This turns that shape around: every client queues here
+  # on a fixed number of real database sessions, a flood arrives as latency instead
+  # of errors, and idle sessions drain without anyone restarting anything.
+  #
+  # transaction mode is the only choice that lets one session serve many clients, and
+  # it is safe for Django's own queries (no session state is kept outside a
+  # transaction; the one advisory lock in the code is transaction-scoped). The
+  # exception is the migrate service below, which holds the cluster directly, because
+  # schema changes may want session locks and must never queue.
+  #
+  # The memory cost is a few megabytes above Redis: a pooler this size is not where
+  # the 6 GB goes.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: "500"
+      DEFAULT_POOL_SIZE: "40"
+      MIN_POOL_SIZE: "5"
+      RESERVE_POOL_SIZE: "10"
+      RESERVE_POOL_TIMEOUT: "3"
+      MAX_DB_CONNECTIONS: "60"
+      ADMIN_USERS: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5432"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
+    networks: [internal]
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -255,6 +314,17 @@ services:
     <<: *backend
     command: migrate
     restart: "no"
+    environment:
+      # Everything else the backend needs rides in through env_file; these two only
+      # restate what x-backend sets, with the database host pointed back at the
+      # cluster itself. Schema changes may want session-level locks and hold the one
+      # resource a queue behind the pooler cannot give them, so migrations walk
+      # straight to Postgres and never wait in line.
+      DJANGO_SETTINGS_MODULE: exposing.settings
+      DJANGO_CONN_MAX_AGE: "10"
+      DJANGO_CONN_HEALTH_CHECKS: "1"
+      POSTGRES_HOST: postgres
+      DJANGO_DISABLE_SERVER_SIDE_CURSORS: "0"
     healthcheck:
       disable: true
     depends_on:

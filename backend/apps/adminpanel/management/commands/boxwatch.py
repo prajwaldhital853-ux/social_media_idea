@@ -192,6 +192,32 @@ def queue(timeout):
     return 'ok', detail, waiting
 
 
+def connections():
+    """How many database sessions the cluster is holding right now, against its ceiling.
+
+    This is the number the December 2026 load test found to be the box's one wall: past
+    the ceiling, every door answers 500 at once, and a pool that is not allowed to shrink
+    keeps the wall standing after the traffic has gone home. The desk has to hear about
+    it while there is still room, not when the first member sees an error.
+    """
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*), current_setting('max_connections')::int "
+                'FROM pg_stat_activity WHERE datname = current_database()'
+            )
+            held, ceiling = cursor.fetchone()
+    except Exception as exc:  # noqa: BLE001 - the database is a third party on this path
+        return 'warn', f'The connection count could not be read ({type(exc).__name__})', None
+    counts = {'open': held, 'max': ceiling}
+    detail = f'{held} of {ceiling} database connections held.'
+    if held >= ceiling - 5:
+        return 'fail', detail + ' The cluster is at its door; the next sessions will be refused.', counts
+    return 'ok', detail, counts
+
+
 class Command(BaseCommand):
     help = (
         'Probe the public door, the API behind it, the job queue and the last dump, and '
@@ -234,6 +260,8 @@ class Command(BaseCommand):
         lines.append(self._stamp('archive', 'The WAL archive', state, detail))
         state, detail, waiting = queue(timeout)
         lines.append(self._stamp('jobs', 'The job queue', state, detail, {'waiting': waiting}))
+        state, detail, counts = connections()
+        lines.append(self._stamp('dbconn', 'Database connections', state, detail, counts))
         return lines
 
     def _stamp(self, key, label, state, detail, counts=None):

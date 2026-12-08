@@ -53,6 +53,10 @@ def _database():
         'PASSWORD': os.environ.get('POSTGRES_PASSWORD', ''),
         'HOST': os.environ.get('POSTGRES_HOST', '127.0.0.1'),
         'PORT': os.environ.get('POSTGRES_PORT', '5434'),
+        # The same switch the URL branch always carries: behind a transaction-pooling
+        # pgbouncer the ORM must not open server-side cursors. The deployment turns it
+        # on alongside POSTGRES_HOST pointing at the pooler.
+        'DISABLE_SERVER_SIDE_CURSORS': (os.environ.get('DJANGO_DISABLE_SERVER_SIDE_CURSORS') or '0') == '1',
         **keepalive,
     }
 

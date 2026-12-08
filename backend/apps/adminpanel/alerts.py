@@ -94,6 +94,19 @@ PULSES = {
         'silent': 'The video and photo pipeline reports nothing here, so a queue of unprocessed uploads would '
                   'be found by a person complaining, not by this console.',
     },
+    'dbconn': {
+        # The load test's one failure mode: past the ceiling every door answers 500 at
+        # once, admin console included, and a pool that does not shrink keeps it that
+        # way. The count arrives every minute from the box watcher; this turns the
+        # count into an alert while members are still reading, not after they stop.
+        'label': 'Database connections',
+        'counted': 'open',
+        'at': 'alert_db_connections',
+        'severity': AdminAlert.Severity.CRITICAL,
+        'href': '/alerts',
+        'silent': 'Nothing reports how many database connections are held, so a flood that saturates the '
+                  'cluster would arrive as server errors on every door at once.',
+    },
 }
 
 # The screen a limit that has run out links back to: the person who reads it
@@ -107,6 +120,7 @@ THRESHOLDS = (
     'alert_coin_coins_hour', 'alert_storage_gb', 'alert_disk_percent', 'alert_db_size_mb',
     'alert_staff_lockouts', 'alert_web_stale_minutes', 'alert_backup_stale_hours',
     'alert_error_rate', 'alert_backlog_jobs', 'alert_backlog_minutes',
+    'alert_db_connections',
     'alert_email_day', 'alert_email_month',
 )
 

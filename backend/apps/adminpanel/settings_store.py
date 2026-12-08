@@ -53,6 +53,10 @@ DEFAULTS = {
                            'safety'),
     'alert_backlog_minutes': (30, 'int', 'No word from the processing queue for (minutes)',
                               'Raises an alert when whatever transcodes uploads stops reporting in.', 'safety'),
+    'alert_db_connections': (70, 'int', 'Database connections held before it is a flood',
+                             'Raises an alert when the database holds this many sessions at once. The load test '
+                             'found this number to be the box behind every 500 at once: hearing about it at 70 '
+                             'is hearing about it while members are still reading.', 'safety'),
     'alert_signup_wave': (25, 'int', 'New accounts in an hour that looks like a wave',
                           'Raises an alert when this many accounts join inside an hour. Spam registrations arrive like that.',
                           'safety'),

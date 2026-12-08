@@ -41,6 +41,18 @@ resolver 127.0.0.11 valid=10s ipv6=off;
 # queuing it into a later spike.
 limit_req_zone $binary_remote_addr zone=auth:20m rate=30r/m;
 limit_req_zone $binary_remote_addr zone=api:20m rate=600r/m;
+# One bucket shared by every API request the box takes, whatever address it came
+# from. The per-address zones cannot see a crowd: a flood spread over many
+# addresses walks under each of them while adding to the same total, and that
+# total is the one the box cannot serve past. The rate sits far above the
+# platform's measured ceiling (2026-12-08: about 30 clean reads a second), so the
+# busiest honest day never meets it; a sustained flood does, and the box sheds the
+# excess at the proxy instead of erroring at the database.
+limit_req_zone "global" zone=globalapi:10m rate=7200r/m;
+# The same idea for the credential doors, where a distributed password attack is
+# the shape that walks under per-address limits: five credential requests a
+# second across every address alive, which no real morning ever reaches.
+limit_req_zone "global" zone=globalauth:10m rate=300r/m;
 limit_conn_zone $binary_remote_addr zone=perip:20m;
 
 # Page requests get their own budget because one page is not one request: a first visit
