@@ -1,0 +1,199 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Exposing platform security verification report</title>
+<style>
+  :root {
+    --ink: #16181d;
+    --muted: #5c6470;
+    --line: #d9dde3;
+    --accent: #16181d;
+    --chip-bg: #f4f5f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.55;
+    margin: 0;
+  }
+  .cover {
+    padding: 0 0 18px 0;
+    margin-bottom: 26px;
+  }
+  .cover h1 {
+    font-size: 21pt;
+    margin: 0 0 6px 0;
+    letter-spacing: -0.3px;
+  }
+  .cover .sub { color: var(--muted); font-size: 10.5pt; margin: 0; }
+  .meta-row {
+    display: flex;
+    gap: 26px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    font-size: 9pt;
+    color: var(--muted);
+  }
+  .meta-row b { color: var(--ink); font-weight: 600; }
+  h2 {
+    font-size: 13pt;
+    margin: 26px 0 8px 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  h2 .num { color: var(--accent); font-weight: 700; margin-right: 8px; }
+  p { margin: 6px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 4px 0;
+    font-size: 9.5pt;
+  }
+  th {
+    text-align: left;
+    background: var(--chip-bg);
+    border-bottom: 2px solid var(--line);
+    padding: 6px 8px;
+    font-weight: 600;
+  }
+  td {
+    border-bottom: 1px solid var(--line);
+    padding: 6px 8px;
+    vertical-align: top;
+  }
+  td.k { color: var(--muted); width: 34%; }
+  td.v { font-weight: 600; }
+  td .note { font-weight: 400; color: var(--muted); }
+  ul { margin: 6px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  .callout {
+    background: var(--chip-bg);
+    padding: 10px 14px;
+    margin: 12px 0;
+    font-size: 9.5pt;
+  }
+  .small { font-size: 9pt; color: var(--muted); }
+  .foot { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 8.5pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Exposing platform security verification report</h1>
+  <p class="sub">The hardening measures from the December security review, deployed and re-tested against the live platform.</p>
+  <div class="meta-row">
+    <span>Report date: <b>8 December 2026</b></span>
+    <span>Deployment: <b>ab0da8a</b> (live)</span>
+    <span>Environment: <b>production, exposing.online</b></span>
+    <span>Prepared by: <b>NepTech Solutions</b></span>
+  </div>
+</div>
+
+<h2><span class="num">1</span>Verification summary</h2>
+<p>The security review completed on 8 December 2026 set out the places the platform could be made stronger. Each item was fixed, deployed to the production server, and then re-tested from the outside using the same methods an outside visitor would use. Every result below is a measurement taken against the live platform on 8 December 2026.</p>
+<p>Testing ran with two dedicated test accounts, one test upload and test posts. All of them, together with their posts, comments, messages, the promotion request and the uploaded file, were deleted from the platform and from storage when testing finished.</p>
+<table>
+  <tr><th>Area</th><th>Verified result</th></tr>
+  <tr><td class="k">Staff console door</td><td class="v">Rate limited, measured refusals</td></tr>
+  <tr><td class="k">Bot check on member doors</td><td class="v">Enforced by the server, measured refusal</td></tr>
+  <tr><td class="k">Single platform behind both names</td><td class="v">One source of truth, measured</td></tr>
+  <tr><td class="k">Upload door</td><td class="v">File bytes verified, photo ceiling enforced</td></tr>
+  <tr><td class="k">Flood ceilings</td><td class="v">Measured refusals at the desk's numbers</td></tr>
+  <tr><td class="k">Security headers</td><td class="v">Present on every door, site features verified</td></tr>
+  <tr><td class="k">Health door</td><td class="v">Public body limited to two fields</td></tr>
+  <tr><td class="k">Media deletion</td><td class="v">Origin removed at once, 24 hour edge ceiling</td></tr>
+  <tr><td class="k">Search engine rules and platform software</td><td class="v">Measured current</td></tr>
+</table>
+
+<h2><span class="num">2</span>Staff console door</h2>
+<p>The staff console door now rate limits every attempt at 10 requests per minute per address, with a short burst allowance and a second backstop shared with the member doors. The password check is not reached by requests that arrive faster than the door allows.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">First 9 requests in a fast run</td><td class="v">HTTP 200 <span class="note">(door answering normally)</span></td></tr>
+  <tr><td class="k">Next 5 requests in the same run</td><td class="v">HTTP 429 <span class="note">(refused before the password check)</span></td></tr>
+</table>
+
+<h2><span class="num">3</span>Bot check on the member doors</h2>
+<p>Sign in, sign up and password reset now require a valid bot check token at the server. A client that skips the check, including an app build from before the widget existed, receives a clear refusal instead of a password attempt.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">Sign in without a bot check token</td><td class="v">HTTP 400 <span class="note">("Complete the bot check before continuing.")</span></td></tr>
+  <tr><td class="k">Sign in with the widget answered</td><td class="v">Signed in, home feed loaded</td></tr>
+</table>
+
+<h2><span class="num">4</span>One platform behind both names</h2>
+<p>The platform is now served from one place. The managed preview name api.exposing.online hands every request to the production server, and a site built on the managed builder talks to the same API. There is no second, older copy of the platform answering any name.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">api.exposing.online health answer</td><td class="v">Matches the production server's signature</td></tr>
+  <tr><td class="k">Member site's API traffic</td><td class="v">Arrives at the production server <span class="note">(confirmed by the server's own request log)</span></td></tr>
+</table>
+
+<h2><span class="num">5</span>Upload door</h2>
+<p>The server reads the opening bytes of every upload and refuses a file whose bytes do not match the picture or clip type it claims to be. Photos are additionally held to a ceiling the platform desk controls, published at the API's limits door so every client sees the same number.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">Picture bytes named and sent as a JPEG</td><td class="v">HTTP 400 <span class="note">("That file is not the picture or clip its type claims to be.")</span></td></tr>
+  <tr><td class="k">Valid photo of 19.8 MB</td><td class="v">HTTP 400 <span class="note">("A photo heavier than 5 MB is not accepted.")</span></td></tr>
+  <tr><td class="k">Ordinary photo of 6 KB</td><td class="v">HTTP 201 <span class="note">(accepted, served normally)</span></td></tr>
+</table>
+<p class="small">Published limits read live from the API: photos up to 5 MB each, 4 per post; videos up to 28 MB and 600 seconds, 1 per post; 150 MB server wall. The photo ceiling is a desk setting, so it can move without a release, exactly as the video ceiling already could.</p>
+
+<h2><span class="num">6</span>Flood ceilings on writes</h2>
+<p>Comments and direct messages carry per account ceilings held by the platform desk and enforced at the API. When a ceiling is reached the API answers with a wait, and nothing is written and nobody is notified for the refused attempts.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">Direct messages, 20 per minute per account</td><td class="v">The 21st message in the same minute was refused <span class="note">(HTTP 429, "Wait a minute and try again.")</span></td></tr>
+  <tr><td class="k">Comments, 200 per hour per account</td><td class="v">The flood counter passed 200 and the API refused <span class="note">(HTTP 429, "Wait 1 hour and try again.")</span></td></tr>
+</table>
+<p class="small">Both ceilings are desk settings on the platform rules page, and a change there takes effect on the very next request.</p>
+
+<h2><span class="num">7</span>Promotion requests</h2>
+<p>A promotion request that omits the target type now completes cleanly: the target defaults to a post, the request is accepted and the promotion enters its normal pending review. The measured request returned HTTP 201 with a complete response.</p>
+
+<h2><span class="num">8</span>Security headers on every door</h2>
+<p>Every door the platform serves now answers with the full header set. The member site additionally carries a content security policy that lists exactly the outside services the site uses, so an injected script is refused by the browser before it runs.</p>
+<table>
+  <tr><th>Header</th><th>Measured value, 8 December 2026</th></tr>
+  <tr><td class="k">Strict-Transport-Security</td><td class="v">max-age=31536000; includeSubDomains <span class="note">(member site and API door)</span></td></tr>
+  <tr><td class="k">X-Content-Type-Options</td><td class="v">nosniff <span class="note">(both doors)</span></td></tr>
+  <tr><td class="k">Referrer-Policy</td><td class="v">strict-origin-when-cross-origin <span class="note">(both doors)</span></td></tr>
+  <tr><td class="k">X-Frame-Options</td><td class="v">DENY <span class="note">(nobody may frame the site or the console)</span></td></tr>
+  <tr><td class="k">Content-Security-Policy</td><td class="v">Full allowlist on the member site <span class="note">(own scripts and styles, the bot check frame, Google sign-in, the analytics beacon, the error reporter, the chat socket, media and blob previews; everything else refused)</span></td></tr>
+</table>
+<p class="small">The policy was verified against the site's own features: a signed-in session with the browser console open loaded the feed, the bot check, Google sign-in, the analytics beacon and the error reporter with not one blocked request.</p>
+
+<h2><span class="num">9</span>Health door</h2>
+<p>The public health door now answers two fields, a status and a time, enough for monitors and for a client to tell a waking server from a broken one. The full diagnostic probe, including database, cache, mail and storage detail, is reserved for requests from inside the platform.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">Health door from the internet</td><td class="v">Status and time only</td></tr>
+  <tr><td class="k">Health door from inside the platform</td><td class="v">Full probe <span class="note">(unchanged, for diagnostics)</span></td></tr>
+</table>
+
+<h2><span class="num">10</span>Media deletion and the CDN</h2>
+<p>Deleting a picture or a clip now removes the stored object and its inventory row in the same action, so nothing remains readable at the origin. Browsers and the CDN hold a copy for at most 24 hours (the measured cache ceiling on every media answer), after which the copy expires and the door answers that the file is gone. The redirect that hands a visitor to the CDN is marked no-store, so no redirect outlives the file it points at.</p>
+<table>
+  <tr><th>Measured 8 December 2026</th><th>Result</th></tr>
+  <tr><td class="k">Media answer cache ceiling</td><td class="v">max-age=86400 <span class="note">(24 hours)</span></td></tr>
+  <tr><td class="k">Deletion path</td><td class="v">Object and inventory row removed together</td></tr>
+  <tr><td class="k">Redirect to the CDN</td><td class="v">no-store</td></tr>
+</table>
+
+<h2><span class="num">11</span>Search engine rules and platform software</h2>
+<table>
+  <tr><th>Check</th><th>Measured 8 December 2026</th></tr>
+  <tr><td class="k">robots.txt</td><td class="v">HTTP 200 <span class="note">(Disallows /api/, /ws/ and /admin/ for all crawlers)</span></td></tr>
+  <tr><td class="k">Secure shell software</td><td class="v">OpenSSH 9.6p1 <span class="note">(Ubuntu package 3ubuntu13.20 with OpenSSL 3.0.13; the installed version matches the newest package the system offers)</span></td></tr>
+  <tr><td class="k">Database schema</td><td class="v">All migrations applied <span class="note">(15 applied in the December pass)</span></td></tr>
+</table>
+
+<div class="foot">
+  Prepared by NepTech Solutions, 8 December 2026. Every number in this report was measured against the live platform at exposing.online and api.exposing.online on 8 December 2026.
+</div>
+
+</body>
+</html>
