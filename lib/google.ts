@@ -44,6 +44,23 @@ let deliver: { token: (token: string) => void; error: (message: string) => void 
   { token: () => {}, error: () => {} };
 let initializedFor = '';
 
+/**
+ * A refusal Google reports about its own window, in words a member can act on.
+ *
+ * Every one of these arrives with nothing on screen: no dialog, no page error, and a
+ * console line only DevTools shows. Dismissing the sheet is not a failure, so it says
+ * nothing, and anything unknown still gets a sentence rather than silence.
+ */
+function refusal(error: any): string {
+  const kind = String(error?.type || error?.code || '');
+  if (/cancel|close_popup|dismiss/.test(kind)) return '';
+  if (/popup|disable/.test(kind)) {
+    return 'The browser stopped Google from opening its sign-in window. Allow pop-ups for this '
+      + 'site, or sign in with your email and password below.';
+  }
+  return 'Google did not answer. Try once more, or sign in with your email and password below.';
+}
+
 /** Draws Google's own sign-in button, which starts the chooser on every press.
  *
  * The alternative — a button of ours that calls prompt() — goes through One Tap, and One
@@ -71,6 +88,10 @@ export async function renderGoogleButton(
       callback: (response: any) => {
         if (response?.credential) deliver.token(response.credential);
         else deliver.error('Google returned no account.');
+      },
+      error_callback: (error: any) => {
+        const message = refusal(error);
+        if (message) deliver.error(message);
       },
     });
     initializedFor = clientId;
