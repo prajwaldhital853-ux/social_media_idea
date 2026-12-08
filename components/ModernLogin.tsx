@@ -230,14 +230,12 @@ export default function ModernLogin() {
     }
   };
 
-  // The check sits below the Google button, so the button is held until it answers,
-  // for the same reason the sign-in button is: a sheet that opens while the box is
-  // still spinning gets a token the server has not been given, and a person who is
-  // turned away after picking their account blames the page, not the wait.
-  const botHeld = !!db.settings.turnstileSiteKey && !cfToken;
   // Google's own button hands back the token; this is the half that spends it.
+  // The bot check holds the password form but not this one: the door behind it reads
+  // no Turnstile answer at all, it throttles the address instead. Shielding the chip
+  // until the widget answered only swallowed presses - and Chrome's own return-to-account
+  // pill lives outside this page, so it answered with nothing at all.
   const googleToken = async (token: string) => {
-    if (botHeld) return setError(t('needBotCheck'));
     setError('');
     try {
       const res = await googleSignIn({ id_token: token });
@@ -267,9 +265,6 @@ export default function ModernLogin() {
               onToken={googleToken}
               onError={setError}
               fallback={null}
-              blocked={botHeld}
-              holdNote={t('needBotCheck')}
-              onBlocked={() => setError(t('needBotCheck'))}
             />
           )}
           {showGoogle && <div className="login-divider">{t('or')}</div>}

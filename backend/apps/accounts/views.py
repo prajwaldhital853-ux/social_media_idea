@@ -724,8 +724,12 @@ def refresh(request):
         return Response({'detail': 'No refresh token.'}, status=401)
     payload = decode_token(token, 'refresh')
     session = RefreshSession.objects.filter(jti=payload['jti']).select_related('user').first()
+    # A seat that is gone from the server's book is gone for this browser too, so the
+    # refusal wipes the jar. Without that the dead access cookie keeps answering every
+    # door - including the public ones, whose authenticator raises before the permission
+    # check - and the login page loads with neither a bot check nor a Google button.
     if not session or session.expires_at < timezone.now():
-        return Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401)
+        return clear_auth_cookies(Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401))
     if session.revoked_at:
         # Rotation retires the row it consumed, so a second tab whose request was
         # already in flight presents the token the first tab just replaced. That
@@ -734,13 +738,13 @@ def refresh(request):
         # no live sibling behind, so it stays fatal.
         now = timezone.now()
         if now - session.revoked_at > ROTATION_GRACE:
-            return Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401)
+            return clear_auth_cookies(Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401))
         session = RefreshSession.objects.filter(
             user=session.user, device_id=session.device_id, revoked_at__isnull=True,
             expires_at__gt=now, created_at__gte=session.revoked_at - ROTATION_GRACE,
         ).order_by('-created_at').first()
         if not session:
-            return Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401)
+            return clear_auth_cookies(Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401))
     if _is_staff_member(session.user) or session.user.seeded:
         return clear_auth_cookies(Response({'detail': 'Session revoked or expired. Sign in again.'}, status=401))
     session.revoked_at = timezone.now()

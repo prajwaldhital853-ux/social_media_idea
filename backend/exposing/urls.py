@@ -7,15 +7,23 @@ from apps.common.config import client_config
 from apps.common.errors import server_error
 from apps.common.health import health, ping
 from apps.common.media import serve_media
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
+@authentication_classes([])
 def client_meta(request):
-    """Everything the SPA needs to render forms before anyone signs in."""
+    """Everything the SPA needs to render forms before anyone signs in.
+
+    No authentication classes at all, not because the page is secret-free but because
+    a seat that has already died would otherwise refuse to let it be read: the cookie
+    authenticator raises before the permission check, so an expired or deleted account's
+    leftover access cookie answers 401 here and the sign-in form loads with neither a
+    bot check nor a Google button.
+    """
     return Response(client_config())
 
 
