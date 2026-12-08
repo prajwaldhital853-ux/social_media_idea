@@ -12,8 +12,9 @@ import { useSession } from '@/lib/session';
 
 // Every screen renders its own shell, so switching screens rebuilds this drawer
 // from nothing. A moderator working down a long list would lose their place on
-// every click, so the offset outlives the element that was scrolled.
-let navScroll = 0;
+// every click, and on a phone the rail scrolls sideways, so both offsets travel
+// with the seat. sessionStorage keeps them through a reload too.
+let navScroll = { top: 0, left: 0 };
 
 function ago(minutes: number): string {
   if (minutes < 1) return 'just now';
@@ -73,8 +74,14 @@ export default function ConsoleShell({
   useLayoutEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
-    nav.scrollTop = navScroll;
-    const remember = () => { navScroll = nav.scrollTop; };
+    let saved = navScroll;
+    try { saved = JSON.parse(sessionStorage.getItem('exposing-admin-nav') || '') || navScroll; } catch { /* fresh tab or private window */ }
+    nav.scrollTop = saved.top || 0;
+    nav.scrollLeft = saved.left || 0;
+    const remember = () => {
+      navScroll = { top: nav.scrollTop, left: nav.scrollLeft };
+      try { sessionStorage.setItem('exposing-admin-nav', JSON.stringify(navScroll)); } catch { /* private window: this visit only */ }
+    };
     nav.addEventListener('scroll', remember, { passive: true });
     return () => nav.removeEventListener('scroll', remember);
   }, [status]);
