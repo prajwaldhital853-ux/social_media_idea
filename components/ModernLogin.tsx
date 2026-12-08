@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AuthCode from './AuthCode';
 import BrandLogo from './BrandLogo';
@@ -38,6 +38,11 @@ export default function ModernLogin() {
   /** The bot check's answer, good for one press, and the press count that re-arms it. */
   const [cfToken, setCfToken] = useState('');
   const [check, setCheck] = useState(0);
+  /** Read by Google's callback, which runs outside this render's closures. */
+  const cfRef = useRef('');
+  cfRef.current = cfToken;
+  /** Google's token is spent once, so a second press mid-flight has nothing to spend. */
+  const sending = useRef(false);
 
   useEffect(() => {
     if (db.meId) router.replace('/');
@@ -231,17 +236,34 @@ export default function ModernLogin() {
   };
 
   // Google's own button hands back the token; this is the half that spends it.
-  // The bot check holds the password form but not this one: the door behind it reads
-  // no Turnstile answer at all, it throttles the address instead. Shielding the chip
-  // until the widget answered only swallowed presses - and Chrome's own return-to-account
-  // pill lives outside this page, so it answered with nothing at all.
+  //
+  // The door behind it asks for a bot answer now, so this waits for the widget rather than
+  // shielding the pill. Pressing it still opens Google's chooser at once, and by the time a
+  // person has read the labels and picked an account the check has long since answered, so
+  // the wait costs nothing on a press and everything to a script. Only a machine that
+  // solves nothing at all is held here long enough to notice.
   const googleToken = async (token: string) => {
+    if (sending.current) return;
+    sending.current = true;
     setError('');
     try {
-      const res = await googleSignIn({ id_token: token });
+      let answer = cfRef.current;
+      if (db.settings.turnstileSiteKey && !answer) {
+        for (let i = 0; i < 40 && !answer; i++) {
+          await new Promise(r => setTimeout(r, 250));
+          answer = cfRef.current;
+        }
+        if (!answer) return setError(t('needBotCheck'));
+      }
+      const res = await googleSignIn({ id_token: token }, answer);
       if (res) afterAuth(res);
     } catch (err) {
       setError((err as Error)?.message || t('googleUnavailable'));
+    } finally {
+      sending.current = false;
+      // Spent or refused, that answer is gone, and the widget only gives one more by
+      // being drawn again.
+      if (db.settings.turnstileSiteKey) setCheck(n => n + 1);
     }
   };
 

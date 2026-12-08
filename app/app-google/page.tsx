@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import GoogleButton from '@/components/GoogleButton';
+import Turnstile from '@/components/Turnstile';
 
 /**
  * The Google door for the phone app.
@@ -16,6 +17,11 @@ import GoogleButton from '@/components/GoogleButton';
  * The `nonce` is what makes that handover mean something: the app minted it before it
  * left, it comes back on the link, and a link that does not carry the number the app is
  * holding is thrown away.
+ *
+ * The bot check lives here rather than in the app because this tab is the only place the
+ * credential is ever spent, and a widget drawn in the browser the person already trusts
+ * answers the question the server asks. The relay is our page, redeployed with the site, so
+ * asking it can never strand an installed app the way a shipped build could.
  */
 const SCHEME = 'exposing://auth/handoff';
 
@@ -25,12 +31,17 @@ export default function AppGooglePage() {
   const nonce = useRef('');
   const device = useRef('');
   const [clientId, setClientId] = useState('');
+  const [siteKey, setSiteKey] = useState('');
   const [step, setStep] = useState<Step>({ kind: 'button' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState('');
   const [digits, setDigits] = useState('');
   const [resendIn, setResendIn] = useState(0);
+  /** The bot check's answer, read by Google's callback rather than by this render. */
+  const [check, setCheck] = useState(0);
+  const cfToken = useRef('');
+  const setCf = (token: string) => { cfToken.current = token; };
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -49,6 +60,7 @@ export default function AppGooglePage() {
           return;
         }
         setClientId(row.googleClientId);
+        setSiteKey(String(row.turnstileSiteKey || ''));
       })
       .catch(() => setError('The server is not answering right now. Wait a moment and try again.'));
   }, []);
@@ -116,21 +128,41 @@ export default function AppGooglePage() {
     ...(device.current ? { 'X-Device-Id': device.current } : {}),
   };
 
+  /**
+   * Waits for the widget, then spends the credential.
+   *
+   * The button stays pressable the whole time: Google's chooser opens on the tap, and only
+   * the trip back here to the server is held. On a tab the person read before tapping, that
+   * hold is already over.
+   */
   const signInWith = async (token: string) => {
     setBusy(true);
     setError('');
     try {
+      let answer = cfToken.current;
+      if (siteKey && !answer) {
+        for (let i = 0; i < 40 && !answer; i++) {
+          await new Promise(r => setTimeout(r, 250));
+          answer = cfToken.current;
+        }
+        if (!answer) {
+          setError('The bot check has not answered yet. Wait for it to finish, then tap the button again.');
+          return;
+        }
+      }
       const res = await fetch('/api/auth/google/', {
         method: 'POST',
         headers,
         credentials: 'include',
-        body: JSON.stringify({ id_token: token, device_id: device.current }),
+        body: JSON.stringify({ id_token: token, cf_token: answer, device_id: device.current }),
       });
       await takeSeat(res);
     } catch {
       setError('The server is not answering right now. Wait a moment and try again.');
     } finally {
       setBusy(false);
+      // One press, one answer. Draw the widget again so the next try has a fresh one.
+      if (siteKey) { setCf(''); setCheck(n => n + 1); }
     }
   };
 
@@ -202,12 +234,25 @@ export default function AppGooglePage() {
         </p>
 
         {step.kind === 'button' && clientId && !sent ? (
-          <GoogleButton
-            clientId={clientId}
-            onToken={token => { void signInWith(token); }}
-            onError={message => setError(message)}
-            fallback={<p style={bad}>{busy ? 'Waiting for Google…' : 'Google could not draw its button here. Sign in from the app with your email instead.'}</p>}
-          />
+          <>
+            {siteKey ? (
+              <div style={{ width: '100%', display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+                <Turnstile
+                  siteKey={siteKey}
+                  attempt={check}
+                  theme="dark"
+                  onToken={setCf}
+                  onFailed={message => setError(message)}
+                />
+              </div>
+            ) : null}
+            <GoogleButton
+              clientId={clientId}
+              onToken={token => { void signInWith(token); }}
+              onError={message => setError(message)}
+              fallback={<p style={bad}>{busy ? 'Waiting for Google…' : 'Google could not draw its button here. Sign in from the app with your email instead.'}</p>}
+            />
+          </>
         ) : null}
 
         {step.kind === 'button' && !clientId && !error && !sent ? <p style={lead}>Loading Google sign-in…</p> : null}

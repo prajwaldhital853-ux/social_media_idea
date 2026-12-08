@@ -175,7 +175,7 @@ interface AppContextType {
   signupAccount: (payload: SignupPayload) => Promise<AuthResult>;
   verifyCode: (challenge: string | number, code: string) => Promise<AuthResult>;
   resendCode: (challenge: string | number) => Promise<CodeResult>;
-  googleSignIn: (token: { id_token: string }) => Promise<AuthResult>;
+  googleSignIn: (token: { id_token: string }, cfToken?: string) => Promise<AuthResult>;
   /** Step one of a forgotten password: mail a code to the address. */
   requestPasswordReset: (email: string, cfToken?: string) => Promise<CodeResult>;
   /** Step two: the code alone, which buys the ticket the password is spent on. */
@@ -1227,9 +1227,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const googleSignIn = async (token: { id_token: string }): Promise<AuthResult> => {
+  const googleSignIn = async (token: { id_token: string }, cfToken = ''): Promise<AuthResult> => {
     try {
-      const data = await api.post('/api/auth/google/', { ...token, device_id: api.deviceId() });
+      const data = await api.post('/api/auth/google/', {
+        ...token, cf_token: cfToken, device_id: api.deviceId(),
+      });
       if (data?.needs_signup) {
         return { ok: false, status: 200, needsSignup: true, prefill: data.prefill, detail: data.detail };
       }

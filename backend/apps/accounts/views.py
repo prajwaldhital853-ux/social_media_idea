@@ -1021,6 +1021,14 @@ def _google_claims(token, client_id):
 @authentication_classes([])
 def google(request):
     enforce(f'google:{client_ip(request)}', 10, 60)
+    # Google's credential proves the mailbox and nothing else. A program that collects real
+    # id_tokens can replay them here and the signature check says yes to every one, because
+    # the token cost its owner nothing to lose. The bot answer is what puts a price on the
+    # attempt itself. Asked before the token is read, so a refused press never spends the
+    # verification round-trip, never reads the address and never bans a screen.
+    refused = turnstile.gate(request)
+    if refused is not None:
+        return refused
     data = request.data
     client_id = getattr(settings, 'GOOGLE_CLIENT_ID', '')
     if not client_id:

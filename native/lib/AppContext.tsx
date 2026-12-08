@@ -372,9 +372,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const attempt = await signInWithGoogle();
     if (attempt.kind === 'cancelled') return { kind: 'cancelled' };
     if (attempt.kind === 'unavailable') return { kind: 'unavailable', why: attempt.why };
+    // Asked after the sheet, so closing Google never opens a browser tab on its own.
+    const ask = await botAnswer();
+    if (ask.error) return { kind: 'result', res: { ok: false, detail: ask.error } };
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/google/', {
-        id_token: attempt.idToken, device_id: api.deviceId(),
+        id_token: attempt.idToken, cf_token: ask.token, device_id: api.deviceId(),
       }));
       if (challengeOf(row)) return { kind: 'result', res: authFromData(row, 200) };
       return { kind: 'result', res: await withSeat(row, 200) };
@@ -382,7 +385,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError) return { kind: 'result', res: authFromData(rowOf(err.data), err.status) };
       return { kind: 'unavailable', why: 'the server did not answer' };
     }
-  }, [withSeat]);
+  }, [botAnswer, withSeat]);
 
   /**
    * Google's credential is only ever handed to a page Google recognises, and a phone
