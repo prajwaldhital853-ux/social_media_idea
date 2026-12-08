@@ -725,6 +725,11 @@ export default function ReelsScreen() {
           src={item.media.src}
           duration={item.media.duration}
           active={i === index}
+          // One step of head start on each side of the screen: the clip under the
+          // thumb starts the moment the swipe lands, and nothing further away holds
+          // bytes, a decoder or a surface. That was the shelf dying on the third or
+          // fourth swipe.
+          warm={Math.abs(i - index) <= 1}
           rate={rate}
           onSurfaceTap={() => setMenuFor(null)}
           onLongPress={() => setMenuFor(menuFor === item.key ? null : item.key)}
@@ -907,9 +912,13 @@ export default function ReelsScreen() {
           }}
           onScrollEndDrag={Platform.OS === 'ios' ? undefined : onEndDrag}
           onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : onRideOver}
-          initialNumToRender={2}
-          maxToRenderPerBatch={2}
-          windowSize={5}
+          // Three windows keep three slides mounted, and each slide is a fullscreen
+          // player: five mounted players of 1080p buffers was the memory that ended
+          // the process mid-shelf. The warm prop below is the second half of the same
+          // ask — a mounted slide further than one step holds nothing.
+          initialNumToRender={1}
+          maxToRenderPerBatch={1}
+          windowSize={3}
           removeClippedSubviews={false}
           ListFooterComponent={endCard ? (
             <View style={[st.slide, st.end, { height }]}>

@@ -28,6 +28,12 @@ interface Props {
   duration?: number;
   /** Whether this is the slide the reader is looking at. */
   active: boolean;
+  /**
+   * Whether this slide is close enough to the one on screen to keep its clip loaded.
+   * False gives the bytes, the decoder and the surface back to the phone; true again
+   * opens the clip afresh. Absent means close (this is the only slide).
+   */
+  warm?: boolean;
   /** Playback speed. Absent means 1x, and a change lands on a clip already running. */
   rate?: number;
   /** A hold on the surface, used for the reel menu. Suppresses the play toggle. */
@@ -45,7 +51,7 @@ interface Props {
 type Zone = 'left' | 'right';
 
 export default function ReelPlayer({
-  src, duration, active, rate = 1, onLongPress, onSurfaceTap, onBuffering,
+  src, duration, active, warm = true, rate = 1, onLongPress, onSurfaceTap, onBuffering,
 }: Props) {
   const { t } = useApp();
   const insets = useSafeAreaInsets();
@@ -55,9 +61,12 @@ export default function ReelPlayer({
     // The clip under the thumb has to start the moment it is asked to. Left at their
     // defaults the players hold a new clip back until it holds seconds of picture, which
     // is the pause between one reel and the next, and a phone keeps filling a paused
-    // neighbour's buffer so the swipe after it has nothing left to wait for.
+    // neighbour's buffer so the swipe after it has nothing left to wait for. Twenty
+    // seconds of runway is still a whole swipe of head start; thirty was filling the
+    // phone's memory with five players' worth of 1080p and the shelf dying on the
+    // third or fourth swipe.
     p.bufferOptions = {
-      preferredForwardBufferDuration: 30,
+      preferredForwardBufferDuration: 20,
       minBufferForPlayback: 0.5,
       waitsToMinimizeStalling: false,
     };
@@ -77,6 +86,11 @@ export default function ReelPlayer({
   // what the first run after an install looks like from the inside. One silent re-ask is
   // what a member would do by hand; two is a loop.
   const askedAgain = useRef(false);
+  // Whether this slide's bytes have been handed back to the phone. A reel shelf that kept
+  // every mounted slide's clip loaded died on its third or fourth swipe: five players of
+  // 1080p buffers, decoders and fullscreen surfaces outran what Android grants one app.
+  // Only the slide on screen and its neighbours hold anything now.
+  const unloaded = useRef(false);
   const box = useRef({ w: 0, h: 0 });
   const userPaused = useRef(false);
   const held = useRef(false);
@@ -163,10 +177,32 @@ export default function ReelPlayer({
     return () => sub.remove();
   }, [player]);
 
+  /**
+   * Only the slide on screen and its neighbours hold a clip. A slide further away hands
+   * the bytes, the decoder and the fullscreen surface back to the phone and stands as
+   * black until the shelf brings it near again; the reader never sees that, because a
+   * slide more than one step off screen is already out of sight. Re-warming opens the
+   * clip afresh, the same ask a tap makes of a failed one. Declared before the voice
+   * effect so a clip is back on the wire before anything asks it to speak.
+   */
+  useEffect(() => {
+    if (warm) {
+      if (unloaded.current) {
+        unloaded.current = false;
+        askedAgain.current = false;
+        player.replace(src);
+      }
+      return;
+    }
+    quiet(player);
+    unloaded.current = true;
+    player.replace(null);
+  }, [warm, player, src]);
+
   // The reel on screen is the reel being watched, and it is the only one with a voice.
   // A clip the reader stopped themselves stays stopped when they scroll back to it.
   useEffect(() => {
-    if (active && onScreen.current && inFront.current && !failed && !userPaused.current) {
+    if (active && !unloaded.current && onScreen.current && inFront.current && !failed && !userPaused.current) {
       hushExcept(player);
       speak(player);
     } else {
@@ -186,6 +222,9 @@ export default function ReelPlayer({
     const status = player.addListener('statusChange', e => {
       buffering.current?.(e.status === 'loading');
       if (e.status === 'error') {
+        // A slide that has handed its clip back holds no bytes to error about, and a
+        // re-ask here would load them right back behind the shelf's back.
+        if (unloaded.current) return;
         if (!askedAgain.current) {
           // Ask the same address again before saying anything about it. `play` on a source
           // the player gave up on does nothing, so the clip is opened afresh.
@@ -338,7 +377,7 @@ export default function ReelPlayer({
         delayLongPress={500}
         style={StyleSheet.absoluteFill}
       >
-        {!failed && (
+        {warm && !failed && (
           <VideoView
             player={player}
             nativeControls={false}
@@ -386,7 +425,7 @@ export default function ReelPlayer({
           </Animated.View>
         )}
 
-        {!playing && !failed && (
+        {warm && !playing && !failed && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Play video"
