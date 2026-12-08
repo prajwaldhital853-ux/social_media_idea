@@ -5,8 +5,6 @@ server asleep (so a stuck spinner is a cold start and not a bug), and which
 database is it actually talking to (so an account that vanished can be placed).
 """
 
-import logging
-
 from django.conf import settings
 from django.core.cache import caches
 from django.db import connection
@@ -98,15 +96,7 @@ def ping(request):
     just to hear a voice, and a cron that trips over a degraded probe would fall
     silent and let the instance sleep anyway, so this answers 200 unconditionally.
 
-    It also carries the clock, because it is the only door in this deployment
-    that somebody outside the app already opens on a schedule: a timed campaign
-    that has run out gets closed here, and the payer is told. That is one indexed
-    read of rows that are almost always none, and a failure of it must never
-    cost the keep-alive its answer, so it is wrapped rather than trusted.
+    The campaign clock used to ride along here until every healthcheck poll paid
+    a Postgres socket for it; it lives on beat now and ping touches nothing.
     """
-    try:
-        from apps.promotions.closing import close_expired
-        close_expired()
-    except Exception:  # noqa: BLE001 - the ping answers yes whatever the sweep found
-        logging.getLogger(__name__).exception('The campaign clock could not run')
     return Response({'status': 'ok'})

@@ -295,6 +295,15 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.adminpanel.tasks.sweep_proofs',
         'schedule': 3600.0,
     },
+    'close-expired-campaigns': {
+        # Beat is the only place that may open a database connection on a timer.
+        # This clock used to ride /api/ping/, and since the compose healthcheck
+        # opens that door every 20 seconds per replica, four replicas pinning
+        # persistent connections filled Postgres's hundred seats with idle
+        # sockets and every real request started answering "too many clients".
+        'task': 'apps.promotions.tasks.close_expired_campaigns',
+        'schedule': 60.0,
+    },
     'heal-comment-tallies': {
         # Every door that writes a comment keeps the columns in step, and this is the
         # net under the ones that do not: an import, a hand-edited row, a bug. Six
