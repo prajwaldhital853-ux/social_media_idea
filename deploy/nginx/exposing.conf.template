@@ -303,11 +303,15 @@ server {
     # region segment, so both spellings are listed), and chat is a WebSocket on
     # this origin. The data: row is the composer's own: the cropper hands the
     # uploader an inline picture and lib/upload.ts fetches it into a Blob, which
-    # never touches the network but is still a fetch the policy must name. Anything
+    # never touches the network but is still a fetch the policy must name. Google is
+    # named here as well as in frame-src because the browser makes the FedCM calls
+    # (its config, account list and observe pings) under this document's policy: leave
+    # it out and a press on the sign-in button rejects with NetworkError and the chooser
+    # never opens, with nothing on screen to say so. Anything
     # else is refused in the browser before it runs, which is what turns an injected
     # tag into a console note instead of a working script.
     add_header X-Frame-Options DENY always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' data: wss: https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' data: wss: https://accounts.google.com https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
 
     # /api, /ws, /media and /static all come from this include, which is what keeps the
     # site's own door and the phone apps' door behaving identically.
