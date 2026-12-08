@@ -161,7 +161,7 @@ export default function CommentSheet({
   const rise = useRef(new Animated.Value(0));
   const down = useRef(new Animated.Value(0));
   const shade = useRef(new Animated.Value(0));
-  const { pad, foot, onLayout } = useKeyboardBand();
+  const { pad, foot, onLayout, surface } = useKeyboardBand();
   /** The pinned compose bar's own height, so the thread can hold that much room. */
   const [bar, setBar] = useState(84);
   const onBar = useCallback((e: LayoutChangeEvent) => setBar(Math.round(e.nativeEvent.layout.height)), []);
@@ -715,7 +715,7 @@ export default function CommentSheet({
       // The tray a Like raises is painted on this layer rather than in a window of its
       // own, which is the only way the keys stay standing under a half-written comment.
       <ReactionTrayLayer>
-        <View style={s.page} onLayout={onLayout}>
+        <View ref={surface} style={s.page} onLayout={onLayout}>
           <ScrollView
             ref={scroll}
             style={s.list}
@@ -752,6 +752,7 @@ export default function CommentSheet({
     <Modal visible transparent animationType="none" onRequestClose={requestClose}>
       <ReactionTrayLayer>
         <Animated.View
+          ref={surface}
           pointerEvents={closing ? 'none' : 'auto'}
           onLayout={onLayout}
           style={[s.overlay, { opacity: shade.current, paddingBottom: pad }]}

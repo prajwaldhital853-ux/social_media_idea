@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Keyboard, LayoutChangeEvent } from 'react-native';
+import { Dimensions, Keyboard, type HostInstance, LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
@@ -35,11 +35,19 @@ export default function useKeyboardBand() {
   const [pad, setPad] = useState(0);
   const [foot, setFoot] = useState(0);
   const laid = useRef(false);
+  const surface = useRef<HostInstance | null>(null);
 
-  const onLayout = useCallback((e: LayoutChangeEvent) => {
-    const box = e.nativeEvent.layout;
+  // The gap is the room between the surface's own bottom edge and the screen's, so it
+  // has to be read against the WINDOW. An `onLayout` box is parent-relative: a surface
+  // laid out under a page's top bar spent that bar on the bottom band, and the phone's
+  // own navigation bar went unpainted under the comment field and under the share tray.
+  const onLayout = useCallback((_e: LayoutChangeEvent) => {
     laid.current = true;
-    setGap(Math.max(0, Dimensions.get('screen').height - (Math.max(0, Math.round(box.y)) + Math.round(box.height))));
+    const node = surface.current;
+    if (!node) { setGap(0); return; }
+    node.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+      setGap(Math.max(0, Dimensions.get('screen').height - (Math.max(0, Math.round(y)) + Math.round(h))));
+    });
   }, []);
 
   useEffect(() => {
@@ -56,5 +64,5 @@ export default function useKeyboardBand() {
     return () => clearTimeout(at);
   }, [gap, keyboard, insets.bottom]);
 
-  return { keyboard, pad, foot, onLayout };
+  return { keyboard, pad, foot, onLayout, surface };
 }

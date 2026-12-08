@@ -18,6 +18,8 @@ const FRESH_MS = 60_000;
 let answer: Meta | null = null;
 let stamp = 0;
 let asking: Promise<Meta | null> | null = null;
+/** The bucket's address has already been knocked on once this session. */
+let warmed = false;
 
 function take(row: unknown): Meta | null {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
@@ -25,6 +27,14 @@ function take(row: unknown): Meta | null {
   answer = next;
   stamp = Date.now();
   setMediaBase(next.mediaBase);
+  // The web opens a preconnect to the bucket the moment it mounts; the phone's answer
+  // is one cheap read against the same host, so the first card's picture does not pay
+  // the DNS and TLS handshake inside the two seconds the reader is already waiting.
+  const base = typeof next.mediaBase === 'string' ? next.mediaBase.replace(/\/+$/, '') : '';
+  if (base && !warmed) {
+    warmed = true;
+    void fetch(base, { method: 'HEAD' }).catch(() => { /* a host that will not answer a HEAD still answers files */ });
+  }
   return next;
 }
 

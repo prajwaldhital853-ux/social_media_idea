@@ -156,6 +156,14 @@ function ClipStage({
     p.loop = true;
     p.muted = poster ? true : feedQuiet;
     p.timeUpdateEventInterval = poster ? 0 : 0.25;
+    // The reel shelf's own contract: left at their defaults the player holds the clip
+    // back until it holds seconds of picture, which is the pause the feed shows before
+    // a card's clip starts. Half a second of picture is enough to run.
+    p.bufferOptions = {
+      preferredForwardBufferDuration: 20,
+      minBufferForPlayback: 0.5,
+      waitsToMinimizeStalling: false,
+    };
   });
   const [playing, setPlaying] = useState(false);
   /**
@@ -464,6 +472,7 @@ function ClipStage({
           player={player}
           nativeControls={false}
           contentFit="contain"
+          surfaceType="textureView"
           fullscreenOptions={{ enable: false }}
           onFirstFrameRender={() => {
             setFramed(true);

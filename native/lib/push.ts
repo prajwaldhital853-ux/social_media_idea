@@ -5,6 +5,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { API_BASE, api } from './api';
 import { capWords } from './chat';
+import { playChime } from './chime';
 import { landingOf, landingPath, markRead, SOUND_KEY, type NoteKind } from './notifications';
 
 /**
@@ -82,6 +83,21 @@ interface CardData {
   note?: number;
   unread?: number;
 }
+
+/**
+ * The comment chime, rung the way the site rings it: the server only wakes a member
+ * about a word left on their own post, and while the phone is in their hand the handler
+ * above has already held the card's banner and its channel's noise, so this motif is the
+ * only sound the arrival gets. Replies ring too, exactly as they do on the site, and the
+ * member's own switch (`exposing-sound`, the same key the browser keeps) silences it.
+ */
+Notifications.addNotificationReceivedListener(res => {
+  if (AppState.currentState !== 'active') return;
+  const data = (res.request.content.data || {}) as CardData;
+  const kind = String(data.kind || '');
+  if (kind !== 'comment' && kind !== 'reply') return;
+  void soundWanted().then(on => { if (on) playChime(); });
+});
 
 /** The switch's four answers, in the same words the site's own row uses. */
 export type PushState = 'on' | 'off' | 'blocked' | 'unsupported';

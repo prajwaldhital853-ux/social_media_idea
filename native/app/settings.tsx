@@ -16,7 +16,9 @@ import { mapPerson, type Person } from '../lib/feed';
 import { clearGraph, clearSaves } from '../lib/graph';
 import { forgetShelf } from '../lib/market';
 import { clearWallet } from '../lib/wallet';
-import { disablePush, enablePush, readPush, type PushState } from '../lib/push';
+import { disablePush, enablePush, readPush, syncPushSound, type PushState } from '../lib/push';
+import { playChime } from '../lib/chime';
+import { toggleSound, useNotes } from '../lib/notifications';
 import useAppWake from '../lib/useAppWake';
 
 /**
@@ -29,8 +31,8 @@ import useAppWake from '../lib/useAppWake';
  * Two rows the site has are handled differently here, because the phone is not a
  * browser. The site's web push row wakes a tab, and this app has no tab to wake, so
  * the row under it wakes the phone instead: one switch, and the card arrives with the
- * bell row's own words. The comment chime is the buzz a new bell arrives with, and it
- * lives on the bell page, where a reader hears it the moment it is turned on.
+ * bell row's own words. The comment chime keeps the site's own switch and its words,
+ * and the bell page's icon stays as the second home for it.
  */
 
 /** The six switches this page is allowed to move, and the field each one writes. */
@@ -92,6 +94,7 @@ export default function SettingsScreen() {
   const [asks, setAsks] = useState(0);
   const [alerts, setAlerts] = useState<PushState>('off');
   const [alertBusy, setAlertBusy] = useState(false);
+  const notes = useNotes();
   const gen = useRef(0);
   const pulledAt = useRef(0);
 
@@ -350,6 +353,20 @@ export default function SettingsScreen() {
                 label={t('pushAlerts')}
                 disabled={alerts === 'unsupported' || alertBusy}
                 onPress={() => void setAlertsOn(alerts !== 'on')}
+              />
+            </Row>
+            <Row title={t('soundAlerts')} sub={t('soundAlertsSub')}>
+              <Toggle
+                on={notes.sound}
+                label={t('soundAlerts')}
+                onPress={() => {
+                  // The site plays the motif once as the switch turns on, so the reader
+                  // hears what they just agreed to. The card's channel moves with the
+                  // same key the bell page's icon moves it by.
+                  toggleSound();
+                  void syncPushSound();
+                  if (!notes.sound) playChime();
+                }}
               />
             </Row>
             {/* The legal list is one child of the card: the site's own gap sits above
