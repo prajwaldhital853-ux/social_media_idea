@@ -1,0 +1,391 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Exposing platform operations handbook</title>
+<style>
+  :root {
+    --ink: #16181d;
+    --muted: #5c6470;
+    --line: #d9dde3;
+    --chip-bg: #f4f5f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.55;
+    margin: 0;
+  }
+  .cover { padding: 0 0 18px 0; margin-bottom: 26px; }
+  .cover h1 { font-size: 21pt; margin: 0 0 6px 0; letter-spacing: -0.3px; }
+  .cover .sub { color: var(--muted); font-size: 10.5pt; margin: 0; }
+  .meta-row {
+    display: flex; gap: 26px; flex-wrap: wrap; margin-top: 14px;
+    font-size: 9pt; color: var(--muted);
+  }
+  .meta-row b { color: var(--ink); font-weight: 600; }
+  h2 {
+    font-size: 13pt; margin: 26px 0 8px 0; padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  h2 .num { font-weight: 700; margin-right: 8px; }
+  h3 { font-size: 11pt; margin: 18px 0 6px 0; }
+  p { margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 4px 0; font-size: 9.5pt; }
+  th {
+    text-align: left; background: var(--chip-bg);
+    border-bottom: 2px solid var(--line); padding: 6px 8px; font-weight: 600;
+  }
+  td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  td.k { color: var(--muted); width: 30%; }
+  ol, ul { margin: 6px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  pre {
+    font-family: Consolas, "Courier New", monospace; font-size: 8.5pt;
+    background: var(--chip-bg); padding: 10px 12px; margin: 8px 0;
+    white-space: pre-wrap; line-height: 1.5;
+  }
+  code {
+    font-family: Consolas, "Courier New", monospace; font-size: 9pt;
+    background: var(--chip-bg); padding: 0 3px;
+  }
+  .page-break { page-break-before: always; }
+  .foot { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 8.5pt; color: var(--muted); }
+  .callout { background: var(--chip-bg); padding: 10px 14px; margin: 12px 0; font-size: 9.5pt; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Exposing platform operations handbook</h1>
+  <p class="sub">Every service the platform runs on, what it does and how to manage it, plus the full procedures: prove and restore a backup, recover from a crashed server, deploy an update, and move to a new provider.</p>
+  <div class="meta-row">
+    <span>Handbook date: <b>8 December 2026</b></span>
+    <span>Live deployment: <b>VPS 172.255.213.86, commit ab0da8a</b></span>
+    <span>Covers: <b>exposing.online, api.exposing.online, media.exposing.online, the staff console, the Android app</b></span>
+    <span>Prepared by: <b>NepTech Solutions</b></span>
+  </div>
+</div>
+
+<div class="callout">
+  <b>Do this once, today.</b> Four things exist only inside the server or inside accounts. Save copies of each somewhere that is not the server (a password manager or an encrypted note):
+  <ol>
+    <li>A copy of <code>/srv/exposing/deploy/.env</code> on the server. It holds every password and key the platform needs. Without it a rebuilt server cannot start the stack.</li>
+    <li>The backup encryption password (<code>BACKUP_PASSWORD</code> in that file). It is the one credential with no reset flow: the backups are ciphertext, and without this string they are unreadable.</li>
+    <li>The staff console's hostname (the <code>EXPOSING_ADMIN_DOMAIN</code> row in that file). It is unguessable on purpose, which also means it cannot be guessed back.</li>
+    <li>This handbook and the sign-in for each dashboard listed in section 8.</li>
+  </ol>
+</div>
+
+<h2><span class="num">1</span>The platform on one page</h2>
+<p>One server runs the whole product behind one door. A visitor never reaches the application directly: every request passes Cloudflare first, and only Cloudflare's addresses can open the web doors on the server.</p>
+<table>
+  <tr><th>Name on the internet</th><th>What answers there</th><th>Who uses it</th></tr>
+  <tr><td class="k">exposing.online (and www)</td><td class="v">The member site and, under /api, the API itself</td><td>Members in a browser</td></tr>
+  <tr><td class="k">api.exposing.online</td><td class="v">The API alone</td><td>The installed Android app</td></tr>
+  <tr><td class="k">media.exposing.online</td><td class="v">Pictures and clips, served from the R2 bucket through Cloudflare's edge</td><td>Every reader of every post</td></tr>
+  <tr><td class="k">The staff console's own hostname</td><td class="v">The staff console</td><td>Staff only. Recorded in deploy/.env and your records; kept out of this document on purpose.</td></tr>
+</table>
+<table>
+  <tr><th>Inside the server (Docker)</th><th>What it is</th></tr>
+  <tr><td class="k">nginx</td><td class="v">The only process the internet can reach (ports 80 and 443). Routes each name to the right app.</td></tr>
+  <tr><td class="k">web</td><td class="v">The member site (Next.js)</td></tr>
+  <tr><td class="k">admin</td><td class="v">The staff console (its own Next.js app)</td></tr>
+  <tr><td class="k">api (4 replicas)</td><td class="v">The Django API</td></tr>
+  <tr><td class="k">worker, beat</td><td class="v">Background jobs (video handling, mail queue) and their scheduler</td></tr>
+  <tr><td class="k">postgres, pgbouncer, redis</td><td class="v">The database, its connection pooler, and the cache and channel layer</td></tr>
+  <tr><td class="k">dbdump, walpack, offsite</td><td class="v">The backup chain: encrypted dumps, encrypted WAL segments, and the shipper to B2</td></tr>
+  <tr><td class="k">watch</td><td class="v">The box watcher that fills the desk's uptime, backup and queue tiles</td></tr>
+  <tr><td class="k">certbot</td><td class="v">Renews the TLS certificates on its own, twice a day</td></tr>
+</table>
+<p>Everything except nginx sits on a private Docker network. The server's own firewall (ufw) admits only ports 22, 80 and 443, and an extra iptables guard admits web traffic from Cloudflare's addresses only (the script is reproduced in the appendix).</p>
+
+<h2><span class="num">2</span>The services, one by one</h2>
+
+<h3>2.1 The VPS (the server itself)</h3>
+<p><b>What it does.</b> Runs the entire platform: Ubuntu 24.04, 4 CPU cores, about 6 GB of memory, at 172.255.213.86. Docker runs every component; nothing is installed by hand on the system besides Docker and the firewall.</p>
+<p><b>Dashboard.</b> The provider panel the server was bought from (NepalCloud). This is where you reboot, resize, or reinstall the machine, and where the billing lives.</p>
+<p><b>How to get in.</b> SSH with a key, never a password. To admit a new machine:</p>
+<pre>ssh-keygen -t ed25519
+# copy the contents of ~/.ssh/id_ed25519.pub
+ssh root@172.255.213.86
+mkdir -p ~/.ssh && echo "paste the public key line here" >> ~/.ssh/authorized_keys</pre>
+<p><b>Manage it.</b></p>
+<ul>
+  <li><b>Restart the whole platform:</b> <code>ssh root@172.255.213.86</code>, then <code>cd /srv/exposing/deploy &amp;&amp; docker compose restart</code>.</li>
+  <li><b>Reboot the machine:</b> prefer the provider panel (a true reboot also tests that everything comes back on its own).</li>
+  <li><b>Check health:</b> <code>docker compose ps</code> (every row healthy), <code>df -h /</code> (disk not filling).</li>
+  <li><b>System updates:</b> security updates install on their own (unattended-upgrades). A full update is <code>apt update &amp;&amp; apt dist-upgrade</code>, then reboot from the panel during a quiet hour.</li>
+</ul>
+
+<h3>2.2 Cloudflare (DNS, protection, bot check, media storage, cache)</h3>
+<p><b>What it does.</b> Everything on this list travels through Cloudflare: it holds the DNS, hides the server's address, absorbs abusive traffic, runs the bot check on the credential forms, fronts the media bucket, and caches media at its edge.</p>
+<p><b>Dashboard.</b> dash.cloudflare.com. The zone is <code>exposing.online</code>.</p>
+<p><b>DNS records kept there:</b> <code>exposing.online</code>, <code>www</code>, <code>api</code> and <code>media</code> all point at 172.255.213.86 with the orange cloud (proxied). Because they are proxied, the server's real address does not appear in any DNS answer, and the origin-guard firewall on the server refuses anyone who bypasses Cloudflare.</p>
+<p><b>Manage it:</b></p>
+<ul>
+  <li><b>Move the platform to a new server</b> = change the four A records to the new address (section 7). Propagation is minutes because Cloudflare serves the answers.</li>
+  <li><b>Bot check (Turnstile):</b> one widget under Turnstile in the dashboard. The site key is public and already published by the API; the secret key lives in deploy/.env on the server. A widget only answers on the hostnames its configuration lists, so if a new name is ever added to the platform, add it to the widget's host list too, or sign-in on that name shows no box.</li>
+  <li><b>Media (R2):</b> the bucket named <code>exposing</code> under R2 in the dashboard. Every picture and clip members post lands there. Access keys for it are stored in deploy/.env. Storage is billed by size; bandwidth out of R2 is free.</li>
+  <li><b>Instant takedown of a deleted file:</b> deleting a post removes the file at once, but Cloudflare's edge can hold a copy up to 24 hours. To make deletion immediate, two settings are used by the server, and both are created in the dashboard:
+    <ol>
+      <li>Create an API token: My Profile, API Tokens, Create Token, Custom token. Permission: <code>Zone / Cache Purge / Purge</code>, scoped to the zone <code>exposing.online</code>.</li>
+      <li>Put that token in <code>EXPOSING_CLOUDFLARE_PURGE_TOKEN</code> and the zone's id (shown on the zone's overview page) in <code>EXPOSING_CLOUDFLARE_ZONE_ID</code>, both in deploy/.env on the server, then recreate the API containers: <code>docker compose up -d --force-recreate api</code>.</li>
+    </ol>
+  </li>
+  <li><b>Nosniff on media:</b> for the media domain to carry the <code>X-Content-Type-Options: nosniff</code> header, add a Response Header Transform: Rules, Transform Rules, Create rule, matching Hostname equals <code>media.exposing.online</code>, action Set static header <code>X-Content-Type-Options</code> = <code>nosniff</code>.</li>
+</ul>
+
+<h3>2.3 Backblaze B2 (the backup bucket)</h3>
+<p><b>What it does.</b> Holds every off-box copy of the database: the encrypted dumps under <code>db/</code>, the encrypted WAL segments under <code>wal/</code>, and the physical base backups under <code>base/</code>. The bucket is named <code>exposing-backups-2026</code>, region us-west-004.</p>
+<p><b>Dashboard.</b> backblaze.com, signed in with the account used during setup. The bucket and its application keys live under Buckets and App Keys. The keys on the server (deploy/.env) are scoped to this one bucket, so a leak of them costs copies, never the site.</p>
+<p><b>Manage it:</b></p>
+<ul>
+  <li><b>Check the set is there:</b> open the bucket in the dashboard and read the file list. New dumps appear daily, WAL segments continuously.</li>
+  <li><b>Do not add a lifecycle rule:</b> the shipper on the server applies retention itself (dumps 30 days, WAL 8 days, base backups 30 days). A second rule on the bucket would delete younger backups.</li>
+  <li><b>Download cap:</b> the account's free allowance covers storage and a daily download budget. Downloading the whole set repeatedly can trip the cap ("cap exceeded"), which makes the backups present but unreadable until the day resets. The verify procedure in section 5 pulls one file, which is safe.</li>
+</ul>
+
+<h3>2.4 Sentry (error reporting)</h3>
+<p><b>What it does.</b> Every unhandled error on the API, the member site and the staff console lands here with a stack trace, the release (commit) that produced it, and a request id that matches the id stamped into the error the user saw.</p>
+<p><b>Dashboard.</b> sentry.io. Two projects: the Django API's project and the frontend project. Staff console errors arrive on the frontend project under the environment stamp <code>production-console</code>, so a staff-side crash never reads as a member-side one.</p>
+<p><b>Manage it:</b></p>
+<ul>
+  <li><b>Read an error:</b> Issues, filter by environment. The request id in the event is the same id the member can read out of their error screen.</li>
+  <li><b>Source maps</b> are uploaded at build time using the token file <code>deploy/.sentry_auth_token</code> on the server, so traces read in real code. If traces ever arrive minified, that file is missing or empty.</li>
+  <li><b>Billing/quota:</b> the usage page shows events against the plan. A spike usually means a real problem, not noise: check the top issue first.</li>
+</ul>
+
+<h3>2.5 UptimeRobot (uptime monitoring)</h3>
+<p><b>What it does.</b> Two checks every five minutes from the outside world: the member site itself and the API's ping door. If either stops answering, an email goes straight to the owner's address. All-time uptime read on 7 December: 99.986% on the site check, 100.000% on the API check.</p>
+<p><b>Dashboard.</b> uptimerobot.com. Add a monitor with Add New Monitor, type HTTP(s), paste the URL, interval 5 minutes. Nothing on the server needs to change when you add one.</p>
+
+<h3>2.6 Resend (outbound email)</h3>
+<p><b>What it does.</b> Delivers every letter the platform sends: verification codes, password resets, coin receipts, moderation notices. Sending goes over HTTPS on port 443, so no mail port can be blocked by a host.</p>
+<p><b>Dashboard.</b> resend.com. The domain <code>exposing.online</code> is verified there (SPF and DKIM records live in Cloudflare's DNS); letters are sent from <code>no-reply@exposing.online</code>. The API key lives in deploy/.env.</p>
+<p><b>Manage it:</b></p>
+<ul>
+  <li><b>Quota:</b> the daily sending allowance is metered on the desk (a tile in the staff console) and alerts when the cap is crossed.</li>
+  <li><b>Test a letter:</b> on the server, from deploy/:</li>
+</ul>
+<pre>docker compose exec api python manage.py shell -c \
+  "from django.core.mail import send_mail; send_mail('exposing', 'mail works', None, ['you@example.com'])"</pre>
+<p class="small">A queue that accepts the message is not delivery: read the provider's own log page too.</p>
+
+<h3>2.7 Expo / EAS (the Android app)</h3>
+<p><b>What it does.</b> Builds and hosts the Android app. The project is <code>@helloy/exposing</code> on expo.dev. An APK built there is downloadable and installable directly; push notifications to installed phones ride Expo's push service.</p>
+<p><b>Manage it:</b></p>
+<ul>
+  <li><b>A new app build:</b> <code>eas build -p android</code> from the repo's native/ tree (or watch the queue at expo.dev). Builds queue and typically finish in about an hour; the artifact appears on the build page.</li>
+  <li><b>Phone push on/off:</b> the server holds the project's push token (<code>EXPO_PUSH_TOKEN</code> in deploy/.env). <code>EXPO_PUSH_ENABLED=0</code> stops every phone send without touching web push.</li>
+</ul>
+
+<h3>2.8 Google Cloud Console (sign-in with Google)</h3>
+<p><b>What it does.</b> The "Sign in with Google" button. The OAuth client (a web client) lives at console.cloud.google.com under APIs &amp; Services, Credentials. The client id is public and already on the server.</p>
+<p><b>Manage it:</b></p>
+<ul>
+  <li><b>Origins are one per row</b> (press Enter after each), not comma separated: <code>https://exposing.online</code> and any other origin the button runs on.</li>
+  <li><b>Enabling Google sign-in inside the installed Android app:</b> create an Android OAuth client in the same Credentials page, package name <code>com.helloy.exposing</code> (the app's application id), and paste the app's SHA-1 fingerprint. Without that client, sign-in from the installed app bounces back to the browser flow.</li>
+</ul>
+
+<h3>2.9 GitHub (the source code)</h3>
+<p><b>What it does.</b> Holds the whole codebase. The <code>main</code> branch is what deploys: the server runs whatever commit was shipped to it, recorded in <code>/srv/exposing/DEPLOY_SHA</code>. Repository: <code>github.com/prajwaldhital853-ux/social_media_idea</code>.</p>
+<p class="small">The server's deploy tree is not a git checkout; it is an export of the repo's deploy/ directory (section 4). Nothing on the server should ever be edited by hand except deploy/.env.</p>
+
+<h3>2.10 Vercel and Render (the earlier hosts)</h3>
+<p><b>What they did.</b> The member site used to run on Vercel and the API on Render before the VPS. Measured on 8 December 2026: no part of the live platform answers there today; every name is served by the VPS.</p>
+<p><b>Manage it:</b> keep the accounts only if something else of yours still runs on them; otherwise delete the old projects from each dashboard (Vercel: project Settings, Delete; Render: service Settings, Delete service) so nothing bills and nothing old can come back.</p>
+
+<h2 class="page-break"><span class="num">3</span>Changing the platform without a release</h2>
+<p>Most of the platform's rules are values, not code. Staff change them at the console and they take effect on the next request; no deploy is involved.</p>
+<table>
+  <tr><th>To change</th><th>Where</th><th>Effect</th></tr>
+  <tr><td class="k">Flood ceilings (comments, messages, posts, reads per hour/minute)</td><td class="v">The spam desk</td><td>Applies to the very next request</td></tr>
+  <tr><td class="k">Upload ceilings (photo size and count, video size and length)</td><td class="v">The limits desk</td><td>Next upload; the composer reads the same values live</td></tr>
+  <tr><td class="k">Feature switches (marketplace, video, wallet, messages, promotions)</td><td class="v">The switches desk</td><td>The section greys out for members and the API refuses writes</td></tr>
+  <tr><td class="k">Promotion packages and prices, coin packages</td><td class="v">The pricing and packages desks</td><td>Next purchase page load</td></tr>
+  <tr><td class="k">Legal documents (Terms, Privacy, Refund Policy)</td><td class="v">The Legal documents desk</td><td>Live on the site and in the app immediately</td></tr>
+  <tr><td class="k">Moderation wording, notices, refunds, staff seats</td><td class="v">Their own desks</td><td>Immediately</td></tr>
+</table>
+<p class="small">What a desk cannot change: anything compiled into the phone app (layout, screens) and anything in the code itself. Those are releases (section 4).</p>
+
+<h2><span class="num">4</span>Deploying an update to the server</h2>
+<p>A deploy ships the repo's deploy/ directory to the server and rebuilds the containers. Every command runs from the machine that holds the repository, unless stated otherwise.</p>
+<h3>4.1 The normal deploy</h3>
+<pre># 1. Ship the deploy tree from the commit you want live (run in the repo root)
+git archive HEAD deploy | ssh root@172.255.213.86 "tar -x -C /srv/exposing"
+
+# 2. Stamp which commit is live
+echo "the-commit-sha" | ssh root@172.255.213.86 "tee /srv/exposing/DEPLOY_SHA"
+
+# 3. Rebuild and start everything
+ssh root@172.255.213.86 "cd /srv/exposing/deploy && docker compose up -d --build"
+
+# 4. Verify
+curl -s https://exposing.online/api/ping/
+ssh root@172.255.213.86 "cat /srv/exposing/DEPLOY_SHA"</pre>
+<p><b>Notes that save hours:</b></p>
+<ul>
+  <li>Building without <code>up -d</code> changes nothing live. The deploy is the <code>up -d --build</code>.</li>
+  <li>Database migrations run on their own as part of the start-up (a short-lived migrate service runs before the API starts). Never run migrations by hand in parallel.</li>
+  <li>An nginx template change alone needs only <code>docker compose restart nginx</code>; a .env change needs <code>docker compose up -d --force-recreate api</code> so the containers re-read it.</li>
+</ul>
+<h3>4.2 A new hostname</h3>
+<p>Add the DNS record in Cloudflare first. If the record is proxied, set it to DNS only (grey cloud) until the certificate exists, then run:</p>
+<pre>ssh root@172.255.213.86
+cd /srv/exposing/deploy
+sh tls.sh the-new-name.example.com tls-contact@example.com   # standalone, owns port 80 for ~20 seconds
+# set the record back to proxied afterwards</pre>
+<p>Routine renewals need nobody: the certbot container renews on its own twice a day.</p>
+
+<h2 class="page-break"><span class="num">5</span>Backups: prove them, restore them</h2>
+<h3>5.1 What exists</h3>
+<table>
+  <tr><th>Piece</th><th>Detail (all measured on the live box)</th></tr>
+  <tr><td class="k">Database dump</td><td class="v">Once a day (dumps from 6, 7 and 8 December are on the bucket), encrypted AES-256 (PBKDF2, 200,000 iterations) with a SHA-256 file beside every dump</td></tr>
+  <tr><td class="k">WAL archive</td><td class="v">Continuous; shipped off-box every 15 minutes as encrypted tars. This is what makes "restore to any minute" possible</td></tr>
+  <tr><td class="k">Physical base backup</td><td class="v">Weekly; it is what the WAL replays onto for point-in-time recovery</td></tr>
+  <tr><td class="k">Retention</td><td class="v">Dumps 30 days, WAL 8 days, base backups 30 days, applied by the shipper itself</td></tr>
+  <tr><td class="k">The password</td><td class="v"><code>BACKUP_PASSWORD</code> in deploy/.env. It is not stored in the bucket. Losing it loses every backup; keep it outside the server</td></tr>
+  <tr><td class="k">Health marker</td><td class="v">The job writes LAST_OK on the staging volume each success; the desk's backup tile reads it</td></tr>
+</table>
+<h3>5.2 Prove a backup end to end (run this regularly, not after an incident)</h3>
+<pre>ssh root@172.255.213.86
+cd /srv/exposing/deploy
+
+# pull the newest dump from the bucket, then verify it
+docker compose run --rm --entrypoint rclone offsite copy b2:exposing-backups-2026/db /backups
+sh restore.sh</pre>
+<p>The script checks the SHA-256 digest, decrypts with the stored password, and parses the archive, printing the object and table counts. Any FAIL line means the backup chain is down; treat it as an incident.</p>
+<h3>5.3 Restore a dump into a scratch database (a drill)</h3>
+<pre>sh restore.sh --into exposing_drill</pre>
+<p>The script refuses the live database's name on purpose, so a drill can never overwrite production. When finished, remove the scratch copy:</p>
+<pre>docker compose exec -T postgres dropdb -U exposing exposing_drill</pre>
+<h3>5.4 Restore to a chosen minute (point-in-time recovery)</h3>
+<p>The full, printed-by-the-server procedure is:</p>
+<pre>sh restore.sh --pitr</pre>
+<p>It runs nothing; it prints the eight steps. The shape of it:</p>
+<ol>
+  <li>Dump what is there now (<code>pg_dump -f /backups/forensic.dump</code>) so a wrong restore is not a second disaster.</li>
+  <li>Stop the writers: <code>docker compose stop api worker beat nginx</code>.</li>
+  <li>Pick a base backup older than the target minute and confirm the WAL run covers the whole distance with no gap (the script explains how to read the segment names).</li>
+  <li>Tar the current data directory aside before touching it.</li>
+  <li>Unpack the base backup; decrypt its parts; verify the tree with <code>pg_verifybackup</code>.</li>
+  <li>Write <code>restore_command</code>, <code>recovery_target_time</code> (UTC) and <code>recovery_target_action = 'promote'</code> into the data directory, then create the file <code>recovery.signal</code>. Without that one file Postgres never enters recovery at all, opens as if fine, and every row after the base backup is silently gone.</li>
+  <li>Start only postgres and watch the log. Four lines must appear in order: <i>redo starts at</i>, <i>consistent recovery state reached</i>, <i>selected new timeline ID</i>, <i>archive recovery complete</i>. The later "ready to accept connections" line alone proves nothing.</li>
+  <li>Ask the recovered copy the date of its newest row and compare against what should be there, then start the rest of the stack.</li>
+</ol>
+<p class="small">This procedure was drilled for real on 7 December 2026: 615 WAL segments materialised from the bucket, all four recovery milestones logged in order, and the recovered cluster matched the live row counts.</p>
+
+<h2 class="page-break"><span class="num">6</span>If the server dies</h2>
+<h3>6.1 The site is down</h3>
+<ol>
+  <li>UptimeRobot emails you. Open the provider panel: is the machine up?</li>
+  <li>Reboot it from the panel once. That fixes a hung kernel or a stuck update.</li>
+  <li>If it comes back but the site does not: <code>ssh</code> in, <code>cd /srv/exposing/deploy</code>, <code>docker compose ps</code>. A restarting or unhealthy row names the problem; <code>docker compose logs --tail=50 &lt;service&gt;</code> tells the story.</li>
+  <li><code>df -h /</code>: a full disk is the classic silent killer (the database shares the volume). Docker logs are capped, so the usual culprit is something else; delete what is yours, then <code>docker compose restart</code>.</li>
+</ol>
+<h3>6.2 The box is gone (deleted, unrecoverable disk, provider lost)</h3>
+<p>Three things survive outside the server and make this recoverable: the code (GitHub), the media (Cloudflare R2) and the backups (Backblaze B2). Rebuild order:</p>
+<ol>
+  <li>Order a new Ubuntu 24.04 box from the provider. Point the four DNS records at its address later; first bring it up.</li>
+  <li>Prepare it: copy <code>deploy/bootstrap.sh</code> from the repo onto it and run <code>sh bootstrap.sh</code> as root (Docker, swap, firewall, automatic security updates; only ports 22, 80, 443 open).</li>
+  <li>Ship the deploy tree exactly as in section 4, step 1 (from any machine holding the repo).</li>
+  <li>Restore your saved copy of deploy/.env into <code>/srv/exposing/deploy/.env</code>, mode 600. This is the file you saved on day one; without it, stop here and recover it from wherever it was kept.</li>
+  <li>Certificates: the DNS records still point at the old address, so set them to DNS only in Cloudflare, run <code>sh tls.sh exposing.online tls-contact@example.com</code> from deploy/, and set the records back to proxied.</li>
+  <li><code>docker compose up -d</code>. The stack comes up with an empty database.</li>
+  <li>Restore the data: pull the newest dump as in 5.2, then, since this is the real recovery and the guard knows it, restore under a recovered name and swap it in:
+<pre>sh restore.sh --into exposing-recovered
+docker compose exec -T postgres psql -U exposing -d postgres \
+  -c "ALTER DATABASE exposing RENAME TO exposing_old; ALTER DATABASE \"exposing-recovered\" RENAME TO exposing;"
+docker compose up -d --force-recreate api</pre>
+  </li>
+  <li>Re-apply the origin guard: run the script in the appendix on the new box and confirm it prints "origin guard active".</li>
+  <li>Verify from outside: the site loads and signs in, media loads (it never left R2), the console answers on its hostname, <code>/api/ping/</code> answers.</li>
+  <li>Only after a full day of the new box running well, shut the old one down in the provider panel.</li>
+</ol>
+<h3>6.3 The data is wrong but the server is fine</h3>
+<p>That is section 5.4: point-in-time recovery to the minute before the mistake.</p>
+
+<h2 class="page-break"><span class="num">7</span>How to migrate to another provider</h2>
+<h3>7.1 A new server, same everything else</h3>
+<p>The platform is deliberately portable: the code is in git, the configuration is one file, and the data is in buckets that do not care where the server lives.</p>
+<ol>
+  <li>Provision the new box (any provider, Ubuntu 24.04, at least 2 cores and 6 GB) and run <code>bootstrap.sh</code> on it.</li>
+  <li>Ship the deploy tree (section 4) and restore the saved .env into it.</li>
+  <li>Bring the data over, one of two ways:
+    <ul>
+      <li><b>Simple:</b> pull the newest dump from B2 on the new box and restore it as in 6.2, step 7. Costs everything written since that dump.</li>
+      <li><b>Zero loss:</b> copy the database live, then cut over:
+<pre># on the OLD box, from deploy/:
+docker compose exec -T postgres pg_dump -U exposing -Fc exposing > /root/live.dump
+# copy /root/live.dump to the NEW box, then on the NEW box, from deploy/:
+docker cp /root/live.dump $(docker compose ps -q postgres):/tmp/live.dump
+docker compose exec -T postgres pg_restore -U exposing -d exposing --no-owner --no-privileges /tmp/live.dump</pre>
+      </li>
+    </ul>
+  </li>
+  <li>Issue the certificate on the new box (DNS only, <code>tls.sh</code>, back to proxied; section 4.2).</li>
+  <li>Cut over: change the four Cloudflare A records to the new address. Because Cloudflare serves DNS, the switch is minutes. Run the origin-guard script on the new box.</li>
+  <li>Soak. Keep the old box stopped-but-paid for a few days, then delete it.</li>
+</ol>
+<h3>7.2 What never needs migrating</h3>
+<p>Cloudflare (DNS, media, bot check), Backblaze B2 (backups), Sentry, Resend, UptimeRobot, Expo, Google sign-in and GitHub are accounts, not installs. They keep working across a server move. Their keys travel in the .env copy.</p>
+<h3>7.3 Leaving Cloudflare entirely</h3>
+<p>Set each DNS record to DNS only (grey cloud) at Cloudflare, or move the zone to any DNS provider by changing nameservers at the registrar. The site keeps working; two things change: the server's address becomes public again (so the origin guard must be lifted or it will refuse direct visitors), and the media domain still works because R2's public bucket serves it. Renewals: certbot renews against whatever DNS answers, so nothing else changes.</p>
+
+<h2><span class="num">8</span>Quick reference</h2>
+<table>
+  <tr><th>Service</th><th>Dashboard</th><th>Used for</th></tr>
+  <tr><td class="k">Cloudflare</td><td class="v">dash.cloudflare.com</td><td>DNS, protection, bot check, R2 media, cache</td></tr>
+  <tr><td class="k">Backblaze B2</td><td class="v">backblaze.com</td><td>Off-box backups (bucket exposing-backups-2026)</td></tr>
+  <tr><td class="k">Sentry</td><td class="v">sentry.io</td><td>Errors on all three apps</td></tr>
+  <tr><td class="k">UptimeRobot</td><td class="v">uptimerobot.com</td><td>Uptime alerts every 5 minutes</td></tr>
+  <tr><td class="k">Resend</td><td class="v">resend.com</td><td>Outbound email for the whole platform</td></tr>
+  <tr><td class="k">Expo</td><td class="v">expo.dev</td><td>Android app builds and push (project @helloy/exposing)</td></tr>
+  <tr><td class="k">Google Cloud</td><td class="v">console.cloud.google.com</td><td>Sign-in with Google</td></tr>
+  <tr><td class="k">GitHub</td><td class="v">github.com</td><td>The code; main branch is what deploys</td></tr>
+  <tr><td class="k">VPS provider</td><td class="v">The NepalCloud panel</td><td>The server: reboot, resize, reinstall, billing</td></tr>
+  <tr><td class="k">The server</td><td class="v">ssh root@172.255.213.86</td><td>Everything under /srv/exposing</td></tr>
+</table>
+<p><b>One-line answers:</b> Site down? Section 6.1. Need yesterday morning back? Section 5.4. New version to ship? Section 4. New server? Section 7. A file must vanish today? The purge setup in 2.2.</p>
+
+<h2 class="page-break"><span class="num">Appendix</span>The origin firewall script</h2>
+<p>This lives at <code>/usr/local/sbin/exposing-firewall.sh</code> on the server and is reproduced here because the server is the one place a disaster can take it from. It admits web traffic (80/443) from Cloudflare's published ranges only, leaves SSH and outbound traffic alone, and is safe to re-run any time. If Cloudflare ever publishes new ranges (cloudflare.com/ips-v4), update the list and re-run it.</p>
+<pre>#!/bin/sh
+# Origin guard for the Exposing box. Only Cloudflare may open NEW connections to
+# the web doors (80/443); every other source is dropped at the edge.
+
+set -e
+
+CF4="173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 \
+141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 \
+197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 \
+104.24.0.0/14 172.64.0.0/13 131.0.72.0/22"
+
+WAN=eth0
+CHAIN=exposing-origin-guard
+
+iptables -N DOCKER-USER 2>/dev/null || :
+
+iptables -N "$CHAIN" 2>/dev/null || iptables -F "$CHAIN"
+for range in $CF4; do
+    iptables -A "$CHAIN" -s "$range" -j RETURN
+done
+iptables -A "$CHAIN" -j DROP
+while iptables -D DOCKER-USER -i "$WAN" -p tcp -m multiport --dports 80,443 -j "$CHAIN" 2>/dev/null; do :; done
+iptables -I DOCKER-USER 1 -i "$WAN" -p tcp -m multiport --dports 80,443 -j "$CHAIN"
+
+ip6tables -D INPUT -p tcp -m multiport --dports 80,443 -j DROP 2>/dev/null || :
+ip6tables -I INPUT 1 -p tcp -m multiport --dports 80,443 -j DROP
+
+echo "origin guard active: 80/443 inbound on $WAN admits Cloudflare only; IPv6 web doors closed"</pre>
+
+<div class="foot">
+  Exposing platform operations handbook, prepared by NepTech Solutions, 8 December 2026. Every value quoted here was read from the live deployment on report day; nothing in this document is a password, a key or a token, and no credential should ever be added to it.
+</div>
+
+</body>
+</html>
