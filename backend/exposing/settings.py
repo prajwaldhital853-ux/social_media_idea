@@ -503,6 +503,13 @@ if MEDIA_STORE == 'r2' and not (
         'EXPOSING_MEDIA_STORE=r2 also needs EXPOSING_R2_ENDPOINT, EXPOSING_R2_BUCKET, '
         'EXPOSING_R2_ACCESS_KEY_ID, EXPOSING_R2_SECRET_ACCESS_KEY and EXPOSING_R2_PUBLIC_DOMAIN.'
     )
+# The takedown purge. A media URL is served by the CDN in front of the bucket, which
+# holds a copy of every object for up to a day after the bucket has dropped it, so a
+# deleted upload stays reachable through the edge until then. A purge token scoped to
+# one zone's cache is what makes takedown immediate; without both rows the deletion
+# still removes the row and the object, and the edge copy simply ages out on the TTL.
+CLOUDFLARE_ZONE_ID = (os.environ.get('EXPOSING_CLOUDFLARE_ZONE_ID') or '').strip()
+CLOUDFLARE_PURGE_TOKEN = (os.environ.get('EXPOSING_CLOUDFLARE_PURGE_TOKEN') or '').strip()
 # Off only when something in front of Django (a CDN, an nginx) owns /media.
 SERVE_MEDIA = (os.environ.get('DJANGO_SERVE_MEDIA') or '1') == '1'
 

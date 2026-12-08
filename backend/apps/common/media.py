@@ -180,6 +180,9 @@ def forget(names):
     if r2_store.live():
         for key in keys:
             r2_store.delete(key)
+        # The bucket is clean; the CDN in front of it is not, until its copy expires.
+        # This asks the edge to drop the URLs the same minute the origin does.
+        r2_store.purge(keys)
     for key in keys:
         _drop_file(key)
 

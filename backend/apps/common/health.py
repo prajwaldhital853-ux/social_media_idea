@@ -48,6 +48,23 @@ def _writable(path):
     return os.path.isdir(path) and os.access(path, os.W_OK)
 
 
+# The hosts that are allowed the full answer: the names a probe can reach this process
+# under without going through a public door. Anything else arrives with a public
+# hostname in front of it, and a stranger with that hostname is exactly who the body's
+# engine, backend and debug rows were never for.
+INTERNAL_HOSTS = {'localhost', '127.0.0.1', 'api', 'testserver'}
+
+
+def _internal(request):
+    # X-Forwarded-Proto https is written by this deployment's own proxy and is
+    # overwritten, never appended, so a request carrying it came through a public
+    # door however the Host header reads.
+    if request.headers.get('X-Forwarded-Proto') == 'https':
+        return False
+    host = (request.get_host() or '').split(':')[0].lower()
+    return host in INTERNAL_HOSTS
+
+
 def probe():
     database, cache = _database(), _cache()
     # The last segment is 'EmailBackend' for every backend there is; the one
@@ -79,8 +96,20 @@ def probe():
 @throttle_classes([])
 def health(request):
     """Cheap, unauthenticated, never throttled — a client retries this to decide
-    whether the API is waking up or actually broken."""
-    return Response(probe())
+    whether the API is waking up or actually broken.
+
+    The full body names the database, the cache, the mailer and whether debug is
+    on, which is a map of the inside of the box and belongs to the probes that
+    hold it: the container's own watches, which reach this view on the network's
+    internal names. A request through a public door gets the one word a stranger
+    needs, so the stack layout stops being published to whoever asked.
+    """
+    if _internal(request):
+        return Response(probe())
+    return Response({
+        'status': 'ok' if _database()['ok'] else 'degraded',
+        'time': timezone.now().isoformat(),
+    })
 
 
 @api_view(['GET', 'HEAD'])

@@ -1,7 +1,15 @@
 /**
  * @type {import('next').NextConfig}
  */
-const API_ORIGIN = process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001';
+// On Vercel the only API is the one this platform serves itself, at api.exposing.online.
+// The row EXPOSING_API_ORIGIN still names a Render service from the months this repo was
+// hosted there, and a Vercel env row cannot be edited from here - so the origin is picked
+// by platform: VERCEL=1 pins the live box, every other build keeps the row or the local
+// default. Without this, a member opening the app through the Vercel copy talks to a
+// database this box stopped owning on the day the stack moved.
+const API_ORIGIN = process.env.VERCEL
+  ? 'https://api.exposing.online'
+  : (process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001');
 
 const nextConfig = {
   reactStrictMode: true,

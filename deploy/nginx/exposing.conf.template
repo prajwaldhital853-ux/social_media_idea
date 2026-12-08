@@ -53,6 +53,11 @@ limit_req_zone "global" zone=globalapi:10m rate=7200r/m;
 # the shape that walks under per-address limits: five credential requests a
 # second across every address alive, which no real morning ever reaches.
 limit_req_zone "global" zone=globalauth:10m rate=300r/m;
+# Django's own /admin/ screens, reachable on the bare API host. A credential door with
+# session cookies and no Turnstile widget gets its own narrow budget, one address at a
+# time, so the panel is not the cheapest password guess on the box. A person reading the
+# panel clicks one page at a time; a script does not.
+limit_req_zone $binary_remote_addr zone=adminbrute:10m rate=10r/m;
 limit_conn_zone $binary_remote_addr zone=perip:20m;
 
 # Page requests get their own budget because one page is not one request: a first visit
@@ -136,13 +141,40 @@ server {
 
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    # HSTS on every TLS door. After one answer the browser refuses plain HTTP to this
+    # name for a year, which closes the downgrade and the cookie-capture variants of
+    # the same idea. includeSubDomains is safe here because every name under this
+    # domain is served over TLS by this very config; preload is deliberately left off,
+    # because it is the one header that cannot be taken back on a bad day.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
     include /etc/nginx/snippets/django-locations.conf;
 
-    # The bare API host also carries Django's own screens: the admin panel and
-    # /api/health/. Nothing on this name belongs to the member site, so there is no
-    # Node behind it, and a phone app that posts to /api/uploads/ never learns that a
-    # web frontend exists on the same box.
+    # Django's own panel. On this door it is the one reason `location /` exists, so it
+    # gets its own stricter budget rather than sharing the API's: the panel has session
+    # cookies, no bot check and no per-account lockout of its own, which made it the
+    # cheapest credential guess on the box. The globalauth zone rides along as the
+    # backstop a per-address limit cannot give: a password attack spread over many
+    # addresses walks under adminbrute while adding to the same total. Static assets
+    # the panel loads stay on the normal API budget, since only the panel pages are
+    # the credential door.
+    location ^~ /admin/ {
+        proxy_pass $upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        limit_req zone=adminbrute burst=8 nodelay;
+        limit_req zone=globalauth burst=30 nodelay;
+        limit_req_status 429;
+        limit_conn perip 10;
+    }
+
+    # The bare API host also carries the rest of Django's own screens: /api/health/ and
+    # anything /admin/ does not name. Nothing on this name belongs to the member site,
+    # so there is no Node behind it, and a phone app that posts to /api/uploads/ never
+    # learns that a web frontend exists on the same box.
     location / {
         proxy_pass $upstream;
         proxy_http_version 1.1;
@@ -168,6 +200,9 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
+
+    # Same header the other doors carry: a year of HTTPS-only, subdomains included.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
     # Moved rather than served twice. A session cookie written on the apex is not sent
     # to www, so a member who lands on the alias signs in and finds an empty feed; one
@@ -211,6 +246,7 @@ server {
     # transparent frame over a member site page, laid on top of a staff tab that moves
     # coins. The console has no reason to ever be framed by anything, including itself.
     add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
     # /api, /media and /static to Django, exactly as on the member door. This is the whole
     # reason the console can stay cookie-based: the staff session is written by the same
@@ -257,6 +293,16 @@ server {
 
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    # A member page is not a frame, not a target of a frame, and not a form somebody
+    # else's page gets to post into. The policy lists what the site actually does:
+    # scripts and styles come from Next and its inline bootstrap, pictures and clips
+    # from this platform's own hosts and the blob previews a composer makes, the bot
+    # check is Cloudflare's frame, errors go to Sentry, and chat is a WebSocket on
+    # this origin. Anything else is refused in the browser before it runs, which is
+    # what turns an injected tag into a console note instead of a working script.
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' wss: https://challenges.cloudflare.com https://*.ingest.sentry.io; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
 
     # /api, /ws, /media and /static all come from this include, which is what keeps the
     # site's own door and the phone apps' door behaving identically.

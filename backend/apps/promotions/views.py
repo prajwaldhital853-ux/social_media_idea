@@ -118,7 +118,11 @@ def promotion_list(request):
         serializer = PromotionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        target_type, target_id = data['target_type'], str(data['target_id'])
+        # A body without the audience kind is not a crash: the model's default is
+        # what the serializer leaves out (DRF only carries what the client named),
+        # so read the same default the row would have been saved with.
+        target_type = data.get('target_type') or Promotion.Target.POST
+        target_id = str(data['target_id'])
         if target_type == 'post':
             target = Post.objects.filter(pk=target_id, author=request.user).first() if target_id.isdigit() else None
             if target and target.status != Post.Status.LIVE:

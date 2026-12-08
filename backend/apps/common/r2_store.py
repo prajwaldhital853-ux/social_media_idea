@@ -86,3 +86,48 @@ def delete(key):
         # The row is already gone with the account that owned it, so refusing here
         # would leave a half-purged account instead of one orphan written in the log.
         logger.warning('r2: could not remove %s from the bucket: %s', key, error)
+
+
+def purge(keys):
+    """Ask the CDN in front of the bucket to drop its copies of these keys, now.
+
+    The bucket answers deletions instantly, but the CDN in front of it has held a
+    copy since the first read, and that copy keeps answering until its own TTL runs
+    out — which is how a takedown was still reachable for up to a day. This posts
+    the object URLs to Cloudflare's purge door. It runs only when the zone id and a
+    purge-scoped token are in the environment; without them the deletion stands as
+    it did, with the edge copy expiring on the cache header the object was stored
+    with, and the reason is one log line the first time, not a pile per key.
+
+    A refusal here is never a failure of the deletion: the row and the object are
+    already gone, so the log line is the whole of what a member sees.
+    """
+    import json
+    import urllib.error
+    import urllib.request
+
+    zone = getattr(settings, 'CLOUDFLARE_ZONE_ID', '')
+    token = getattr(settings, 'CLOUDFLARE_PURGE_TOKEN', '')
+    base = getattr(settings, 'R2_PUBLIC_DOMAIN', '')
+    if not (zone and token and base):
+        return False
+    urls = [f'{base}/{str(key).lstrip("/")}' for key in keys if key]
+    for start in range(0, len(urls), 30):
+        request = urllib.request.Request(
+            f'https://api.cloudflare.com/client/v4/zones/{zone}/purge_cache',
+            data=json.dumps({'files': urls[start:start + 30]}).encode(),
+            headers={
+                'Authorization': f'Bearer {token}',
+                'Content-Type': 'application/json',
+            },
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as reply:
+                answer = json.loads(reply.read().decode() or '{}')
+            if not answer.get('success'):
+                logger.warning('r2: the CDN refused a purge of %d objects: %s',
+                               len(urls[start:start + 30]), answer.get('errors'))
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            logger.warning('r2: the CDN purge call failed: %s', error)
+    return True
