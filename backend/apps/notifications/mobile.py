@@ -44,12 +44,6 @@ BATCH = 100
 CHANNEL = 'exposing'
 QUIET_CHANNEL = 'exposing-quiet'
 
-# The card's own picture, hosted by the site: a square grey plate carrying the whole
-# wordmark. A card drawn by the phone itself takes no large icon from the app's
-# bundle, so this is the one field that puts a mark on it. Fetched by the phone when
-# the card is drawn, so it costs nothing until a card is on a shade.
-LOGO_IMAGE = 'https://exposing.online/notification-badge.png'
-
 # iOS shows a card's buttons only when the app declared that group of buttons
 # ahead of time under this name, which is what the app's category registration is.
 CATEGORY = 'exposing-message'
@@ -253,7 +247,6 @@ def _message(dev, card, data, badge, folded=False):
         # from the channel.
         'channelId': channel,
         'categoryId': CATEGORY if card.get('actions') else None,
-        'richContent': {'image': LOGO_IMAGE},
     }
 
 

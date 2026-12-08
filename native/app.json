@@ -33,7 +33,7 @@
         {
           "icon": "./assets/notification-icon.png",
           "largeIcon": "./assets/notification-large.png",
-          "color": "#B63740",
+          "color": "#8C8C8C",
           "defaultChannel": "exposing",
           "enableRemoteNotifications": true
         }
