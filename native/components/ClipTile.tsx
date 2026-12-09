@@ -113,6 +113,8 @@ interface Props {
    * every cell keeps a decoder open on the glass is a grid the phone cannot hold.
    */
   poster?: boolean;
+  /** How the picture sits in the tile. A poster cell in a mosaic fills it, as the site's object-fit: cover does. */
+  fit?: 'cover' | 'contain';
 }
 
 type Zone = 'left' | 'right';
@@ -149,7 +151,7 @@ export default function ClipTile(props: Props) {
 
 /** The clip itself, built when the tile comes near the glass and dropped when it leaves. */
 function ClipStage({
-  src, duration, live, onOpen, seek = false, timecode = true, onTap, onBuffering, poster = false,
+  src, duration, live, onOpen, seek = false, timecode = true, onTap, onBuffering, poster = false, fit = 'contain',
 }: Props & { live: boolean }) {
   const { t } = useApp();
   const player = useVideoPlayer(src, p => {
@@ -471,7 +473,7 @@ function ClipStage({
         <VideoView
           player={player}
           nativeControls={false}
-          contentFit="contain"
+          contentFit={fit}
           surfaceType="textureView"
           fullscreenOptions={{ enable: false }}
           onFirstFrameRender={() => {

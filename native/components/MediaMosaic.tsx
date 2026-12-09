@@ -67,8 +67,21 @@ function Cell({
     >
       {item.kind === 'video' ? (
         <>
+          {/* The site's `.post-video.preview` is a `<video preload="metadata">`: the tile
+              paints the clip's first picture and stops, and the play chip and the run time
+              sit over it. A tile with nothing painted under the overlays is what read as a
+              dead black column beside a live photo. */}
+          {item.src ? (
+            <ClipTile
+              src={item.src}
+              duration={item.duration}
+              poster
+              fit="cover"
+              onOpen={() => onOpenClip(index)}
+            />
+          ) : null}
           <View style={styles.play}>
-            <Icon name="play" size={26} color="#FFFFFF" />
+            <Icon name="play" size={22} color="#FFFFFF" />
           </View>
           <View style={styles.hud}>
             <Text style={styles.duration}>{fmtDur(item.duration)}</Text>
@@ -293,17 +306,19 @@ const styles = StyleSheet.create({
     backgroundColor: SHELL,
     overflow: 'hidden',
   },
+  // `.post-video.preview .video-play`: the chip is centred in the tile, 52 points.
   play: {
     position: 'absolute',
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    left: '50%',
+    top: '50%',
+    width: 52,
+    height: 52,
+    marginLeft: -26,
+    marginTop: -26,
+    borderRadius: 26,
     backgroundColor: 'rgba(15,20,25,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'center',
-    top: 0,
-    bottom: 0,
     zIndex: 2,
   },
   hud: {
