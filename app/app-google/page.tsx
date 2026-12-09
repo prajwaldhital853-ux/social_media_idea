@@ -129,32 +129,25 @@ export default function AppGooglePage() {
   };
 
   /**
-   * Waits for the widget, then spends the credential.
+   * Spends the credential, once the card above the button has answered.
    *
-   * The button stays pressable the whole time: Google's chooser opens on the tap, and only
-   * the trip back here to the server is held. On a tab the person read before tapping, that
-   * hold is already over.
+   * The button is never shielded: Google's chooser is Google's to open, and a press that
+   * finds the check unfinished is answered in words, the same way the site's password form
+   * answers one.
    */
   const signInWith = async (token: string) => {
+    if (siteKey && !cfToken.current) {
+      setError('Complete the bot check in the box above before tapping the button again.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      let answer = cfToken.current;
-      if (siteKey && !answer) {
-        for (let i = 0; i < 40 && !answer; i++) {
-          await new Promise(r => setTimeout(r, 250));
-          answer = cfToken.current;
-        }
-        if (!answer) {
-          setError('The bot check has not answered yet. Wait for it to finish, then tap the button again.');
-          return;
-        }
-      }
       const res = await fetch('/api/auth/google/', {
         method: 'POST',
         headers,
         credentials: 'include',
-        body: JSON.stringify({ id_token: token, cf_token: answer, device_id: device.current }),
+        body: JSON.stringify({ id_token: token, cf_token: cfToken.current, device_id: device.current }),
       });
       await takeSeat(res);
     } catch {

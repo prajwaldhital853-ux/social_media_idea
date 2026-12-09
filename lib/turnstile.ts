@@ -15,7 +15,7 @@ declare global {
   }
 }
 
-const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 export type TurnstileHandlers = {
   token: (token: string) => void;
@@ -80,4 +80,22 @@ export async function renderTurnstile(
     }
     id = undefined;
   };
+}
+
+/**
+ * Asks for the script the moment a form that needs it is parsed.
+ *
+ * The site key only arrives with /api/meta/, so waiting for the key before fetching the
+ * library puts two round trips in front of the card: the box paints a beat after the form,
+ * which is what reads as the card arriving late. Started here, the download runs alongside
+ * the meta read and the widget paints as soon as it has a key to be drawn with.
+ *
+ * A failed fetch removes its own script tag, because the retry path waits on a load event
+ * that already fired, and a card that never arrives is a locked door.
+ */
+if (typeof window !== 'undefined') {
+  loadTurnstile().catch(() => {
+    const dead = document.querySelector('script[data-turnstile]');
+    if (dead) dead.remove();
+  });
 }

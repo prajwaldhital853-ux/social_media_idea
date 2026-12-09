@@ -237,24 +237,20 @@ export default function ModernLogin() {
 
   // Google's own button hands back the token; this is the half that spends it.
   //
-  // The door behind it asks for a bot answer now, so this waits for the widget rather than
-  // shielding the pill. Pressing it still opens Google's chooser at once, and by the time a
-  // person has read the labels and picked an account the check has long since answered, so
-  // the wait costs nothing on a press and everything to a script. Only a machine that
-  // solves nothing at all is held here long enough to notice.
+  // The door behind it asks for a bot answer, so this screen says so in the same words the
+  // password form uses rather than holding the credential quietly until the widget catches
+  // up. The press is never swallowed: Google's chooser is Google's to open, and the answer
+  // is what this page is waiting on.
   const googleToken = async (token: string) => {
     if (sending.current) return;
-    sending.current = true;
     setError('');
+    if (db.settings.turnstileSiteKey && !cfRef.current) {
+      setNotice('');
+      return setError(t('needBotCheck'));
+    }
+    sending.current = true;
+    const answer = cfRef.current;
     try {
-      let answer = cfRef.current;
-      if (db.settings.turnstileSiteKey && !answer) {
-        for (let i = 0; i < 40 && !answer; i++) {
-          await new Promise(r => setTimeout(r, 250));
-          answer = cfRef.current;
-        }
-        if (!answer) return setError(t('needBotCheck'));
-      }
       const res = await googleSignIn({ id_token: token }, answer);
       if (res) afterAuth(res);
     } catch (err) {
@@ -268,6 +264,8 @@ export default function ModernLogin() {
   };
 
   const showGoogle = ready && !!db.settings.googleClientId;
+  /** True while the card below has not answered yet, so the chip says what it is waiting on. */
+  const checkHeld = !!db.settings.turnstileSiteKey && !cfToken;
   const canSubmit = email.trim().length > 0 && password.length > 0 && !busy;
   // One panel, three answers: the account cooled off, this browser is barred, or
   // the network outside it is. They wait differently, so they must read differently.
@@ -289,6 +287,9 @@ export default function ModernLogin() {
               fallback={null}
             />
           )}
+          {showGoogle && checkHeld ? (
+            <p className="auth-notice" role="status">{t('needBotCheck')}</p>
+          ) : null}
           {showGoogle && <div className="login-divider">{t('or')}</div>}
 
           <form onSubmit={submit} noValidate>

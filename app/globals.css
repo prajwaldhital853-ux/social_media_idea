@@ -1611,9 +1611,23 @@ a:focus:not(:focus-visible) {
   margin-bottom: 12px;
 }
 
+/* Empty is a waiting state, not a hole in the form: the room stays reserved and the outline
+   breathes, so the card arriving is a box being filled in rather than a thing appearing. */
 .turnstile:empty {
-  min-height: 0;
-  margin-bottom: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  animation: turnstile-wait 1.4s ease-in-out infinite;
+}
+
+@keyframes turnstile-wait {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turnstile:empty { animation: none; opacity: 0.7; }
 }
 
 .login-submit {
