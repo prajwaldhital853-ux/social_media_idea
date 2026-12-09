@@ -14,7 +14,7 @@ import { IC } from '@/lib/icons';
 import { ago } from '@/lib/utils';
 import { Listing } from '@/lib/types';
 
-export default function MarketplacePage() {
+export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
   const router = useRouter();
   const { db, me, t, featureLock, activePromo, promoEligible, trackPromo, serverMode } = useApp();
   const off = featureLock('marketplace');
@@ -47,7 +47,19 @@ export default function MarketplacePage() {
     serverMode,
   );
 
+  // The rows the server already read, mapped through the same door the list itself uses, so
+  // the first paint is the real shelf instead of six grey cards. They are dropped the moment
+  // the browser's own list answers, and that list is the same page of the same rows, so the
+  // hand-over is invisible.
+  const seed = useMemo(
+    () => (seedRows && seedRows.length ? listingsFragment(seedRows).listings || [] : []),
+    [seedRows],
+  );
+
   const listings = useMemo(() => {
+    if (serverMode && !market.loaded && seed.length) {
+      return seed.filter(l => l.status === 'active');
+    }
     const needle = q.trim().toLowerCase();
     const lo = min === '' ? null : Number(min);
     const hi = max === '' ? null : Number(max);
@@ -76,7 +88,7 @@ export default function MarketplacePage() {
       return p && promoEligible(p) ? 1 : 0;
     };
     return visible.sort((a, b) => boosted(b) - boosted(a) || b.ts - a.ts);
-  }, [db.listings, market.ids, serverMode, tab, q, cat, min, max, me?.id, activePromo, promoEligible]);
+  }, [db.listings, market.ids, market.loaded, seed, serverMode, tab, q, cat, min, max, me?.id, activePromo, promoEligible]);
 
   const filtersOn = q !== '' || cat !== 'all' || min !== '' || max !== '';
   const clearFilters = () => { setQ(''); setCat('all'); setMin(''); setMax(''); };
@@ -86,7 +98,7 @@ export default function MarketplacePage() {
       loaded: market.loaded, error: market.error, retry: market.reload,
     } : undefined);
 
-  return <AppShell>
+  return <AppShell paintServer>
     <div className="market-view">
       <header className="header home-header">
         <div className="home-header-row">

@@ -24,9 +24,21 @@ let booted = false;
 
 interface AppShellProps {
   children: ReactNode;
+  /**
+   * Paint the page's own markup in the HTML the server hands out, before the browser has
+   * mounted the chrome around it.
+   *
+   * A crawler is handed that HTML and nothing else, and this shell answers `null` until it
+   * has mounted, so every screen in the app arrives at Google as an empty document: three
+   * words, no links, no pictures. A page that is empty on arrival is one Google will not
+   * index, and it says so out loud ("Page cannot be indexed: Soft 404"). A shelf that wants
+   * to be found asks for this, and hands the browser its first rows so the markup it paints
+   * is the real shelf rather than a skeleton.
+   */
+  paintServer?: boolean;
 }
 
-export default function AppShell({ children }: AppShellProps) {
+export default function AppShell({ children, paintServer }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const focusedPage = pathname.startsWith('/post/') || pathname === '/explore' || pathname === '/create';
@@ -102,7 +114,7 @@ export default function AppShell({ children }: AppShellProps) {
     };
   }, [mounted, router]);
 
-  if (!mounted) return null;
+  if (!mounted) return paintServer ? <>{children}</> : null;
 
   return (
     <div className={`shell ${focusedPage ? 'focused-page' : ''} ${postPage ? 'post-page' : ''} ${inChat ? 'chat-page' : ''} ${feedPage ? 'feed-page' : ''} ${messengerPage ? 'messenger-page' : ''} ${marketPage ? 'market-page' : ''} ${settingsPage ? 'settings-page' : ''} ${walletPage ? 'wallet-page' : ''}`}>
