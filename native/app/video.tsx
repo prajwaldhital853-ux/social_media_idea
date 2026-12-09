@@ -25,6 +25,7 @@ import {
 } from '../lib/graph';
 import { useShare } from '../lib/ShareHost';
 import { bumpNew, clearNew } from '../lib/newCount';
+import PagerView from 'react-native-pager-view';
 
 /**
  * The reels shelf, ported from components/ReelsFeed.tsx at the sizes the phone
@@ -45,6 +46,11 @@ interface Slide {
   media: MediaCell;
   mediaIndex: number;
 }
+
+/** The card at the end of a guest's shelf is a page of its own, and swipeable to. */
+const END_PAGE = { key: 'end' } as const;
+type PageRow = Slide | typeof END_PAGE;
+const isEnd = (row: PageRow): row is typeof END_PAGE => row.key === 'end';
 
 /** `.reel-meta`'s text-shadow, which every line inside it inherits. */
 const INK_SHADOW = {
@@ -477,7 +483,11 @@ export default function ReelsScreen() {
   const [shares, setShares] = useState<Record<number, number>>({});
   const [toast, setToast] = useState('');
 
-  const pager = useRef<FlatList<Slide>>(null);
+  // Android carries the shelf on the phone's own pager (ViewPager2's snap helper: one
+  // swipe buys exactly one reel, the translation drawn on the UI thread); iOS keeps the
+  // list pager, whose paging already reads right.
+  const pagerAndroid = useRef<React.ComponentRef<typeof PagerView>>(null);
+  const pagerIOS = useRef<FlatList<PageRow>>(null);
   const indexRef = useRef(0);
   const viewedKey = useRef<string | null>(null);
   /**
@@ -614,6 +624,12 @@ export default function ReelsScreen() {
     for (const post of rows) askGraph(post.username);
   }, [me, rows]);
 
+  /** Carry the shelf to a page without animation, on whichever pager the platform holds. */
+  const goto = useCallback((target: number) => {
+    if (Platform.OS === 'android') pagerAndroid.current?.setPage(target);
+    else pagerIOS.current?.scrollToOffset({ offset: target * height, animated: false });
+  }, [height]);
+
   /**
    * A tap on the tab the reader is already standing on: the shelf goes back to its head
    * and is re-read from there, the way the site's own pull answers.
@@ -624,9 +640,9 @@ export default function ReelsScreen() {
     indexRef.current = 0;
     viewedKey.current = null;
     setIndex(0);
-    pager.current?.scrollToOffset({ offset: 0, animated: false });
+    goto(0);
     void pull();
-  }, [pull]);
+  }, [goto, pull]);
 
   // A re-read can prepend clips. The reader keeps their place in the shelf rather
   // than being carried back to the top of a list they were halfway down.
@@ -677,8 +693,25 @@ export default function ReelsScreen() {
     indexRef.current = target;
     viewedKey.current = slides[target]?.key ?? null;
     setIndex(target);
-    pager.current?.scrollToOffset({ offset: target * height, animated: false });
-  }, [signature, height, slides, more]);
+    goto(target);
+  }, [signature, goto, height, slides, more]);
+
+  /** The page the pager landed on is the reel being watched. */
+  const onPageSelected = useCallback((e: { nativeEvent: { position: number } }) => {
+    const i = e.nativeEvent.position;
+    if (i === indexRef.current) return;
+    indexRef.current = i;
+    viewedKey.current = slides[i]?.key ?? null;
+    setIndex(i);
+    setComments(false);
+    setMenuFor(null);
+    // The head of the shelf is the newest clip, so the tally is spent the moment it
+    // is on screen.
+    if (i === 0) clearNew('reels');
+    // Two slides of runway: the next page is already in flight before the reader
+    // reaches the end of the one on screen.
+    if (slides.length - i <= 2) void more();
+  }, [slides, more]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!height || !slides.length) return;
@@ -701,6 +734,7 @@ export default function ReelsScreen() {
 
   /** The card at the end of a guest's shelf is a page of its own, and swipeable to. */
   const endCard = !me && loaded && done && !!slides.length;
+  const pages = useMemo<PageRow[]>(() => (endCard ? [...slides, END_PAGE] : slides), [slides, endCard]);
 
   /** The reel on screen is the reel being watched, so it is counted once. */
   useEffect(() => {
@@ -828,7 +862,17 @@ export default function ReelsScreen() {
   // The shelf's rows are memo'd on their own values, so a like, a tally or a menu lands
   // on the one slide it belongs to. Rebuilding every mounted slide on each change —
   // players included — was the weight that grew with every clip the reader scrolled past.
-  const renderItem = useCallback(({ item, index: i }: { item: Slide; index: number }) => {
+  const renderItem = useCallback(({ item, index: i }: { item: PageRow; index: number }) => {
+    if (isEnd(item)) {
+      return (
+        <View style={[st.slide, st.end, { height }]}>
+          <Text style={st.endText}>{t('keepReading')}</Text>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/')} hitSlop={8}>
+            <Text style={st.endLink}>{t('signIn')}</Text>
+          </Pressable>
+        </View>
+      );
+    }
     const post = item.post;
     const graph = cellFor(post.username);
     const held = likes[post.id];
@@ -875,27 +919,51 @@ export default function ReelsScreen() {
     );
   }, [
     applyReact, askReel, block, commentDelta, comments, expanded, height, index, insets.bottom,
-    likes, markFramed, menuFor, needSignIn, openProfile, rate, ready, setExpandedOf, shareReel,
-    shares, showToast, t, theme.brand, theme.ink, theme.surface, toggleFollowOf,
+    likes, markFramed, menuFor, needSignIn, openProfile, rate, ready, router, setExpandedOf,
+    shareReel, shares, showToast, t, theme.brand, theme.ink, theme.surface, toggleFollowOf,
   ]);
 
   const navH = 58 + insets.bottom;
 
   const body = () => {
     if (slides.length) {
+      if (Platform.OS === 'android') {
+        // The pager is the phone's own: ViewPager2 snaps one page per swipe with its
+        // snap helper, and the translation between reels is drawn on the UI thread —
+        // no JavaScript runs in the gesture, which is what a fling that used to carry
+        // through two reels read as. Only the pages near the one on screen hold rows;
+        // a page further out stands as plain black, the same cold slide a list window
+        // used to show, so a long shelf cannot grow the app under the reader's thumb.
+        return (
+          <PagerView
+            ref={pagerAndroid}
+            style={st.scroll}
+            initialPage={indexRef.current}
+            offscreenPageLimit={1}
+            overdrag={false}
+            onPageSelected={onPageSelected}
+          >
+            {pages.map((row, i) => (
+              <View key={row.key} collapsable={false}>
+                {Math.abs(i - index) <= 2 || isEnd(row)
+                  ? renderItem({ item: row, index: i })
+                  : <View style={[st.slide, { height, backgroundColor: '#000000' }]} />}
+              </View>
+            ))}
+          </PagerView>
+        );
+      }
       return (
         <FlatList
-          ref={pager}
-          data={slides}
+          ref={pagerIOS}
+          data={pages}
           keyExtractor={item => item.key}
           renderItem={renderItem}
           getItemLayout={(_data, i) => ({ length: height, offset: height * i, index: i })}
           style={st.scroll}
-          pagingEnabled={Platform.OS === 'ios'}
-          snapToInterval={Platform.OS === 'android' && height ? height : undefined}
+          pagingEnabled
           showsVerticalScrollIndicator={false}
           bounces={false}
-          overScrollMode="never"
           decelerationRate="fast"
           scrollEventThrottle={16}
           onScroll={onScroll}
@@ -907,14 +975,6 @@ export default function ReelsScreen() {
           maxToRenderPerBatch={1}
           windowSize={3}
           removeClippedSubviews={false}
-          ListFooterComponent={endCard ? (
-            <View style={[st.slide, st.end, { height }]}>
-              <Text style={st.endText}>{t('keepReading')}</Text>
-              <Pressable accessibilityRole="link" onPress={() => router.push('/')} hitSlop={8}>
-                <Text style={st.endLink}>{t('signIn')}</Text>
-              </Pressable>
-            </View>
-          ) : undefined}
         />
       );
     }
