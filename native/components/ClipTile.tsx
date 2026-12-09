@@ -34,6 +34,14 @@ const IN_VIEW = 0.55;
  * the feed open. A tile off the glass holds nothing.
  */
 const NEAR = 0.02;
+/**
+ * How far off the glass a clip starts reading its file.
+ *
+ * A tile that builds its player only once it is showing pays for the whole first buffer
+ * with the reader watching, which is the ring a card's video sits behind for seconds.
+ * One screen ahead is enough for the first frames to be in hand on arrival.
+ */
+const AHEAD = SCREEN * 0.9;
 
 type Watch = () => void;
 
@@ -61,7 +69,7 @@ function setFeedQuiet(next: boolean): void {
  */
 type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
 
-function follow(box: Box, on: (seen: number) => void): () => void {
+function follow(box: Box, on: (seen: number, gap: number) => void): () => void {
   const check: Watch = () => {
     // A full picture is on the glass: nothing behind it needs to know where it is, and the
     // measure is a trip to the UI thread each tile takes twice a second.
@@ -75,7 +83,9 @@ function follow(box: Box, on: (seen: number) => void): () => void {
         try {
           if (!(h > 0)) return;
           const shown = Math.min(y + h, SCREEN) - Math.max(y, 0);
-          on(shown / h);
+          // How far the tile is from the glass: below it, or above it on the way back.
+          const gap = Math.max(y - SCREEN, -(y + h), 0);
+          on(shown / h, gap);
         } catch { /* the tile went away between the ask and the answer */ }
       });
     } catch { /* the node is already off the tree */ }
@@ -134,11 +144,13 @@ export default function ClipTile(props: Props) {
   // its own box. Both have to agree before the decoder runs.
   useEffect(() => {
     if (active !== undefined && !active) return undefined;
-    return follow(box, (ratio) => {
+    return follow(box, (ratio, gap) => {
       setShown(ratio >= IN_VIEW);
-      setNear(ratio > NEAR);
+      // A clip the reader is about to scroll into starts reading its file now. A cover
+      // does not: a shelf of them would hold a decoder for every cell on the way.
+      setNear(ratio > NEAR || (!poster && gap < AHEAD));
     });
-  }, [active]);
+  }, [active, poster]);
 
   const on = active === undefined || active;
 

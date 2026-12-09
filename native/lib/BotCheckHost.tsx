@@ -56,16 +56,25 @@ export default function BotCheckHost() {
   /** `asked` means the page said it wants a finger; `waited` means only the clock said so. */
   const [why, setWhy] = useState<'asked' | 'waited'>('waited');
   const [box, setBox] = useState(ROW);
+  /** The page said it wants a finger. Remembered, because the press may not be armed yet. */
+  const [wanted, setWanted] = useState(false);
+  /**
+   * A press that is still busy somewhere else (Google's own sheet is up) must not have a
+   * sheet of ours land on top of it. The check runs all the same; the sheet waits for the
+   * press to arm it.
+   */
+  const [armed, setArmed] = useState(true);
 
   const close = useCallback((out: TurnstileTrip) => {
     const press = held.current;
     held.current = null;
     setView(null);
     setShown(false);
+    setWanted(false);
     if (press) press.settle(out);
   }, []);
 
-  const ask = useCallback<QuietAsk>((asked, tone) => {
+  const ask = useCallback<QuietAsk>((asked, tone, behind) => {
     // One press at a time: a second sign-in tapped while a check is running is a press that
     // would answer into a form nobody is waiting on any more.
     if (held.current) return Promise.resolve({ kind: 'failed' });
@@ -74,11 +83,18 @@ export default function BotCheckHost() {
       setView({ asked, target: quietTarget(asked, tone, theme.card) });
       setShown(false);
       setWhy('waited');
+      setWanted(false);
       setBox(ROW);
+      setArmed(!behind);
     });
   }, [theme.card]);
 
-  useEffect(() => mountBotCheck(ask), [ask]);
+  useEffect(() => mountBotCheck(
+    ask,
+    // A press that walked away drops its check, so no sheet arrives after the fact.
+    () => close({ kind: 'cancelled' }),
+    () => setArmed(true),
+  ), [ask, close]);
 
   // The press is over when this app is, and a promise left open is a sign-in button that
   // spins forever.
@@ -96,10 +112,18 @@ export default function BotCheckHost() {
    * the press can still end.
    */
   useEffect(() => {
-    if (!view || shown) return undefined;
+    if (!view || shown || !armed) return undefined;
     const timer = setTimeout(() => setShown(true), QUIET_PATIENCE);
     return () => clearTimeout(timer);
-  }, [view, shown]);
+  }, [view, shown, armed]);
+
+  // A check that asked for a finger while another sheet was up has its answer waiting, and
+  // shows the moment the press arms it rather than sitting out the clock first.
+  useEffect(() => {
+    if (!armed || !wanted || shown) return;
+    setWhy('asked');
+    setShown(true);
+  }, [armed, wanted, shown]);
 
   const onMessage = useCallback((ev: WebViewMessageEvent) => {
     const press = held.current;
@@ -123,12 +147,15 @@ export default function BotCheckHost() {
     if (row.kind === 'needed') {
       const h = Number(row.h) || 0;
       if (h > 0) setBox({ width: ROW.width, height: Math.min(TALL, Math.max(ROW.height, h + 14)) });
+      // Measured while the press was busy: keep the size, keep quiet, show when armed.
+      setWanted(true);
+      if (!armed) return;
       setWhy('asked');
       setShown(true);
       return;
     }
     close({ kind: 'failed' });
-  }, [close]);
+  }, [armed, close]);
 
   /**
    * Keeps the view on the site's own address.
@@ -147,6 +174,19 @@ export default function BotCheckHost() {
     }
     return ALLOWED.some(from => url.startsWith(from));
   }, [close]);
+
+  /**
+   * Only the page itself can fail the press.
+   *
+   * Every resource the widget pulls in can answer with a status the app is not looking at,
+   * and an `onHttpError` for a subresource used to end the check and send the member out to
+   * a browser tab, where a page that had not painted yet was a white slab over the form.
+   */
+  const isPage = useCallback((url: string) => {
+    if (!view) return true;
+    if (!url) return true;
+    return url.split('?')[0] === view.target.split('?')[0];
+  }, [view]);
 
   if (!view) return null;
   return (
@@ -178,8 +218,8 @@ export default function BotCheckHost() {
           setSupportMultipleWindows={false}
           onShouldStartLoadWithRequest={onLoad}
           onMessage={onMessage}
-          onError={() => close({ kind: 'failed' })}
-          onHttpError={() => close({ kind: 'failed' })}
+          onError={ev => { if (isPage(ev.nativeEvent.url)) close({ kind: 'failed' }); }}
+          onHttpError={ev => { if (isPage(ev.nativeEvent.url)) close({ kind: 'failed' }); }}
           onTerminated={() => close({ kind: 'failed' })}
         />
       </View>

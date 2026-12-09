@@ -8,7 +8,7 @@ import { forgetGoogle, signInWithGoogle, startGoogleSignIn, type GoogleHandoff, 
 import { clearNotes, readSoundPreference, startNotesWatch } from './notifications';
 import { forgetPush, registerPush } from './push';
 import { quietAll } from './mediaVoice';
-import { askTurnstile } from './turnstile';
+import { armQuiet, askTurnstile, dropQuiet } from './turnstile';
 import { dark, light, type Mode, type Theme } from './theme';
 
 const LANG_KEY = 'exposing.native.lang';
@@ -67,6 +67,13 @@ export type GoogleTry =
   | { kind: 'result'; res: AuthResult }
   | { kind: 'cancelled' }
   | { kind: 'unavailable'; why: string };
+
+/** The bot check's answer. `retry` means the unseen page never came back, ask again. */
+interface BotAsk {
+  token: string;
+  error?: string;
+  retry?: boolean;
+}
 
 export interface OtpResend {
   challenge?: string;
@@ -311,10 +318,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * palette the member is already looking at reads as part of the app, and a black slab on
    * a light page reads as something that got dropped in.
    */
-  const botAnswer = useCallback(async (): Promise<{ token: string; error?: string }> => {
-    const trip = await askTurnstile(mode);
+  const botAnswer = useCallback(async (quietOnly = false, behind = false): Promise<BotAsk> => {
+    const trip = await askTurnstile(mode, quietOnly, behind);
     if (trip.kind === 'none') return { token: '' };
     if (trip.kind === 'token') return { token: trip.token };
+    // A check that was only saving the wait did not answer, and the press asks again with
+    // the browser tab allowed rather than telling the member the check failed.
+    if (quietOnly && trip.kind === 'failed') return { token: '', retry: true };
     return { token: '', error: t(trip.kind === 'cancelled' ? 'needBotCheck' : 'botFailed') };
   }, [mode, t]);
 
@@ -369,11 +379,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * a code step for a new device, or a signup the server has not seen before.
    */
   const googleToken = useCallback(async (): Promise<GoogleTry> => {
-    const attempt = await signInWithGoogle();
-    if (attempt.kind === 'cancelled') return { kind: 'cancelled' };
-    if (attempt.kind === 'unavailable') return { kind: 'unavailable', why: attempt.why };
-    // Asked after the sheet, so closing Google never opens a browser tab on its own.
-    const ask = await botAnswer();
+    // The check runs while Google's own sheet is still up, so by the time the credential
+    // comes back the answer is usually already in hand instead of the press sitting on a
+    // box for seconds. It stays behind the sheet and is dropped if the press walks away.
+    const early: Promise<BotAsk | null> = botAnswer(true, true).catch(() => null);
+    let attempt: Awaited<ReturnType<typeof signInWithGoogle>>;
+    try {
+      attempt = await signInWithGoogle();
+    } catch {
+      dropQuiet();
+      return { kind: 'unavailable', why: 'the server did not answer' };
+    }
+    if (attempt.kind === 'cancelled') {
+      dropQuiet();
+      return { kind: 'cancelled' };
+    }
+    if (attempt.kind === 'unavailable') {
+      dropQuiet();
+      return { kind: 'unavailable', why: attempt.why };
+    }
+    armQuiet();
+    let ask = await early;
+    if (!ask || ask.retry) ask = await botAnswer();
     if (ask.error) return { kind: 'result', res: { ok: false, detail: ask.error } };
     try {
       const row = rowOf(await api.post<unknown>('/api/auth/google/', {

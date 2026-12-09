@@ -42,9 +42,11 @@ export type TurnstileTrip =
  * site key is not passed down: the page reads it from /api/meta/ the same way the site's
  * own forms do, and the view never holds the member's seat.
  */
-export type QuietAsk = (asked: string, tone: string) => Promise<TurnstileTrip>;
+export type QuietAsk = (asked: string, tone: string, behind?: boolean) => Promise<TurnstileTrip>;
 
 let quiet: QuietAsk | null = null;
+let dropHeld: (() => void) | null = null;
+let armHeld: (() => void) | null = null;
 
 /** A hidden check that never answered is not asked twice in one run of the app. */
 let quietRefused = false;
@@ -54,10 +56,30 @@ let quietRefused = false;
  *
  * The host owns the view because a view is a thing on screen: it has to be rendered
  * somewhere, and the somewhere has to outlive the press that asked for it.
+ *
+ * `drop` ends a check whose press walked away, and `arm` lets a check that ran behind
+ * another sheet show itself once nothing is in front of it any more.
  */
-export function mountBotCheck(ask: QuietAsk): () => void {
+export function mountBotCheck(ask: QuietAsk, drop?: () => void, arm?: () => void): () => void {
   quiet = ask;
-  return () => { if (quiet === ask) quiet = null; };
+  dropHeld = drop ?? null;
+  armHeld = arm ?? null;
+  return () => {
+    if (quiet !== ask) return;
+    quiet = null;
+    dropHeld = null;
+    armHeld = null;
+  };
+}
+
+/** Ends the check a press started, so nothing of ours lands after that press is over. */
+export function dropQuiet(): void {
+  dropHeld?.();
+}
+
+/** Lets a check that waited behind another sheet show itself now. */
+export function armQuiet(): void {
+  armHeld?.();
 }
 
 /** Report that the hidden page could not be used, so the next press goes straight to the tab. */
@@ -91,8 +113,17 @@ function param(raw: string, key: string): string {
  *
  * A server with no site key published has nothing to ask, and the door is posted at with
  * no answer rather than sending the member out for a box that does not exist.
+ *
+ * `quietOnly` asks the hidden page and nothing else: a press that only wants to save the
+ * wait gets `{ kind: 'failed' }` back when the page did not answer, and asks again with
+ * the tab allowed. `behind` keeps a check that wants a finger from showing itself while
+ * another sheet is still up.
  */
-export async function askTurnstile(tone: string = 'dark'): Promise<TurnstileTrip> {
+export async function askTurnstile(
+  tone: string = 'dark',
+  quietOnly = false,
+  behind = false,
+): Promise<TurnstileTrip> {
   let siteKey = '';
   const meta = await readMeta();
   if (typeof meta?.turnstileSiteKey === 'string') siteKey = meta.turnstileSiteKey;
@@ -100,13 +131,16 @@ export async function askTurnstile(tone: string = 'dark'): Promise<TurnstileTrip
   const asked = nonce();
   const held = quiet;
   if (held && !quietRefused) {
-    const out = await held(asked, tone);
+    const out = await held(asked, tone, behind);
     // Anything the hidden page actually finished with is the answer: a token, a server
     // that turned the check off, or a member who closed the box on purpose. Only a page
     // that never came back is a reason to try the older door.
     if (out.kind !== 'failed') return out;
+    // A check that was only saving the wait says nothing about the hidden page itself.
+    if (quietOnly) return out;
     quietIsBroken();
   }
+  if (quietOnly) return { kind: 'failed' };
   return openTab(`${API_BASE}/app-turnstile?nonce=${asked}`, asked);
 }
 

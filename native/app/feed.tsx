@@ -480,7 +480,11 @@ export default function FeedScreen() {
         initialNumToRender={5}
         maxToRenderPerBatch={4}
         updateCellsBatchingPeriod={120}
-        windowSize={15}
+        // Nine screens of rows is four either side of the reader: enough that scrolling
+        // back up does not recycle a card that was just on the glass, and no more than
+        // the phone can hold. Fifteen was a feed of mounted pictures and clips that the
+        // scroll had to drag along every frame.
+        windowSize={9}
         removeClippedSubviews={false}
         ListEmptyComponent={empty()}
         ListFooterComponent={footer()}
