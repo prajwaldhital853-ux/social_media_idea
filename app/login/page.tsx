@@ -14,5 +14,17 @@ export default function LoginPage() {
     };
   }, []);
 
-  return <ModernLogin />;
+  return (
+    <>
+      {/* Cloudflare's library is asked for while this HTML is still being read. Waiting for
+          the site key first puts two round trips in front of the card, and a card that paints
+          a beat after the form reads as something late arriving on its own. */}
+      <link
+        rel="preload"
+        as="script"
+        href="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+      />
+      <ModernLogin />
+    </>
+  );
 }

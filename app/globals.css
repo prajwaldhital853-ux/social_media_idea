@@ -1603,19 +1603,20 @@ a:focus:not(:focus-visible) {
 }
 
 /* The bot check holds the same vertical room as a field, so the submit button does not
-   jump down the page when Cloudflare finishes drawing it. */
+   jump down the page when Cloudflare finishes drawing it. 69px is the height the widget
+   actually arrives at: anything smaller and the button moves under the finger anyway. */
 .turnstile {
   display: flex;
   justify-content: flex-start;
-  min-height: 65px;
+  min-height: 69px;
   margin-bottom: 12px;
 }
 
-/* Empty is a waiting state, not a hole in the form: the room stays reserved and the outline
-   breathes, so the card arriving is a box being filled in rather than a thing appearing. */
+/* Empty is a waiting state, not a hole in the form. An outline is drawn rather than boxed,
+   so filling the slot with the card cannot shift the form underneath it. */
 .turnstile:empty {
-  box-sizing: border-box;
-  border: 1px solid var(--line);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
   border-radius: 6px;
   background: var(--paper);
   animation: turnstile-wait 1.4s ease-in-out infinite;
