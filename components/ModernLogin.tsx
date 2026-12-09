@@ -238,9 +238,9 @@ export default function ModernLogin() {
   // Google's own button hands back the token; this is the half that spends it.
   //
   // The door behind it asks for a bot answer, so this screen says so in the same words the
-  // password form uses rather than holding the credential quietly until the widget catches
-  // up. The press is never swallowed: Google's chooser is Google's to open, and the answer
-  // is what this page is waiting on.
+  // password form uses. The chip is dimmed and untappable until the card speaks, and these
+  // lines stay for the one press this page cannot hold back: Chrome's own return-to-account
+  // pill, drawn outside our DOM, which hands a credential in without touching the chip.
   const googleToken = async (token: string) => {
     if (sending.current) return;
     setError('');

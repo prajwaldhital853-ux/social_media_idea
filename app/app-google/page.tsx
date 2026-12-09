@@ -132,9 +132,9 @@ export default function AppGooglePage() {
   /**
    * Spends the credential, once the card above the button has answered.
    *
-   * The button is never shielded: Google's chooser is Google's to open, and a press that
-   * finds the check unfinished is answered in words, the same way the site's password form
-   * answers one.
+   * The chip is dimmed until that card speaks, so a press has nothing to land on. The words
+   * stay because Google also hands a credential in from the browser's own account pill,
+   * drawn outside this page, where no style of ours can hold it back.
    */
   const signInWith = async (token: string) => {
     if (siteKey && !cfToken.current) {
