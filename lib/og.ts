@@ -6,20 +6,33 @@ import type { Metadata } from 'next';
  * anonymous API response and every card falls back to the branded default.
  */
 
-const API_ORIGIN = process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001';
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://social-media-idea.vercel.app').replace(/\/$/, '');
+// Resolved the same way next.config.js resolves it, because a crawler reading a page and
+// the rewrite proxying its calls must be pointed at the same database. VERCEL names the
+// hosted API; every other deploy reads the row, whose default is the local dev box.
+const API_ORIGIN = process.env.VERCEL
+  ? 'https://api.exposing.online'
+  : (process.env.EXPOSING_API_ORIGIN || 'http://127.0.0.1:8001');
 
-const DEFAULT_IMAGE = `${SITE_URL}/exposing-icon.png`;
-const DESCRIPTION = 'Photos, clips and stories from your corner of the world, on Exposing.';
+// The API behind nginx answers a plain-HTTP call with a redirect to itself over https, and
+// an unencrypted hop on an internal port has no certificate to land on. The header is what
+// the container's own health check sends for the same reason: without it every read below
+// quietly fails, and a real profile is described to Google as an account that does not exist.
+const FORWARD = { 'X-Forwarded-Proto': 'https' };
 
-async function read(path: string): Promise<any> {
+/** One anonymous read of the API. A door that fails is answered with `null`, because a
+ *  crawler is owed a page with the branded card rather than a server error. */
+export async function anonRead(path: string): Promise<any> {
   try {
-    const res = await fetch(`${API_ORIGIN}${path}`, { signal: AbortSignal.timeout(4000), cache: 'no-store' });
+    const res = await fetch(`${API_ORIGIN}${path}`, { headers: FORWARD, signal: AbortSignal.timeout(4000), cache: 'no-store' });
     return res.ok ? await res.json() : null;
   } catch {
     return null;
   }
 }
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://social-media-idea.vercel.app').replace(/\/$/, '');
+
+const DEFAULT_IMAGE = `${SITE_URL}/exposing-icon.png`;
+const DESCRIPTION = 'Photos, clips and stories from your corner of the world, on Exposing.';
 
 const clip = (value: string | undefined | null, max = 180): string => {
   const text = (value || '').replace(/\s+/g, ' ').trim();
@@ -56,7 +69,7 @@ const stills = (row: any): string[] =>
 const face = (row: any): string => abs(row.author_avatar_url);
 
 export async function postMetadata(id: string): Promise<Metadata> {
-  const row = await read(`/api/posts/${id}/`);
+  const row = await anonRead(`/api/posts/${id}/`);
   const path = `/post/${id}`;
   if (!row) return card('Post on Exposing', DESCRIPTION, path, [], 'article');
   const who = clip(row.author_name || row.author_username, 60);
@@ -78,7 +91,7 @@ const slot = (index: number): number => (Number.isFinite(index) && index > 0 ? M
 /** `/post/<id>/media/<n>`: the page the photo viewer's share button hands over, so
  *  the card carries the slide on screen rather than whatever the post starts with. */
 export async function mediaMetadata(id: string, index: number): Promise<Metadata> {
-  const row = await read(`/api/posts/${id}/`);
+  const row = await anonRead(`/api/posts/${id}/`);
   const n = slot(index);
   const path = `/post/${id}/media/${n}`;
   if (!row) return card('Photo on Exposing', DESCRIPTION, path, [], 'article');
@@ -101,7 +114,7 @@ export async function mediaMetadata(id: string, index: number): Promise<Metadata
  *  WhatsApp shows its face rather than the site's default banner. */
 export async function reelMetadata(key: string): Promise<Metadata> {
   const id = key.includes('-') ? key.slice(0, key.lastIndexOf('-')) : key;
-  const row = await read(`/api/posts/${id}/`);
+  const row = await anonRead(`/api/posts/${id}/`);
   const path = `/video/${key}`;
   if (!row) return card('Reel on Exposing', DESCRIPTION, path, [], 'article');
   const who = clip(row.author_name || row.author_username, 50);
@@ -117,7 +130,7 @@ export async function reelMetadata(key: string): Promise<Metadata> {
 }
 
 export async function profileMetadata(username: string): Promise<Metadata> {
-  const row = await read(`/api/profiles/${username}/`);
+  const row = await anonRead(`/api/profiles/${username}/`);
   const path = `/u/${username}`;
   if (!row) return card('@' + username, 'This account does not exist.', path, [], 'profile');
   const name = clip(row.name || username, 60);
@@ -131,7 +144,7 @@ export async function profileMetadata(username: string): Promise<Metadata> {
 }
 
 export async function listingMetadata(id: string): Promise<Metadata> {
-  const row = await read(`/api/marketplace/${id}/`);
+  const row = await anonRead(`/api/marketplace/${id}/`);
   const path = `/marketplace/${id}`;
   if (!row) return card('Listing on Exposing', DESCRIPTION, path, [], 'article');
   const price = Number(row.price);

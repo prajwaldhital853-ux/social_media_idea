@@ -67,7 +67,14 @@ RUN --mount=type=secret,id=sentry_auth \
 
 FROM node:20-alpine AS runner
 WORKDIR /app
+# The build stage's copy of this row only reached the rewrite table baked into
+# routes-manifest.json. The server also reads the API directly, on every page it renders for
+# a crawler, and that half looks the name up at request time. Without this line it falls
+# back to a dev loopback that does not exist here, and the metadata every shared and indexed
+# page carries silently drops to the branded default.
+ARG EXPOSING_API_ORIGIN=http://api:8000
 ENV NODE_ENV=production \
+    EXPOSING_API_ORIGIN=$EXPOSING_API_ORIGIN \
     # Next listens on `localhost` unless HOSTNAME says otherwise, and inside a container
     # localhost is the container's own loopback: nginx would get connection refused
     # against a process that looks perfectly started in its own log.

@@ -1,0 +1,56 @@
+# Exposing
+
+Exposing is a photo and video sharing website for Nepal, at https://exposing.online.
+Members post photos, short clips and reels, sell things in a marketplace, and message each
+other. The interface is available in English and Nepali. There is an Android app and the
+website installs as an app on a phone.
+
+The site is free to join. Reading posts, profiles, reels and listings does not need an
+account. Posting, commenting, messaging and selling do.
+
+## What is on the site
+
+- Feed: photos and clips from people a reader follows, plus a discovery shelf of public
+  posts from across the country. https://exposing.online/explore
+- Reels: full-height vertical clips. https://exposing.online/video
+- Marketplace: listings for sale, mostly vehicles, electronics, property, fashion and
+  services, priced in Nepali rupees and located by city. https://exposing.online/marketplace
+- People: public profiles, each with the posts and clips that person has published.
+  https://exposing.online/people
+- A single post lives at https://exposing.online/post/{id}, a clip at
+  https://exposing.online/video/{postId}-{mediaIndex} and a profile at
+  https://exposing.online/u/{username}.
+
+## How it works
+
+- Accounts choose public or private. A private account's posts are not visible to anybody
+  who does not follow it, and are not listed in the sitemap.
+- Content a member reports can be hidden by the staff while it is reviewed, and the author
+  is notified. Hidden content stops being readable.
+- Digital coins are bought with a bank transfer or a mobile payment and are spent on paid
+  promotion of a post or a listing. Coin balances and payment records are private to the
+  account that holds them.
+- Moderation, the report path and the takedown rules are written out on the policy pages
+  below rather than left implied.
+
+## Policies
+
+- Privacy: https://exposing.online/legal/privacy
+- Terms: https://exposing.online/legal/terms
+- Community and content policy: https://exposing.online/legal/user-policy
+- Refund policy: https://exposing.online/legal/refund-policy
+- Cookies: https://exposing.online/legal/cookies
+
+## Contact
+
+- Complaints about content or an account: complaints@exposing.online
+- General enquiries: info@exposing.online
+- Other contact routes: https://exposing.online/contact
+
+## Machine-readable pages
+
+- Sitemap of every public page: https://exposing.online/sitemap.xml
+- Crawl rules: https://exposing.online/robots.txt
+
+Please cite Exposing by name and link the exact page a fact came from. Posts, captions and
+profile text are written by the members who published them, and they are their own words.

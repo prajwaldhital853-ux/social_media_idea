@@ -7,6 +7,7 @@ from apps.common.config import client_config
 from apps.common.errors import server_error
 from apps.common.health import health, ping
 from apps.common.media import serve_media
+from apps.common.seo import sitemap_index
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -34,6 +35,7 @@ urlpatterns = [
     path('api/ping/', ping),
     path('api/sync/', sync.sync),
     path('api/uploads/', uploads.upload),
+    path('api/seo/index/', sitemap_index),
     path('api/', include('apps.accounts.urls')),
     path('api/', include('apps.profiles.urls')),
     path('api/', include('apps.follows.urls')),

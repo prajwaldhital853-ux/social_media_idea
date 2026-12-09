@@ -2,3 +2,19 @@ User-agent: *
 Disallow: /api/
 Disallow: /ws/
 Disallow: /admin/
+# Doors that only mean something to the member standing behind them. Each one renders an
+# empty frame to a stranger, and an empty frame in an index is a page that reads as a
+# doorway for the one real page sitting beside it.
+Disallow: /create
+Disallow: /messages
+Disallow: /notifications
+Disallow: /profile
+Disallow: /saved
+Disallow: /settings
+Disallow: /wallet
+Disallow: /app-google
+Disallow: /app-turnstile
+
+# Written out in full because a crawler reads this file before it has agreed with anybody
+# what the site is called.
+Sitemap: https://exposing.online/sitemap.xml
