@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
@@ -13,7 +13,7 @@ import ShareDialog from '@/components/ShareDialog';
 import { useApp } from '@/lib/AppContext';
 import { useRemoteRow } from '@/lib/useRemoteRow';
 import { api } from '@/lib/api';
-import { forgetLists } from '@/lib/lists';
+import { forgetLists, listingsFragment, useSeedCache, useServerSeed } from '@/lib/lists';
 import { goBack } from '@/lib/navStack';
 import { IC } from '@/lib/icons';
 import NoticeBanner from '@/components/NoticeBanner';
@@ -21,10 +21,17 @@ import Lightbox from '@/components/Lightbox';
 import { ago } from '@/lib/utils';
 import type { Listing } from '@/lib/types';
 
-export default function ListingPage() {
+export default function ListingPage({ seedRow }: { seedRow?: any }) {
   const params = useParams();
   const router = useRouter();
-  const { db, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, promoLock, pendingPromo, suspensionLock, isListingSaved, toggleListingSave, trackPromo } = useApp();
+  const { db: cache, me, t, featureLock, setDb, serverMode, showToast, showConfirm, activePromo, promoEligible, openPromo, promoLock, pendingPromo, suspensionLock, isListingSaved, toggleListingSave, trackPromo } = useApp();
+  const id = String(params.id || '');
+  // The row the door read for this address. A crawler is refused at /api/ by robots.txt and
+  // would otherwise be handed an empty frame no matter which listing the URL names; a reader's
+  // own pull still runs underneath, because the anonymous row carries none of their seat.
+  const seed = useServerSeed(seedRow ? [seedRow] : undefined, listingsFragment);
+  const live = cache.listings.find(l => l.id === id);
+  const db = useSeedCache(cache, seed, !live);
   const lang = db.lang;
   const marketOff = featureLock('marketplace');
   const promoOff = featureLock('promotion');
@@ -44,8 +51,10 @@ export default function ListingPage() {
   const descRef = useRef<HTMLParagraphElement>(null);
 
   const listing = db.listings.find(l => l.id === String(params.id || ''));
-  // A listing opened from a link is not necessarily in any page of the market.
-  const { remote, pull } = useRemoteRow('listing', String(params.id || ''), !!listing);
+  // A listing opened from a link is not necessarily in any page of the market. The seat's own
+  // read is asked for even when the door already handed a row down: the anonymous one answers
+  // nothing about this reader's saves, coins or campaign.
+  const { remote, pull } = useRemoteRow('listing', String(params.id || ''), !!live);
   // A taken-down ad stays on its own page for exactly one reader: the seller who has
   // to live with the reminder. Everyone else meets the "not available" card, which is
   // what the server hands them anyway.
@@ -172,7 +181,7 @@ export default function ListingPage() {
   };
 
   return (
-    <AppShell>
+    <AppShell paintServer>
       <div className="listing-page">
         <header className="detail-header">
           <button type="button" className="icon-btn" aria-label={t('back')} onClick={() => goBack(router, '/marketplace')}>{IC.back}</button>

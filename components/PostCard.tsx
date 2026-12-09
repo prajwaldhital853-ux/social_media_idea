@@ -287,7 +287,7 @@ export default function PostCard({ post, author, featured, anchor }: PostCardPro
             {!own && (
               <FeedFollow author={author} />
             )}
-            {!paid && <span className="post-time">{ago(post.ts, db.lang)}</span>}
+            {!paid && <Link href={`/post/${post.id}`} className="post-time" onClick={e => e.stopPropagation()}>{ago(post.ts, db.lang)}</Link>}
             {post.audience === 'followers' && <span className="post-audience" title="Followers only">{IC.users}</span>}
             {post.edited && <span className="post-edited">· {t('edited')}</span>}
             <div className="post-menu-wrap">

@@ -1,10 +1,13 @@
-'use client';
+import type { Metadata } from 'next';
+import { shelfMetadata } from '@/lib/og';
+import LegalPage from '../LegalPage';
 
-import LegalDoc from '@/components/LegalDoc';
-import { useApp } from '@/lib/AppContext';
-import { LEGAL_DOCS } from '@/lib/legal';
+export const metadata: Metadata = shelfMetadata(
+  '/legal/refund-policy',
+  'Refund Policy - Exposing',
+  'How digital coin purchases on Exposing are refunded, what is refundable, and how long a refund takes to reach your bank.',
+);
 
 export default function RefundPolicyPage() {
-  const { t } = useApp();
-  return <LegalDoc title={t('refundPolicy')} doc={LEGAL_DOCS['refund-policy']} self="refund-policy" />;
+  return <LegalPage self="refund-policy" />;
 }

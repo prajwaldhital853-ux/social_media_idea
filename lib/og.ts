@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { cache } from 'react';
 
 /**
@@ -66,6 +67,62 @@ const readOnce = cache(async (path: string): Promise<{ row: any; gone: boolean }
 export async function requireRow(path: string): Promise<void> {
   const { gone } = await readOnce(path);
   if (gone) notFound();
+}
+
+/** Whether the reader arriving at this page already holds a seat. */
+function readerSignedIn(): boolean {
+  try {
+    return !!cookies().get('exposing_access')?.value;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The row this address was built for, handed to the body as well as to the card.
+ *
+ * The 404 check above already paid for this read, and `cache` keeps it one question, so the
+ * page gets its content for nothing. It matters because robots.txt rules `/api/` out: a
+ * crawler is refused at every door the browser uses to build a screen, so without this the
+ * HTML it judges is an empty frame, and an empty frame is a soft 404 no matter what the
+ * metadata says.
+ *
+ * A signed-in reader is handed nothing on purpose. The anonymous row knows nothing about their
+ * seat, so painting it would show a heart they had already pressed as empty, and their own
+ * read answers in a beat anyway.
+ */
+export async function seedRow(path: string): Promise<any> {
+  const { row, gone } = await readOnce(path);
+  if (gone) notFound();
+  return row && !readerSignedIn() ? row : null;
+}
+
+/** How long one shelf answer is held, and how many rows travel in the HTML.
+ *
+ *  The hold exists because this runs on the busiest doors in the site: a burst of HTML
+ *  requests should cost one read, not one each. Twenty seconds is shorter than a crawl and
+ *  longer than any queue a shelf keeps, so the rows a page paints are the rows on the shelf. */
+const SHELF_TTL = 20_000;
+const SHELF_ROWS = 12;
+const shelfHeld = new Map<string, { rows: any[]; at: number }>();
+
+/**
+ * The first page of a shelf, read where the rows are so the HTML carries them.
+ *
+ * A signed-in reader is deliberately skipped. Their own list answers in a beat, and painting
+ * the public rows underneath a member's feed first would read as a flicker on the most-used
+ * screen on the site; a crawler never gets an answer at all, and it is the crawler this exists
+ * for. The rows are the same anonymous page the browser would have read, so a guest sees
+ * exactly what they would have seen one frame later.
+ */
+export async function shelfRows(path: string): Promise<any[]> {
+  if (readerSignedIn()) return [];
+  const held = shelfHeld.get(path);
+  if (held && Date.now() - held.at < SHELF_TTL) return held.rows;
+  const page = await anonRead(path);
+  const rows = Array.isArray(page?.results) ? page.results.slice(0, SHELF_ROWS) : [];
+  if (rows.length) shelfHeld.set(path, { rows, at: Date.now() });
+  return rows;
 }
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://social-media-idea.vercel.app').replace(/\/$/, '');
 

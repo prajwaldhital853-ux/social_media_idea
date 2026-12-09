@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import Avatar from '@/components/Avatar';
 import ThemeToggle from '@/components/ThemeToggle';
 import ListingForm from '@/components/ListingForm';
 import { useApp } from '@/lib/AppContext';
-import { listingsFragment, useList } from '@/lib/lists';
+import { listingsFragment, useList, useSeedCache, useServerSeed } from '@/lib/lists';
 import { useWindowed } from '@/lib/useWindowed';
 import { closeLayerWithoutBack } from '@/lib/useBackClose';
 import { IC } from '@/lib/icons';
@@ -16,9 +17,9 @@ import { Listing } from '@/lib/types';
 
 export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
   const router = useRouter();
-  const { db, me, t, featureLock, activePromo, promoEligible, trackPromo, serverMode } = useApp();
+  const { db: cache, me, t, featureLock, activePromo, promoEligible, trackPromo, serverMode } = useApp();
   const off = featureLock('marketplace');
-  const lang = db.lang;
+  const lang = cache.lang;
   const [tab, setTab] = useState<'browse' | 'mine'>('browse');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -48,21 +49,18 @@ export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
   );
 
   // The rows the server already read, mapped through the same door the list itself uses, so
-  // the first paint is the real shelf instead of six grey cards. They are dropped the moment
-  // the browser's own list answers, and that list is the same page of the same rows, so the
-  // hand-over is invisible.
-  const seed = useMemo(
-    () => (seedRows && seedRows.length ? listingsFragment(seedRows).listings || [] : []),
-    [seedRows],
-  );
+  // the first paint is the real shelf instead of six grey cards. A crawler never fetches /api/
+  // (robots.txt rules it out), so for it the browser's own list is empty for good and these rows
+  // are the page; for everybody else the reading lands in a beat and the seed is dropped rather
+  // than allowed to shadow the fresher cache underneath it.
+  const seed = useServerSeed(seedRows, listingsFragment);
+  const browsing = tab === 'browse' && !query && cat === 'all' && min === '' && max === '';
+  const hold = !!seed && browsing && market.ids.length === 0;
+  const db = useSeedCache(cache, seed, hold);
 
   const listings = useMemo(() => {
-    // The rows the server read stay on screen until the browser's own list has something to
-    // say. A crawler never fetches /api/ (robots.txt rules it out), so for it that list is
-    // empty for good: without this the shelf would throw the real rows away and paint an
-    // error, which is the empty page a search engine refuses to index.
-    if (serverMode && tab === 'browse' && !query && cat === 'all' && min === '' && max === '' && seed.length && market.ids.length === 0) {
-      return seed.filter(l => l.status === 'active');
+    if (hold && seed?.listings) {
+      return seed.listings.filter(l => l.status === 'active');
     }
     const needle = q.trim().toLowerCase();
     const lo = min === '' ? null : Number(min);
@@ -92,7 +90,7 @@ export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
       return p && promoEligible(p) ? 1 : 0;
     };
     return visible.sort((a, b) => boosted(b) - boosted(a) || b.ts - a.ts);
-  }, [db.listings, market.ids, seed, serverMode, tab, q, query, cat, min, max, me?.id, activePromo, promoEligible]);
+  }, [db.listings, market.ids, seed, hold, serverMode, tab, q, cat, min, max, me?.id, activePromo, promoEligible]);
 
   const filtersOn = q !== '' || cat !== 'all' || min !== '' || max !== '';
   const clearFilters = () => { setQ(''); setCat('all'); setMin(''); setMax(''); };
@@ -183,13 +181,15 @@ export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
             const boosted = !!l.promoted || (!!promo && promoEligible(promo));
             // The row knows which campaign bought it even when this reader's cache
             // never saw that campaign, so the tap still lands on the payer's figures.
+            // The tap is counted here and the address does the opening: a card that is only a
+            // button is a dead end to a crawler, which is how the market got a shelf of listings
+            // Google could never walk into. The saved shelf already renders these as links.
             const promoId = promo?.id || l.promoId;
-            const open = () => {
+            const tap = () => {
               if (promoId && me?.id !== l.uid) void trackPromo(promoId, 'click');
-              router.push(`/marketplace/${l.id}`);
             };
             return (
-              <button type="button" key={l.id} className="market-card" onClick={open}>
+              <Link href={`/marketplace/${l.id}`} key={l.id} className="market-card" onClick={tap}>
                 <span className="market-card-media">
                   {img ? <img src={img.src} alt={l.title} loading="lazy"/> : <span className="market-card-noimg">{IC.store}</span>}
                   {l.status === 'sold' && <span className="market-sold">{t('sold')}</span>}
@@ -213,7 +213,7 @@ export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
                     </span>
                   )}
                 </span>
-              </button>
+              </Link>
             );
           })}
           {pending && hasMore && (

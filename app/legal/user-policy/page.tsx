@@ -1,10 +1,13 @@
-'use client';
+import type { Metadata } from 'next';
+import { shelfMetadata } from '@/lib/og';
+import LegalPage from '../LegalPage';
 
-import LegalDoc from '@/components/LegalDoc';
-import { useApp } from '@/lib/AppContext';
-import { LEGAL_DOCS } from '@/lib/legal';
+export const metadata: Metadata = shelfMetadata(
+  '/legal/user-policy',
+  'User Policy - Exposing',
+  'What counts as acceptable content on Exposing, and what gets a post, a listing or an account taken down.',
+);
 
 export default function UserPolicyPage() {
-  const { t } = useApp();
-  return <LegalDoc title={t('userPolicy')} doc={LEGAL_DOCS['user-policy']} self="user-policy" />;
+  return <LegalPage self="user-policy" />;
 }

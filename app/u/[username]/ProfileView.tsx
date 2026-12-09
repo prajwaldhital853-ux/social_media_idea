@@ -14,7 +14,8 @@ import ImageCropper from '@/components/ImageCropper';
 import Lightbox from '@/components/Lightbox';
 import { useApp } from '@/lib/AppContext';
 import { useRemoteRow } from '@/lib/useRemoteRow';
-import { listingsFragment, postsFragment, useList, usePull } from '@/lib/lists';
+import { listingsFragment, postsFragment, useList, usePull, useSeedCache, useServerSeed, usersFragment } from '@/lib/lists';
+import { Fragment } from '@/lib/store';
 import { useWindowed } from '@/lib/useWindowed';
 import { canSeePost, privateIds, compact, ago, safeUrl } from '@/lib/utils';
 import { checkPhoto, profileImage } from '@/lib/mediaFile';
@@ -22,7 +23,7 @@ import { IC } from '@/lib/icons';
 import { goBack } from '@/lib/navStack';
 import { Listing, Post, User } from '@/lib/types';
 
-export default function UserProfilePage() {
+export default function UserProfilePage({ seedRow, seedPosts }: { seedRow?: any; seedPosts?: any[] }) {
   const params = useParams();
   const router = useRouter();
   const query = useSearchParams();
@@ -32,9 +33,26 @@ export default function UserProfilePage() {
   // rarely on the page a fresh load paints.
   const spotPost = (query.get('post') || '').trim();
   const spotListing = (query.get('listing') || '').trim();
-  const { db, me, t, isFollowing, followState, toggleFollow, showToast, serverMode, loadPerson, ready, updateProfile, openCreateChooser, blockUser, unblockUser, isBlocked, featureLock } = useApp();
+  const { db: cache, me, t, isFollowing, followState, toggleFollow, showToast, serverMode, loadPerson, ready, updateProfile, openCreateChooser, blockUser, unblockUser, isBlocked, featureLock } = useApp();
   const chatOff = featureLock('messages');
   const username = String(params.username || '');
+
+  // The person the door read for this address, with the totals that only that read answers. A
+  // crawler is refused at /api/ by robots.txt, so for it this is the whole profile; a reader's
+  // own read replaces it the moment it lands, because the anonymous row knows nothing about
+  // their seat and their follow button must not be drawn off the wrong answer.
+  const personSeed = useMemo<Fragment | null>(() => {
+    if (!seedRow) return null;
+    const frag: Fragment = usersFragment([seedRow]);
+    frag.personStats = { [username.toLowerCase()]: {
+      posts: Number(seedRow.posts) || 0,
+      followers: Number(seedRow.followers) || 0,
+      following: Number(seedRow.following) || 0,
+    } };
+    return frag;
+  }, [seedRow, username]);
+  const liveUser = cache.users.find(u => u.username.toLowerCase() === username.toLowerCase());
+  const db = useSeedCache(cache, personSeed, !liveUser);
   const user = db.users.find(u => u.username.toLowerCase() === username.toLowerCase());
   const [tab, setTab] = useState<'posts' | 'reels' | 'photos' | 'about' | 'listings'>(() => (spotListing && !spotPost ? 'listings' : 'posts'));
   const [reelOrder, setReelOrder] = useState<'views' | 'latest' | 'oldest'>('latest');
@@ -114,10 +132,15 @@ export default function UserProfilePage() {
   // The author's own shelf is the one place a suspended row is still read, because that
   // is where the reminder about it is supposed to sit. For every other visitor the server
   // never sends the row at all, and the words below cost nothing.
+  const postsFrag = useMemo(() => postsFragment(me?.id || null), [me?.id]);
+  const shelfSeed = useServerSeed(seedPosts, postsFrag);
   const cachedPosts = useMemo(() => {
     const index = new Map(db.posts.map(p => [p.id, p] as [string, Post]));
+    if (!authorPosts.ids.length && shelfSeed?.posts) {
+      return shelfSeed.posts.filter((p): p is Post => p.status === 'live' || own);
+    }
     return authorPosts.ids.map(id => index.get(id)).filter((p): p is Post => !!p && (p.status === 'live' || own));
-  }, [db.posts, authorPosts.ids, own]);
+  }, [db.posts, authorPosts.ids, shelfSeed, own]);
 
   const posts = useMemo(() => {
     if (!user || locked) return [];
@@ -320,7 +343,7 @@ export default function UserProfilePage() {
   };
 
   return (
-    <AppShell>
+    <AppShell paintServer>
       <div className="profile-view">
         <div className="profile-cover">
           {coverSrc ? (

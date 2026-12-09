@@ -703,6 +703,9 @@ a:focus:not(:focus-visible) {
 
 .post-time {
   color: var(--muted);
+  /* The age is the post's permalink: a crawler needs a real link to reach the page,
+     and a reader who means the thread taps it like they always tapped the card. */
+  text-decoration: none;
 }
 
 .post-time::before {

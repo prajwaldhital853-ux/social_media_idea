@@ -1,30 +1,16 @@
-'use client';
+import type { Metadata } from 'next';
+import { shelfMetadata } from '@/lib/og';
+import LoginBody from './LoginBody';
 
-import { useEffect } from 'react';
-import ModernLogin from '@/components/ModernLogin';
-import { THEME_KEY } from '@/lib/utils';
+/** The sign-in door used to arrive wearing the home page's title, which reads to a search
+ *  engine as one more copy of `/`. Naming it costs nothing and stops the four doors
+ *  (login, signup, contact, legal) from being duplicates of the page they all point at. */
+export const metadata: Metadata = shelfMetadata(
+  '/login',
+  'Sign in to Exposing',
+  'Sign in to Exposing to pick up the feed you follow, post your own photos and clips, and answer messages.',
+);
 
 export default function LoginPage() {
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-theme', 'dark');
-    return () => {
-      const saved = localStorage.getItem(THEME_KEY);
-      root.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
-    };
-  }, []);
-
-  return (
-    <>
-      {/* Cloudflare's library is asked for while this HTML is still being read. Waiting for
-          the site key first puts two round trips in front of the card, and a card that paints
-          a beat after the form reads as something late arriving on its own. */}
-      <link
-        rel="preload"
-        as="script"
-        href="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-      />
-      <ModernLogin />
-    </>
-  );
+  return <LoginBody />;
 }

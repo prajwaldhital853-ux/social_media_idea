@@ -4,20 +4,32 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import PostCard from '@/components/PostCard';
 import { useApp } from '@/lib/AppContext';
-import { postsFragment, useList } from '@/lib/lists';
+import { postsFragment, useList, useSeedCache, useServerSeed } from '@/lib/lists';
 import { clearNew } from '@/lib/newCount';
 import { useWindowed } from '@/lib/useWindowed';
 import { canSeePost, privateIds } from '@/lib/utils';
 import { useBackClose } from '@/lib/useBackClose';
 import { Post } from '@/lib/types';
 
-export default function Feed() {
-  const { db, me, t, serverMode, feedTab, setFeedTab } = useApp();
+export default function Feed({ seedRows }: { seedRows?: any[] }) {
+  const { db: cache, me, t, serverMode, feedTab, setFeedTab } = useApp();
   const tab = feedTab;
   const feed = useList(
     'feed',
     { path: '/feed/', frag: postsFragment(me?.id || null) },
     { following: tab === 'following' ? 1 : undefined },
+  );
+
+  // The rows the server read, held only while the browser's own reading has nothing. A crawler
+  // is refused at /api/ by robots.txt, so for it that beat never ends and these rows are the
+  // page; for a reader who signed in the shelf is skipped at the door entirely.
+  const frag = useMemo(() => postsFragment(me?.id || null), [me?.id]);
+  const seed = useServerSeed(seedRows, frag);
+  const hold = !!seed && tab === 'foryou' && feed.ids.length === 0;
+  const db = useSeedCache(cache, seed, hold);
+  const seeded = useMemo(
+    () => (hold && seed?.posts ? seed.posts.filter(p => p.status === 'live') : []),
+    [hold, seed],
   );
 
   const followingIds = new Set(db.follows.filter(f => f.follower === me?.id && f.status !== 'pending').map(f => f.following));
@@ -34,7 +46,7 @@ export default function Feed() {
   const localPosts = db.posts
     .filter(p => p.status === 'live' && canSeePost(p, me?.id ?? null, db.follows, privates) && (tab !== 'following' || followingIds.has(p.uid)))
     .sort((a, b) => b.ts - a.ts);
-  const posts = serverMode ? serverPosts : localPosts;
+  const posts = serverMode ? (feed.ids.length ? serverPosts : seeded) : localPosts;
 
   const { limit, pending, sentinel, hasMore } = useWindowed(posts.length, 10, tab,
     serverMode ? { hasMore: feed.hasMore, loading: feed.loading, load: feed.loadMore } : undefined);
@@ -136,7 +148,7 @@ export default function Feed() {
       </header>
       {tab === 'following' && !me ? (
         <div className="feed-empty"><p>{t('followingSignIn')}</p><Link href="/login">{t('signIn')}</Link></div>
-      ) : feed.error ? (
+      ) : feed.error && !posts.length ? (
         <div className="feed-empty">
           <p>{feed.error}</p>
           <button type="button" className="ghost-btn" onClick={() => feed.reload()}>{t('retry')}</button>

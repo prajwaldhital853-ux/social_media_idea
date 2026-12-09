@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { api, API_ENABLED } from './api';
 import {
   mapCoinRequest, mapComment, mapGroup, mapLedger, mapListing, mapMessage, mapNotification, mapPerson,
   mapPost, mapPromotion, reactionsOfComment, reactionsOfPost, idOf,
 } from './dto';
-import { Fragment } from './store';
-import { User } from './types';
+import { Fragment, merge } from './store';
+import { Database, User } from './types';
 
 /**
  * Server-backed lists.
@@ -673,4 +673,26 @@ export function promotionsFragment(rows: any[]): Fragment {
     promotions: rows.map(mapPromotion),
     users: cards(rows, row => row.owner_card),
   };
+}
+
+/**
+ * The rows the page was built with, mapped through the same door its own list uses.
+ *
+ * `robots.txt` rules `/api/` out, so a crawler is refused at every door a screen reads through
+ * and the HTML it judges would otherwise be an empty frame. The server reads the same anonymous
+ * page and hands the rows down as a prop; this puts them in the shape the cache keeps.
+ */
+export function useServerSeed(rows: any[] | undefined, frag: (rows: any[]) => Fragment): Fragment | null {
+  return useMemo(() => (rows && rows.length ? frag(rows) : null), [rows, frag]);
+}
+
+/**
+ * The cache with those rows in it, and only while the browser's own read has nothing to show.
+ *
+ * Once the live list answers, the seed is dropped rather than merged: it was read at the moment
+ * the HTML was written, and holding it underneath a screen whose counters move on a bell would
+ * stamp yesterday's numbers back over today's on every render.
+ */
+export function useSeedCache(cache: Database, seed: Fragment | null, hold: boolean): Database {
+  return useMemo(() => (hold && seed ? merge(cache, seed) : cache), [cache, seed, hold]);
 }

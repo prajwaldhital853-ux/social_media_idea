@@ -1,10 +1,13 @@
-'use client';
+import type { Metadata } from 'next';
+import { shelfMetadata } from '@/lib/og';
+import LegalPage from '../LegalPage';
 
-import LegalDoc from '@/components/LegalDoc';
-import { useApp } from '@/lib/AppContext';
-import { LEGAL_DOCS } from '@/lib/legal';
+export const metadata: Metadata = shelfMetadata(
+  '/legal/cookies',
+  'Cookie and Storage Policy - Exposing',
+  'Which cookies and device storage Exposing uses, what each one remembers, and how to switch the optional ones off.',
+);
 
 export default function CookiesPage() {
-  const { t } = useApp();
-  return <LegalDoc title={t('cookies')} doc={LEGAL_DOCS.cookies} self="cookies" />;
+  return <LegalPage self="cookies" />;
 }

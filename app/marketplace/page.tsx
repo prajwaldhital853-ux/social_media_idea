@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { anonRead, shelfMetadata } from '@/lib/og';
+import { shelfMetadata, shelfRows } from '@/lib/og';
 import MarketShelf from './MarketShelf';
 
 export const metadata: Metadata = shelfMetadata(
@@ -18,7 +18,6 @@ export const metadata: Metadata = shelfMetadata(
  * the browser still pulls the list for itself a moment later.
  */
 export default async function MarketplacePage() {
-  const page = await anonRead('/api/marketplace/');
-  const rows = Array.isArray(page?.results) ? page.results : [];
+  const rows = await shelfRows('/api/marketplace/');
   return <MarketShelf seedRows={rows} />;
 }

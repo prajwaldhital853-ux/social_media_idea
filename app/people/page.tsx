@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { shelfMetadata } from '@/lib/og';
+import { shelfMetadata, shelfRows } from '@/lib/og';
 import PeopleShelf from './PeopleShelf';
 
 export const metadata: Metadata = shelfMetadata(
@@ -8,6 +8,7 @@ export const metadata: Metadata = shelfMetadata(
   'Accounts to follow on Exposing, and the profiles the site suggests from the people you already follow.',
 );
 
-export default function PeoplePage() {
-  return <PeopleShelf />;
+export default async function PeoplePage() {
+  const rows = await shelfRows(`/api/users/suggested/?limit=60`);
+  return <PeopleShelf seedRows={rows} />;
 }

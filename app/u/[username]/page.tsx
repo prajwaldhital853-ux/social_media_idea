@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { profileMetadata, requireRow } from '@/lib/og';
+import { profileMetadata, seedRow, shelfRows } from '@/lib/og';
 import ProfileView from './ProfileView';
 
 export async function generateMetadata({ params }: { params: { username: string } }): Promise<Metadata> {
@@ -7,6 +7,7 @@ export async function generateMetadata({ params }: { params: { username: string 
 }
 
 export default async function ProfilePage({ params }: { params: { username: string } }) {
-  await requireRow(`/api/profiles/${params.username}/`);
-  return <ProfileView />;
+  const row = await seedRow(`/api/profiles/${params.username}/`);
+  const posts = row ? await shelfRows(`/api/posts/?author=${encodeURIComponent(params.username)}`) : [];
+  return <ProfileView seedRow={row} seedPosts={posts} />;
 }

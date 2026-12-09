@@ -1,10 +1,13 @@
-'use client';
+import type { Metadata } from 'next';
+import { shelfMetadata } from '@/lib/og';
+import LegalPage from '../LegalPage';
 
-import LegalDoc from '@/components/LegalDoc';
-import { useApp } from '@/lib/AppContext';
-import { LEGAL_DOCS } from '@/lib/legal';
+export const metadata: Metadata = shelfMetadata(
+  '/legal/terms',
+  'Terms of Service - Exposing',
+  'The terms that bind an account on Exposing: what you may post, what the moderators may remove, and how a dispute is handled.',
+);
 
 export default function TermsPage() {
-  const { t } = useApp();
-  return <LegalDoc title={t('terms')} doc={LEGAL_DOCS.terms} self="terms" />;
+  return <LegalPage self="terms" />;
 }

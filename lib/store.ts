@@ -20,6 +20,9 @@ export type Fragment = Partial<Pick<
   saved?: User[];
   /** The seat whose per-user answers this page carries; a page fetched before the session read has none. */
   me?: string | null;
+  /** The totals one profile read answered, keyed by the handle it was asked for. A page of
+   *  posts can only ever understate them, so they travel apart. */
+  personStats?: Database['personStats'];
 };
 
 function byId<T extends { id: string }>(existing: T[], incoming: T[], keep?: (a: T, b: T) => T): T[] {
@@ -120,5 +123,6 @@ export function merge(db: Database, frag: Fragment): Database {
   // page two must not drop the rows page one already showed.
   if (frag.ledger) next.ledger = byId(db.ledger, frag.ledger);
   if (frag.groups) next.groups = byId(db.groups || [], frag.groups, keepRoom) as Group[];
+  if (frag.personStats) next.personStats = { ...(db.personStats || {}), ...frag.personStats };
   return next;
 }

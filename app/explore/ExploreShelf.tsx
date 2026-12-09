@@ -95,5 +95,5 @@ function SearchResults() {
 }
 
 export default function ExplorePage() {
-  return <AppShell><Suspense fallback={<p className="feed-empty">Loading search…</p>}><SearchResults/></Suspense></AppShell>;
+  return <AppShell paintServer><Suspense fallback={<p className="feed-empty">Loading search…</p>}><SearchResults/></Suspense></AppShell>;
 }

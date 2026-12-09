@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/lib/AppContext';
 import { canSeePost, privateIds, compact } from '@/lib/utils';
 import { IC } from '@/lib/icons';
 import { Post, User, Media } from '@/lib/types';
-import { postsFragment, sleepThroughWake, useList, usePull } from '@/lib/lists';
+import { postsFragment, sleepThroughWake, useList, usePull, useSeedCache, useServerSeed } from '@/lib/lists';
 import { clearNew } from '@/lib/newCount';
 import AutoVideo from './AutoVideo';
 import Comments from './Comments';
@@ -32,10 +32,10 @@ interface ReelSlide {
 
 const RATES = [0.5, 1, 1.5, 2];
 
-export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
+export default function ReelsFeed({ initialKey, seedRows }: { initialKey?: string; seedRows?: any[] }) {
   const router = useRouter();
   const {
-    db, me, featureLock, toggleSave, isSaved, toggleFollow, isFollowing, serverMode,
+    db: cache, me, featureLock, toggleSave, isSaved, toggleFollow, isFollowing, serverMode,
     sharePost, mayShare, countView, blockUser, isBlocked, t, showToast,
     activePromo, trackPromo,
   } = useApp();
@@ -113,9 +113,20 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
     return () => window.removeEventListener('pageshow', onShow);
   }, [serverMode]);
 
+  // The shelf the server read, held only while the browser's own stream has nothing. A crawler
+  // is refused at /api/ by robots.txt, so for it the stream never answers and this is the page:
+  // without it `/video` is an empty black box to the engine that decides whether to list it.
+  const frag = useMemo(() => postsFragment(me?.id || null), [me?.id]);
+  const seed = useServerSeed(seedRows, frag);
+  const hold = !!seed && stream.ids.length === 0;
+  const db = useSeedCache(cache, seed, hold);
+
   const byId = new Map(db.posts.map(p => [p.id, p]));
   const reels = serverMode
-    ? stream.ids.map(id => byId.get(id)).filter((p): p is Post => !!p && p.status === 'live')
+    ? (stream.ids.length
+      ? stream.ids.map(id => byId.get(id))
+      : (hold && seed?.posts ? seed.posts : []))
+        .filter((p): p is Post => !!p && p.status === 'live')
     : db.posts
         .filter(p => p.status === 'live' && (p.media || []).some(m => m.type === 'video')
           && canSeePost(p, me?.id ?? null, db.follows, privateIds(db.users))
@@ -248,7 +259,10 @@ export default function ReelsFeed({ initialKey }: { initialKey?: string }) {
     if (serverMode && slides.length - i <= 2) void stream.loadMore();
   };
 
-  if (!mounted) return <div className="reels-page" />;
+  // The shelf measures its own scroll box, so it is normally painted only once the browser has
+  // mounted it. The rows the server read are the exception: a crawler never gets its own stream,
+  // and a black box is the page it would otherwise be asked to index.
+  if (!mounted && !(hold && slides.length)) return <div className="reels-page" />;
 
   const current = slides[index];
 
