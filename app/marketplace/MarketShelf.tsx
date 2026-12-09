@@ -57,7 +57,11 @@ export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
   );
 
   const listings = useMemo(() => {
-    if (serverMode && !market.loaded && seed.length) {
+    // The rows the server read stay on screen until the browser's own list has something to
+    // say. A crawler never fetches /api/ (robots.txt rules it out), so for it that list is
+    // empty for good: without this the shelf would throw the real rows away and paint an
+    // error, which is the empty page a search engine refuses to index.
+    if (serverMode && tab === 'browse' && !query && cat === 'all' && min === '' && max === '' && seed.length && market.ids.length === 0) {
       return seed.filter(l => l.status === 'active');
     }
     const needle = q.trim().toLowerCase();
@@ -88,7 +92,7 @@ export default function MarketplacePage({ seedRows }: { seedRows?: any[] }) {
       return p && promoEligible(p) ? 1 : 0;
     };
     return visible.sort((a, b) => boosted(b) - boosted(a) || b.ts - a.ts);
-  }, [db.listings, market.ids, market.loaded, seed, serverMode, tab, q, cat, min, max, me?.id, activePromo, promoEligible]);
+  }, [db.listings, market.ids, seed, serverMode, tab, q, query, cat, min, max, me?.id, activePromo, promoEligible]);
 
   const filtersOn = q !== '' || cat !== 'all' || min !== '' || max !== '';
   const clearFilters = () => { setQ(''); setCat('all'); setMin(''); setMax(''); };
