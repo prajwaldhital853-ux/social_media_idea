@@ -40,8 +40,9 @@ export default function AppGooglePage() {
   const [resendIn, setResendIn] = useState(0);
   /** The bot check's answer, read by Google's callback rather than by this render. */
   const [check, setCheck] = useState(0);
+  const [answered, setAnswered] = useState('');
   const cfToken = useRef('');
-  const setCf = (token: string) => { cfToken.current = token; };
+  const setCf = (token: string) => { cfToken.current = token; setAnswered(token); };
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -243,6 +244,7 @@ export default function AppGooglePage() {
               clientId={clientId}
               onToken={token => { void signInWith(token); }}
               onError={message => setError(message)}
+              held={!!siteKey && !answered}
               fallback={<p style={bad}>{busy ? 'Waiting for Google…' : 'Google could not draw its button here. Sign in from the app with your email instead.'}</p>}
             />
           </>

@@ -285,6 +285,7 @@ export default function ModernLogin() {
               onToken={googleToken}
               onError={setError}
               fallback={null}
+              held={checkHeld}
             />
           )}
           {showGoogle && checkHeld ? (

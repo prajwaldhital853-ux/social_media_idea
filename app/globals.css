@@ -1689,6 +1689,14 @@ a:focus:not(:focus-visible) {
   justify-content: center;
 }
 
+/* The chip is Google's frame, so this page cannot make its click do nothing from the inside.
+   Held means visibly out of reach, and the line under it says what brings it back: a press
+   that is taken away in the open, never one swallowed quietly. */
+.gbtn-held {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
 .social-btn {
   width: 100%;
   padding: 10px 16px;

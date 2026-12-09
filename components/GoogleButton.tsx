@@ -11,12 +11,17 @@ import { renderGoogleButton } from '@/lib/google';
  * stays clean. Google's button starts the chooser on every press, and it is the shape
  * their branding rules ask for anyway. The caller's own button takes over if the script
  * cannot be reached at all, so the demo path and a blocked network still have a way in.
+ *
+ * `held` is the bot check not having answered yet. The chip is Google's own iframe, so this
+ * page cannot make its click do nothing from the inside; it takes the click away instead, and
+ * says so in the open rather than swallowing a press in silence.
  */
-export default function GoogleButton({ clientId, onToken, onError, fallback }: {
+export default function GoogleButton({ clientId, onToken, onError, fallback, held = false }: {
   clientId: string;
   onToken: (token: string) => void;
   onError: (message: string) => void;
   fallback: React.ReactNode;
+  held?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -41,7 +46,7 @@ export default function GoogleButton({ clientId, onToken, onError, fallback }: {
 
   if (failed) return <>{fallback}</>;
   return (
-    <div className="gbtn">
+    <div className={held ? 'gbtn gbtn-held' : 'gbtn'}>
       <div className="gbtn-box" ref={box} />
     </div>
   );
