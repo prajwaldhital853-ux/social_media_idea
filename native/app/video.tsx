@@ -941,6 +941,7 @@ export default function ReelsScreen() {
             initialPage={indexRef.current}
             offscreenPageLimit={1}
             overdrag={false}
+            orientation="vertical"
             onPageSelected={onPageSelected}
           >
             {pages.map((row, i) => (
