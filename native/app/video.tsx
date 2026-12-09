@@ -235,6 +235,220 @@ function ReelMenu({
   );
 }
 
+/**
+ * One slide of the shelf, memo'd on its own values. Everything the row reads arrives as
+ * a plain value or a callback that never changes identity, so a page turn, a like, a
+ * comment tally or the menu rebuilds only the slide it touches — the players on the
+ * neighbours are left alone. A row redraws when its slide changes page, warms or cools,
+ * opens its menu, is framed, is reacted to, is saved or is followed; nothing else.
+ */
+const SlideRow = React.memo(function SlideRow({
+  item, height, active, warm, rate, menuOpen, commentsOn, open, framed,
+  cellKind, cellN, commentCount, shareCount, saved, following, blocked, own, signedIn,
+  bottomInset, brand, ink, surface, t, toast, needSignIn, onMenu, onComments, onRate,
+  onExpand, onFramed, onReport, react, follow, ask, blockAuthor, openAuthor, shareSlide,
+}: {
+  item: Slide;
+  height: number;
+  active: boolean;
+  warm: boolean;
+  rate: number;
+  menuOpen: boolean;
+  commentsOn: boolean;
+  open: boolean;
+  framed: boolean;
+  cellKind?: ReactionKind;
+  cellN: number;
+  commentCount: number;
+  shareCount: number;
+  saved: boolean;
+  following: boolean;
+  blocked: boolean;
+  own: boolean;
+  signedIn: boolean;
+  bottomInset: number;
+  brand: string;
+  ink: string;
+  surface: string;
+  t: (key: TranslationKey) => string;
+  toast: (message: string) => void;
+  needSignIn: () => void;
+  onMenu: (key: string | null) => void;
+  onComments: (open: boolean) => void;
+  onRate: (rate: number) => void;
+  onExpand: (key: string, next: boolean) => void;
+  onFramed: (key: string) => void;
+  onReport: (postId: number) => void;
+  react: (post: Post, kind: ReactionKind) => void;
+  follow: (post: Post) => void;
+  ask: (post: Post) => void;
+  blockAuthor: (post: Post) => void;
+  openAuthor: (post: Post) => void;
+  shareSlide: (slide: Slide) => void;
+}) {
+  const post = item.post;
+  const paid = (!!post.promo || post.promoted) && !own;
+  return (
+    <View style={[st.slide, { height }]}>
+      <ReelPlayer
+        src={item.media.src}
+        duration={item.media.duration}
+        active={active}
+        // One step of head start on each side of the screen: the clip under the
+        // thumb starts the moment the swipe lands, and nothing further away holds
+        // bytes, a decoder or a surface. That was the shelf dying on the third or
+        // fourth swipe.
+        warm={warm}
+        rate={rate}
+        onSurfaceTap={() => onMenu(null)}
+        onLongPress={() => onMenu(menuOpen ? null : item.key)}
+        onBuffering={waiting => {
+          // The skeleton stands in for a clip that has not decoded yet, so it is
+          // lifted the first time the picture is there and never put back: a player
+          // that blinks while it tops up its buffer would read as a stall between
+          // two reels rather than as the clip it is showing.
+          if (!waiting) onFramed(item.key);
+        }}
+      />
+      {!framed && <ReelLoading />}
+
+      {menuOpen && (
+        <ReelMenu
+          bottom={88 + bottomInset}
+          rate={rate}
+          onRate={onRate}
+          onShare={() => { onMenu(null); void shareSlide(item); }}
+          onReport={() => { onMenu(null); onReport(post.id); }}
+          onBlock={() => { onMenu(null); void blockAuthor(post); }}
+          name={post.name || post.username}
+          t={t}
+        />
+      )}
+
+      <View style={[st.rail, { bottom: 20 + bottomInset }]}>
+        <View style={st.avatarBox}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={post.name || post.username}
+            onPress={() => { onMenu(null); openAuthor(post); }}
+            style={st.avatarRing}
+          >
+            <Avatar
+              person={{ id: post.authorId, name: post.name, username: post.username, avatar: post.avatar }}
+              size={46}
+            />
+          </Pressable>
+          {!own && !blocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${following ? 'Unfollow' : 'Follow'} ${post.name || post.username}`}
+              accessibilityState={{ selected: following }}
+              onPress={() => { onMenu(null); follow(post); }}
+              style={[st.follow, following ? st.followOn : null, { backgroundColor: following ? '#2C3440' : brand }]}
+            >
+              <Icon name={following ? 'check' : 'plus'} size={12} color="#FFFFFF" />
+            </Pressable>
+          )}
+        </View>
+
+        <ReactionBar
+          rail
+          kind={cellKind}
+          count={cellN}
+          emptyLabel={t('like')}
+          signedIn={signedIn}
+          onToast={toast}
+          onReact={kind => { onMenu(null); react(post, kind); }}
+          onNeedSignIn={needSignIn}
+        />
+        <RailItem
+          icon="comment"
+          label={commentCount > 0 ? compact(commentCount) : t('comment')}
+          on={commentsOn}
+          onPress={() => { onComments(true); onMenu(null); }}
+        />
+        <RailItem
+          icon={saved ? 'bookmarkFill' : 'bookmark'}
+          filled={saved}
+          label={saved ? compact(1) : t('saveShort')}
+          on={saved}
+          onPress={() => {
+            if (!signedIn) { needSignIn(); return; }
+            toast(isSaved(post.id) ? t('unsave') : t('saved'));
+            void flipSave(post.id, toast);
+            onMenu(null);
+          }}
+        />
+        <RailItem
+          icon="share"
+          label={shareCount > 0 ? compact(shareCount) : t('share')}
+          onPress={() => { onMenu(null); void shareSlide(item); }}
+        />
+      </View>
+
+      {/* The site's own bottom adds the safe area, but the frame already ends at the
+          navbar's top line, so the caption would float a whole inset band above it. */}
+      <View style={[st.meta, { bottom: 14 }]}>
+        {paid && (
+          <View style={st.promo}>
+            <View style={st.promoChip}>
+              <Icon name="chart" size={13} color="#FFD479" />
+              <Text allowFontScaling={false} style={[st.promoChipText, PROMO_SHADOW]}>
+                {t('promoted')}
+              </Text>
+            </View>
+            <Text allowFontScaling={false} style={[st.promoTag, PROMO_SHADOW]}>{t('promoTagline')}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => ask(post)}
+              style={({ pressed }) => [st.promoCta, { backgroundColor: surface }, pressed ? { opacity: 0.85 } : null]}
+            >
+              <Icon name="msg" size={15} color={ink} />
+              <Text allowFontScaling={false} style={[st.promoCtaText, { color: ink }]}>{t('messageNow')}</Text>
+            </Pressable>
+          </View>
+        )}
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => { onMenu(null); openAuthor(post); }}
+          style={st.author}
+          hitSlop={4}
+        >
+          <Text allowFontScaling={false} numberOfLines={1} style={[st.authorText, INK_SHADOW]}>
+            {post.name || post.username}
+          </Text>
+          {post.verified && <VerifiedBadge size={14} />}
+        </Pressable>
+        {!!post.text && (
+          <Text
+            allowFontScaling={false}
+            numberOfLines={open ? undefined : 2}
+            style={[st.caption, INK_SHADOW]}
+          >
+            {post.text}
+          </Text>
+        )}
+        {!!post.text && post.text.length > 90 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onExpand(item.key, !open)}
+            hitSlop={6}
+            style={st.more}
+          >
+            <Text allowFontScaling={false} style={st.moreText}>{open ? 'less' : 'more'}</Text>
+          </Pressable>
+        )}
+        {(!!post.mood || !!post.place) && (
+          <View style={st.tags}>
+            {post.mood && <Text allowFontScaling={false} style={st.tag}>{post.mood}</Text>}
+            {post.place && <Text allowFontScaling={false} style={st.tag}>{post.place}</Text>}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
+
 export default function ReelsScreen() {
   const { me, theme, t, featureLock } = useApp();
   const router = useRouter();
@@ -289,24 +503,6 @@ export default function ReelsScreen() {
   const doneRef = useRef(done);
   doneRef.current = done;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  /** Where the thumb came down, so the shelf can tell how far one swipe carried. */
-  const dragFrom = useRef(-1);
-  /** The offset the last frame reported, which is where a ride has to start from. */
-  const lastOff = useRef(0);
-  /** The page a released swipe was given. The shelf is held on it until the fling dies. */
-  const pinned = useRef(-1);
-  /** True while this thread is carrying the shelf between two pages. */
-  const riding = useRef(false);
-  const rideFrame = useRef<number | null>(null);
-
-  const stopRide = useCallback(() => {
-    if (rideFrame.current !== null) cancelAnimationFrame(rideFrame.current);
-    rideFrame.current = null;
-    riding.current = false;
-  }, []);
-
-  useEffect(() => () => stopRide(), [stopRide]);
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
@@ -428,12 +624,9 @@ export default function ReelsScreen() {
     indexRef.current = 0;
     viewedKey.current = null;
     setIndex(0);
-    stopRide();
-    pinned.current = -1;
-    lastOff.current = 0;
     pager.current?.scrollToOffset({ offset: 0, animated: false });
     void pull();
-  }, [pull, stopRide]);
+  }, [pull]);
 
   // A re-read can prepend clips. The reader keeps their place in the shelf rather
   // than being carried back to the top of a list they were halfway down.
@@ -484,25 +677,12 @@ export default function ReelsScreen() {
     indexRef.current = target;
     viewedKey.current = slides[target]?.key ?? null;
     setIndex(target);
-    stopRide();
-    pinned.current = -1;
     pager.current?.scrollToOffset({ offset: target * height, animated: false });
   }, [signature, height, slides, more]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!height || !slides.length) return;
     const off = e.nativeEvent.contentOffset.y;
-    lastOff.current = off;
-    // The shelf is being carried to a page on this thread's own clock. Android's fling
-    // writes an absolute position every frame, so the only hand that can beat it is the
-    // one writing back every frame, and reading frames of that ride as news would hand
-    // the voice to whichever clip is passing by.
-    if (riding.current) return;
-    if (pinned.current >= 0) {
-      const held = pinned.current * height;
-      if (Math.abs(off - held) > 1) pager.current?.scrollToOffset({ offset: held, animated: false });
-      return;
-    }
     const i = Math.max(0, Math.min(Math.round(off / height), slides.length - 1));
     if (i !== indexRef.current) {
       indexRef.current = i;
@@ -519,80 +699,8 @@ export default function ReelsScreen() {
     if (slides.length - i <= 2) void more();
   };
 
-  /**
-   * Carry the shelf to a page, one frame at a time.
-   *
-   * Android commits its own page only past half a screen, which is the hard shove the reader
-   * has to give for every clip, and a snap that waits for the fling to run out hangs a second
-   * in the middle of the screen. Answering the release with an instant jump instead reads as a
-   * teleport, and an animated one loses: the fling writes an absolute position every frame. So
-   * the ride is written by hand over 240ms, which is both the glide and the stronger hand, and
-   * one swipe still buys exactly one clip. iOS keeps the system pager, which snaps off the
-   * fling and already reads right.
-   */
-  const ride = (target: number) => {
-    stopRide();
-    const shown = Math.max(0, Math.min(target, slides.length - 1));
-    indexRef.current = shown;
-    viewedKey.current = slides[shown]?.key ?? null;
-    setIndex(shown);
-    setComments(false);
-    setMenuFor(null);
-    // The head of the shelf is the newest clip, so the tally is spent the moment it is there.
-    if (shown === 0) clearNew('reels');
-    const to = target * height;
-    const from = lastOff.current;
-    if (Math.abs(to - from) < 2) {
-      pinned.current = target;
-      if (slides.length - shown <= 2) void more();
-      return;
-    }
-    const began = Date.now();
-    riding.current = true;
-    const step = () => {
-      const k = Math.min(1, (Date.now() - began) / 240);
-      const eased = 1 - Math.pow(1 - k, 3);
-      pager.current?.scrollToOffset({ offset: from + (to - from) * eased, animated: false });
-      if (k < 1) {
-        rideFrame.current = requestAnimationFrame(step);
-        return;
-      }
-      rideFrame.current = null;
-      riding.current = false;
-      pinned.current = target;
-      if (slides.length - shown <= 2) void more();
-    };
-    step();
-  };
-
   /** The card at the end of a guest's shelf is a page of its own, and swipeable to. */
   const endCard = !me && loaded && done && !!slides.length;
-
-  const land = (to: number, velocity: number) => {
-    const from = dragFrom.current;
-    dragFrom.current = -1;
-    if (!height || from < 0) return;
-    const moved = to - from;
-    // A throw is read in the unit the platform reports it: Android counts pixels a
-    // second, iOS points, and a swipe that hardly moved but was flicked still means
-    // the next clip.
-    const thrown = Platform.OS === 'android' ? Math.abs(velocity) > 260 : Math.abs(velocity) > 0.35;
-    let target = Math.round(from / height);
-    if (moved > height * 0.12 || (thrown && velocity > 0)) target += 1;
-    else if (moved < -height * 0.12 || (thrown && velocity < 0)) target -= 1;
-    lastOff.current = to;
-    ride(Math.max(0, Math.min(slides.length - 1 + (endCard ? 1 : 0), target)));
-  };
-
-  const onEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    land(e.nativeEvent.contentOffset.y, e.nativeEvent.velocity?.y ?? 0);
-  };
-
-  /** The fling is over, so the shelf belongs to the reader again. */
-  const onRideOver = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    pinned.current = -1;
-    onScroll(e);
-  };
 
   /** The reel on screen is the reel being watched, so it is counted once. */
   useEffect(() => {
@@ -706,183 +814,69 @@ export default function ReelsScreen() {
     router.push(`/u/${post.username}`);
   }, [router, track]);
 
+  // One identity for the shelf's life, so a row's props do not change when these do not.
+  const needSignIn = useCallback(() => router.push('/'), [router]);
+  const setExpandedOf = useCallback((key: string, next: boolean) => {
+    setExpanded(prev => ({ ...prev, [key]: next }));
+  }, []);
+  const markFramed = useCallback((key: string) => {
+    setReady(prev => (prev[key] === true ? prev : { ...prev, [key]: true }));
+  }, []);
+
   const current = slides[index];
 
+  // The shelf's rows are memo'd on their own values, so a like, a tally or a menu lands
+  // on the one slide it belongs to. Rebuilding every mounted slide on each change —
+  // players included — was the weight that grew with every clip the reader scrolled past.
   const renderItem = useCallback(({ item, index: i }: { item: Slide; index: number }) => {
     const post = item.post;
-    const own = !!me && me.id === post.authorId;
     const graph = cellFor(post.username);
-    const following = graph?.follow === 'following';
-    const paid = (!!post.promo || post.promoted) && !own;
-    const open = !!expanded[item.key];
-    const cell = cellOf(post);
-    const commentCount = Math.max(0, post.commentCount + (commentDelta[post.id] || 0));
-    const shareCount = shares[post.id] ?? post.shareCount;
-    const saved = isSaved(post.id);
+    const held = likes[post.id];
     return (
-      <View style={[st.slide, { height }]}>
-        <ReelPlayer
-          src={item.media.src}
-          duration={item.media.duration}
-          active={i === index}
-          // One step of head start on each side of the screen: the clip under the
-          // thumb starts the moment the swipe lands, and nothing further away holds
-          // bytes, a decoder or a surface. That was the shelf dying on the third or
-          // fourth swipe.
-          warm={Math.abs(i - index) <= 1}
-          rate={rate}
-          onSurfaceTap={() => setMenuFor(null)}
-          onLongPress={() => setMenuFor(menuFor === item.key ? null : item.key)}
-          onBuffering={waiting => {
-            // The skeleton stands in for a clip that has not decoded yet, so it is
-            // lifted the first time the picture is there and never put back: a player
-            // that blinks while it tops up its buffer would read as a stall between
-            // two reels rather than as the clip it is showing.
-            if (waiting) return;
-            setReady(prev => (prev[item.key] === true ? prev : { ...prev, [item.key]: true }));
-          }}
-        />
-        {ready[item.key] !== true && <ReelLoading />}
-
-        {menuFor === item.key && (
-          <ReelMenu
-            bottom={88 + insets.bottom}
-            rate={rate}
-            onRate={setRate}
-            onShare={() => { setMenuFor(null); void shareReel(item); }}
-            onReport={() => { setMenuFor(null); setReporting(post.id); }}
-            onBlock={() => { setMenuFor(null); void block(post); }}
-            name={post.name || post.username}
-            t={t}
-          />
-        )}
-
-        <View style={[st.rail, { bottom: 20 + insets.bottom }]}>
-          <View style={st.avatarBox}>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={post.name || post.username}
-              onPress={() => { setMenuFor(null); openProfile(post); }}
-              style={st.avatarRing}
-            >
-              <Avatar
-                person={{ id: post.authorId, name: post.name, username: post.username, avatar: post.avatar }}
-                size={46}
-              />
-            </Pressable>
-            {!own && !graph?.blocked && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${following ? 'Unfollow' : 'Follow'} ${post.name || post.username}`}
-                accessibilityState={{ selected: following }}
-                onPress={() => { setMenuFor(null); toggleFollowOf(post); }}
-                style={[st.follow, following ? st.followOn : null, { backgroundColor: following ? '#2C3440' : theme.brand }]}
-              >
-                <Icon name={following ? 'check' : 'plus'} size={12} color="#FFFFFF" />
-              </Pressable>
-            )}
-          </View>
-
-          <ReactionBar
-            rail
-            kind={cell.kind}
-            count={cell.n}
-            emptyLabel={t('like')}
-            signedIn={!!me}
-            onToast={showToast}
-            onReact={kind => { setMenuFor(null); applyReact(post, kind); }}
-            onNeedSignIn={() => router.push('/')}
-          />
-          <RailItem
-            icon="comment"
-            label={commentCount > 0 ? compact(commentCount) : t('comment')}
-            on={comments && i === index}
-            onPress={() => { setComments(true); setMenuFor(null); }}
-          />
-          <RailItem
-            icon={saved ? 'bookmarkFill' : 'bookmark'}
-            filled={saved}
-            label={saved ? compact(1) : t('saveShort')}
-            on={saved}
-            onPress={() => {
-              if (!me) { router.push('/'); return; }
-              showToast(isSaved(post.id) ? t('unsave') : t('saved'));
-              void flipSave(post.id, showToast);
-              setMenuFor(null);
-            }}
-          />
-          <RailItem
-            icon="share"
-            label={shareCount > 0 ? compact(shareCount) : t('share')}
-            onPress={() => { setMenuFor(null); void shareReel(item); }}
-          />
-        </View>
-
-        {/* The site's own bottom adds the safe area, but the frame already ends at the
-            navbar's top line, so the caption would float a whole inset band above it. */}
-        <View style={[st.meta, { bottom: 14 }]}>
-          {paid && (
-            <View style={st.promo}>
-              <View style={st.promoChip}>
-                <Icon name="chart" size={13} color="#FFD479" />
-                <Text allowFontScaling={false} style={[st.promoChipText, PROMO_SHADOW]}>
-                  {t('promoted')}
-                </Text>
-              </View>
-              <Text allowFontScaling={false} style={[st.promoTag, PROMO_SHADOW]}>{t('promoTagline')}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => askReel(post)}
-                style={({ pressed }) => [st.promoCta, { backgroundColor: theme.surface }, pressed ? { opacity: 0.85 } : null]}
-              >
-                <Icon name="msg" size={15} color={theme.ink} />
-                <Text allowFontScaling={false} style={[st.promoCtaText, { color: theme.ink }]}>{t('messageNow')}</Text>
-              </Pressable>
-            </View>
-          )}
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => { setMenuFor(null); openProfile(post); }}
-            style={st.author}
-            hitSlop={4}
-          >
-            <Text allowFontScaling={false} numberOfLines={1} style={[st.authorText, INK_SHADOW]}>
-              {post.name || post.username}
-            </Text>
-            {post.verified && <VerifiedBadge size={14} />}
-          </Pressable>
-          {!!post.text && (
-            <Text
-              allowFontScaling={false}
-              numberOfLines={open ? undefined : 2}
-              style={[st.caption, INK_SHADOW]}
-            >
-              {post.text}
-            </Text>
-          )}
-          {!!post.text && post.text.length > 90 && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setExpanded(prev => ({ ...prev, [item.key]: !open }))}
-              hitSlop={6}
-              style={st.more}
-            >
-              <Text allowFontScaling={false} style={st.moreText}>{open ? 'less' : 'more'}</Text>
-            </Pressable>
-          )}
-          {(!!post.mood || !!post.place) && (
-            <View style={st.tags}>
-              {post.mood && <Text allowFontScaling={false} style={st.tag}>{post.mood}</Text>}
-              {post.place && <Text allowFontScaling={false} style={st.tag}>{post.place}</Text>}
-            </View>
-          )}
-        </View>
-      </View>
+      <SlideRow
+        item={item}
+        height={height}
+        active={i === index}
+        warm={Math.abs(i - index) <= 1}
+        rate={rate}
+        menuOpen={menuFor === item.key}
+        commentsOn={comments && i === index}
+        open={!!expanded[item.key]}
+        framed={ready[item.key] === true}
+        cellKind={held ? held.kind : post.myReaction}
+        cellN={held ? held.n : post.likeCount + post.media.reduce((n, m) => n + (m.likeCount || 0), 0)}
+        commentCount={Math.max(0, post.commentCount + (commentDelta[post.id] || 0))}
+        shareCount={shares[post.id] ?? post.shareCount}
+        saved={isSaved(post.id)}
+        following={graph?.follow === 'following'}
+        blocked={!!graph?.blocked}
+        own={!!me && me.id === post.authorId}
+        signedIn={!!me}
+        bottomInset={insets.bottom}
+        brand={theme.brand}
+        ink={theme.ink}
+        surface={theme.surface}
+        t={t}
+        toast={showToast}
+        needSignIn={needSignIn}
+        onMenu={setMenuFor}
+        onComments={setComments}
+        onRate={setRate}
+        onExpand={setExpandedOf}
+        onFramed={markFramed}
+        onReport={setReporting}
+        react={applyReact}
+        follow={toggleFollowOf}
+        ask={askReel}
+        blockAuthor={block}
+        openAuthor={openProfile}
+        shareSlide={shareReel}
+      />
     );
   }, [
-    applyReact, askReel, block, cellOf, commentDelta, comments, expanded, height, index, insets.bottom,
-    me, menuFor, openProfile, ready, rate, router, shareReel, shares, showToast, t, theme.brand,
-    theme.ink, theme.surface, toggleFollowOf,
+    applyReact, askReel, block, commentDelta, comments, expanded, height, index, insets.bottom,
+    likes, markFramed, menuFor, needSignIn, openProfile, rate, ready, setExpandedOf, shareReel,
+    shares, showToast, t, theme.brand, theme.ink, theme.surface, toggleFollowOf,
   ]);
 
   const navH = 58 + insets.bottom;
@@ -898,20 +892,13 @@ export default function ReelsScreen() {
           getItemLayout={(_data, i) => ({ length: height, offset: height * i, index: i })}
           style={st.scroll}
           pagingEnabled={Platform.OS === 'ios'}
+          snapToInterval={Platform.OS === 'android' && height ? height : undefined}
           showsVerticalScrollIndicator={false}
           bounces={false}
           overScrollMode="never"
           decelerationRate="fast"
           scrollEventThrottle={16}
           onScroll={onScroll}
-          onScrollBeginDrag={e => {
-            stopRide();
-            pinned.current = -1;
-            lastOff.current = e.nativeEvent.contentOffset.y;
-            dragFrom.current = e.nativeEvent.contentOffset.y;
-          }}
-          onScrollEndDrag={Platform.OS === 'ios' ? undefined : onEndDrag}
-          onMomentumScrollEnd={Platform.OS === 'ios' ? undefined : onRideOver}
           // Three windows keep three slides mounted, and each slide is a fullscreen
           // player: five mounted players of 1080p buffers was the memory that ended
           // the process mid-shelf. The warm prop below is the second half of the same

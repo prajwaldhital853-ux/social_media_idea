@@ -57,7 +57,10 @@ export default function ReelPlayer({
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(src, p => {
     p.loop = true;
-    p.timeUpdateEventInterval = 0.25;
+    // The foot bar is read at arm's length; a tick twice a second keeps it honest at
+    // half the redraws of the old quarter-second, and every tick is a render of the
+    // slide the player sits in.
+    p.timeUpdateEventInterval = 0.5;
     // The clip under the thumb has to start the moment it is asked to. Left at their
     // defaults the players hold a new clip back until it holds seconds of picture, which
     // is the pause between one reel and the next, and a phone keeps filling a paused
