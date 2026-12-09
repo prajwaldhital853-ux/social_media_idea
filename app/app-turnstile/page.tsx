@@ -41,6 +41,8 @@ export default function AppTurnstilePage() {
   const [done, setDone] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [tone, setTone] = useState('dark');
+  /** The sheet colour the app is holding this page in, so the card never opens on white. */
+  const [bg, setBg] = useState('');
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -48,6 +50,8 @@ export default function AppTurnstilePage() {
     quiet.current = q.get('quiet') === '1';
     const asked = /^[0-9a-f]{32}$/.test(value) ? value : '';
     if (q.get('theme') === 'light') setTone('light');
+    const colour = q.get('bg') || '';
+    if (/^#[0-9a-fA-F]{6}$/.test(colour)) setBg(colour);
     if (!asked) {
       const note = 'This link has no request behind it. Go back to the app and try signing in again.';
       setError(note);
@@ -76,20 +80,41 @@ export default function AppTurnstilePage() {
   }, []);
 
   /**
+   * A WebView paints white before a page says anything, and the sheet behind this one is the
+   * app's own colour, so the document is painted too rather than only the box inside it.
+   */
+  useEffect(() => {
+    if (!quiet.current || !bg) return;
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+  }, [bg]);
+
+  /**
    * Says out loud when the check has stopped being silent.
    *
    * An interaction-only widget paints an iframe only when it wants a finger on it, so the
    * frame's own height is the whole question. The app is holding this page in a view nobody
    * can see, and this is what tells that view to bring itself forward instead of waiting out
    * its patience over a box that was never going to answer on its own.
+   *
+   * One painted frame is not yet an ask: Cloudflare draws a verifying sliver on its way to
+   * passing a check with no touch at all, and a sheet that flashes up for it is a box that
+   * asks a question nobody has to answer. Three samples in a row is a box that is waiting.
+   * The height rides along so the app sizes its card to the widget instead of to a guess.
    */
   useEffect(() => {
     if (!quiet.current || !siteKey || done) return undefined;
+    let seen = 0;
+    let told = -1;
     const tick = setInterval(() => {
       const frame = document.querySelector<HTMLIFrameElement>('.turnstile iframe');
-      if (frame && frame.getBoundingClientRect().height > 0) {
-        clearInterval(tick);
-        tell({ kind: 'needed' });
+      const h = frame ? Math.round(frame.getBoundingClientRect().height) : 0;
+      seen = h > 0 ? seen + 1 : 0;
+      // Kept running after the first report: the box Cloudflare swaps into is taller than the
+      // checkbox it replaced, and the app sizes its sheet off these numbers.
+      if (seen >= 3 && h !== told) {
+        told = h;
+        tell({ kind: 'needed', h });
       }
     }, 300);
     return () => clearInterval(tick);
@@ -108,7 +133,7 @@ export default function AppTurnstilePage() {
   if (quiet.current) {
     // Nothing but the box. The app owns the frame, the colour and the cancel.
     return (
-      <main style={bare}>
+      <main style={bg ? { ...bare, background: bg } : bare}>
         {siteKey && !done ? (
           <Turnstile
             siteKey={siteKey}

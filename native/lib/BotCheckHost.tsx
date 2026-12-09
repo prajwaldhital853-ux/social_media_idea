@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import { useApp } from './AppContext';
 import { API_BASE } from './api';
@@ -34,8 +34,14 @@ import {
 /** Where the page is allowed to take the main frame. The check itself is an iframe. */
 const ALLOWED = [API_BASE, 'https://challenges.cloudflare.com'];
 
-/** The box is 300 wide, and the interstitial Cloudflare sometimes swaps into wants the air. */
-const BOX = { width: 340, height: 300 };
+/**
+ * One widget row, plus the air a checkbox and its label need. The page reports the height it
+ * actually painted, and a box that wants a tap grows to it. Held at this size a silent check
+ * is a strip, not the full-screen void a fixed 300 used to be.
+ */
+const ROW = { width: 320, height: 78 };
+/** Cloudflare's interstitial wants more than a row, but not the whole phone. */
+const TALL = 420;
 
 interface Held {
   asked: string;
@@ -47,6 +53,9 @@ export default function BotCheckHost() {
   const held = useRef<Held | null>(null);
   const [view, setView] = useState<{ asked: string; target: string } | null>(null);
   const [shown, setShown] = useState(false);
+  /** `asked` means the page said it wants a finger; `waited` means only the clock said so. */
+  const [why, setWhy] = useState<'asked' | 'waited'>('waited');
+  const [box, setBox] = useState(ROW);
 
   const close = useCallback((out: TurnstileTrip) => {
     const press = held.current;
@@ -62,10 +71,12 @@ export default function BotCheckHost() {
     if (held.current) return Promise.resolve({ kind: 'failed' });
     return new Promise<TurnstileTrip>(settle => {
       held.current = { asked, settle };
-      setView({ asked, target: quietTarget(asked, tone) });
+      setView({ asked, target: quietTarget(asked, tone, theme.card) });
       setShown(false);
+      setWhy('waited');
+      setBox(ROW);
     });
-  }, []);
+  }, [theme.card]);
 
   useEffect(() => mountBotCheck(ask), [ask]);
 
@@ -93,7 +104,7 @@ export default function BotCheckHost() {
   const onMessage = useCallback((ev: WebViewMessageEvent) => {
     const press = held.current;
     if (!press) return;
-    let row: { kind?: unknown; token?: unknown; nonce?: unknown } | null = null;
+    let row: { kind?: unknown; token?: unknown; nonce?: unknown; h?: unknown } | null = null;
     try {
       row = JSON.parse(ev.nativeEvent.data);
     } catch {
@@ -110,6 +121,9 @@ export default function BotCheckHost() {
       return;
     }
     if (row.kind === 'needed') {
+      const h = Number(row.h) || 0;
+      if (h > 0) setBox({ width: ROW.width, height: Math.min(TALL, Math.max(ROW.height, h + 14)) });
+      setWhy('asked');
       setShown(true);
       return;
     }
@@ -145,13 +159,18 @@ export default function BotCheckHost() {
       ]}
     >
       {shown && (
-        <Text style={[styles.line, { color: theme.ink }]}>{t('needBotCheck')}</Text>
+        <View style={styles.head}>
+          {why === 'waited' ? <ActivityIndicator color={theme.muted} /> : null}
+          <Text style={[styles.line, { color: theme.ink }]}>
+            {t(why === 'asked' ? 'needBotCheck' : 'botCheck')}
+          </Text>
+        </View>
       )}
-      <View style={[styles.card, { backgroundColor: theme.paper, borderColor: theme.line }]}>
+      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
         <WebView
           source={{ uri: view.target }}
           style={styles.web}
-          containerStyle={BOX}
+          containerStyle={[box, styles.frame]}
           javaScriptEnabled
           domStorageEnabled
           cacheEnabled={false}
@@ -184,7 +203,11 @@ const styles = StyleSheet.create({
   unseen: { opacity: 0 },
   card: { borderRadius: 16, borderWidth: 1, overflow: 'hidden', padding: 4 },
   web: { flex: 1, backgroundColor: 'transparent' },
-  line: { fontSize: 15, fontWeight: '700', marginBottom: 12, textAlign: 'center' },
+  // The page is told the sheet's colour, and this keeps the native view from painting its own
+  // white underneath it while the page is still loading.
+  frame: { backgroundColor: 'transparent' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  line: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
   cancel: { marginTop: 14, paddingHorizontal: 22, paddingVertical: 10, borderRadius: 999, borderWidth: 1 },
   cancelText: { fontSize: 14, fontWeight: '600' },
 });

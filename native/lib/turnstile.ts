@@ -155,8 +155,15 @@ export function takeHandoff(raw: string | null | undefined, asked: string): stri
  * Built here so the view and this file cannot drift apart on the two halves of the
  * handover: the number the page is shown is the number the answer has to carry, and the
  * page never sees the member's seat, only this number.
+ *
+ * `bg` is the colour the app's own sheet is painted with. A WebView starts out white before
+ * a page has said otherwise, so a box that has nothing to show is a white slab dropped into
+ * the app; the page paints the colour it is handed and the card stays the colour it is.
  */
-export function quietTarget(asked: string, tone: string): string {
-  const q = new URLSearchParams({ nonce: asked, quiet: '1', theme: tone === 'light' ? 'light' : 'dark' });
+export function quietTarget(asked: string, tone: string, bg = ''): string {
+  const q = new URLSearchParams({
+    nonce: asked, quiet: '1', theme: tone === 'light' ? 'light' : 'dark',
+  });
+  if (/^#[0-9a-fA-F]{6}$/.test(bg)) q.set('bg', bg);
   return `${API_BASE}/app-turnstile?${q.toString()}`;
 }
