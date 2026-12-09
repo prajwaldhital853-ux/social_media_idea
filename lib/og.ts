@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
 
 /**
  * Share-preview metadata for the three routes people paste into WhatsApp,
@@ -29,6 +31,42 @@ export async function anonRead(path: string): Promise<any> {
     return null;
   }
 }
+
+/** One anonymous read, kept apart into its two kinds of failure, which is the whole
+ *  difference between a correct page and a lie.
+ *
+ *  A door that answers 404 has looked at the row and says it is not there. A door that answers
+ *  nothing is the other case: a restart, a timeout or a bad minute on the database.
+ *
+ *  `cache` makes the page body and `generateMetadata` share the one read instead of asking the
+ *  API twice for the same address. */
+const readOnce = cache(async (path: string): Promise<{ row: any; gone: boolean }> => {
+  try {
+    const res = await fetch(`${API_ORIGIN}${path}`, { headers: FORWARD, signal: AbortSignal.timeout(4000), cache: 'no-store' });
+    return { row: res.ok ? await res.json() : null, gone: res.status === 404 };
+  } catch {
+    return { row: null, gone: false };
+  }
+});
+
+/** Tell the crawler the row is gone, in the one way it is obliged to believe: a 404.
+ *
+ *  Until now an absent id answered 200 with a canonical pointing at itself, so
+ *  `/marketplace/999999`, `/marketplace/anything` and every other id Google invents by walking
+ *  the numbering became a unique, real-looking, empty page. That is a soft 404, and a site full
+ *  of them is a site a search engine stops trusting, which is what "indexing request rejected"
+ *  means.
+ *
+ *  It is called from the page component rather than from `generateMetadata`, and that is not a
+ *  style choice: measured on this version of Next, a 404 raised while building metadata is
+ *  swallowed and the page still ships as a 200. Only the body is honoured. A read that merely
+ *  failed is deliberately left alone, because otherwise one bad minute against the database
+ *  would drop every real post on the site out of Google's index, and pages that leave the index
+ *  come back slowly. */
+export async function requireRow(path: string): Promise<void> {
+  const { gone } = await readOnce(path);
+  if (gone) notFound();
+}
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://social-media-idea.vercel.app').replace(/\/$/, '');
 
 const DEFAULT_IMAGE = `${SITE_URL}/exposing-icon.png`;
@@ -39,7 +77,7 @@ const clip = (value: string | undefined | null, max = 180): string => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
-function card(title: string, description: string, path: string, images: string[], type: 'article' | 'profile'): Metadata {
+function card(title: string, description: string, path: string, images: string[], type: 'article' | 'profile' | 'website'): Metadata {
   const url = `${SITE_URL}${path}`;
   const picture = images.filter(Boolean).slice(0, 2);
   return {
@@ -57,6 +95,18 @@ function card(title: string, description: string, path: string, images: string[]
   };
 }
 
+/** The standing shelves, in the same shape as a post's card.
+ *
+ *  They used to carry nothing of their own, so `/marketplace`, `/video`, `/explore` and
+ *  `/people` all arrived at Google with the home page's title, the home page's description
+ *  and, worst of the three, the home page's `og:url` inherited from the root metadata. Four
+ *  addresses that each describe themselves as the same page are read as duplicates of it,
+ *  and the duplicate is the one a search engine declines to add. A shelf now names itself and
+ *  points its canonical at its own address. */
+export function shelfMetadata(path: string, title: string, description: string): Metadata {
+  return card(title, description, path, [], 'website');
+}
+
 const abs = (src?: string | null): string => (!src ? '' : /^https?:/i.test(src) ? src : `${SITE_URL}${src}`);
 
 const stills = (row: any): string[] =>
@@ -69,7 +119,7 @@ const stills = (row: any): string[] =>
 const face = (row: any): string => abs(row.author_avatar_url);
 
 export async function postMetadata(id: string): Promise<Metadata> {
-  const row = await anonRead(`/api/posts/${id}/`);
+  const { row } = await readOnce(`/api/posts/${id}/`);
   const path = `/post/${id}`;
   if (!row) return card('Post on Exposing', DESCRIPTION, path, [], 'article');
   const who = clip(row.author_name || row.author_username, 60);
@@ -88,10 +138,15 @@ export async function postMetadata(id: string): Promise<Metadata> {
 
 const slot = (index: number): number => (Number.isFinite(index) && index > 0 ? Math.trunc(index) : 0);
 
+/** The post a reel address points at. Kept here because the metadata and the page body have to
+ *  agree on it, and a page that 404s a live clip is worse than the soft 404 it fixed. */
+export const reelPostId = (key: string): string =>
+  (key.includes('-') ? key.slice(0, key.lastIndexOf('-')) : key);
+
 /** `/post/<id>/media/<n>`: the page the photo viewer's share button hands over, so
  *  the card carries the slide on screen rather than whatever the post starts with. */
 export async function mediaMetadata(id: string, index: number): Promise<Metadata> {
-  const row = await anonRead(`/api/posts/${id}/`);
+  const { row } = await readOnce(`/api/posts/${id}/`);
   const n = slot(index);
   const path = `/post/${id}/media/${n}`;
   if (!row) return card('Photo on Exposing', DESCRIPTION, path, [], 'article');
@@ -113,8 +168,7 @@ export async function mediaMetadata(id: string, index: number): Promise<Metadata
 /** `/video/<postId>-<index>`: the reel's own card, so a clip pasted into
  *  WhatsApp shows its face rather than the site's default banner. */
 export async function reelMetadata(key: string): Promise<Metadata> {
-  const id = key.includes('-') ? key.slice(0, key.lastIndexOf('-')) : key;
-  const row = await anonRead(`/api/posts/${id}/`);
+  const { row } = await readOnce(`/api/posts/${reelPostId(key)}/`);
   const path = `/video/${key}`;
   if (!row) return card('Reel on Exposing', DESCRIPTION, path, [], 'article');
   const who = clip(row.author_name || row.author_username, 50);
@@ -130,7 +184,7 @@ export async function reelMetadata(key: string): Promise<Metadata> {
 }
 
 export async function profileMetadata(username: string): Promise<Metadata> {
-  const row = await anonRead(`/api/profiles/${username}/`);
+  const { row } = await readOnce(`/api/profiles/${username}/`);
   const path = `/u/${username}`;
   if (!row) return card('@' + username, 'This account does not exist.', path, [], 'profile');
   const name = clip(row.name || username, 60);
@@ -144,7 +198,7 @@ export async function profileMetadata(username: string): Promise<Metadata> {
 }
 
 export async function listingMetadata(id: string): Promise<Metadata> {
-  const row = await anonRead(`/api/marketplace/${id}/`);
+  const { row } = await readOnce(`/api/marketplace/${id}/`);
   const path = `/marketplace/${id}`;
   if (!row) return card('Listing on Exposing', DESCRIPTION, path, [], 'article');
   const price = Number(row.price);
