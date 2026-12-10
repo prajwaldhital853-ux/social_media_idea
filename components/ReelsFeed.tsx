@@ -489,6 +489,34 @@ export default function ReelsFeed({ initialKey, seedRows }: { initialKey?: strin
               : videoOff ? videoOff.msg : 'No reels yet. Publish a video to see it here.'}
           </p>
         )}
+        {/* Standing on the page, the clips only move when the reader moves them. These two
+            are that move for a mouse: the same step the arrow keys and the wheel already
+            take, made visible in the dark gutter beside the clip. Phones get the scrolls
+            they already have, so the pair is desktop only. */}
+        {slides.length > 1 && (
+          <div className="reel-step">
+            <button
+              type="button"
+              className="reel-step-btn"
+              aria-label="Previous reel"
+              title="Previous reel"
+              disabled={index === 0}
+              onClick={() => go(index - 1)}
+            >
+              {IC.chev}
+            </button>
+            <button
+              type="button"
+              className="reel-step-btn"
+              aria-label="Next reel"
+              title="Next reel"
+              disabled={index >= slides.length - 1}
+              onClick={() => go(index + 1)}
+            >
+              {IC.chev}
+            </button>
+          </div>
+        )}
         {commentsOpen && current && <Comments postId={current.post.id} onClose={() => setCommentsOpen(false)} />}
         {reporting && <ReportModal type="post" targetId={reporting} onClose={() => setReporting(null)} />}
         <ShareDialog

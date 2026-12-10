@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, Keyboard, LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api } from '../lib/api';
 import {
@@ -136,6 +137,7 @@ export default function CommentSheet({
   onToast, presentation = 'sheet', threadHeader, focusSignal = 0, hold = null,
 }: Props) {
   const { theme, me, lang, mode, t, suspensionLock } = useApp();
+  const router = useRouter();
   const sheet = presentation === 'sheet';
   const [rows, setRows] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -170,6 +172,7 @@ export default function CommentSheet({
   const dots = useRef<Record<number, React.ComponentRef<typeof View> | null>>({});
   const live = useRef(true);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const doorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const targetId = String(postId);
 
@@ -192,6 +195,7 @@ export default function CommentSheet({
     return () => {
       live.current = false;
       if (closeTimer.current) clearTimeout(closeTimer.current);
+      if (doorTimer.current) clearTimeout(doorTimer.current);
     };
   }, [sheet]);
 
@@ -390,6 +394,20 @@ export default function CommentSheet({
     return [...out].filter(Boolean);
   })();
 
+  /**
+   * A name and a face are doors, exactly as they are on the site: they open that profile.
+   * On the video screen this thread is a native Modal, and a screen pushed underneath one
+   * stays invisible until the Modal is gone — so the way out is taken first and the push
+   * rides just behind the fade.
+   */
+  const openProfile = (username?: string) => {
+    if (!username) return;
+    if (!sheet) { router.push(`/u/${username}`); return; }
+    requestClose();
+    if (doorTimer.current) clearTimeout(doorTimer.current);
+    doorTimer.current = setTimeout(() => router.push(`/u/${username}`), 260);
+  };
+
   const renderRow = (c: Comment, isReply = false, lead?: string) => {
     const liked = likeOf(c);
     const cut = cuts[c.id] || 0;
@@ -402,12 +420,28 @@ export default function CommentSheet({
     const off = suspOff || (hold ? { msg: hold } : null);
     return (
       <View key={c.id} style={[s.row, isReply ? s.replyRow : null]}>
-        <Avatar person={{ id: c.authorId, name: c.name, username: c.username, avatar: c.avatar }} size={isReply ? 26 : 30} />
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`${c.name || c.username}'s profile`}
+          onPress={() => openProfile(c.username)}
+          hitSlop={6}
+          style={({ pressed }) => [s.idLink, pressed && s.idPressed]}
+        >
+          <Avatar person={{ id: c.authorId, name: c.name, username: c.username, avatar: c.avatar }} size={isReply ? 26 : 30} />
+        </Pressable>
         <View style={s.content}>
           {!!c.notices.length && <NoticeBanner notices={c.notices} />}
           <View style={[s.bubble, { backgroundColor: theme.surface }]}>
             <View style={s.bubbleHead}>
-              <Text style={[s.author, { color: theme.ink }]} numberOfLines={1}>{c.name || c.username}</Text>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Open ${c.name || c.username}'s profile`}
+                onPress={() => openProfile(c.username)}
+                hitSlop={6}
+                style={({ pressed }) => [s.idLink, pressed && s.idPressed]}
+              >
+                <Text style={[s.author, { color: theme.ink }]} numberOfLines={1}>{c.name || c.username}</Text>
+              </Pressable>
               {c.verified && <VerifiedBadge size={13} />}
               {c.isAuthor && (
                 <View
@@ -851,6 +885,8 @@ const s = StyleSheet.create({
   list: { flex: 1 },
   listBody: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 16, gap: 0 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 12 },
+  idLink: { borderRadius: 9 },
+  idPressed: { opacity: 0.6 },
   replyRow: { marginBottom: 10 },
   content: { flex: 1, minWidth: 0 },
   bubble: { borderRadius: 16, borderTopLeftRadius: 0, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 6, alignSelf: 'flex-start', maxWidth: '100%' },
