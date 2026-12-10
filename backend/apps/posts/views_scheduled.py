@@ -21,6 +21,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.common.features import notice as feature_notice
+from apps.common.pagination import KeysetPagination
 from apps.common.rules import blocked_wording, desk, post_limits_gate, rate, write_gate
 
 from .models import Post, ScheduledPost
@@ -44,20 +45,26 @@ def scheduled_door(request):
 
 
 def _shelf(request):
-    """Every post this person queued, published or lost, newest promise first.
+    """One keyset page of this person's queue, newest promise first, and the numbers
+    the composer needs to explain why its fourth button is grey.
 
-    The shelf answers for itself: three rows and the two numbers the composer needs to
-    explain why its fourth button is grey. A member's history is short by construction —
-    three open at a time and a ninety-day horizon — so it is sliced rather than paginated.
+    Paging rather than a slice: the waiting rows are three at a time, but everything that
+    ever went out stays on this list, so a member who has scheduled for a season used to
+    meet a wall at sixty cards with the older promises simply missing. The cursor walks
+    `publish_at` because that is the order the shelf is read in, and a promise moving to a
+    new minute cannot shift the row a following page starts from the way an offset would.
     """
-    rows = ScheduledPost.objects.filter(author=request.user).order_by('-publish_at')[:60]
-    return Response({
-        'results': [_card(row) for row in rows],
+    paginator = KeysetPagination(sort_field='publish_at')
+    rows = paginator.paginate_queryset(
+        ScheduledPost.objects.filter(author=request.user), request)
+    page = paginator.get_paginated_response([_card(row) for row in rows])
+    page.data.update({
         'open': open_count(request.user),
         'ceiling': ceiling(request.user),
         'min_lead_minutes': MIN_LEAD_MINUTES,
         'max_days': MAX_DAYS,
     })
+    return page
 
 
 def _create(request):

@@ -32,13 +32,19 @@ export interface ScheduledRow {
 
 export interface QueueAnswer {
   rows: ScheduledRow[];
+  /** Where the next page of history starts, and whether there is one. */
+  nextCursor: string | null;
+  hasMore: boolean;
   open: number;
   ceiling: number;
   minLeadMinutes: number;
   maxDays: number;
 }
 
-const EMPTY: QueueAnswer = { rows: [], open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90 };
+const EMPTY: QueueAnswer = {
+  rows: [], nextCursor: null, hasMore: false,
+  open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90,
+};
 
 function rowOf(raw: any): ScheduledRow {
   return {
@@ -55,11 +61,15 @@ function rowOf(raw: any): ScheduledRow {
   };
 }
 
-export async function fetchQueue(): Promise<QueueAnswer> {
+/** One page of the queue. With no cursor this is the head: every waiting post, then the
+ *  most recent of what already went out. */
+export async function fetchQueue(cursor?: string | null): Promise<QueueAnswer> {
   try {
-    const data = await api.get('/api/posts/scheduled/');
+    const data = await api.get('/api/posts/scheduled/', cursor ? { cursor } : undefined);
     return {
       rows: (data.results || []).map(rowOf),
+      nextCursor: data.next_cursor || null,
+      hasMore: data.has_more === true,
       open: data.open ?? 0,
       ceiling: data.ceiling ?? EMPTY.ceiling,
       minLeadMinutes: data.min_lead_minutes ?? EMPTY.minLeadMinutes,

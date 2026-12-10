@@ -30,13 +30,19 @@ export interface ScheduledRow {
 
 export interface QueueAnswer {
   rows: ScheduledRow[];
+  /** Where the next page of history starts, and whether there is one. */
+  nextCursor: string | null;
+  hasMore: boolean;
   open: number;
   ceiling: number;
   minLeadMinutes: number;
   maxDays: number;
 }
 
-const EMPTY: QueueAnswer = { rows: [], open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90 };
+const EMPTY: QueueAnswer = {
+  rows: [], nextCursor: null, hasMore: false,
+  open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90,
+};
 
 const STATUSES: ScheduleStatus[] = ['queued', 'sending', 'published', 'failed'];
 
@@ -56,13 +62,17 @@ function rowOf(raw: Record<string, unknown>): ScheduledRow {
   };
 }
 
-/** The shelf's answer. An unreadable queue reads as an empty one, which leaves the door open. */
-export async function fetchQueue(): Promise<QueueAnswer> {
+/** One page of the queue. With no cursor this is the head: every waiting post, then the most
+ *  recent of what already went out. An unreadable queue reads as an empty one, which leaves the
+ *  door open. */
+export async function fetchQueue(cursor?: string | null): Promise<QueueAnswer> {
   try {
-    const data = await api.get<Record<string, unknown>>('/api/posts/scheduled/');
+    const data = await api.get<Record<string, unknown>>('/api/posts/scheduled/', cursor ? { cursor } : undefined);
     const results = Array.isArray(data.results) ? data.results as Record<string, unknown>[] : [];
     return {
       rows: results.map(rowOf),
+      nextCursor: data.next_cursor ? String(data.next_cursor) : null,
+      hasMore: data.has_more === true,
       open: Number(data.open) || 0,
       ceiling: Number(data.ceiling) || EMPTY.ceiling,
       minLeadMinutes: Number(data.min_lead_minutes) || EMPTY.minLeadMinutes,

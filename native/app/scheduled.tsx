@@ -34,7 +34,8 @@ const SIDE = 14;
 const BEAT = 30000;
 
 const EMPTY: QueueAnswer = {
-  rows: [], open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90,
+  rows: [], nextCursor: null, hasMore: false,
+  open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90,
 };
 
 const STATUS: Record<string, string> = {
@@ -58,6 +59,7 @@ export default function ScheduledScreen() {
   const [queue, setQueue] = useState<QueueAnswer>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [moving, setMoving] = useState('');
   const [draft, setDraft] = useState(0);
@@ -66,6 +68,8 @@ export default function ScheduledScreen() {
 
   const gen = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** History below the first page is on screen, so a beat's re-read must not drop it. */
+  const paged = useRef(false);
 
   const showToast = useCallback((message: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -77,16 +81,44 @@ export default function ScheduledScreen() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
 
-  /** The shelf is short by design, so one read brings the whole answer and no cursor. */
+  /** One page from the head of the queue.
+   *
+   *  A pull the reader asked for by hand starts the reading over; the beat, the focus and the
+   *  wake only bring the head up to date and leave the pages below it where they are, because
+   *  the shelf is the only thing on the screen they had scrolled to. */
   const pull = useCallback(async (settling: boolean) => {
     const mine = gen.current;
+    if (settling) paged.current = false;
     if (settling) setRefreshing(true);
     const answer = await fetchQueue();
     if (mine !== gen.current) return;
-    setQueue(answer);
+    setQueue((prev) => (settling || !paged.current ? answer : {
+      ...answer,
+      rows: [...answer.rows, ...prev.rows.filter(row => !answer.rows.some(x => x.id === row.id))],
+      nextCursor: prev.nextCursor,
+      hasMore: prev.hasMore,
+    }));
     setLoaded(true);
     setRefreshing(false);
   }, []);
+
+  const older = useCallback(async (from: string | null) => {
+    if (!from || olderBusy) return;
+    setOlderBusy(true);
+    const answer = await fetchQueue(from);
+    paged.current = true;
+    setQueue((prev) => ({
+      ...prev,
+      rows: [...prev.rows, ...answer.rows.filter(row => !prev.rows.some(x => x.id === row.id))],
+      // A page that came back with nothing has said nothing about where the list ends, so the
+      // shelf keeps its place and the next tap asks the same question again.
+      nextCursor: answer.rows.length ? answer.nextCursor : prev.nextCursor,
+      hasMore: answer.rows.length ? answer.hasMore : prev.hasMore,
+      open: answer.open,
+      ceiling: answer.ceiling,
+    }));
+    setOlderBusy(false);
+  }, [olderBusy]);
 
   useEffect(() => {
     if (!me) return undefined;
@@ -369,6 +401,19 @@ export default function ScheduledScreen() {
                 {decided.map(row => card(row, true))}
               </>
             )}
+            {queue.hasMore && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={olderBusy}
+                onPress={() => { void older(queue.nextCursor); }}
+                style={({ pressed }) => [st.moreBtn, {
+                  borderColor: pressed ? theme.ink : theme.line,
+                  opacity: olderBusy ? 0.55 : 1,
+                }]}
+              >
+                <Text allowFontScaling={false} style={[st.moreText, { color: theme.muted }]}>{t('loadMore')}</Text>
+              </Pressable>
+            )}
             {!waiting.length && !decided.length && (
               <View style={[st.empty, { borderColor: theme.line, backgroundColor: theme.paper }]}>
                 <Icon name="calendar" size={22} color={theme.muted} />
@@ -397,7 +442,7 @@ export default function ScheduledScreen() {
         open={drawer}
         onClose={() => setDrawer(false)}
         onToast={showToast}
-        onSignedOut={() => { gen.current += 1; setQueue(EMPTY); setLoaded(false); }}
+        onSignedOut={() => { gen.current += 1; paged.current = false; setQueue(EMPTY); setLoaded(false); }}
       />
       <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
     </View>
@@ -464,6 +509,11 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   ghost: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7 },
   ghostText: { fontSize: 12, fontWeight: '600' },
+  moreBtn: {
+    alignSelf: 'center', borderWidth: 1, borderRadius: 999,
+    paddingHorizontal: 20, paddingVertical: 10, marginTop: 6,
+  },
+  moreText: { fontSize: 12.5, fontWeight: '700' },
   bad: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7 },
   badText: { fontSize: 12, fontWeight: '600' },
   empty: { borderRadius: 16, borderWidth: 1, padding: 20, gap: 8, alignItems: 'center' },

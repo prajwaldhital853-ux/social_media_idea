@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import ScheduleSteps from '@/components/ScheduleSteps';
 import ThemeToggle from '@/components/ThemeToggle';
 import { useApp } from '@/lib/AppContext';
 import { API_ENABLED } from '@/lib/api';
 import { IC } from '@/lib/icons';
+import { PAGED_WINDOW, useWindowed } from '@/lib/useWindowed';
 import {
   ScheduledRow, cancelQueueItem, editQueueItem, farthestMs, fetchQueue,
   releaseQueueItem, soonestMs, waitLabel, whenLabel,
@@ -17,24 +18,46 @@ import {
 // and to change its mind before the clock does: a different minute, going out now, or
 // nothing at all.
 export default function ScheduledPage() {
-  const { me, ready, showToast, showConfirm } = useApp();
+  const { me, ready, showToast, showConfirm, t } = useApp();
   const [rows, setRows] = useState<ScheduledRow[]>([]);
+  const [tail, setTail] = useState<{ cursor: string | null; more: boolean }>({ cursor: null, more: false });
+  const [paging, setPaging] = useState(false);
   const [meta, setMeta] = useState({ open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90 });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [moving, setMoving] = useState('');
   const [draft, setDraft] = useState(0);
+  /** Pages below the head are on screen, so a beat's re-read must not throw them away. */
+  const paged = useRef(false);
 
   const read = useCallback(async () => {
     if (!API_ENABLED || !me) { setLoading(false); return; }
     const answer = await fetchQueue();
-    setRows(answer.rows);
+    // The head is the part that moves on its own: a row whose minute arrived leaves it
+    // whether or not this tab is open. The reading below belongs to the reader, so it stays
+    // under the new head instead of the page collapsing back to ten rows every beat.
+    setRows(current => (paged.current
+      ? [...answer.rows, ...current.filter(row => !answer.rows.some(x => x.id === row.id))]
+      : answer.rows));
+    if (!paged.current) setTail({ cursor: answer.nextCursor, more: answer.hasMore });
     setMeta({
       open: answer.open, ceiling: answer.ceiling,
       minLeadMinutes: answer.minLeadMinutes, maxDays: answer.maxDays,
     });
     setLoading(false);
   }, [me]);
+
+  const older = useCallback(async () => {
+    if (!tail.cursor || paging) return;
+    setPaging(true);
+    const answer = await fetchQueue(tail.cursor);
+    paged.current = true;
+    setRows(current => [...current, ...answer.rows.filter(row => !current.some(x => x.id === row.id))]);
+    // A page that came back with nothing has said nothing about where the list ends, so the
+    // shelf keeps its place and the next tap asks the same question again.
+    if (answer.rows.length) setTail({ cursor: answer.nextCursor, more: answer.hasMore });
+    setPaging(false);
+  }, [tail.cursor, paging]);
 
   useEffect(() => { void read(); }, [read]);
 
@@ -100,6 +123,15 @@ export default function ScheduledPage() {
   const decided = rows.filter(r => r.status === 'published' || r.status === 'failed');
   const soonest = soonestMs(meta.minLeadMinutes);
   const farthest = farthestMs(meta.maxDays);
+
+  // Ten at a time, which is the cut the door pages its answer by, so one step down the
+  // shelf is exactly one round trip. One window over two sections: the queue is ordered by
+  // the minute a post is promised to, so every waiting row is already at the head and a
+  // page break can never split "Waiting" above something still sitting under "Already out".
+  const { limit, pending, sentinel, hasMore } = useWindowed(waiting.length + decided.length, PAGE,
+    'scheduled', { hasMore: tail.more, loading: paging, load: () => void older() }, PAGED_WINDOW);
+  const openRows = waiting.slice(0, limit);
+  const outRows = decided.slice(0, Math.max(0, limit - openRows.length));
 
   const card = (row: ScheduledRow, open: boolean) => {
     const first = row.media[0];
@@ -200,23 +232,37 @@ export default function ScheduledPage() {
         </div>
       ) : (
         <section className="sched-list">
-          {waiting.length > 0 && (
+          {openRows.length > 0 && (
             <>
               <h2 className="sched-section">Waiting ({waiting.length})</h2>
-              {waiting.map(row => card(row, true))}
+              {openRows.map(row => card(row, true))}
             </>
           )}
-          {decided.length > 0 && (
+          {outRows.length > 0 && (
             <>
               <h2 className="sched-section">Already out</h2>
-              {decided.map(row => card(row, false))}
+              {outRows.map(row => card(row, false))}
             </>
+          )}
+          {pending && hasMore && (
+            <div className="wallet-rows" aria-hidden="true"><i className="wallet-skel" /></div>
+          )}
+          {hasMore && <div ref={sentinel} className="feed-sentinel" aria-hidden="true" />}
+          {tail.more && (
+            <div className="chat-older">
+              <button type="button" className="chat-older-btn" disabled={paging} onClick={() => void older()}>
+                {t('loadMore')}
+              </button>
+            </div>
           )}
         </section>
       )}
     </AppShell>
   );
 }
+
+/** The door's own page size, kept in step with it so one screen step is one round trip. */
+const PAGE = 10;
 
 const STATUS: Record<ScheduledRow['status'], string> = {
   queued: 'Waiting', sending: 'Publishing', published: 'Published', failed: 'Not published',
