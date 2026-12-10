@@ -674,6 +674,10 @@ export default function ProfileScreen() {
                   <Icon name="plus" size={15} color={theme.ink} />
                   <Text allowFontScaling={false} style={[s.ghostText, { color: theme.ink }]}>{t('post')}</Text>
                 </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => router.push('/scheduled')} style={[s.ghostBtn, { borderColor: theme.line, backgroundColor: theme.paper }]}>
+                  <Icon name="calendar" size={15} color={theme.ink} />
+                  <Text allowFontScaling={false} style={[s.ghostText, { color: theme.ink }]}>Scheduled</Text>
+                </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel={t('saved')} onPress={() => router.push('/saved')} style={s.iconBtn} hitSlop={4}>
                   <Icon name="bookmark" size={20} color={theme.ink} />
                 </Pressable>

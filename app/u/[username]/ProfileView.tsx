@@ -397,6 +397,9 @@ export default function UserProfilePage({ seedRow, seedPosts }: { seedRow?: any;
               <>
                 <button type="button" className="follow-btn" onClick={() => setEditing(true)}>{IC.user}<span>{t('editProfile')}</span></button>
                 <button type="button" className="ghost-btn" onClick={() => needSession(openCreateChooser)}>{IC.plus}<span>{t('post')}</span></button>
+                {/* The waiting posts are promised to be "in your profile" by the letter the
+                    queue sends, and the rail is the only other door to them. */}
+                <button type="button" className="ghost-btn" onClick={() => router.push('/scheduled')}>{IC.calendar}<span>Scheduled</span></button>
               </>
             ) : !who ? (
               <span className="profile-actions-wait" aria-hidden="true" />

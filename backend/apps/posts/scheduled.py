@@ -146,7 +146,11 @@ def publish_due(now=None):
         .order_by('publish_at', 'id').values_list('pk', flat=True)[:PASS_ROWS]
     )
     for pk in ids:
-        row = _claim(pk)
+        try:
+            row = _claim(pk)
+        except Exception:  # noqa: BLE001 - one row that cannot be claimed must not freeze the queue
+            logger.exception('Could not claim scheduled post %s', pk)
+            continue
         if row is None:
             continue
         post = _settle(row)
@@ -182,9 +186,13 @@ def _claim(pk):
     The lock is taken and dropped in its own transaction so the publish writes below run
     without holding a seat; the status test inside the lock is what makes a second pass —
     a worker restarted by a deploy, a Release pressed twice — find nothing to do.
+
+    Nothing is joined here on purpose. Postgres refuses FOR UPDATE across the nullable side
+    of an outer join, and author__profile is exactly that, so a select_related through it
+    fails the claim instead of speeding it up.
     """
     with transaction.atomic():
-        row = (ScheduledPost.objects.select_for_update().select_related('author__profile')
+        row = (ScheduledPost.objects.select_for_update()
                .filter(pk=pk, status=ScheduledPost.Status.QUEUED).first())
         if row is None:
             return None
