@@ -64,6 +64,8 @@ export default function BotCheckHost() {
    * press to arm it.
    */
   const [armed, setArmed] = useState(true);
+  /** A check minted before any press exists never takes the frame, whatever the page says. */
+  const [veiled, setVeiled] = useState(false);
 
   const close = useCallback((out: TurnstileTrip) => {
     const press = held.current;
@@ -71,10 +73,11 @@ export default function BotCheckHost() {
     setView(null);
     setShown(false);
     setWanted(false);
+    setVeiled(false);
     if (press) press.settle(out);
   }, []);
 
-  const ask = useCallback<QuietAsk>((asked, tone, behind) => {
+  const ask = useCallback<QuietAsk>((asked, tone, behind, veiled) => {
     // One press at a time: a second sign-in tapped while a check is running is a press that
     // would answer into a form nobody is waiting on any more.
     if (held.current) return Promise.resolve({ kind: 'failed' });
@@ -86,6 +89,7 @@ export default function BotCheckHost() {
       setWanted(false);
       setBox(ROW);
       setArmed(!behind);
+      setVeiled(!!veiled);
     });
   }, [theme.card]);
 
@@ -112,18 +116,18 @@ export default function BotCheckHost() {
    * the press can still end.
    */
   useEffect(() => {
-    if (!view || shown || !armed) return undefined;
+    if (!view || shown || veiled || !armed) return undefined;
     const timer = setTimeout(() => setShown(true), QUIET_PATIENCE);
     return () => clearTimeout(timer);
-  }, [view, shown, armed]);
+  }, [view, shown, veiled, armed]);
 
   // A check that asked for a finger while another sheet was up has its answer waiting, and
   // shows the moment the press arms it rather than sitting out the clock first.
   useEffect(() => {
-    if (!armed || !wanted || shown) return;
+    if (!armed || veiled || !wanted || shown) return;
     setWhy('asked');
     setShown(true);
-  }, [armed, wanted, shown]);
+  }, [armed, veiled, wanted, shown]);
 
   const onMessage = useCallback((ev: WebViewMessageEvent) => {
     const press = held.current;
@@ -149,13 +153,13 @@ export default function BotCheckHost() {
       if (h > 0) setBox({ width: ROW.width, height: Math.min(TALL, Math.max(ROW.height, h + 14)) });
       // Measured while the press was busy: keep the size, keep quiet, show when armed.
       setWanted(true);
-      if (!armed) return;
+      if (!armed || veiled) return;
       setWhy('asked');
       setShown(true);
       return;
     }
     close({ kind: 'failed' });
-  }, [armed, close]);
+  }, [armed, veiled, close]);
 
   /**
    * Keeps the view on the site's own address.

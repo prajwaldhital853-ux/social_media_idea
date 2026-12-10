@@ -6,6 +6,7 @@ import AuthCode from '../components/AuthCode';
 import AuthScreen, { AuthInput } from '../components/AuthScreen';
 import GoogleMark from '../components/GoogleMark';
 import { useApp, type AuthResult } from '../lib/AppContext';
+import { preRunTurnstile } from '../lib/turnstile';
 import { dark as theme } from '../lib/theme';
 
 type Step =
@@ -23,7 +24,7 @@ const clock = (s: number) => {
 const GOOGLE_HINT = 'No browser on this phone opened, so Google could not finish. Sign in with your email instead.';
 
 export default function LoginScreen() {
-  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn, googleToken, adoptGoogle } = useApp();
+  const { t, signIn, confirmOtp, resendOtp, booted, me, googleSignIn, googleToken, adoptGoogle, mode } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ flashed?: string }>();
   const [email, setEmail] = useState('');
@@ -50,9 +51,12 @@ export default function LoginScreen() {
   // A screen the reader was leaving hands its sentence over to this one, since this
   // is the page a seat that has just ended lands on.
   useFocusEffect(useCallback(() => {
+    // The check is answered while the form is being read, not while a press waits on it:
+    // the token minted here is spent by the first press, and a fresh one is minted behind it.
+    void preRunTurnstile(mode === 'light' ? 'light' : 'dark');
     if (params.flashed) showToast(String(params.flashed));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.flashed]));
+  }, [params.flashed, mode]));
 
   useEffect(() => {
     if (!lockedFor) return;

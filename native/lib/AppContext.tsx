@@ -406,7 +406,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const row = rowOf(await api.post<unknown>('/api/auth/google/', {
         id_token: attempt.idToken, cf_token: ask.token, device_id: api.deviceId(),
       }));
-      if (challengeOf(row)) return { kind: 'result', res: authFromData(row, 200) };
+      if (challengeOf(row)) {
+        // The pick this phone made is let go the moment a code is asked for instead of a
+        // seat: a reader who backs out to try another account then gets the chooser,
+        // not a silent walk back into the same account and the same code.
+        void forgetGoogle();
+        return { kind: 'result', res: authFromData(row, 200) };
+      }
       return { kind: 'result', res: await withSeat(row, 200) };
     } catch (err) {
       if (err instanceof ApiError) return { kind: 'result', res: authFromData(rowOf(err.data), err.status) };

@@ -41,8 +41,14 @@ export type TurnstileTrip =
  * a box that has to be shown arrives in the colours the member is already looking at. The
  * site key is not passed down: the page reads it from /api/meta/ the same way the site's
  * own forms do, and the view never holds the member's seat.
+ *
+ * `behind` keeps a check that wants a finger from showing itself while another sheet is
+ * still up. `veiled` goes further: a check minted before any press exists never takes the
+ * frame at all, whatever the page says, and only its answer is kept.
  */
-export type QuietAsk = (asked: string, tone: string, behind?: boolean) => Promise<TurnstileTrip>;
+export type QuietAsk = (
+  asked: string, tone: string, behind?: boolean, veiled?: boolean,
+) => Promise<TurnstileTrip>;
 
 let quiet: QuietAsk | null = null;
 let dropHeld: (() => void) | null = null;
@@ -87,6 +93,51 @@ export function quietIsBroken(): void {
   quietRefused = true;
 }
 
+/**
+ * A token minted before any press wants one.
+ *
+ * The hidden page takes a few seconds to answer, which is nothing while the reader is
+ * still reading the form and everything after they come back from Google's sheet. The
+ * login screen asks for one the moment it appears; the answer is held in `spare` and the
+ * next press spends it at once, so the check is over before it began. A token lives three
+ * hundred seconds and works once, so a stale spare is dropped rather than spent, a press
+ * that arrives mid-mint waits for the mint instead of starting a second check the host
+ * cannot run, and the mint itself is veiled: it never takes the frame.
+ */
+const SPARE_FRESH_MS = 280_000;
+const WARM_PATIENCE = 15_000;
+let spare: { token: string; minted: number } | null = null;
+let warming: Promise<boolean> | null = null;
+
+export function preRunTurnstile(tone: string = 'dark'): Promise<boolean> {
+  if (spare && Date.now() - spare.minted <= SPARE_FRESH_MS) return Promise.resolve(true);
+  if (warming) return warming;
+  const run = (async () => {
+    const quietAsk = quiet;
+    if (!quietAsk || quietRefused) return false;
+    const meta = await readMeta();
+    if (typeof meta?.turnstileSiteKey !== 'string' || !meta.turnstileSiteKey) return false;
+    const asked = nonce();
+    const clock = setTimeout(() => dropQuiet(), WARM_PATIENCE);
+    try {
+      const out = await quietAsk(asked, tone, false, true);
+      if (out.kind === 'token') {
+        spare = { token: out.token, minted: Date.now() };
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(clock);
+    }
+  })();
+  warming = run;
+  const settled = () => { if (warming === run) warming = null; };
+  void run.then(settled, settled);
+  return run;
+}
+
 function nonce(): string {
   let out = '';
   for (let i = 0; i < 32; i += 1) out += Math.floor(Math.random() * 16).toString(16);
@@ -128,6 +179,16 @@ export async function askTurnstile(
   const meta = await readMeta();
   if (typeof meta?.turnstileSiteKey === 'string') siteKey = meta.turnstileSiteKey;
   if (!siteKey) return { kind: 'none' };
+  // A spare minted while the form was being read is spent first: the check already ran,
+  // so the press posts at once, and a fresh one is minted behind it for the press after.
+  if (warming) await warming;
+  if (spare && Date.now() - spare.minted <= SPARE_FRESH_MS) {
+    const token = spare.token;
+    spare = null;
+    void preRunTurnstile(tone);
+    return { kind: 'token', token };
+  }
+  spare = null;
   const asked = nonce();
   const held = quiet;
   if (held && !quietRefused) {
