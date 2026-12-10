@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
+import ScheduleSteps from '@/components/ScheduleSteps';
 import ThemeToggle from '@/components/ThemeToggle';
 import { useApp } from '@/lib/AppContext';
 import { API_ENABLED } from '@/lib/api';
 import { IC } from '@/lib/icons';
 import {
-  ScheduledRow, cancelQueueItem, editQueueItem, fetchQueue, fromInputValue, inputValue,
+  ScheduledRow, cancelQueueItem, editQueueItem, farthestMs, fetchQueue,
   releaseQueueItem, soonestMs, waitLabel, whenLabel,
 } from '@/lib/schedule';
 
@@ -21,7 +22,8 @@ export default function ScheduledPage() {
   const [meta, setMeta] = useState({ open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90 });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
-  const [moving, setMoving] = useState<{ id: string; value: string } | null>(null);
+  const [moving, setMoving] = useState('');
+  const [draft, setDraft] = useState(0);
 
   const read = useCallback(async () => {
     if (!API_ENABLED || !me) { setLoading(false); return; }
@@ -78,14 +80,13 @@ export default function ScheduledPage() {
     });
   };
 
-  const move = async (row: ScheduledRow, value: string) => {
-    const at = fromInputValue(value);
-    if (!Number.isFinite(at)) { showToast('Pick a date and a time first.'); return; }
+  const move = async (row: ScheduledRow) => {
+    if (!draft) { showToast('Pick a date and a time first.'); return; }
     setBusy(row.id);
     try {
-      await editQueueItem(row.id, { publishAt: at });
-      setMoving(null);
-      showToast(`Now scheduled for ${whenLabel(at)}.`);
+      await editQueueItem(row.id, { publishAt: draft });
+      setMoving('');
+      showToast(`Now scheduled for ${whenLabel(draft)}.`);
       await read();
     } catch (err) {
       say(err, 'That time was refused.');
@@ -98,6 +99,7 @@ export default function ScheduledPage() {
   const waiting = rows.filter(r => r.status === 'queued' || r.status === 'sending');
   const decided = rows.filter(r => r.status === 'published' || r.status === 'failed');
   const soonest = soonestMs(meta.minLeadMinutes);
+  const farthest = farthestMs(meta.maxDays);
 
   const card = (row: ScheduledRow, open: boolean) => {
     const first = row.media[0];
@@ -127,24 +129,24 @@ export default function ScheduledPage() {
               {row.status === 'failed' ? row.detail : 'Live on your profile.'}
             </span>
           )}
-          {moving?.id === row.id ? (
+          {moving === row.id ? (
             <div className="sched-move">
-              <input
-                type="datetime-local"
-                aria-label="New publish time"
-                value={moving.value}
-                min={inputValue(soonest)}
-                onChange={e => setMoving({ id: row.id, value: e.target.value })}
+              <ScheduleSteps
+                value={Math.max(draft, soonest)}
+                min={soonest}
+                max={farthest}
+                onChange={setDraft}
+                onConfirm={() => void move(row)}
+                onCancel={() => setMoving('')}
+                busy={busy === row.id}
+                confirmLabel="Save this time"
               />
-              <button type="button" className="wallet-button" disabled={busy === row.id}
-                onClick={() => void move(row, moving.value)}>Save time</button>
-              <button type="button" className="wallet-quiet" onClick={() => setMoving(null)}>Keep</button>
             </div>
           ) : (
             <div className="sched-actions">
               {open && <>
                 <button type="button" className="wallet-quiet" disabled={busy === row.id}
-                  onClick={() => setMoving({ id: row.id, value: inputValue(row.at) })}>Change time</button>
+                  onClick={() => { setDraft(Math.max(row.at, soonest)); setMoving(row.id); }}>Change time</button>
                 <button type="button" className="wallet-button" disabled={busy === row.id}
                   onClick={() => void release(row)}>Publish now</button>
                 <button type="button" className="wallet-quiet danger" disabled={busy === row.id}
@@ -193,7 +195,7 @@ export default function ScheduledPage() {
         <div className="empty-state">
           <span className="empty-state-icon">{IC.calendar}</span>
           <h2>Nothing is waiting</h2>
-          <p>Open the composer, write your post, and turn on Schedule to pick a minute for it.</p>
+          <p>Open the composer, write your post, and choose Schedule for later to pick a minute for it.</p>
           <Link className="empty-state-cta" href="/create">Write a post</Link>
         </div>
       ) : (

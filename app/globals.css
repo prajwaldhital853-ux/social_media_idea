@@ -2833,21 +2833,48 @@ a.trend-item:hover { text-decoration: none; }
 .cp-feedback { padding: 0 16px 12px; font-size: 13px; color: var(--muted); }
 .cp-error { color: var(--brand); }
 .composer-signin { display: inline-block; margin-bottom: 18px; font-weight: 700; }
-/* Scheduling a post from the composer: one switch, then the minute it should go out. */
-.cp-schedule { border-top: 1px solid var(--line); padding-top: 12px; }
-.cp-schedule .cp-promote-toggle, .cp-schedule + .cp-promote-toggle { border-top: 0; padding-top: 8px; }
-.cp-schedule-toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; cursor: pointer; }
-.cp-schedule-toggle small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
-.cp-schedule-toggle input { accent-color: var(--brand); width: 17px; height: 17px; flex-shrink: 0; }
-.cp-schedule-toggle.f-off { color: var(--muted); cursor: default; }
-.cp-schedule-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-.cp-schedule-when {
-  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
-  padding: 9px 10px; font-size: 13px; font-family: inherit; color-scheme: light dark;
-}
-.cp-schedule-when:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
-.cp-schedule-note { font-size: 12px; color: var(--muted); }
-.cp-schedule-row a { font-size: 12px; font-weight: 700; margin-left: auto; }
+/* Scheduling, at the top of the composer. "Post now" is what a reader finds switched on,
+   and asking it to wait opens three steps instead of a form. */
+.cp-mode { display: flex; flex-direction: column; gap: 9px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.cp-mode-seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.cp-mode-opt { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 800; padding: 8px 10px; border-radius: 999px; cursor: pointer; }
+.cp-mode-opt.on { background: var(--brand); color: var(--on-brand); }
+.cp-mode-opt:disabled { opacity: .45; cursor: default; }
+.cp-mode-note { margin: 0; font-size: 11.5px; color: var(--muted); }
+/* The step box itself. Reused by the waiting shelf, where it re-times a row. */
+.ss-box { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ss-top { display: flex; align-items: center; gap: 8px; }
+.ss-pills { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
+.ss-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+.ss-pill i { font-style: normal; opacity: .65; }
+.ss-pill.done { border-color: var(--brand-ring); background: var(--brand-tint); color: var(--brand); }
+.ss-pill.on { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.ss-pill:disabled { cursor: default; }
+.ss-cancel { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 700; padding: 5px 7px; border-radius: 8px; cursor: pointer; }
+.ss-cancel:hover { color: var(--ink); background: var(--tint); }
+.ss-panel { display: flex; flex-direction: column; gap: 7px; }
+.ss-month-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ss-month-title { font-size: 14px; }
+.ss-nav { width: 30px; height: 30px; flex-shrink: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; }
+.ss-nav:disabled { opacity: .35; cursor: default; }
+.ss-week, .ss-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.ss-week span { text-align: center; font-size: 10.5px; font-weight: 800; color: var(--muted); }
+.ss-blank { display: block; }
+.ss-day, .ss-chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; min-height: 34px; font: inherit; font-weight: 700; cursor: pointer; }
+.ss-day { font-size: 12.5px; }
+.ss-chip { font-size: 11.5px; padding: 0 2px; }
+.ss-day:hover:not(:disabled), .ss-chip:hover:not(:disabled) { border-color: var(--brand); }
+.ss-day:disabled, .ss-chip:disabled { opacity: .3; cursor: default; }
+.ss-day.on, .ss-chip.on { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.ss-sub { font-size: 12.5px; }
+.ss-caption { font-size: 10.5px; font-weight: 800; letter-spacing: .4px; color: var(--muted); text-transform: uppercase; margin-top: 3px; }
+.ss-hint { margin: 1px 0 0; font-size: 11px; color: var(--muted); }
+.ss-read { font-size: 15px; }
+.ss-wait { font-size: 12px; color: var(--muted); }
+.ss-go { border: 0; border-radius: 999px; background: var(--brand); color: var(--on-brand); font: inherit; font-size: 13.5px; font-weight: 800; padding: 11px 14px; cursor: pointer; margin-top: 3px; }
+.ss-go:disabled { opacity: .6; cursor: default; }
+.ss-ghost { border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; padding: 8px 12px; cursor: pointer; }
+.ss-ghost:hover { border-color: var(--ink); color: var(--ink); }
 /* The waiting room page. */
 .sched-list { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 24px; }
 .sched-section { font-size: 13px; color: var(--muted); margin: 10px 0 2px; font-weight: 700; }
@@ -2876,14 +2903,9 @@ a.trend-item:hover { text-decoration: none; }
 .sched-note.bad { color: var(--brand); }
 .sched-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .sched-move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
-.sched-move input {
-  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
-  padding: 8px 10px; font-size: 13px; font-family: inherit; color-scheme: light dark;
-}
 @media (max-width: 520px) {
   .sched-card { padding: 10px; gap: 10px; }
   .sched-shot { width: 62px; height: 62px; }
-  .cp-schedule-row a { margin-left: 0; }
 }
 .promote-form { display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
 .promote-packages { display: flex; gap: 6px; }

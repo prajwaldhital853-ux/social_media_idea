@@ -11,11 +11,12 @@ import { uploadFile, Progress } from '@/lib/upload';
 import { API_ENABLED } from '@/lib/api';
 import { IC } from '@/lib/icons';
 import {
-  farthestMs, fetchQueue, fromInputValue, inputValue, schedulePost, soonestMs, waitLabel, whenLabel,
+  farthestMs, fetchQueue, schedulePost, soonestMs, whenLabel,
 } from '@/lib/schedule';
 import Avatar from './Avatar';
 import BlockedEcho from './BlockedEcho';
 import PromoteForm from './PromoteForm';
+import ScheduleSteps from './ScheduleSteps';
 
 // The same forty faces the comment box and the thread hand out, so a caption, a
 // comment and a message are written with one palette.
@@ -35,7 +36,9 @@ function Composer({ original }: { original?: Post }) {
   const [sending, setSending] = useState<{ name: string; pct: number } | null>(null);
   const [promote, setPromote] = useState(false);
   const [promoConfig, setPromoConfig] = useState<PromoConfig | null>(null);
-  // 0 means post now. Any other number is the instant the server is told to publish.
+  // The composer publishes now unless the reader asks it to wait, so `sched` is the door and
+  // `plan` is only ever the minute the three steps actually confirmed.
+  const [sched, setSched] = useState(false);
   const [plan, setPlan] = useState(0);
   const [queue, setQueue] = useState<{ open: number; ceiling: number; minLeadMinutes: number; maxDays: number } | null>(null);
   const [closing, setClosing] = useState(false);
@@ -92,7 +95,27 @@ function Composer({ original }: { original?: Post }) {
   const horizon = queue?.maxDays ?? 90;
   const soonest = soonestMs(minLead);
   const farthest = farthestMs(horizon);
-  const slotsLeft = !queue || queue.open < queue.ceiling;
+  const slotsFree = queue ? Math.max(0, queue.ceiling - queue.open) : 3;
+  const slotsLeft = !queue || slotsFree > 0;
+
+  // The window is re-measured the moment the reader asks to wait, because a composer left on
+  // screen for an hour has moved its own earliest minute along with it.
+  const chooseMode = (next: boolean) => {
+    if (!next) {
+      setSched(false);
+      setPlan(0);
+      return;
+    }
+    if (!slotsLeft) {
+      showToast(`All ${queue?.ceiling ?? 3} of your waiting posts are used.`);
+      return;
+    }
+    // A paid campaign needs a live post to point at, so the two promises cannot share
+    // one row.
+    setPromote(false);
+    setPromoConfig(null);
+    setSched(true);
+  };
 
   useEffect(() => {
     if (!emojiOpen) return;
@@ -164,9 +187,17 @@ function Composer({ original }: { original?: Post }) {
   };
 
   const canPost = !busy && (text.trim().length > 0 || media.length > 0) && (stage !== 'reel' || media.length > 0)
-    && (!promote || !!promoConfig) && (!plan || plan >= soonest);
+    && (!promote || !!promoConfig) && (!sched || (plan >= soonest && plan <= farthest));
   const publish = async () => {
     if (!me || !canPost) return;
+    // The three steps can sit on screen for a while, and the minute they opened the box
+    // with may have gone by meanwhile. Refuse it here rather than send the server a
+    // schedule it will answer with an error.
+    if (sched && plan && plan < soonest) {
+      setError('That minute has already gone by. Pick a later time.');
+      setPlan(0);
+      return;
+    }
     if (!me.emailVerified || (me.susp && (!me.susp.until || me.susp.until > Date.now()))) {
       setError('A verified, active account is needed to post.');
       return;
@@ -180,6 +211,8 @@ function Composer({ original }: { original?: Post }) {
         await schedulePost({ text: text.trim(), audience: 'public', media, publishAt: plan });
         published.current = true;
         setBlocked([]);
+        setSched(false);
+        setPlan(0);
         showToast(`Scheduled for ${whenLabel(plan)}.`);
         requestClose();
         return;
@@ -234,6 +267,32 @@ function Composer({ original }: { original?: Post }) {
             <button type="button" onClick={() => fileRef.current?.click()} disabled={busy}>{IC.video}<span><b>Reel</b><small>Choose a video or photo</small></span>{IC.plus}</button>
           </div> : <>
             <div className="cp-body">
+              {API_ENABLED && !original && (
+                <div className="cp-mode">
+                  <div className="cp-mode-seg" role="group" aria-label="When to publish">
+                    <button type="button" className={`cp-mode-opt${sched ? '' : ' on'}`} aria-pressed={!sched} onClick={() => chooseMode(false)}>Post now</button>
+                    <button type="button" className={`cp-mode-opt${sched ? ' on' : ''}`} aria-pressed={sched} disabled={!slotsLeft && !sched} onClick={() => chooseMode(true)}>Schedule for later</button>
+                  </div>
+                  {sched ? (
+                    <>
+                      <ScheduleSteps
+                        value={plan}
+                        min={soonest}
+                        max={farthest}
+                        onChange={setPlan}
+                        onConfirm={() => void publish()}
+                        onCancel={() => chooseMode(false)}
+                        busy={busy}
+                      />
+                      <p className="cp-mode-note"><Link href="/scheduled" onClick={requestClose}>Waiting posts</Link></p>
+                    </>
+                  ) : (
+                    <p className="cp-mode-note">
+                      {`Goes out as soon as you click Post · ${slotsFree} of ${queue?.ceiling ?? 3} waiting slots free`}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="cp-author"><Avatar user={me} size={40} /><div><b>{me.name}</b><span className="cp-public">{IC.globe} Public</span></div></div>
               <div className="field-echo-wrap">
                 <textarea ref={areaRef} className="cp-text" aria-label="Post caption" placeholder={stage === 'reel' ? 'Add a caption…' : 'What would you like to share?'} value={text} maxLength={limits.textChars} onChange={e => setText(e.target.value)} />
@@ -263,46 +322,7 @@ function Composer({ original }: { original?: Post }) {
                   </div>
                 )}
               </div>
-              {API_ENABLED && !original && (
-                <div className="cp-schedule">
-                  <label className={`cp-schedule-toggle${slotsLeft ? '' : ' f-off'}`}>
-                    <span>Schedule<small>{slotsLeft
-                      ? `Publish it later · ${queue?.ceiling ?? 3} at a time`
-                      : `All ${queue?.ceiling ?? 3} of your waiting posts are used`}</small></span>
-                    <input type="checkbox" disabled={!slotsLeft} checked={!!plan} onChange={e => {
-                      if (!e.target.checked) { setPlan(0); return; }
-                      // A paid campaign needs a live post to point at, so the two
-                      // promises cannot share one row.
-                      setPromote(false);
-                      setPlan(soonest);
-                    }} />
-                  </label>
-                  {!!plan && (
-                    <div className="cp-schedule-row">
-                      <input
-                        type="datetime-local"
-                        className="cp-schedule-when"
-                        aria-label="Date and time to publish"
-                        value={inputValue(plan)}
-                        min={inputValue(soonest)}
-                        max={inputValue(farthest)}
-                        onChange={e => {
-                          const next = fromInputValue(e.target.value);
-                          setPlan(Number.isFinite(next) ? next : 0);
-                        }}
-                      />
-                      <span className="cp-schedule-note">{waitLabel(plan)}</span>
-                      <Link href="/scheduled" onClick={requestClose}>Waiting posts</Link>
-                    </div>
-                  )}
-                  {!!plan && plan < soonest && (
-                    <p className="cp-feedback cp-error" role="alert">
-                      A scheduled post needs at least {minLead} minutes. Pick a later time.
-                    </p>
-                  )}
-                </div>
-              )}
-              {!original && !me?.private && <label className={`cp-promote-toggle${promoOff || plan ? ' f-off' : ''}`} {...(promoOff ? promoOff.props : {})}><span>{t('promoteSection')}<small>{promoOff ? promoOff.msg : plan ? 'Not for a scheduled post' : 'Optional · paid with Coins'}</small></span><input type="checkbox" disabled={!!plan} checked={promote} onChange={e => {
+              {!original && !me?.private && <label className={`cp-promote-toggle${promoOff || sched ? ' f-off' : ''}`} {...(promoOff ? promoOff.props : {})}><span>{t('promoteSection')}<small>{promoOff ? promoOff.msg : sched ? 'Not for a scheduled post' : 'Optional · paid with Coins'}</small></span><input type="checkbox" disabled={!!sched} checked={promote} onChange={e => {
                 // Ticking the box is where a member finds out the desk is still reading
                 // an earlier order, not after the post is already published.
                 if (e.target.checked && pendingPromo()) { showToast(t('promoQueueHold')); return; }
@@ -311,7 +331,7 @@ function Composer({ original }: { original?: Post }) {
               {promote && <PromoteForm targetType="post" confirmLabel="Use this promotion" onConfirm={cfg => setPromoConfig(cfg)} />}
               {promote && promoConfig && <small>Promotion selected. It will be requested when you post.</small>}
             </div>
-            <div className="cp-foot"><span className="cp-count">{text.length}/{limits.textChars}</span><button type="button" className="cp-publish" disabled={!canPost} onClick={publish}>{plan ? 'Schedule post' : original ? 'Save changes' : stage === 'reel' ? 'Post reel' : 'Post'}</button></div>
+            <div className="cp-foot"><span className="cp-count">{text.length}/{limits.textChars}</span><button type="button" className="cp-publish" disabled={!canPost} onClick={publish}>{sched ? (plan ? 'Schedule post' : 'Pick a time') : original ? 'Save changes' : stage === 'reel' ? 'Post reel' : 'Post'}</button></div>
           </>}
           {busy && !sending && <p className="cp-feedback" role="status">Preparing your attachment…</p>}
           {error && <p className="cp-feedback cp-error" role="alert">{error}</p>}

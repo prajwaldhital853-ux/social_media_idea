@@ -13,14 +13,14 @@ import ChatEmojiTray from '../components/chat/EmojiSheet';
 import { Toast } from '../components/Chrome';
 import Icon from '../components/Icon';
 import Popover, { type Anchor } from '../components/Popover';
-import SchedulePicker from '../components/SchedulePicker';
+import ScheduleSteps from '../components/ScheduleSteps';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
 import { fmtDur, mapPost, type MediaCell } from '../lib/feed';
 import { SHIPPED, fetchLimits, type Limits } from '../lib/limits';
 import { setPostDraft, takeCreateDraft } from '../lib/draftMedia';
 import { openPromo } from '../lib/promos';
-import { farthestMs, fetchQueue, schedulePost, soonestMs, waitLabel, whenLabel } from '../lib/schedule';
+import { farthestMs, fetchQueue, schedulePost, soonestMs, whenLabel } from '../lib/schedule';
 import { pickAttachments, type Attachment } from '../lib/pickMedia';
 import useKeyboardBand from '../lib/useKeyboardBand';
 
@@ -105,6 +105,8 @@ export default function CreatePost() {
   const cell = (inner - GAP * 2) / 3;
   /** The grid is four across inside a card that carries its own 14px of air. */
   const moodW = (Math.min(screen.width, 680) - PAD * 2 - 28 - 24) / 4;
+  /** Seven days wide, inside a box that carries its own 12px of air and six 6px gaps. */
+  const schedCell = Math.min(48, Math.floor((Math.min(screen.width, 680) - PAD * 2 - 24 - 36) / 7));
 
   const [limits, setLimits] = useState<Limits>(SHIPPED);
   const [text, setText] = useState('');
@@ -112,7 +114,7 @@ export default function CreatePost() {
   const [mood, setMood] = useState('');
   const [place, setPlace] = useState('');
   const [placeDraft, setPlaceDraft] = useState('');
-  const [panel, setPanel] = useState<'location' | 'feeling' | 'when' | null>(null);
+  const [panel, setPanel] = useState<'location' | 'feeling' | null>(null);
   const [audience, setAudience] = useState<'public' | 'followers'>('public');
   const [audienceAt, setAudienceAt] = useState<Anchor | null>(null);
   const [kind, setKind] = useState<'post' | 'reel'>('post');
@@ -124,7 +126,9 @@ export default function CreatePost() {
   const [escapable, setEscapable] = useState(false);
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
-  // Zero means publish now. Any other number is the instant the server is told to post.
+  // The composer publishes now unless the reader asks it to wait, so `sched` is the door
+  // and `plan` is only ever the minute the three steps actually confirmed.
+  const [sched, setSched] = useState(false);
   const [plan, setPlan] = useState(0);
   const [placing, setPlacing] = useState(false);
   const [range, setRange] = useState({ first: soonestMs(15), last: farthestMs(90) });
@@ -209,22 +213,22 @@ export default function CreatePost() {
     return () => { alive = false; };
   }, [editing]);
 
-  // The window is measured when the panel opens: a composer left on screen for an hour has
-  // moved its own earliest minute along with it.
+  // The window is re-measured the moment the reader asks to wait: a composer left on screen
+  // for an hour has moved its own earliest minute along with it. Nothing here picks a minute
+  // for them. The three steps do that, and only after they are walked.
   const slotsLeft = Math.max(0, queue.ceiling - queue.open);
-  const openWhen = () => {
-    if (panel === 'when') {
-      setPanel(null);
+  const chooseMode = (next: boolean) => {
+    if (!next) {
+      setSched(false);
+      setPlan(0);
       return;
     }
-    if (!slotsLeft && !plan) {
+    if (!slotsLeft) {
       showToast(`You already have ${queue.open} posts waiting. The ceiling is ${queue.ceiling}.`);
       return;
     }
-    const first = soonestMs(queue.minLeadMinutes);
-    setRange({ first, last: farthestMs(queue.maxDays) });
-    setPlan((prev) => (prev >= first ? prev : first));
-    setPanel('when');
+    setRange({ first: soonestMs(queue.minLeadMinutes), last: farthestMs(queue.maxDays) });
+    setSched(true);
   };
   const floor = Math.max(range.first, Date.now() + 60000);
 
@@ -263,7 +267,7 @@ export default function CreatePost() {
 
   const canPost = !busy && !placing && progress === null
     && (text.trim().length > 0 || media.length > 0)
-    && (!plan || plan >= floor);
+    && (!sched || (plan >= floor && plan >= range.first));
 
   const insertEmoji = (em: string) => {
     setText(prev => prev + em);
@@ -316,6 +320,7 @@ export default function CreatePost() {
         setPlace('');
         setPanel(null);
         setPlan(0);
+        setSched(false);
         setQueue((prev) => ({ ...prev, open: prev.open + 1 }));
         showToast(`Scheduled for ${when}.`);
         leave.current = setTimeout(() => {
@@ -413,7 +418,7 @@ export default function CreatePost() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={editing ? t('save') : plan ? 'Schedule' : 'Post'}
+            accessibilityLabel={editing ? t('save') : sched ? 'Schedule' : 'Post'}
             disabled={!canPost}
             onPress={() => { void publish(kind); }}
             style={({ pressed }) => [st.send, {
@@ -423,7 +428,7 @@ export default function CreatePost() {
             }]}
           >
             <Text allowFontScaling={false} style={[st.sendText, { color: theme.onBrand }]}>
-              {editing ? t('save') : plan ? 'Schedule' : 'Post'}
+              {editing ? t('save') : sched ? 'Schedule' : 'Post'}
             </Text>
           </Pressable>
         </View>
@@ -433,6 +438,53 @@ export default function CreatePost() {
           keyboardShouldPersistTaps="always"
           keyboardDismissMode="interactive"
         >
+          {!editing && (
+            <View style={st.modeWrap}>
+              <View style={[st.modeSeg, { borderColor: theme.line, backgroundColor: theme.surface }]}>
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: !sched }}
+                  onPress={() => chooseMode(false)}
+                  style={({ pressed }) => [st.modeOpt, {
+                    backgroundColor: sched ? 'transparent' : theme.brand,
+                    opacity: pressed && !sched ? 0.86 : 1,
+                  }]}
+                >
+                  <Text allowFontScaling={false} style={[st.modeText, { color: sched ? theme.muted : theme.onBrand }]}>Post now</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: sched }}
+                  onPress={() => chooseMode(true)}
+                  style={({ pressed }) => [st.modeOpt, {
+                    backgroundColor: sched ? theme.brand : 'transparent',
+                    opacity: pressed && sched ? 0.86 : 1,
+                  }]}
+                >
+                  <Text allowFontScaling={false} style={[st.modeText, { color: sched ? theme.onBrand : theme.muted }]}>Schedule for later</Text>
+                </Pressable>
+              </View>
+              {sched ? (
+                <Reveal>
+                  <ScheduleSteps
+                    value={plan}
+                    min={floor}
+                    max={range.last}
+                    onChange={setPlan}
+                    onConfirm={() => { void publish(kind); }}
+                    onCancel={() => chooseMode(false)}
+                    busy={busy || placing}
+                    cell={schedCell}
+                  />
+                </Reveal>
+              ) : (
+                <Text allowFontScaling={false} style={[st.modeNote, { color: theme.muted }]}>
+                  {`Goes out as soon as you tap Post · ${slotsLeft} of ${queue.ceiling} waiting slots free`}
+                </Text>
+              )}
+            </View>
+          )}
+
           <View style={st.author}>
             <Avatar
               person={{ username: String(me.username || ''), name: me.name, avatar: me.avatar as string | undefined }}
@@ -753,49 +805,6 @@ export default function CreatePost() {
                 </View>
               </Reveal>
             )}
-
-            {!editing && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Schedule"
-                onPress={openWhen}
-                style={({ pressed }) => [st.addonRow, (panel === 'when' || pressed) ? { backgroundColor: theme.tint } : null]}
-              >
-                <Bubble size={38} radius={19} id="addon-when" from="#8ea6ff" to="#4f6ef7">
-                  <Icon name="calendar" size={20} color="#FFFFFF" />
-                </Bubble>
-                <View style={st.addonCopy}>
-                  <Text allowFontScaling={false} style={[st.addonTitle, { color: theme.ink }]}>Schedule</Text>
-                  <Text allowFontScaling={false} numberOfLines={1} style={[st.addonSub, { color: theme.muted }]}>
-                    {plan
-                      ? `${whenLabel(plan)} · ${waitLabel(plan)}`
-                      : slotsLeft
-                        ? `Post later · ${slotsLeft} of ${queue.ceiling} slots free`
-                        : `All ${queue.ceiling} slots are already waiting`}
-                  </Text>
-                </View>
-                <View style={[st.chevWrap, { transform: [{ rotate: panel === 'when' ? '90deg' : '-90deg' }] }]}>
-                  <Icon name="chev" size={16} color={panel === 'when' ? theme.brand : theme.muted} />
-                </View>
-              </Pressable>
-            )}
-            {panel === 'when' && !editing && (
-              <Reveal>
-                <View style={st.whenForm}>
-                  <SchedulePicker value={plan} min={range.first} max={range.last} onChange={setPlan} />
-                  <Text allowFontScaling={false} style={[st.whenNote, { color: theme.muted }]}>
-                    The clock runs on the server, so the post goes out even with the app closed.
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => { setPlan(0); setPanel(null); }}
-                    style={({ pressed }) => [st.whenClear, { borderColor: pressed ? theme.ink : theme.line }]}
-                  >
-                    <Text allowFontScaling={false} style={[st.whenClearText, { color: theme.muted }]}>Don&apos;t schedule</Text>
-                  </Pressable>
-                </View>
-              </Reveal>
-            )}
           </View>
 
           {busy && !upload && (
@@ -1041,16 +1050,17 @@ const st = StyleSheet.create({
   chevWrap: { alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.6 },
   placeForm: { flexDirection: 'row', gap: 8, paddingTop: 4, paddingHorizontal: 14, paddingBottom: 10 },
-  whenForm: { gap: 8, paddingTop: 6, paddingHorizontal: 14, paddingBottom: 14 },
-  whenNote: { fontSize: 11.5, lineHeight: 16 },
-  whenClear: {
-    alignSelf: 'flex-start',
+  modeWrap: { gap: 8 },
+  modeSeg: {
+    flexDirection: 'row',
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    padding: 4,
+    gap: 4,
   },
-  whenClearText: { fontSize: 12, fontWeight: '600' },
+  modeOpt: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },
+  modeText: { fontSize: 12.5, fontWeight: '800' },
+  modeNote: { fontSize: 11.5, lineHeight: 16 },
   placeInput: {
     flex: 1,
     borderRadius: 12,

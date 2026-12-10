@@ -107,17 +107,19 @@ export function cancelQueueItem(id: string): Promise<unknown> {
   return api.del(`/api/posts/scheduled/${id}/`);
 }
 
-/** `datetime-local` wants wall-clock text, not an instant. */
-export function inputValue(ms: number): string {
+/** The day name a chip wears: today's date reads as "Today" rather than as a number. */
+export function dayLabel(ms: number): string {
   const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  const tomorrow = new Date(today.getTime() + 86400000);
+  if (d.toDateString() === tomorrow.toDateString()) return 'Tomorrow';
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-export function fromInputValue(value: string): number {
-  if (!value) return NaN;
-  const ms = new Date(value).getTime();
-  return Number.isFinite(ms) ? ms : NaN;
+/** Just the clock, for a step that has already settled its day. */
+export function clockLabel(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** The earliest minute the server will accept, rounded up so the field never lies. */

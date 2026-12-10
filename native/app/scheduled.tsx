@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View,
+  Dimensions, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -9,7 +9,7 @@ import { BOTTOM_BAR, BottomNav, Toast, TopBar } from '../components/Chrome';
 import FeedSkeleton, { ShimmerClock, SkeletonBar } from '../components/FeedSkeleton';
 import Icon from '../components/Icon';
 import MenuSheet from '../components/MenuSheet';
-import SchedulePicker from '../components/SchedulePicker';
+import ScheduleSteps from '../components/ScheduleSteps';
 import { useApp } from '../lib/AppContext';
 import { useConfirm } from '../lib/ConfirmHost';
 import { ApiError, mediaUrl } from '../lib/api';
@@ -40,6 +40,10 @@ const EMPTY: QueueAnswer = {
 const STATUS: Record<string, string> = {
   queued: 'Queued', sending: 'Sending', published: 'Published', failed: 'Did not go out',
 };
+
+/** Seven day cells wide inside a card that carries 13px and a box that carries 12px. */
+const schedCell = Math.max(28, Math.min(42,
+  Math.floor((Math.min(Dimensions.get('window').width, 560) - SIDE * 2 - 26 - 24 - 36) / 7)));
 
 /** The server's own refusal, which is always more useful than a generic one. */
 const refused = (err: unknown, fallback: string) =>
@@ -214,23 +218,16 @@ export default function ScheduledScreen() {
 
         {moving === row.id && !decidedRow && (
           <View style={st.move}>
-            <SchedulePicker value={draft} min={range.first} max={range.last} onChange={setDraft} />
-            <View style={st.moveFoot}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => { void commitMove(row); }}
-                style={({ pressed }) => [st.moveSave, { backgroundColor: theme.brand, opacity: pressed ? 0.86 : 1 }]}
-              >
-                <Text allowFontScaling={false} style={[st.moveSaveText, { color: theme.onBrand }]}>Save time</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setMoving('')}
-                style={({ pressed }) => [st.ghost, { borderColor: pressed ? theme.ink : theme.line }]}
-              >
-                <Text allowFontScaling={false} style={[st.ghostText, { color: theme.muted }]}>Leave it</Text>
-              </Pressable>
-            </View>
+            <ScheduleSteps
+              value={draft}
+              min={range.first}
+              max={range.last}
+              onChange={setDraft}
+              onConfirm={() => { void commitMove(row); }}
+              onCancel={() => setMoving('')}
+              confirmLabel="Save this time"
+              cell={schedCell}
+            />
           </View>
         )}
 
@@ -464,9 +461,6 @@ const st = StyleSheet.create({
   more: { fontSize: 11.5 },
   detail: { fontSize: 12, lineHeight: 17 },
   move: { gap: 8 },
-  moveFoot: { flexDirection: 'row', gap: 8 },
-  moveSave: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
-  moveSaveText: { fontSize: 12.5, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   ghost: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7 },
   ghostText: { fontSize: 12, fontWeight: '600' },
