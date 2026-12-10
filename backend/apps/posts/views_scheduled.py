@@ -24,8 +24,8 @@ from apps.common.features import notice as feature_notice
 from apps.common.rules import blocked_wording, desk, post_limits_gate, rate, write_gate
 
 from .models import Post, ScheduledPost
-from .scheduled import (MAX_DAYS, MIN_LEAD_MINUTES, ceiling, clean_media, open_count,
-                        publish_now)
+from .scheduled import (KATHMANDU, MAX_DAYS, MIN_LEAD_MINUTES, ceiling, clean_media,
+                        open_count, publish_now, wall_clock)
 
 QUEUE_CLOSED = 'Only your own waiting posts are on this list.'
 
@@ -271,21 +271,23 @@ def _when(raw):
     if when is None:
         return None, Response({'detail': 'That is not a time I can read.'}, status=400)
     if timezone.is_naive(when):
-        when = timezone.make_aware(when, timezone.get_current_timezone())
+        # A time with no offset is read as a Kathmandu wall clock, because that is the
+        # calendar the composer's picker is built on.
+        when = timezone.make_aware(when, KATHMANDU)
 
     now = timezone.now()
     soonest = now + timedelta(minutes=MIN_LEAD_MINUTES)
     if when < soonest:
         return None, Response({
             'detail': f'A scheduled post needs at least {MIN_LEAD_MINUTES} minutes. '
-                      f'Pick a time after {timezone.localtime(soonest):%H:%M} today.',
+                      f'Pick a time after {wall_clock(soonest)} Nepal time.',
             'soonest': soonest.isoformat(),
         }, status=400)
     furthest = now + timedelta(days=MAX_DAYS)
     if when > furthest:
         return None, Response({
             'detail': f'A post can be scheduled up to {MAX_DAYS} days ahead. '
-                      f'Pick a time before {timezone.localtime(furthest):%d %b %Y}.',
+                      f'Pick a time before {wall_clock(furthest)} Nepal time.',
         }, status=400)
     return when, None
 

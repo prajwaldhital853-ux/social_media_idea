@@ -2854,6 +2854,9 @@ a.trend-item:hover { text-decoration: none; }
 .ss-cancel:hover { color: var(--ink); background: var(--tint); }
 .ss-panel { display: flex; flex-direction: column; gap: 7px; }
 .ss-zone { margin: -4px 0 0; font-size: 11px; font-weight: 700; color: var(--muted); }
+.create-sched { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 999px; color: var(--ink); }
+.create-sched:hover { background: var(--tint); }
+.create-sched-n { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: 9.5px; font-weight: 800; display: grid; place-items: center; padding: 0 3px; }
 .ss-month-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ss-month-title { font-size: 14px; }
 .ss-nav { width: 30px; height: 30px; flex-shrink: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; }

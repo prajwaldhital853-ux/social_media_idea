@@ -242,6 +242,12 @@ export default function CreatePostPage() {
         <header className="create-post-header">
           <button type="button" className="icon-btn" aria-label="Back" onClick={() => goBack(router, '/')}>{IC.back}</button>
           <h1>{kind === 'reel' ? 'Create reel' : 'Create post'}</h1>
+          {API_ENABLED && (
+            <Link className="create-sched" href="/scheduled" title="Scheduled posts" aria-label="Scheduled posts">
+              {IC.calendar}
+              {!!queue?.open && <b className="create-sched-n">{queue.open > 9 ? '9+' : queue.open}</b>}
+            </Link>
+          )}
           <button type="button" className="post-btn-header" onClick={() => void publish(kind)} disabled={!canPost}>{sched ? (plan ? 'Schedule' : 'Pick a time') : 'Post'}</button>
         </header>
 

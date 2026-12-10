@@ -418,6 +418,26 @@ export default function CreatePost() {
           </Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Scheduled posts"
+            onPress={() => router.push('/scheduled')}
+            style={({ pressed }) => [st.queued, {
+              borderColor: theme.line,
+              backgroundColor: pressed ? theme.tint : theme.paper,
+            }]}
+            hitSlop={6}
+          >
+            <Icon name="calendar" size={17} color={theme.ink} />
+            {queue.open > 0 && (
+              <Text allowFontScaling={false} style={[st.queuedN, {
+                backgroundColor: theme.brand, color: theme.onBrand,
+              }]}
+              >
+                {queue.open > 9 ? '9+' : queue.open}
+              </Text>
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel={editing ? t('save') : sched ? 'Schedule' : 'Post'}
             disabled={!canPost}
             onPress={() => { void publish(kind); }}
@@ -919,6 +939,15 @@ const st = StyleSheet.create({
   },
   back: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800' },
+  queued: {
+    width: 34, height: 34, borderRadius: 999, borderWidth: 1, overflow: 'visible',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  queuedN: {
+    position: 'absolute', top: -3, right: -4, minWidth: 16, height: 16, borderRadius: 999,
+    fontSize: 9.5, fontWeight: '800', textAlign: 'center', lineHeight: 16, paddingHorizontal: 3,
+    overflow: 'hidden',
+  },
   send: {
     paddingHorizontal: 22,
     paddingVertical: 8,

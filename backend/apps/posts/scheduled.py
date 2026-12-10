@@ -23,6 +23,7 @@ times ends as failed rather than retrying at every beat forever.
 
 import logging
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.utils import timezone
@@ -35,6 +36,17 @@ from apps.notifications.services import notify
 from .models import Post, PostMedia, ScheduledPost
 
 logger = logging.getLogger(__name__)
+
+# The member picked their minute off a Kathmandu calendar, so that is the calendar every
+# letter and refusal about it is read back to them in. Django's own clock runs in UTC.
+KATHMANDU = ZoneInfo('Asia/Kathmandu')
+
+
+def wall_clock(at):
+    """A promise read back the way the composer wrote it: 10 Dec 2026, 7:45 pm."""
+    local = at.astimezone(KATHMANDU)
+    return (f'{local:%d %b %Y}, {local.hour % 12 or 12}:{local:%M} '
+            f'{"am" if local.hour < 12 else "pm"}')
 
 # How far ahead the platform will take a promise, and how close to now it will keep one.
 # The ceiling is the marketplace's own horizon, so a queue cannot be used to park a year
@@ -315,11 +327,38 @@ def _announce_live(row, post):
     except Exception:  # noqa: BLE001 - the wire is a courtesy, the post is already live
         logger.exception('Could not put the scheduled post %s on the live wire', row.pk)
     notify(row.author, None, 'system', 'Your scheduled post is live.', 'post', str(post.pk))
+    _announce_letter(row, post)
+
+
+def _announce_letter(row, post):
+    """The same promise, kept, in the mailbox.
+
+    A member is away from the site when a queue item fires, which is the whole point of
+    scheduling it, so the bell alone is a notice they may read a day later. The letter is
+    not gated on the warning-email switch because that switch is about staff warnings; this
+    is the answer to an instruction the member gave the platform themselves.
+    """
+    if not row.author.email:
+        return
+    said = (row.text or '').strip()[:140] or 'a post with no words'
+    queue_event_email(
+        row.author.email,
+        subject='Your scheduled post is live',
+        heading='Your post went out',
+        message=(f'You asked Exposing to publish a post on {wall_clock(row.publish_at)} Nepal '
+                 f'time. It is live now, on your profile and in your followers\' feeds.'),
+        details=[('Scheduled for', f'{wall_clock(row.publish_at)} (Nepal time)'),
+                 ('Published at', f'{wall_clock(timezone.now())} (Nepal time)'),
+                 ('Said', said)],
+        cta_label='See the post',
+        cta_path=f'/post/{post.pk}',
+        footnote='Your waiting posts are under Scheduled posts in your profile.',
+    )
 
 
 def _announce_failed(row):
     """A promise kept is news nobody needs; a promise broken is."""
-    ended = timezone.localtime(row.publish_at).strftime('%d %b %Y at %H:%M')
+    ended = wall_clock(row.publish_at)
     notify(row.author, None, 'system', f'Your scheduled post did not go out. {row.detail}')
     try:
         from apps.common import pulse
@@ -332,9 +371,9 @@ def _announce_failed(row):
         row.author.email,
         subject='A scheduled post did not go out',
         heading='Your post was not published',
-        message=(f'You asked Exposing to publish a post on {ended}, and it could not be done. '
-                 f'{row.detail} Nothing was charged beyond the post you already spent.'),
-        details=[('Scheduled for', ended), ('Reason', row.detail),
+        message=(f'You asked Exposing to publish a post on {ended} Nepal time, and it could '
+                 f'not be done. {row.detail} Nothing was charged beyond the post you already spent.'),
+        details=[('Scheduled for', f'{ended} (Nepal time)'), ('Reason', row.detail),
                  ('Said', (row.text or '').strip()[:140] or 'a post with no words')],
         cta_label='Open your scheduled posts',
         cta_path='/scheduled',
