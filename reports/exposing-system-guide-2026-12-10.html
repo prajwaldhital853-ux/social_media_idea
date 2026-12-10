@@ -1,0 +1,1417 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Exposing platform: the owner's operations guide</title>
+<style>
+  /* Black and white only. No colour, no shadows, no rounding beyond a hairline. */
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: #111; background: #fff;
+    font-size: 10.5pt; line-height: 1.55; margin: 0;
+  }
+  .cover { height: 246mm; display: flex; flex-direction: column; justify-content: center; page-break-after: always; }
+  .cover .rule { border-top: 2px solid #111; margin: 0 0 14px 0; }
+  .cover .kicker { font-size: 9.5pt; letter-spacing: 2.2px; text-transform: uppercase; color: #555; margin: 0 0 10px 0; }
+  .cover h1 { font-size: 26pt; line-height: 1.18; margin: 0 0 10px 0; font-weight: 700; }
+  .cover .sub { font-size: 12pt; color: #333; margin: 0 0 30px 0; max-width: 150mm; }
+  .cover table { width: 100%; border-collapse: collapse; font-size: 10pt; margin-top: 6px; }
+  .cover td { border-bottom: 1px solid #d7d7d7; padding: 7px 4px; vertical-align: top; }
+  .cover td.k { width: 34%; color: #555; }
+  .cover .foot { margin-top: 34px; font-size: 8.5pt; color: #555; border-top: 1px solid #d7d7d7; padding-top: 10px; }
+  .notice { border: 1px solid #111; padding: 12px 16px; margin: 22px 0 0 0; font-size: 9.5pt; }
+  .notice b { text-transform: uppercase; letter-spacing: 1.2px; font-size: 8.5pt; }
+
+  h2 {
+    font-size: 15pt; margin: 0 0 4px 0; padding: 0 0 6px 0;
+    border-bottom: 1.5px solid #111; page-break-after: avoid;
+  }
+  .part { page-break-before: always; margin-top: 0; }
+  .part-label { font-size: 9pt; letter-spacing: 2.2px; text-transform: uppercase; color: #555; margin: 0 0 6px 0; }
+  h3 { font-size: 11.5pt; margin: 20px 0 5px 0; page-break-after: avoid; }
+  h4 { font-size: 10.5pt; margin: 14px 0 4px 0; page-break-after: avoid; }
+  p { margin: 6px 0; }
+  ul, ol { margin: 6px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 6px 0; font-size: 9.3pt; }
+  th {
+    text-align: left; border-top: 1.2px solid #111; border-bottom: 1.2px solid #111;
+    padding: 6px 8px; font-weight: 700; background: #f4f4f4;
+  }
+  td { border-bottom: 1px solid #dcdcdc; padding: 6px 8px; vertical-align: top; }
+  td.k { color: #444; width: 27%; }
+  tr { page-break-inside: avoid; }
+  pre, code { font-family: Consolas, "Courier New", monospace; }
+  pre {
+    font-size: 8.5pt; background: #f4f4f4; border-left: 3px solid #999;
+    padding: 9px 12px; margin: 8px 0; white-space: pre-wrap; line-height: 1.5;
+  }
+  code { font-size: 9pt; background: #f0f0f0; padding: 0 3px; }
+  .callout { border: 1px solid #999; background: #f7f7f7; padding: 10px 14px; margin: 12px 0; font-size: 9.5pt; }
+  .warn { border: 1px solid #111; padding: 10px 14px; margin: 12px 0; font-size: 9.5pt; }
+  .small { font-size: 8.8pt; color: #444; }
+  .page-break { page-break-before: always; }
+
+  /* Contents */
+  .toc { page-break-after: always; }
+  .toc h2 { margin-bottom: 14px; }
+  .toc ol { list-style: none; padding: 0; margin: 0; }
+  .toc li { margin: 0; }
+  .toc a { text-decoration: none; color: #111; display: flex; align-items: baseline; }
+  .toc a .t { flex: 0 1 auto; }
+  .toc a .d { flex: 1 1 auto; border-bottom: 1px dotted #999; margin: 0 6px; height: .7em; }
+  .pg { display: inline-block; width: 1.7em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .toc .lv2 { padding-left: 9mm; font-size: 9.4pt; }
+  .toc .grp { font-size: 8.8pt; letter-spacing: 1.8px; text-transform: uppercase; color: #555; margin: 14px 0 4px 0; }
+
+  /* Index */
+  .index { column-count: 2; column-gap: 9mm; font-size: 9.2pt; }
+  .index p { margin: 3px 0; display: flex; align-items: baseline; }
+  .index a { text-decoration: none; color: #111; flex: 0 1 auto; }
+  .index .d { flex: 1 1 auto; border-bottom: 1px dotted #bbb; margin: 0 5px; height: .7em; }
+  .foot { margin-top: 26px; border-top: 1px solid #111; padding-top: 8px; font-size: 8.5pt; color: #444; }
+</style>
+</head>
+<body>
+
+<!-- ============================ COVER ============================ -->
+<div class="cover">
+  <div class="rule"></div>
+  <p class="kicker">Owner's operations guide</p>
+  <h1>Exposing platform<br>operation, checks, management and recovery</h1>
+  <p class="sub">A complete working book for running this platform without a developer standing beside you: what you own, what each service does, what to look at every week, and the exact procedure for every change and every failure.</p>
+
+  <table>
+    <tr><td class="k">Product</td><td>Exposing, a social media platform: website, Android app, staff console</td></tr>
+    <tr><td class="k">Live addresses</td><td>exposing.online (members), api.exposing.online (the app), media.exposing.online (pictures and clips), plus the staff console's own hostname</td></tr>
+    <tr><td class="k">Guide edition</td><td>1.0, 10 December 2026</td></tr>
+    <tr><td class="k">Reads the live system as of</td><td>10 December 2026. Every number, record and setting quoted here was read from the running platform on that day.</td></tr>
+    <tr><td class="k">Prepared for</td><td>The platform owner</td></tr>
+    <tr><td class="k">Prepared by</td><td>NepTech Solutions</td></tr>
+    <tr><td class="k">You should read first</td><td>Chapter 1, then chapter 3, then the routine calendar in chapter 20</td></tr>
+  </table>
+
+  <div class="notice">
+    <b>No secrets in this book</b>
+    <p>Nothing written here is a password, an API key or a token. Where a secret is needed, the book says which row of which file holds it and which dashboard shows it. Keep this document wherever you like; it is safe to print and to leave on a desk. Keep the secrets themselves in one password manager, as chapter 3 describes.</p>
+  </div>
+
+  <div class="foot">Exposing platform, owner's operations guide, edition 1.0. Written against commit ee8e685 of the codebase and the deployment then running at 172.255.213.86.</div>
+</div>
+
+<!-- ============================ CONTENTS ============================ -->
+<div class="toc">
+  <h2>Contents</h2>
+  <div class="grp">Part I. What you own</div>
+  <ol>
+    <li><a href="#c1"><span class="t">1. The platform on one page</span><span class="d"></span><span class="pg">3</span></a></li>
+    <li><a href="#c2"><span class="t">2. The accounts you hold, one by one</span><span class="d"></span><span class="pg">6</span></a></li>
+    <li><a href="#c3"><span class="t">3. Passwords, keys and who may hold them</span><span class="d"></span><span class="pg">9</span></a></li>
+  </ol>
+
+  <div class="grp">Part II. Running it without a developer</div>
+  <ol start="4">
+    <li><a href="#c4"><span class="t">4. The staff console: the desks you will actually use</span><span class="d"></span><span class="pg">11</span></a></li>
+    <li><a href="#c5"><span class="t">5. Changing the rules of the site without a release</span><span class="d"></span><span class="pg">13</span></a></li>
+    <li><a href="#c6"><span class="t">6. Members: complaints, refunds, locks and the words on the site</span><span class="d"></span><span class="pg">15</span></a></li>
+  </ol>
+
+  <div class="grp">Part III. Each service, operated</div>
+  <ol start="7">
+    <li><a href="#c7"><span class="t">7. The VPS: check it, restart it, update it</span><span class="d"></span><span class="pg">16</span></a></li>
+    <li><a href="#c8"><span class="t">8. The domain, DNS and Cloudflare</span><span class="d"></span><span class="pg">19</span></a></li>
+    <li><a href="#c9"><span class="t">9. Cloudflare Turnstile: the bot check on the sign-in doors</span><span class="d"></span><span class="pg">22</span></a></li>
+    <li><a href="#c10"><span class="t">10. Cloudflare R2: every picture and clip</span><span class="d"></span><span class="pg">24</span></a></li>
+    <li><a href="#c11"><span class="t">11. Backblaze B2: the backup set</span><span class="d"></span><span class="pg">26</span></a></li>
+    <li><a href="#c12"><span class="t">12. Resend: the email the site sends</span><span class="d"></span><span class="pg">28</span></a></li>
+    <li><a href="#c13"><span class="t">13. Sentry: the errors the platform reports</span><span class="d"></span><span class="pg">30</span></a></li>
+    <li><a href="#c14"><span class="t">14. UptimeRobot: the outside watchdog</span><span class="d"></span><span class="pg">32</span></a></li>
+    <li><a href="#c15"><span class="t">15. Expo, Google sign-in and GitHub</span><span class="d"></span><span class="pg">33</span></a></li>
+  </ol>
+
+  <div class="grp">Part IV. Procedures</div>
+  <ol start="16">
+    <li><a href="#c16"><span class="t">16. Deploys: how a change reaches the live site</span><span class="d"></span><span class="pg">35</span></a></li>
+    <li><a href="#c17"><span class="t">17. Backups: prove them and restore them</span><span class="d"></span><span class="pg">37</span></a></li>
+    <li><a href="#c18"><span class="t">18. When something is broken: playbooks</span><span class="d"></span><span class="pg">39</span></a></li>
+    <li><a href="#c19"><span class="t">19. Moving the platform: new server, new provider, leaving Cloudflare</span><span class="d"></span><span class="pg">42</span></a></li>
+  </ol>
+
+  <div class="grp">Part V. Reference</div>
+  <ol start="20">
+    <li><a href="#c20"><span class="t">20. The routine calendar: what to check and how often</span><span class="d"></span><span class="pg">44</span></a></li>
+    <li><a href="#c21"><span class="t">21. Quick reference tables</span><span class="d"></span><span class="pg">46</span></a></li>
+    <li><a href="#c22"><span class="t">22. Glossary</span><span class="d"></span><span class="pg">49</span></a></li>
+    <li><a href="#a1"><span class="t">Appendix A. The origin firewall script</span><span class="d"></span><span class="pg">51</span></a></li>
+    <li><a href="#a2"><span class="t">Appendix B. Where every setting and secret lives</span><span class="d"></span><span class="pg">52</span></a></li>
+    <li><a href="#a3"><span class="t">Appendix C. Handing the platform to a new developer</span><span class="d"></span><span class="pg">55</span></a></li>
+    <li><a href="#idx"><span class="t">Index</span><span class="d"></span><span class="pg">56</span></a></li>
+  </ol>
+</div>
+
+<!-- ============================ CH 1 ============================ -->
+<div class="part" id="c1">
+  <p class="part-label">Part I. What you own</p>
+  <h2>1. The platform on one page</h2>
+
+  <p>Exposing is one product made of four doors, all of them answered by one server, all of them protected by one front company. A visitor never touches the server directly: the request goes through Cloudflare first, and the server is configured to accept web traffic only from Cloudflare's addresses.</p>
+
+  <table>
+    <tr><th>Door</th><th>What a person finds there</th><th>Who uses it</th></tr>
+    <tr><td class="k">exposing.online</td><td>The member website: feed, reels, marketplace, wallet, chat, profile pages, sign-up and sign-in. The API also answers here under /api.</td><td>Members in a browser, and the site installed as a phone app from the browser</td></tr>
+    <tr><td class="k">api.exposing.online</td><td>The API alone, no pages.</td><td>The installed Android app, which carries this name inside it</td></tr>
+    <tr><td class="k">media.exposing.online</td><td>The pictures and clips members post, served from the Cloudflare R2 bucket at Cloudflare's edge.</td><td>Every reader of every post</td></tr>
+    <tr><td class="k">The console's hostname</td><td>The staff console: moderation, coins, promotions, rules, legal wording, alerts.</td><td>You and your staff only. Its address is deliberately hard to guess and is kept out of printed documents.</td></tr>
+  </table>
+
+  <h3>1.1 What one request passes through</h3>
+  <ol>
+    <li>A browser asks for <code>exposing.online/reels</code>. Cloudflare's DNS answers, and Cloudflare's edge accepts the connection.</li>
+    <li>Cloudflare forwards it to your server, where <strong>nginx</strong> is the only process listening on ports 80 and 443.</li>
+    <li>nginx reads the address and the path: pages go to the <strong>web</strong> container, <code>/api</code>, <code>/media</code> and <code>/ws</code> go to the <strong>api</strong> containers, and a request carrying the console's hostname goes to the <strong>admin</strong> container.</li>
+    <li>The API reads and writes through <strong>pgbouncer</strong> into <strong>postgres</strong>, and uses <strong>redis</strong> for caches, rate counters, presence and the message streams.</li>
+    <li>Anything slow or batched (video handling, mail, scheduled posts, notification fan-out) is queued for a <strong>worker</strong>, and <strong>beat</strong> is the clock that starts that queue work.</li>
+    <li>Pictures and clips are not stored in the database. They live in the R2 bucket, and the site hands the reader a redirect to the media door.</li>
+  </ol>
+
+  <h3>1.2 Inside the server: the sixteen containers</h3>
+  <p>Everything runs as Docker containers defined in one file, <code>/srv/exposing/deploy/docker-compose.yml</code>. You do not edit that file in normal operation; you read it here so that when something is wrong you know which name to look at.</p>
+
+  <table>
+    <tr><th>Container</th><th>What it is</th><th>If it is unhealthy you see</th></tr>
+    <tr><td class="k">nginx</td><td>The proxy. The only process exposed to the internet (80, 443).</td><td>Nothing loads on any door at once</td></tr>
+    <tr><td class="k">web</td><td>The member site (Next.js).</td><td>The site is slow or blank, the app still works</td></tr>
+    <tr><td class="k">admin</td><td>The staff console, its own Next.js app.</td><td>The console will not open; members are unaffected</td></tr>
+    <tr><td class="k">api (4 copies)</td><td>The Django API. Four processes for capacity.</td><td>Sign-in, posts, feeds and chat all fail</td></tr>
+    <tr><td class="k">worker</td><td>Celery: video handling, mail sending, notifications.</td><td>Uploads sit processing, letters and pushes go quiet</td></tr>
+    <tr><td class="k">beat</td><td>The scheduler that feeds the worker. Every 30 seconds it also publishes scheduled posts that are due.</td><td>Scheduled posts stop going out; nothing else notices immediately</td></tr>
+    <tr><td class="k">postgres</td><td>The database (PostgreSQL 18), with write-ahead logging archived for point-in-time recovery.</td><td>Everything fails; the site cannot read a single row</td></tr>
+    <tr><td class="k">pgbouncer</td><td>The connection pooler: 40 pooled sessions, 500 waiting clients, so a flood arrives as slowness rather than as errors.</td><td>Server errors on every door at once</td></tr>
+    <tr><td class="k">redis</td><td>Cache, throttle counters, presence, streams. Capped at 768 MB.</td><td>Chat and live counters stop; the API refuses to boot without it</td></tr>
+    <tr><td class="k">dbdump</td><td>The daily encrypted database dump and the weekly encrypted physical base backup.</td><td>Nothing visible; your backups silently age</td></tr>
+    <tr><td class="k">walpack</td><td>Encrypts each archived WAL segment every 15 minutes into the staging volume.</td><td>The "restore to any minute" range starts to have holes</td></tr>
+    <tr><td class="k">offsite</td><td>The shipper: copies the encrypted set from the server to the bucket, and prunes old files.</td><td>Backups exist on the server only, which is no backup at all</td></tr>
+    <tr><td class="k">watch</td><td>The box watcher, once a minute. It fills the console's uptime, backup and queue tiles.</td><td>Those three tiles read "never reported"</td></tr>
+    <tr><td class="k">certbot</td><td>Renews the TLS certificates on its own, every 12 hours.</td><td>The site's padlock expires about 90 days later</td></tr>
+    <tr><td class="k">migrate</td><td>A short-lived job that applies database schema changes before the API starts. It exits when done.</td><td>Not a failure; it normally shows as exited</td></tr>
+    <tr><td class="k">walprep</td><td>One short-lived permission fix that runs before the database starts.</td><td>Not a failure; it normally shows as exited</td></tr>
+  </table>
+
+  <div class="warn">
+    <p><strong>Two of these names exit on purpose.</strong> If you run the status command (chapter 7.4) and see <code>migrate</code> or <code>walprep</code> listed as exited, that is correct behaviour, not a fault. Every other name should say <code>Up</code> and, where it has one, <code>healthy</code>.</p>
+  </div>
+
+  <h3>1.3 The three copies of your data</h3>
+  <table>
+    <tr><th>What</th><th>Where it lives</th><th>How it is protected</th></tr>
+    <tr><td class="k">Code</td><td>GitHub, branch <code>main</code></td><td>Version history; a rebuild can start from nothing</td></tr>
+    <tr><td class="k">Database</td><td>On the server, plus an encrypted set in Backblaze B2</td><td>Daily dump, WAL every 15 minutes, weekly physical base, AES-256 encrypted, 30 / 8 / 30 day retention</td></tr>
+    <tr><td class="k">Media</td><td>Cloudflare R2 bucket <code>exposing</code>, mirrored at Cloudflare's edge</td><td>The bucket survives the server; a second copy of the volume is optional and off today</td></tr>
+    <tr><td class="k">Configuration</td><td>One file on the server, <code>/srv/exposing/deploy/.env</code></td><td>Nothing. It exists in one place, which is why chapter 3 makes you copy it off-box</td></tr>
+  </table>
+</div>
+
+<!-- ============================ CH 2 ============================ -->
+<div class="part" id="c2">
+  <p class="part-label">Part I. What you own</p>
+  <h2>2. The accounts you hold, one by one</h2>
+
+  <p>The platform runs on nine accounts. All of them are yours, all of them bill separately, and all of them can be operated from a browser without a developer. This table is the map of the rest of the book.</p>
+
+  <table>
+    <tr><th>Account</th><th>Where you sign in</th><th>What it does for you</th><th>If you stop paying or lose it</th></tr>
+    <tr><td class="k">VPS provider (NepalCloud)</td><td>The provider's own panel</td><td>Leases the server that runs everything: Ubuntu 24.04, 4 cores, about 6 GB, at 172.255.213.86</td><td>The whole platform goes dark. Recoverable by buying another server and following chapter 19</td></tr>
+    <tr><td class="k">Cloudflare (the zone)</td><td dash>dash.cloudflare.com</td><td>DNS for the domain, the padlock, the flood shield, the bot check, the media cache, email routing for the domain</td><td>Visitors cannot find the site. Nothing is lost, but you are offline until nameservers are repointed</td></tr>
+    <tr><td class="k">Cloudflare R2</td><td>dash.cloudflare.com, R2 tile</td><td>Every picture and clip members ever posted</td><td>The site loads with no media. This is the single most valuable bucket you have</td></tr>
+    <tr><td class="k">Cloudflare domain registrar</td><td>dash.cloudflare.com, Domain registration</td><td>The registration of <code>exposing.online</code> itself, and its renewal</td><td>You lose the name; every door, every letter and every installed app stops resolving</td></tr>
+    <tr><td class="k">Backblaze B2</td><td>backblaze.com</td><td>The off-server backup set: bucket <code>exposing-backups-2026</code>, region us-west-004</td><td>You keep running, but you no longer have a way back after a disaster</td></tr>
+    <tr><td class="k">Sentry</td><td>sentry.io, organisation <code>exposing</code></td><td>Every unhandled error on the API, the site and the console, with the commit that caused it</td><td>You lose nothing; you stop being told when something breaks</td></tr>
+    <tr><td class="k">UptimeRobot</td><td>uptimerobot.com</td><td>Two outside checks every five minutes, and the email that wakes you</td><td>A failure stays silent until a member tells you</td></tr>
+    <tr><td class="k">Resend</td><td>resend.com</td><td>Outbound email: verification codes, password resets, receipts, moderation notices</td><td>New members cannot verify and nobody can reset a password</td></tr>
+    <tr><td class="k">Expo</td><td>expo.dev, project <code>@helloy/exposing</code></td><td>Builds the Android app and relays push to installed phones</td><td>Push stops arriving; the app itself keeps working against the API</td></tr>
+    <tr><td class="k">Google Cloud</td><td>console.cloud.google.com</td><td>The "Sign in with Google" button on the web doors and in the app</td><td>That button stops working; password sign-in is unaffected</td></tr>
+    <tr><td class="k">GitHub</td><td>github.com</td><td>The source code. <code>main</code> is what deploys</td><td>You cannot ship changes; the running site is untouched</td></tr>
+  </table>
+
+  <h3>2.1 What is not an account, and therefore not a risk</h3>
+  <p>There is no separate hosting bill for the website or the API any more. The earlier Vercel and Render services are not what members reach: measured on 10 December 2026, every door above is answered by the VPS through Cloudflare. If you still have those two accounts open, delete the old projects (chapter 15.4) so nothing can quietly bill and no stale build can be pointed back at.</p>
+
+  <h3>2.2 What each one costs, and where to read it</h3>
+  <table>
+    <tr><th>Service</th><th>What you pay for</th><th>Where the meter is</th></tr>
+    <tr><td class="k">VPS</td><td>The monthly machine rent, fixed</td><td>The provider panel, Billing</td></tr>
+    <tr><td class="k">Cloudflare zone</td><td>Nothing today: DNS, proxy, cache, bot check and the free plan's traffic are all included</td><td>dash.cloudflare.com, Billing</td></tr>
+    <tr><td class="k">R2</td><td>Stored gigabytes and API calls. Traffic out of R2 is free, which is why the media lives there</td><td>Cloudflare dashboard, R2, the bucket's Metrics tab</td></tr>
+    <tr><td class="k">Domain</td><td>One yearly registration renewal</td><td>Cloudflare dashboard, Domain registration, Renewal</td></tr>
+    <tr><td class="k">B2</td><td>Stored gigabytes, plus a free monthly download allowance. Repeatedly pulling the whole set can exhaust it</td><td>backblaze.com, Buckets, and the account's usage page</td></tr>
+    <tr><td class="k">Sentry</td><td>The number of error events per month</td><td>sentry.io, Settings, Usage</td></tr>
+    <tr><td class="k">UptimeRobot</td><td>Free today: two monitors at five-minute checks</td><td>uptimerobot.com, plan section of the dashboard</td></tr>
+    <tr><td class="k">Resend</td><td>The number of letters sent. The plan in use allows about 100 a day and 3,000 a month, and the staff console's mail tile counts against it</td><td>resend.com, your account's sending limits</td></tr>
+    <tr><td class="k">Expo</td><td>Build minutes and the free message allowance for push</td><td>expo.dev, project billing</td></tr>
+  </table>
+
+  <div class="callout">
+    <strong>The one bill that grows on its own.</strong> R2 storage and B2 storage rise as members post. Neither is large today, and neither is a risk while the site is small, but they are the two lines that will be the first to move. Read them once a quarter (chapter 20) rather than after a surprise invoice.
+  </div>
+</div>
+
+<!-- ============================ CH 3 ============================ -->
+<div class="part" id="c3">
+  <p class="part-label">Part I. What you own</p>
+  <h2>3. Passwords, keys and who may hold them</h2>
+
+  <h3>3.1 Do this once, today</h3>
+  <p>Four things exist in exactly one place. If you lose them, no amount of paying a developer gets them back. Save copies somewhere that is not the server, in a password manager or an encrypted note:</p>
+  <ol>
+    <li><strong>A copy of <code>/srv/exposing/deploy/.env</code>.</strong> It holds every password and key the platform needs. Without it, a rebuilt server cannot start the stack. Chapter 7.9 shows the command that reads it off the box.</li>
+    <li><strong>The backup encryption password</strong> (<code>BACKUP_PASSWORD</code> inside that file). This is the one credential with no reset flow: the backups in the bucket are ciphertext, and without this string they are unreadable forever.</li>
+    <li><strong>The staff console's hostname</strong> (<code>EXPOSING_ADMIN_DOMAIN</code> in that file). It is unguessable on purpose, which also means it cannot be guessed back.</li>
+    <li><strong>The SSH key for the server.</strong> Access is by key, never by password. Whoever holds that key holds the machine; keep a copy of it, and know who else has one.</li>
+  </ol>
+
+  <h3>3.2 The rule about the .env file</h3>
+  <table>
+    <tr><th>Fact</th><th>Consequence</th></tr>
+    <tr><td class="k">It is not in GitHub</td><td>The repository is safe to share; the file is not part of it</td></tr>
+    <tr><td class="k">It holds the database password, the bucket keys, the mail key, the bot-check secret, the push keys and the signing secret</td><td>A leak of this one file is a leak of the platform. Treat it as the most sensitive document you own</td></tr>
+    <tr><td class="k">It is read twice, at container start and at image build</td><td>After editing it, some changes need a rebuild and others only need the containers recreated (chapter 16.3)</td></tr>
+    <tr><td class="k">Its file mode is 600 on the box</td><td>Only root can read it. Do not loosen that to make an edit easier</td></tr>
+  </table>
+
+  <h3>3.3 Rotating a credential</h3>
+  <p>Rotating means replacing a key that may have leaked, or that a departed staff member held. Every key in this platform is replaceable in one of these four shapes. Never rotate the backup password casually: the old backups stay locked behind the old one.</p>
+  <table>
+    <tr><th>Shape</th><th>How</th></tr>
+    <tr><td class="k">A dashboard login (Cloudflare, Resend, Sentry, UptimeRobot, B2, Expo, GitHub)</td><td>Change it in that dashboard's own account settings. Nothing on the server changes. Turn on two-factor for every one of them while you are there</td></tr>
+    <tr><td class="k">An API key the server uses</td><td>Create the new key in the provider's dashboard, paste it into the right row of <code>deploy/.env</code> on the server, then recreate the containers that read it: <code>docker compose up -d --force-recreate api worker beat</code>. Only then delete the old key in the provider's dashboard</td></tr>
+    <tr><td class="k">A bucket key (R2, B2)</td><td>Same as above, plus: the key is scoped to one bucket, so a leaked one costs copies of that bucket, never the site</td></tr>
+    <tr><td class="k">A staff seat on the console</td><td>Open the console's access desk, remove the seat, and the person's existing browser session is ended. Never share one seat between two people: the audit log then says the wrong name</td></tr>
+  </table>
+
+  <h3>3.4 Two-factor, and why it matters more here than elsewhere</h3>
+  <p>Three of these accounts are, in effect, the site's root door: Cloudflare (it can repoint your domain and read your traffic), Backblaze B2 (it can delete every backup), and the VPS provider (it can delete the machine). Enable two-factor on all nine, and on those three use an authenticator app rather than SMS where the provider offers the choice.</p>
+</div>
+
+<!-- ============================ CH 4 ============================ -->
+<div class="part" id="c4">
+  <p class="part-label">Part II. Running it without a developer</p>
+  <h2>4. The staff console: the desks you will actually use</h2>
+
+  <p>The console is where the platform is run day to day. It signs in against the same account system as the site, and it is deliberately a separate app on a separate hostname rather than a folder on the member site.</p>
+
+  <table>
+    <tr><th>Desk</th><th>What you do there</th><th>How often</th></tr>
+    <tr><td class="k">Overview</td><td>Read the state of the whole platform on one screen</td><td>Every day, two minutes</td></tr>
+    <tr><td class="k">Alerts</td><td>Conditions the box reported: uptime, the last backup, queue depth, mail against its daily cap</td><td>Every day; it is also what sends you a warning</td></tr>
+    <tr><td class="k">Content</td><td>Find a post, listing, reel or comment, read it, act on it: hide, restore, suspend, delete</td><td>As reports arrive</td></tr>
+    <tr><td class="k">Reports</td><td>The queue of what members reported, oldest first</td><td>Every day</td></tr>
+    <tr><td class="k">Review</td><td>The case file for one item, opened from a row: its history, its owner, and the actions on it</td><td>While working a report</td></tr>
+    <tr><td class="k">People</td><td>Members: read a profile, lock or unlock an account, see their posts and their wallet</td><td>As needed</td></tr>
+    <tr><td class="k">Access</td><td>Staff seats and what each seat is permitted to do</td><td>When a person joins or leaves</td></tr>
+    <tr><td class="k">Coins and Ledger</td><td>Balances, and the line-by-line history of every coin movement</td><td>Weekly, and before any refund</td></tr>
+    <tr><td class="k">Packages and Pricing</td><td>What coins cost and what each promotion package is</td><td>When you change prices</td></tr>
+    <tr><td class="k">Promotions</td><td>Paid campaigns: what is running, what is waiting, what was refused</td><td>Daily while anything is paid for</td></tr>
+    <tr><td class="k">Limits</td><td>Upload ceilings: photo size and count, video size and length, caption length</td><td>When the site feels too permissive or too tight</td></tr>
+    <tr><td class="k">Spam</td><td>Flood ceilings: comments, messages, posts and reads per hour or minute, and the scheduled-post ceiling</td><td>When abuse appears</td></tr>
+    <tr><td class="k">Features</td><td>The switches: marketplace, video, wallet, messages, promotions. Off greys the section out for members and the API refuses writes; reads keep working</td><td>When you want a section closed</td></tr>
+    <tr><td class="k">Flags</td><td>Rarer, finer switches, used for behaviour you may want to turn back on</td><td>Only on advice</td></tr>
+    <tr><td class="k">Legal</td><td>The words of the Terms, Privacy and Refund documents. Saving publishes immediately on the site and in the app</td><td>When your rules change</td></tr>
+    <tr><td class="k">Notices</td><td>The standard wording used when the platform tells a member something</td><td>Occasionally</td></tr>
+    <tr><td class="k">Policy</td><td>The platform rules the enforcement reads</td><td>Occasionally</td></tr>
+    <tr><td class="k">Audit</td><td>Every write anyone made in the console, with the seat and the time</td><td>Weekly skim, and always after an incident</td></tr>
+    <tr><td class="k">Exports</td><td>Spreadsheet downloads of the tables</td><td>When you need numbers in Excel</td></tr>
+    <tr><td class="k">Algorithm</td><td>How the feed chooses what to show</td><td>Only on advice</td></tr>
+  </table>
+
+  <h3>4.1 Three habits that keep the console honest</h3>
+  <ul>
+    <li><strong>One seat per person.</strong> The audit log names the seat, not the human. A shared seat makes a later dispute unresolvable.</li>
+    <li><strong>Read the audit log after anything surprising.</strong> It answers "who switched this off and when" without asking anyone.</li>
+    <li><strong>A console write is not a suggestion.</strong> Locking a member, refunding coins, closing a feature: these take effect on the next request, and there is no undo button on most of them. The ledger is the undo path for coins, and it is a manual one.</li>
+  </ul>
+</div>
+
+<!-- ============================ CH 5 ============================ -->
+<div class="part" id="c5">
+  <p class="part-label">Part II. Running it without a developer</p>
+  <h2>5. Changing the rules of the site without a release</h2>
+
+  <p>Most of the platform's behaviour is stored values rather than compiled code. You change a value at a desk and it applies to the next request. This is the difference between a five-minute job and a deploy.</p>
+
+  <table>
+    <tr><th>To change</th><th>Where</th><th>When it takes effect</th></tr>
+    <tr><td class="k">Flood ceilings (comments, messages, posts, reads per hour or minute)</td><td>Spam desk</td><td>The very next request</td></tr>
+    <tr><td class="k">Scheduled-post ceiling, minimum lead, horizon</td><td>Spam desk</td><td>Next read; the composer shows the new numbers live</td></tr>
+    <tr><td class="k">Upload ceilings (photo size and count, video size and length)</td><td>Limits desk</td><td>Next upload; the composer reads the same values live</td></tr>
+    <tr><td class="k">Feature switches (marketplace, video, wallet, messages, promotions)</td><td>Features desk</td><td>Immediately: the section greys out and the API refuses writes to it</td></tr>
+    <tr><td class="k">Promotion packages, prices, coin packages</td><td>Packages and Pricing desks</td><td>Next purchase page load</td></tr>
+    <tr><td class="k">Legal documents (Terms, Privacy, Refund Policy)</td><td>Legal desk</td><td>Immediately, on the site and in the app</td></tr>
+    <tr><td class="k">Moderation wording, notices, staff seats</td><td>Their own desks</td><td>Immediately</td></tr>
+    <tr><td class="k">The tagline, the contact line, the wording tiles</td><td>Notices desk</td><td>Next page load</td></tr>
+  </table>
+
+  <h3>5.1 What a desk cannot change</h3>
+  <ul>
+    <li><strong>Anything compiled into the phone app.</strong> Screens, layout, gestures and the app's own list of auth forms ship in the APK. Those need a build (chapter 15.1).</li>
+    <li><strong>Anything the code decided.</strong> A new page, a new rule shape, a new desk: those are code, and they need a deploy (chapter 16).</li>
+    <li><strong>The bot check's strictness.</strong> That is a row on the server, not a desk (chapter 9).</li>
+  </ul>
+
+  <h3>5.2 Reading the site's own numbers back</h3>
+  <p>When you change a ceiling and want to know whether the live site agrees with you, open this address in a browser. It is the public answer the site and the app both read, and it is the fastest way to prove a change landed.</p>
+  <pre>https://exposing.online/api/meta/</pre>
+  <p>The rows worth knowing: <code>limits</code> (the upload and caption ceilings), <code>rateLimits</code> (whether the flood gates are on at all), <code>turnstileRequired</code> (whether the bot check is compulsory today), <code>mediaBase</code> (the address media loads from), <code>packages</code> and <code>coinPrice</code>. Read this door rather than trusting a screenshot from a phone, because a phone can be showing a cached page.</p>
+</div>
+
+<!-- ============================ CH 6 ============================ -->
+<div class="part" id="c6">
+  <p class="part-label">Part II. Running it without a developer</p>
+  <h2>6. Members: complaints, refunds, locks and the words on the site</h2>
+
+  <h3>6.1 "My account is locked"</h3>
+  <p>Three different things produce that sentence, and they have different answers.</p>
+  <table>
+    <tr><th>What the member says</th><th>What actually happened</th><th>Your action</th></tr>
+    <tr><td class="k">"It says too many attempts"</td><td>The credential ladder: repeated wrong passwords trip a temporary ban on the email, the address and the device together</td><td>Wait it out, or open People, find the account, unlock it. Do not disable the flood gate to fix one person</td></tr>
+    <tr><td class="k">"My post is gone" or "I was suspended"</td><td>A moderation action, which writes a notice the member can read</td><td>Open the item in Content, read the review page, restore it if it was wrong. The audit log shows who did it</td></tr>
+    <tr><td class="k">"I cannot sign in at all, no message"</td><td>Usually the email never arrived, so they never saw the code</td><td>Chapter 12.3: check the mail tile and the provider's log before touching the account</td></tr>
+  </table>
+
+  <h3>6.2 A refund request</h3>
+  <p>The money rule the platform already follows: ending a promotion refunds no coins, because the drawn seats were spent. A member asking for a refund is answered by an email that promises a decision within three days, and the coin movement itself is done in the console and lands in the ledger. Do the ledger first, then the letter, so the letter never promises something the ledger does not show.</p>
+
+  <h3>6.3 What a member sees when you change the wording</h3>
+  <p>Legal documents, notices and the tagline are stored values, not files. Save at the desk and the site and the app both show the new words on the next load. Nothing to deploy, nothing to rebuild.</p>
+
+  <h3>6.4 Scheduled posts, since members ask about them</h3>
+  <ul>
+    <li>A post is published when the server's clock reaches the minute, even with the member's tab closed. The clock runs every 30 seconds, so expect up to about half a minute of lag.</li>
+    <li>Times are picked and read on a Nepal clock (UTC+5:45) on the website and in the app.</li>
+    <li>The ceiling, the minimum lead time and the furthest horizon are all desk values (chapter 5). Today the desk allows three waiting posts and a minimum lead of 15 minutes; read the spam desk for the current answer rather than assuming.</li>
+    <li>When a queued post goes out, the author gets a bell row, a push where push is allowed, and an email. When a queued post fails, the author gets the failure letter instead.</li>
+  </ul>
+</div>
+
+<!-- ============================ CH 7 ============================ -->
+<div class="part" id="c7">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>7. The VPS: check it, restart it, update it</h2>
+
+  <p>The server is an Ubuntu 24.04 machine at the VPS provider, reached two ways: the provider's panel (a web page, for power operations and billing) and SSH (a text terminal, for everything else). You do not need SSH for daily operation. You do need it for the checks in this chapter, and it is worth learning the four commands in 7.4.</p>
+
+  <h3>7.1 Signing in by SSH</h3>
+  <pre>ssh -i ~/.ssh/your_key root@172.255.213.86</pre>
+  <p>Access is by key only; password login is switched off. To admit a new laptop, append its public key line to <code>/root/.ssh/authorized_keys</code> on the box. To remove one, delete its line from that same file. Nothing else grants access, so that file is the list of people who own the server. Read it once a quarter.</p>
+
+  <h3>7.2 What lives where</h3>
+  <table>
+    <tr><th>Path</th><th>What it is</th><th>May you edit it?</th></tr>
+    <tr><td class="k">/srv/exposing</td><td>The deployed tree: an export of the repository at one commit</td><td>No. It is replaced wholesale by the next deploy</td></tr>
+    <tr><td class="k">/srv/exposing/DEPLOY_SHA</td><td>One line: which commit is live. It is also what stamps error reports</td><td>Read it, and let deploys write it</td></tr>
+    <tr><td class="k">/srv/exposing/deploy/docker-compose.yml</td><td>The definition of all sixteen containers, their memory caps and their health checks</td><td>Only with a developer, and then restart the stack</td></tr>
+    <tr><td class="k">/srv/exposing/deploy/.env</td><td>Every secret and every hostname. Mode 600</td><td>Yes, carefully. This is the one file you are meant to edit</td></tr>
+    <tr><td class="k">/srv/exposing/deploy/.sentry_auth_token</td><td>The build-time token that uploads readable stack traces</td><td>Yes, when it needs replacing</td></tr>
+    <tr><td class="k">/srv/exposing/deploy/nginx/</td><td>The proxy configuration, rendered from a template with the domain names from .env</td><td>Only with a developer</td></tr>
+    <tr><td class="k">/srv/exposing/deploy/backup.sh, restore.sh, walpack.sh, sync.sh, tls.sh, bootstrap.sh</td><td>The procedures in chapters 17 and 19, as scripts</td><td>No. They are the recovery path; a typo here is discovered on the worst day</td></tr>
+    <tr><td class="k">/usr/local/sbin/exposing-firewall.sh</td><td>The origin guard: it admits web traffic from Cloudflare's addresses only</td><td>Re-run it; do not rewrite it (Appendix A)</td></tr>
+  </table>
+  <div class="warn"><strong>Never hand-edit anything under /srv/exposing except <code>.env</code> and the token file.</strong> A deploy overwrites the rest without asking, and an edit that survives is an edit nobody knows about.</div>
+
+  <h3>7.3 The provider panel</h3>
+  <p>Use it for: a reboot that must survive (a real reboot proves the stack starts itself), resizing the machine, a reinstall, snapshots if the provider offers them, and billing. Prefer the panel's reboot over <code>reboot</code> in SSH when you want to test recovery. If the panel ever shows the machine on a different IP address, everything in chapter 8 has to be updated to match.</p>
+
+  <h3>7.4 The four checks that answer "is the server alright?"</h3>
+  <pre>cd /srv/exposing/deploy
+
+docker compose ps                # 1. every service Up and healthy (migrate, walprep exit on purpose)
+df -h /                          # 2. disk: a full volume is the classic silent killer
+free -m                          # 3. memory: a few hundred MB spare is normal
+docker compose logs --tail=60 web   # 4. the story of the thing that is wrong; swap web for api, worker, nginx</pre>
+  <p>What each answer means:</p>
+  <table>
+    <tr><th>You see</th><th>What it is</th><th>Do this</th></tr>
+    <tr><td class="k">A service saying <code>Restarting</code></td><td>It cannot reach what it depends on, or its health check is failing</td><td>Read its log. Then check the thing it waits on: usually postgres, redis or pgbouncer</td></tr>
+    <tr><td class="k">Disk over about 85 percent</td><td>Something is growing. Container logs are capped, so the usual suspects are the WAL archive, a staging backup, or an application writing files</td><td>Chapter 18.5. Do not delete anything you do not recognise until you know what wrote it</td></tr>
+    <tr><td class="k">Almost no free memory</td><td>The caps in the compose file are working as circuit breakers; one container is taking more than its share</td><td><code>docker stats --no-stream</code> names it. Then read its log for why</td></tr>
+    <tr><td class="k">Everything Up but the site is down</td><td>The fault is in front of the server, not inside it</td><td>Chapter 18.1 and chapter 8: Cloudflare, the certificate, DNS</td></tr>
+  </table>
+
+  <h3>7.5 Restarting things</h3>
+  <pre>cd /srv/exposing/deploy
+docker compose restart nginx            # the proxy only: seconds, safe in the daytime
+docker compose restart web              # the member site only
+docker compose restart api worker beat  # the application, and its queue
+docker compose restart                  # everything, a few seconds of blank pages
+sudo reboot                             # the machine; the stack starts itself afterwards</pre>
+  <p>Restarts are cheap and lose nothing: the database commits every write, and a queued job that was mid-flight is retried. An in-flight request is not retried, so restart during a quiet hour if you can.</p>
+
+  <h3>7.6 Updating the machine</h3>
+  <ul>
+    <li><strong>Security patches install on their own.</strong> The bootstrap that built this box enabled unattended upgrades. You do not need to do anything, and a kernel change waits for a reboot.</li>
+    <li><strong>A full update, when you choose to take one:</strong> <code>apt update &amp;&amp; apt dist-upgrade</code>, then reboot from the provider panel during a quiet hour.</li>
+    <li><strong>Docker images</strong> are updated by a deploy, not by you. Do not run image-pruning commands on this box without a developer: the database and the media live on volumes that a careless prune can reach.</li>
+  </ul>
+
+  <h3>7.7 Certificates</h3>
+  <p>The padlock comes from Let's Encrypt through the certbot container, which renews on its own every 12 hours using the webroot method, so it needs no downtime and no one's attention. The contact address for expiry warnings is the <code>TLS_CONTACT_EMAIL</code> row of <code>.env</code>. Check that it is a mailbox you actually read; it is the only way anyone learns a renewal stopped working.</p>
+  <pre>cd /srv/exposing/deploy
+docker compose run --rm certbot certificates   # lists each name and its expiry date</pre>
+  <p>If a certificate ever fails to renew, the fix is one command, and it briefly owns port 80 for about twenty seconds while nginx is stopped:</p>
+  <pre>docker compose stop nginx
+sh tls.sh exposing.online you@yourmail.com
+docker compose up -d nginx</pre>
+
+  <h3>7.8 The firewall, in two layers</h3>
+  <table>
+    <tr><th>Layer</th><th>What it allows</th><th>How to look at it</th></tr>
+    <tr><td class="k">ufw on the machine</td><td>Ports 22 (SSH), 80 and 443 in. Outbound is open.</td><td><code>ufw status</code></td></tr>
+    <tr><td class="k">The origin guard (iptables, DOCKER-USER chain)</td><td>Connections to 80 and 443 only from Cloudflare's published address ranges; everything else is dropped before it reaches a container. IPv6 web doors are closed on the host and served by Cloudflare instead.</td><td><code>sh /usr/local/sbin/exposing-firewall.sh</code> re-applies it and prints "origin guard active" (Appendix A)</td></tr>
+  </table>
+  <p>If Cloudflare publishes new ranges, or if you ever point the DNS records at the box with the grey cloud (DNS only), re-run or lift that guard, or legitimate visitors will be refused. It is the reason a leaked server address is not a way in.</p>
+
+  <h3>7.9 Reading and editing .env</h3>
+  <pre>cd /srv/exposing/deploy
+sudo cat .env                 # read it
+sudo nano .env                # edit it; keep mode 600
+grep -c . .env                # a quick "the file is not empty" check
+
+# copy it off the box, into your password manager or an encrypted note:
+scp -i ~/.ssh/your_key root@172.255.213.86:/srv/exposing/deploy/.env ./env-backup-$(date +%F)</pre>
+  <p>Appendix B lists every row by name and what it controls, so you can find a setting without opening the file.</p>
+</div>
+
+<!-- ============================ CH 8 ============================ -->
+<div class="part" id="c8">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>8. The domain, DNS and Cloudflare</h2>
+
+  <p>Everything a visitor types passes through Cloudflare. One account holds four separate jobs: the domain registration, the DNS answers, the protection in front of the server, and the cache that serves your media around the world. A fifth, R2, holds the files (chapter 10).</p>
+
+  <h3>8.1 What is set up today, measured on 10 December 2026</h3>
+  <table>
+    <tr><th>Item</th><th>Live value</th><th>What it means for you</th></tr>
+    <tr><td class="k">Nameservers</td><td><code>mitchell.ns.cloudflare.com</code>, <code>raphaela.ns.cloudflare.com</code></td><td>Cloudflare runs the zone. Changes you make in its dashboard answer worldwide in minutes</td></tr>
+    <tr><td class="k">exposing.online, www, api, media</td><td>All four resolve to Cloudflare edge addresses (104.21.23.99 and 172.67.210.87), not to your server</td><td>They are proxied, the orange cloud. Your server's real address does not appear in any public DNS answer</td></tr>
+    <tr><td class="k">The server's own address</td><td>172.255.213.86, reachable only through Cloudflare</td><td>Anyone who finds it and connects directly is dropped by the origin guard (7.8)</td></tr>
+    <tr><td class="k">Email on the domain</td><td>Cloudflare Email Routing is active (MX: route1, route2, route3.mx.cloudflare.net)</td><td>Mailboxes like <code>no-reply@exposing.online</code> can forward to a mailbox you read. Set the destinations under Email, Email Routing</td></tr>
+    <tr><td class="k">SPF</td><td><code>v=spf1 include:amazonses.com include:_spf.mx.cloudflare.net ~all</code></td><td>Lists who may send as your domain. Resend's own verification adds what it needs; do not delete rows you do not recognise without checking the provider</td></tr>
+    <tr><td class="k">DKIM</td><td>A key at <code>resend._domainkey</code></td><td>Resend signs your letters with it. Removing it makes password resets land in spam</td></tr>
+    <tr><td class="k">DMARC</td><td><code>v=DMARC1; p=none;</code></td><td>Monitoring only today: it collects reports but asks nobody to reject your mail. Tightening it is a decision to make after a clean month of reports</td></tr>
+    <tr><td class="k">Ownership proofs</td><td>Two <code>google-site-verification</code> TXT rows</td><td>They connect the domain to your Google properties, including Search Console. Leave them alone</td></tr>
+  </table>
+
+  <h3>8.2 Adding or changing a hostname</h3>
+  <p>Example: you want <code>status.exposing.online</code> to point somewhere.</p>
+  <ol>
+    <li>In dash.cloudflare.com, choose the zone <code>exposing.online</code>, then DNS, then Records, then Add record. Pick A, type the name, paste the target address, and leave the cloud orange unless told otherwise. Save.</li>
+    <li>If the new name must serve HTTPS from your server, the certificate has to include it. Set that record to grey cloud for a minute, run <code>sh tls.sh the-new-name.exposing.online you@yourmail.com</code> on the box, then set the cloud back to orange.</li>
+    <li>Tell the application about the name: Django refuses a Host it does not know. The name has to appear in <code>DJANGO_ALLOWED_HOSTS</code> in <code>.env</code>, and, if a browser will post to it, in <code>DJANGO_CSRF_TRUSTED_ORIGINS</code> and <code>DJANGO_WS_ORIGINS</code> too. After editing, recreate the containers: <code>docker compose up -d --force-recreate api</code>.</li>
+    <li>If the name runs a sign-in form, add it to the Turnstile widget's host list as well, or the box does not appear (chapter 9.4).</li>
+  </ol>
+
+  <h3>8.3 The proxy switch, and when to touch it</h3>
+  <table>
+    <tr><th>Cloud state</th><th>What happens</th><th>When you use it</th></tr>
+    <tr><td class="k">Proxied (orange)</td><td>Visitors reach Cloudflare, Cloudflare reaches you. You get the shield, the cache and a hidden server address</td><td>Normal operation. This is how all four names run today</td></tr>
+    <tr><td class="k">DNS only (grey)</td><td>Visitors connect to your server's real address, which becomes public</td><td>Only briefly, to issue a certificate; or permanently if you leave Cloudflare, in which case lift the origin guard or you will refuse your own visitors</td></tr>
+  </table>
+
+  <h3>8.4 SSL/TLS setting</h3>
+  <p>The mode should be <em>Full (strict)</em>: Cloudflare verifies your server's real certificate instead of trusting any padlock. If a member ever reports an error 525 or 526, that setting and the certificate are the two things to check first (chapter 18.1).</p>
+
+  <h3>8.5 Cache</h3>
+  <ul>
+    <li>Media at <code>media.exposing.online</code> is cached at Cloudflare's edge. That is what makes pictures cheap and fast worldwide.</li>
+    <li>Deleting a post removes the file from the bucket at once, but an edge copy can live up to a day. The server can purge it on deletion if two rows are filled in <code>.env</code>: <code>EXPOSING_CLOUDFLARE_ZONE_ID</code> (shown on the zone's overview page) and <code>EXPOSING_CLOUDFLARE_PURGE_TOKEN</code> (an API token whose only permission is Zone / Cache Purge / Purge). With those blank, deletion still works; the copy simply ages out.</li>
+    <li>To purge by hand: Speed, Optimization, Purge Cache. "Purge everything" costs you performance for a while; purge by URL when you know the file.</li>
+    <li>For the media door to carry the <code>X-Content-Type-Options: nosniff</code> header, add it under Rules, Transform Rules, Modify Response Header, matching Hostname equals <code>media.exposing.online</code>.</li>
+  </ul>
+
+  <h3>8.6 Protection</h3>
+  <ul>
+    <li><strong>Under Security, WAF</strong> you can add rules: block a country, challenge an IP list, or guard a path. A useful one for this platform is a managed challenge on the sign-in and sign-up pages during a flood.</li>
+    <li><strong>Under Security, Settings</strong> the under-attack mode exists for the day a real flood arrives. It makes every visitor prove they are human; use it briefly, then turn it off.</li>
+    <li><strong>Under Analytics &amp; Logs</strong> you can read traffic to each hostname. A spike on <code>/api/</code> doors usually means a bot; a spike on the site usually means a post is working.</li>
+  </ul>
+
+  <h3>8.7 The domain registration itself</h3>
+  <p>The registration, its renewal date and its payment card all live in dash.cloudflare.com under Domain registration, exposing.online. Two things to check every year:</p>
+  <ul>
+    <li><strong>Auto-renew is on and the card behind it is live.</strong> An expired domain does not degrade; it vanishes for everyone at once, including the installed apps, which cannot be updated.</li>
+    <li><strong>The registrant contact details are current.</strong> An unreachable registrant can lose a domain during a transfer dispute.</li>
+  </ul>
+
+  <h3>8.8 Email routing for the domain</h3>
+  <p>Mailboxes on your domain arrive through Cloudflare Email Routing: choose the zone, then Email, then Email Routing. Check the destination address is one you read, and that the verified destination is still verified. A support address that quietly stops forwarding is how complaints become invisible.</p>
+</div>
+
+<!-- ============================ CH 9 ============================ -->
+<div class="part" id="c9">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>9. Cloudflare Turnstile: the bot check on the sign-in doors</h2>
+
+  <p>Turnstile answers one question before a password is ever read: is the thing typing this password a program? It stands in front of sign-up, sign-in and password reset on the website, on the staff console's own doors, and in the Android app. This matters financially: the expensive part of a password-stuffing flood is the hashing behind every wrong guess, and a request that never passes the check never reaches that hash, never writes a failed attempt and never mails you an alert.</p>
+
+  <h3>9.1 Where it lives</h3>
+  <table>
+    <tr><th>Piece</th><th>Where</th></tr>
+    <tr><td class="k">The widget</td><td>dash.cloudflare.com, Turnstile. One widget for this site, with a public site key and a private secret key</td></tr>
+    <tr><td class="k">The site key</td><td>Public by design. The server publishes it at <code>https://exposing.online/api/meta/</code> as <code>turnstileSiteKey</code>, and the forms read it from there</td></tr>
+    <tr><td class="k">The secret key</td><td><code>TURNSTILE_SECRET_KEY</code> in <code>/srv/exposing/deploy/.env</code>. It only ever travels from your server to challenges.cloudflare.com</td></tr>
+    <tr><td class="k">Whether it is compulsory</td><td><code>TURNSTILE_STRICT</code> in the same file. Read the live answer at <code>/api/meta/</code> under <code>turnstileRequired</code>; measured on 10 December 2026 it was <strong>true</strong>, so a request without an answer is refused</td></tr>
+  </table>
+
+  <h3>9.2 Two switches, not one</h3>
+  <p>The design separates "we can check an answer" from "we demand an answer". Checking is free of consequences. Demanding is not: an installed phone app updates when its owner chooses, and a front door that closes when the checker is missing is worse than the flood it stops. So the keys can be present (verification happens whenever a token arrives) while strict mode is off. Today both are on.</p>
+
+  <h3>9.3 What happens when the checker fails</h3>
+  <p>If Cloudflare's verification service is unreachable or says it is having a bad minute, the doors fall open rather than shut, and the reason is written to the API log. That is deliberate: the throttle, the account lock and the ban ladder are still behind it. A member who is told "the bot check did not pass. Try again." has failed the check as a human, which is rare, or is on a network that cannot reach the challenge service.</p>
+
+  <h3>9.4 The one thing that breaks sign-in</h3>
+  <div class="warn">A widget only answers on the hostnames its own configuration lists. Any other origin gets error <strong>110200, "Domain not authorized"</strong>: the browser shows no box, and with strict mode on nobody can sign in on that name.</div>
+  <p>So whenever you add a hostname to the platform, add it to the widget first. The list should include <code>exposing.online</code>, <code>www.exposing.online</code>, the staff console's hostname, and <code>localhost</code> if anyone tests from the box itself.</p>
+
+  <h3>9.5 How to change it</h3>
+  <ol>
+    <li><strong>Turn strict off or on.</strong> SSH in, edit <code>TURNSTILE_STRICT</code> in <code>deploy/.env</code>, then <code>docker compose up -d --force-recreate api</code>. Verify at <code>/api/meta/</code>: <code>turnstileRequired</code> flips with it.</li>
+    <li><strong>Replace the keys.</strong> In the dashboard, regenerate or create a widget, paste both new keys into <code>.env</code>, recreate the api containers, then sign in on each door and confirm the box appears and passes.</li>
+    <li><strong>Add a hostname.</strong> Turnstile, your widget, edit, add the name to the hostname list. No server change is needed.</li>
+    <li><strong>Test it.</strong> Open the sign-in page with the browser's development tools on the Network tab: the form should load a challenge from <code>challenges.cloudflare.com</code> and post an answer with the login request. If the challenge never loads, the hostname is not authorized.</li>
+  </ol>
+
+  <h3>9.6 If you ever want a different bot check</h3>
+  <p>The doors call one module, so a replacement is a configuration job plus a small code change, not a rewrite. What you would keep from this design: the check runs before the password is read, the secret never reaches a browser, and a failing checker opens the door rather than closing it.</p>
+</div>
+
+<!-- ============================ CH 10 ============================ -->
+<div class="part" id="c10">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>10. Cloudflare R2: every picture and clip</h2>
+
+  <p>Every image and video a member has ever posted lives in one R2 bucket named <code>exposing</code>. The database holds the paths and the stories, not the bytes. The site answers a reader's request for a file with a redirect to <code>media.exposing.online</code>, which is the bucket's public domain, cached across Cloudflare's edge. The live address is published at <code>/api/meta/</code> as <code>mediaBase</code>.</p>
+
+  <h3>10.1 Why R2 rather than the server's disk</h3>
+  <table>
+    <tr><th>Reason</th><th>What it saves you</th></tr>
+    <tr><td class="k">Traffic out of R2 is free</td><td>The bill that would otherwise grow fastest on a media site: every view of every picture</td></tr>
+    <tr><td class="k">The bucket survives the server</td><td>If the VPS dies tonight, members' media is untouched and does not need restoring</td></tr>
+    <tr><td class="k">Cloudflare's edge caches it</td><td>Pictures load quickly far away, and your server is not woken to serve a thumbnail</td></tr>
+  </table>
+
+  <h3>10.2 The five rows that make it work</h3>
+  <p>All of them are in <code>/srv/exposing/deploy/.env</code>. With <code>EXPOSING_MEDIA_STORE=r2</code>, the application refuses to start on a partial set rather than serving half the site's pictures, which is why an incomplete edit fails loudly at boot instead of quietly later.</p>
+  <table>
+    <tr><th>Row</th><th>What it holds</th></tr>
+    <tr><td class="k">EXPOSING_MEDIA_STORE</td><td><code>r2</code> today. The alternatives are <code>disk</code> (files on the server) and <code>row</code> (files in the database, which is what the old demo did). Never set <code>disk</code> on a box whose volume is empty: the whole site's history would answer 404 while new uploads worked perfectly</td></tr>
+    <tr><td class="k">EXPOSING_R2_ENDPOINT</td><td>The bucket's S3-style endpoint, which contains your account id</td></tr>
+    <tr><td class="k">EXPOSING_R2_BUCKET</td><td><code>exposing</code></td></tr>
+    <tr><td class="k">EXPOSING_R2_ACCESS_KEY_ID / _SECRET</td><td>An R2 API token scoped to Object Read &amp; Write</td></tr>
+    <tr><td class="k">EXPOSING_R2_PUBLIC_DOMAIN</td><td><code>https://media.exposing.online</code>, the address readers are sent to</td></tr>
+  </table>
+
+  <h3>10.3 Checking media is healthy</h3>
+  <ol>
+    <li>Open any recent post on the site. If the picture loads, the whole chain works: row, bucket, public domain, DNS, certificate, cache.</li>
+    <li>If pictures fail across the board, read them in order: does <code>media.exposing.online</code> resolve (chapter 8.1), does its certificate still say valid (7.7), is the bucket's public domain still enabled in R2's settings, and do the two rows in <code>.env</code> still match what the dashboard shows.</li>
+    <li>If one file fails and everything else works, the row or the object is gone. Deleting a post removes both on purpose; there is no trash in the bucket.</li>
+    <li>Growth: R2, bucket, Metrics shows stored bytes and requests. Compare against last quarter rather than against nothing.</li>
+  </ol>
+
+  <h3>10.4 The receipts exception, which is worth understanding</h3>
+  <p>Payment proofs are a deliberate hole in the media door. A receipt's bytes are stored on the server and the public media address refuses them by design; they are readable only through a short signed link the console generates, valid about two minutes. If someone asks you to "make the receipts load like the other images", the answer is no: that is the thing keeping a member's bank slip out of a guessed URL.</p>
+
+  <h3>10.5 Backups of media</h3>
+  <p>The bucket is already off your server, so losing the VPS does not lose media. A second copy of the volume can be switched on with <code>EXPOSING_MEDIA_REMOTE</code> in <code>.env</code>; it is left blank today. Note the mechanism the shipper uses: it copies and never syncs, because the one failure mode of a sync is an unmounted volume, which would empty the bucket from a quietly broken box. What that costs is deletions: a removed member's files age out of the bucket with whatever lifecycle rule you set there, so if you turn the copy on, set an expiry that is not forever.</p>
+</div>
+
+<!-- ============================ CH 11 ============================ -->
+<div class="part" id="c11">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>11. Backblaze B2: the backup set</h2>
+
+  <p>B2 holds the only copies of the database that are not on the server. Bucket <code>exposing-backups-2026</code>, region us-west-004, reached through its S3-compatible endpoint by the <code>offsite</code> container using environment keys only, so there is no configuration file on the box to lose.</p>
+
+  <h3>11.1 What is in the bucket, and how often it moves</h3>
+  <table>
+    <tr><th>Prefix</th><th>What it is</th><th>How often</th><th>Kept for</th></tr>
+    <tr><td class="k">db/</td><td>The encrypted logical dump: the whole database in one file, readable by <code>restore.sh</code></td><td>Once a day</td><td>30 days</td></tr>
+    <tr><td class="k">wal/</td><td>Encrypted write-ahead log segments: the record of every change after a base backup, which is what makes "restore to a minute" true</td><td>Every 15 minutes</td><td>8 days</td></tr>
+    <tr><td class="k">base/</td><td>The encrypted physical base backup: the copy of the cluster the WAL replays onto</td><td>Once a week</td><td>30 days</td></tr>
+  </table>
+  <p>Every file travels as AES-256 ciphertext (PBKDF2, 200,000 iterations) with a SHA-256 digest beside it, and the password is the <code>BACKUP_PASSWORD</code> row in <code>.env</code>. Nothing on the bucket can read them without it, and nothing can read them with the server alone.</p>
+
+  <h3>11.2 Rules about this bucket</h3>
+  <ul>
+    <li><strong>Do not add a lifecycle rule.</strong> Retention is applied by the shipper on the server. A second rule on the bucket would delete younger backups, and it would look like a saving until the day you needed a restore point that was not there.</li>
+    <li><strong>Watch the free download allowance.</strong> B2 gives you storage and a limited daily download. Pulling the whole set repeatedly trips the cap, which makes the backups present but unreadable until the day resets. The verification procedure in chapter 17 pulls one file, which is safe.</li>
+    <li><strong>The keys are bucket-scoped.</strong> A leaked application key costs copies, not the site. Rotate as in chapter 3.3.</li>
+    <li><strong>A second copy at a second provider is one row away.</strong> <code>EXPOSING_OFFSITE_REMOTE_2</code> in <code>.env</code> takes a second bucket, and the shipper writes the same set there on the same schedule. Until it is filled, you have exactly one off-server copy, and Backblaze and your server would have to fail together.</li>
+  </ul>
+
+  <h3>11.3 The two-minute check that the set is alive</h3>
+  <p>Either read the bucket in the dashboard, Buckets, <code>exposing-backups-2026</code>, Files, and confirm you see a <code>db/</code> file dated today; or read the console, whose Alerts and Overview tiles report the marker the job writes on every success. The dashboard is the independent answer, because it does not depend on the platform reporting about itself.</p>
+  <pre>cd /srv/exposing/deploy
+docker compose run --rm --entrypoint rclone offsite ls b2:exposing-backups-2026/db | tail -6</pre>
+
+  <h3>11.4 What the bucket does not hold</h3>
+  <p>Not the media (that is R2, and it survives independently), not <code>.env</code> (that is your password manager, after chapter 3.1), not the code (that is GitHub). Losing the bucket means losing your recovery history; it never means losing the running site.</p>
+</div>
+
+<!-- ============================ CH 12 ============================ -->
+<div class="part" id="c12">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>12. Resend: the email the site sends</h2>
+
+  <p>Every letter leaves through Resend: verification codes, password resets, coin receipts, moderation notices, promotion decisions, the "your scheduled post is live" letter. Sending is one HTTPS post on port 443, so no mail port can be blocked by a hosting company, which is exactly what made the previous host unable to prove delivery.</p>
+
+  <h3>12.1 What is set up today</h3>
+  <table>
+    <tr><th>Item</th><th>Value, as read on 10 December 2026</th></tr>
+    <tr><td class="k">Dashboard</td><td>resend.com</td></tr>
+    <tr><td class="k">Verified domain</td><td><code>exposing.online</code>, with its DKIM key published at <code>resend._domainkey.exposing.online</code> and its SPF line listing the senders (chapter 8.1)</td></tr>
+    <tr><td class="k">Sender address</td><td><code>no-reply@exposing.online</code>, set by the <code>DEFAULT_FROM_EMAIL</code> row in <code>.env</code></td></tr>
+    <tr><td class="k">API key</td><td>The <code>RESEND_API_KEY</code> row in <code>/srv/exposing/deploy/.env</code></td></tr>
+    <tr><td class="k">Plan ceiling</td><td>About 100 letters a day and 3,000 a month. The console's mail tile counts against it and raises an alert when the cap is crossed</td></tr>
+  </table>
+
+  <h3>12.2 What the platform sends, so a member's question makes sense</h3>
+  <ul>
+    <li><strong>Verification and reset letters</strong> go to the address on the account. They are the only path to a locked-out member.</li>
+    <li><strong>Money letters</strong> (receipts, refund decisions) quote what happened and when.</li>
+    <li><strong>Moderation letters</strong> quote the platform's reason. Their wording comes from the Notices desk, not from code, so you can change it yourself (chapter 4).</li>
+    <li><strong>Activity is not mailed.</strong> Likes, comments and follows arrive as bell rows and push. Two mail switches exist per member: the "Warning emails" flag (security and account warnings) and the follower-mail flag. A member asking "why am I not emailed about replies" is asking about a feature that does not exist, not reporting a bug.</li>
+    <li><strong>Letters are three short paragraphs by design.</strong> Long ones read as a document and go unread.</li>
+  </ul>
+
+  <h3>12.3 "A member never got the email": the order to check</h3>
+  <ol>
+    <li><strong>Read the console's mail tile.</strong> If the daily cap is crossed, the platform is being refused, and every member is affected, not one.</li>
+    <li><strong>Open the provider's own log page.</strong> Resend shows each accepted send and its delivery outcome. An accepted send that bounced is a bad address; a send that never appears was never handed over.</li>
+    <li><strong>Check the address the platform holds.</strong> A blank or malformed address is skipped silently, which is correct behaviour and easy to mistake for a bug.</li>
+    <li><strong>Ask the member for the address and look at the letter in the provider's log by that address.</strong> This answers in one look whether the fault is ours, theirs, or a spam folder.</li>
+    <li><strong>Only then test a send yourself.</strong> On the box, from <code>/srv/exposing/deploy</code>:</li>
+  </ol>
+  <pre>docker compose exec api python manage.py shell -c \
+  "from django.core.mail import send_mail; send_mail('exposing', 'mail works', None, ['you@yourmail.com'])"</pre>
+  <div class="callout"><strong>A queue that accepts a message is not delivery.</strong> That command proves the platform can hand a letter over. Delivery is proven in the provider's log, and the inbox is the final word. Never close a member's ticket on the command alone.</div>
+
+  <h3>12.4 Keeping deliverability</h3>
+  <ul>
+    <li><strong>Do not delete the DNS rows in chapter 8.1.</strong> SPF, the DKIM key and DMARC together are what stop password resets landing in spam.</li>
+    <li><strong>A staff mailbox is never a member's Reply-to.</strong> A reply to a notification that goes to a console mailbox is a complaint nobody reads. Keep the reply address on a mailbox with a human.</li>
+    <li><strong>Watch the bounce and complaint pages</strong> in the dashboard monthly. A few are noise; a trend means content or a dying list.</li>
+    <li><strong>If you outgrow 100 a day</strong>, either raise the plan or add a second verified domain for transactional volume. Do not solve it by quietly dropping letters.</li>
+  </ul>
+</div>
+
+<!-- ============================ CH 13 ============================ -->
+<div class="part" id="c13">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>13. Sentry: the errors the platform reports</h2>
+
+  <p>Every unhandled error on the API, the member site and the staff console lands in Sentry with a stack trace, the release (commit) that produced it, and a request id that matches the id stamped into the message the member saw. It is the difference between "someone says the site broke" and "this line broke, for 40 people, starting at the deploy from Tuesday".</p>
+
+  <h3>13.1 The layout, and what each part means</h3>
+  <table>
+    <tr><th>Where</th><th>What lands there</th><th>Which row points at it</th></tr>
+    <tr><td class="k">The Python project</td><td>API errors: a failed post, a refused sign-in, a database fault</td><td><code>SENTRY_DSN</code> in <code>.env</code></td></tr>
+    <tr><td class="k">The frontend project</td><td>Browser errors on the member site, and the site's server half</td><td><code>SENTRY_DSN_FRONTEND</code>, compiled into the bundle at build time</td></tr>
+    <tr><td class="k">The console's reports</td><td>Staff-side crashes. Today they arrive in the frontend project stamped <code>production-console</code>, which is what keeps a staff bug from reading as a member bug</td><td><code>SENTRY_DSN_CONSOLE</code> if you ever give it its own project</td></tr>
+  </table>
+  <p>Two gotchas that cost real time and are worth remembering: the organisation is addressed by its <strong>slug</strong> (<code>exposing</code>) rather than its numeric id, and the source-map token is a file on the server, <code>deploy/.sentry_auth_token</code>, rather than a row in <code>.env</code>. If traces ever arrive minified and unreadable, that file is missing or empty.</p>
+
+  <h3>13.2 Reading an issue</h3>
+  <ol>
+    <li>Open the project, then Issues. Newest-first is the default; sort by users affected when you want severity.</li>
+    <li>Filter by <strong>environment</strong> to separate production from a console report, and by <strong>release</strong> to see whether it started with a specific deploy. The release name is the commit, which matches <code>/srv/exposing/DEPLOY_SHA</code>.</li>
+    <li>The request id inside the event is the same id a member can read off their own error screen. That is how you tie a complaint to a trace.</li>
+    <li>Resolve or ignore when you have dealt with it, so tomorrow's list is only what is new.</li>
+  </ol>
+
+  <h3>13.3 Managing it</h3>
+  <ul>
+    <li><strong>Alerts.</strong> Under Alerts you can mail you when a new issue appears, or when one crosses a count. Set at least one rule: "high priority issue in production", otherwise Sentry is a library nobody opens.</li>
+    <li><strong>Quota.</strong> The usage page counts events against your plan. A spike usually means a real problem rather than noise: read the top issue before raising the limit.</li>
+    <li><strong>Releases.</strong> Each deploy stamps its commit, so an issue says whether it arrived with the last change.</li>
+    <li><strong>Deleting data.</strong> Removing events needs a token scope the current one may not carry. Use the dashboard for that, or skip it: retention handles it.</li>
+    <li><strong>Rotating the DSN</strong> is a normal credential rotation (chapter 3.3): paste the new DSN into the right rows, rebuild or recreate the containers, and confirm a test event arrives.</li>
+  </ul>
+
+  <h3>13.4 What Sentry is not</h3>
+  <p>It is not an uptime monitor. It reports code that threw, not a machine that is offline, and it cannot see a container that never started. Uptime lives in chapter 14; the queue and backup state lives in the console's alerts desk.</p>
+</div>
+
+<!-- ============================ CH 14 ============================ -->
+<div class="part" id="c14">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>14. UptimeRobot: the outside watchdog</h2>
+
+  <p>Two checks run every five minutes from outside your network: the member site, and the API's ping door. If either stops answering, an email goes to the owner's address. Measured on 7 December 2026, all-time uptime read 99.986 percent on the site check and 100.000 percent on the API check.</p>
+
+  <h3>14.1 Why an outside monitor is not optional</h3>
+  <p>The server watches itself: the <code>watch</code> container fills the console's uptime, backup and queue tiles once a minute. That proves the application answers inside the machine. It cannot prove the machine is reachable from the internet, because nothing inside a network can test that network from outside. UptimeRobot is the outside answer, and it keeps running when the server is not.</p>
+
+  <h3>14.2 The two checks, and how to add a third</h3>
+  <table>
+    <tr><th>Monitor</th><th>URL</th><th>What a failure means</th></tr>
+    <tr><td class="k">Member site</td><td><code>https://exposing.online/</code></td><td>Pages are not loading for members</td></tr>
+    <tr><td class="k">API ping</td><td><code>https://api.exposing.online/api/ping/</code></td><td>The application is not answering, which also strands the installed app</td></tr>
+  </table>
+  <p>To add one: Add New Monitor, type HTTP(s), paste the URL, interval 5 minutes, pick your alert contact, Save. Nothing on the server changes and no deploy is needed. Two worth adding if you want earlier warnings:</p>
+  <ul>
+    <li><code>https://exposing.online/api/health/</code>, which is the door that proves the database and cache are reachable, not only that the process is listening.</li>
+    <li>One media file on <code>media.exposing.online</code>, which proves the bucket, its public domain and the certificate in front of them are still working.</li>
+  </ul>
+
+  <h3>14.3 What to do when the alert email arrives</h3>
+  <ol>
+    <li>Open the site on your phone's mobile data, not your office wifi. That separates "my network" from "the platform".</li>
+    <li>Check the dashboard's status for the monitor: a single failed ping that recovered needs nothing from you; a wall of failures is an incident.</li>
+    <li>Go to chapter 18.1 and work it in order. Roughly nine times in ten the cause is the container that stopped, the disk that filled, or a DNS and certificate change, and all three are visible in two commands.</li>
+    <li>Turn on a maintenance window before a planned deploy if you do not want a false alarm letter at 2 a.m.</li>
+  </ol>
+
+  <h3>14.4 Housekeeping</h3>
+  <ul>
+    <li>Confirm the alert contact address monthly. An alert to a mailbox nobody opens is a monitor with a broken bell.</li>
+    <li>The free plan covers dozens of monitors, so adding the two above costs nothing.</li>
+    <li>A public status page is available if you want members to read uptime themselves. It is a convenience, not a necessity.</li>
+  </ul>
+</div>
+
+<!-- ============================ CH 15 ============================ -->
+<div class="part" id="c15">
+  <p class="part-label">Part III. Each service, operated</p>
+  <h2>15. Expo, Google sign-in and GitHub</h2>
+
+  <h3>15.1 Expo and EAS: the Android app</h3>
+  <p>The phone app is built by Expo's EAS service from the repository's <code>native/</code> tree, under the project <code>@helloy/exposing</code>. The build produces an APK you can distribute and install directly; there is no store listing to wait on.</p>
+  <table>
+    <tr><th>To do</th><th>How</th></tr>
+    <tr><td class="k">Build a new app version</td><td>From the repository's <code>native/</code> directory: <code>eas build -p android</code>. Builds queue and typically finish within about an hour; the artifact appears on the build page at expo.dev</td></tr>
+    <tr><td class="k">Read past builds</td><td>expo.dev, your project, Builds. Each row names the commit it came from, which is how you know what a user's installed app does and does not contain</td></tr>
+    <tr><td class="k">Stop phone notifications</td><td>Set <code>EXPO_PUSH_ENABLED=0</code> in <code>.env</code> and recreate the api containers. Web push is untouched by this switch</td></tr>
+    <tr><td class="k">Replace the push credential</td><td>The project token lives in <code>EXPO_PUSH_TOKEN</code>. Expo's own access tokens are scoped per project, so a departed developer's token can be revoked without touching yours</td></tr>
+    <tr><td class="k">Change the app's address</td><td>The app carries <code>api.exposing.online</code> inside its binary. That is why the name exists as a separate door: if the API ever moves, installed apps keep working as long as that name keeps answering</td></tr>
+  </table>
+  <div class="warn"><strong>An app fix is not a site fix.</strong> Anything changed in the app's code reaches a phone only through a new build that the member installs. When a member reports a problem, the first useful question is which version they installed, because the site and the app can be two versions behind each other on the same day.</div>
+  <p>Push on iPhone is its own limitation, not a fault: browser push from an installed iPhone web app requires the site added to the Home Screen, needs a tap or two to set up, and the subscription has to be renewed periodically. Android phones behave the way members expect.</p>
+
+  <h3>15.2 Google Cloud: sign in with Google</h3>
+  <p>console.cloud.google.com, under APIs &amp; Services, Credentials. There are two clients: a web client for the browser, whose id is public and published by the server at <code>/api/meta/</code> as <code>googleClientId</code>, and an Android client for the installed app.</p>
+  <table>
+    <tr><th>Field</th><th>What it must contain</th></tr>
+    <tr><td class="k">Authorised JavaScript origins</td><td>Each name on its own row, not comma separated: <code>https://exposing.online</code>, and any other origin the button runs on, including <code>https://www.exposing.online</code> and the console's hostname if the button appears there</td></tr>
+    <tr><td class="k">Authorised redirect URI</td><td>The server's own relay address, which is where Google sends the code that the platform then exchanges</td></tr>
+    <tr><td class="k">The Android client</td><td>Package name <code>com.helloy.exposing</code> and the signing certificate's SHA-1 fingerprint. Without it, sign-in from the installed app bounces back to a browser flow</td></tr>
+  </table>
+  <p>The failure to recognise is an <code>origin_mismatch</code> or code 10 error: it means a name or a fingerprint is missing from one of those lists, not that Google is broken. Add the row, wait a minute, retry.</p>
+
+  <h3>15.3 GitHub: the code</h3>
+  <p>The whole product lives in one repository, and the <code>main</code> branch is what deploys. The commit that is actually live is recorded on the server in <code>/srv/exposing/DEPLOY_SHA</code>, and the same string is what stamps Sentry reports, so the three always agree.</p>
+  <ul>
+    <li>Anyone with write access to <code>main</code> can deploy. Keep that list as short as the SSH key list in chapter 7.1, and remove a person the day they stop working on it.</li>
+    <li>The repository is public, which is safe only because the secrets are not in it. Never push a <code>.env</code>, a key file, or a screenshot containing a token.</li>
+    <li>Old scratch files (screenshots, probes, harnesses under <code>.qa/</code>) belong to a developer's machine and should never appear in the repository.</li>
+  </ul>
+
+  <h3>15.4 Vercel and Render: the earlier hosts</h3>
+  <p>The site used to run on Vercel and the API on Render. Measured on 10 December 2026 no door of the live platform is answered there. Two things to do at your convenience, in this order:</p>
+  <ol>
+    <li>Confirm nothing else of yours runs on those accounts.</li>
+    <li>Delete the old projects (Vercel: project Settings, Delete. Render: service Settings, Delete service) so nothing can bill and no stale build can be pointed back at by mistake. Keep any account you still use for something else.</li>
+  </ol>
+  <p>If you would rather keep a fallback, that is a legitimate choice too: it costs a second small bill and it must be tested, or it is a spare tyre you have never looked at.</p>
+</div>
+
+<!-- ============================ CH 16 ============================ -->
+<div class="part" id="c16">
+  <p class="part-label">Part IV. Procedures</p>
+  <h2>16. Deploys: how a change reaches the live site</h2>
+
+  <p>A deploy means: take the code from GitHub, put it on the server, rebuild the containers that use it, and start them. It takes a few minutes and is normally done by a developer. It is written here in full because you should be able to read what someone did to your platform, verify that it worked, and do it yourself in an emergency.</p>
+
+  <h3>16.1 The normal deploy, step by step</h3>
+  <p>Run from any machine that holds the repository and the SSH key. The repository's <code>deploy/</code> directory is the machine's whole instruction set.</p>
+  <pre># 1. Ship the deploy tree from the commit you want live
+git archive HEAD deploy | ssh -i ~/.ssh/your_key root@172.255.213.86 "tar -x -C /srv/exposing"
+
+# 2. Stamp which commit is live
+echo "the-commit-sha" | ssh root@172.255.213.86 "tee /srv/exposing/DEPLOY_SHA"
+
+# 3. Rebuild and start everything
+ssh root@172.255.213.86 "cd /srv/exposing/deploy && docker compose up -d --build"
+
+# 4. Verify from the outside
+curl -s https://exposing.online/api/ping/
+curl -s https://api.exposing.online/api/meta/ | head -c 300</pre>
+
+  <h3>16.2 The shorter deploy when only one part changed</h3>
+  <p>The site and the console are built from source files, so shipping them needs the code directories too, and only their own image is rebuilt. This is the common case for a visual or page change and it leaves the API, the database and the queue untouched.</p>
+  <pre># the member site only
+cd D:\social_medial
+git archive HEAD app components lib public backend | ssh root@172.255.213.86 "tar -x -C /srv/exposing"
+ssh root@172.255.213.86 "cd /srv/exposing/deploy && docker compose build web && docker compose up -d web"
+
+# the staff console only: same shape, with admin in place of web
+ssh root@172.255.213.86 "cd /srv/exposing/deploy && docker compose build admin && docker compose up -d admin"
+
+# the API only (backend code)
+ssh root@172.255.213.86 "cd /srv/exposing/deploy && docker compose up -d --build api worker beat"</pre>
+
+  <h3>16.3 Which change needs which action</h3>
+  <table>
+    <tr><th>You changed</th><th>What is needed</th><th>Members notice</th></tr>
+    <tr><td class="k">A value at a console desk</td><td>Nothing. It is already live</td><td>Nothing</td></tr>
+    <tr><td class="k">A row in <code>deploy/.env</code></td><td><code>docker compose up -d --force-recreate api worker beat</code>. No rebuild</td><td>Nothing, if the row was right</td></tr>
+    <tr><td class="k">An nginx template (a route, a header, an upload ceiling at the proxy)</td><td><code>docker compose restart nginx</code></td><td>Seconds</td></tr>
+    <tr><td class="k">Site code, page, style</td><td>Rebuild and restart <code>web</code></td><td>A moment of old pages still loading, then the new build</td></tr>
+    <tr><td class="k">Console code</td><td>Rebuild and restart <code>admin</code></td><td>Nothing for members</td></tr>
+    <tr><td class="k">API code, including a database migration</td><td>Rebuild and restart <code>api</code>, <code>worker</code>, <code>beat</code>. The migration runs by itself before the API starts</td><td>Seconds to a minute</td></tr>
+    <tr><td class="k">A <code>NEXT_PUBLIC_</code> value</td><td>A rebuild, not a restart. Those names are compiled into the browser bundle, so a running container cannot pick them up</td><td>New bundle on next load</td></tr>
+    <tr><td class="k">App code</td><td>An EAS build (chapter 15.1), then the member installs it</td><td>Nothing until the phone updates</td></tr>
+  </table>
+
+  <h3>16.4 Rules that prevent the classic deploy accidents</h3>
+  <ul>
+    <li><strong>Building without starting changes nothing.</strong> <code>docker compose build</code> only prepares an image. The deploy is the <code>up -d</code>.</li>
+    <li><strong>Never run migrations by hand in parallel with a deploy.</strong> A short-lived migrate service already runs before the API starts, and four API containers racing the same table change is how a schema ends up half applied.</li>
+    <li><strong>Never edit the deployed tree by hand.</strong> The next <code>tar -x</code> overwrites it, and the edit nobody knows about is the one that breaks the next diagnosis.</li>
+    <li><strong>Stamp the commit.</strong> If <code>DEPLOY_SHA</code> does not match what you shipped, then Sentry reports, the console's deploy tile and your own memory disagree, and you will spend the next incident hunting for which version is live.</li>
+    <li><strong>Verify from outside, not from the box.</strong> A container can be healthy and still unreachable. Read <code>/api/ping/</code> and <code>/api/meta/</code> through the public names.</li>
+  </ul>
+
+  <h3>16.5 Rolling back</h3>
+  <p>There is no rollback button, and none is needed: the live tree is an export of a commit, so returning is that same export pointing at the previous commit.</p>
+  <pre>cd D:\social_medial
+git archive &lt;previous-commit&gt; deploy | ssh root@172.255.213.86 "tar -x -C /srv/exposing"
+ssh root@172.255.213.86 "cd /srv/exposing/deploy && docker compose up -d --build"
+echo "&lt;previous-commit&gt;" | ssh root@172.255.213.86 "tee /srv/exposing/DEPLOY_SHA"</pre>
+  <div class="warn"><strong>One exception.</strong> A database migration is not undone by a rollback. New code that changed the schema and old code that expects the previous one can disagree. If a change touched the schema, roll back only with a developer, or fix forward with a new change.</div>
+</div>
+
+<!-- ============================ CH 17 ============================ -->
+<div class="part" id="c17">
+  <p class="part-label">Part IV. Procedures</p>
+  <h2>17. Backups: prove them and restore them</h2>
+
+  <h3>17.1 The state today, measured on the live box</h3>
+  <table>
+    <tr><th>Piece</th><th>Detail</th></tr>
+    <tr><td class="k">Database dump</td><td>Once a day, AES-256 encrypted, SHA-256 digest beside every file, shipped to B2</td></tr>
+    <tr><td class="k">WAL archive</td><td>Continuous from the database, packed and encrypted every 15 minutes, shipped with the same job. This is what makes "back to any minute" true</td></tr>
+    <tr><td class="k">Physical base backup</td><td>Weekly. The WAL replays onto it</td></tr>
+    <tr><td class="k">Retention</td><td>Dumps 30 days, WAL 8 days, base 30 days, applied by the shipper itself</td></tr>
+    <tr><td class="k">The password</td><td><code>BACKUP_PASSWORD</code> in <code>.env</code>. Not stored in the bucket. Losing it loses every backup</td></tr>
+    <tr><td class="k">Health marker</td><td>The job writes a marker on the staging volume on each success; the console's backup tile reads it</td></tr>
+    <tr><td class="k">Proof</td><td>The drill below was run for real on 7 December 2026 and passed again later: 615 WAL segments materialised from the bucket, all four recovery milestones logged in order, and the recovered cluster matched the live row counts</td></tr>
+  </table>
+
+  <h3>17.2 Prove a backup end to end</h3>
+  <p>Run this monthly, not after an incident. It pulls one file and checks it; it does not touch the running database.</p>
+  <pre>ssh -i ~/.ssh/your_key root@172.255.213.86
+cd /srv/exposing/deploy
+docker compose run --rm --entrypoint rclone offsite copy b2:exposing-backups-2026/db /backups
+sh restore.sh</pre>
+  <p>The script checks the digest, decrypts with the stored password and parses the archive, printing object and table counts. <strong>Any FAIL line is an incident</strong>, not a warning: it means the chain you are relying on is broken.</p>
+
+  <h3>17.3 Restore a dump into a scratch database (a drill)</h3>
+  <pre>sh restore.sh --into exposing_drill</pre>
+  <p>The script refuses the live database's name on purpose, so a drill cannot overwrite production. When you are finished, remove the scratch copy:</p>
+  <pre>docker compose exec -T postgres dropdb -U exposing exposing_drill</pre>
+
+  <h3>17.4 Restore to a chosen minute</h3>
+  <pre>sh restore.sh --pitr</pre>
+  <p>This prints the eight steps rather than running them, because point-in-time recovery stops the site on purpose. The shape of it:</p>
+  <ol>
+    <li>Dump what is there now, so a wrong restore does not become a second disaster.</li>
+    <li>Stop the writers: <code>docker compose stop api worker beat nginx</code>.</li>
+    <li>Pick a base backup older than the target minute, and confirm the WAL run covers the whole distance with no gap.</li>
+    <li>Move the current data directory aside before touching it.</li>
+    <li>Unpack the base backup, decrypt its parts, verify the tree with <code>pg_verifybackup</code>.</li>
+    <li>Write the recovery settings and create the file <code>recovery.signal</code>. Without that one file Postgres never enters recovery: it opens as if nothing was wrong and every row after the base backup is silently gone.</li>
+    <li>Start only postgres and read the log. Four lines must appear in order: <em>redo starts at</em>, <em>consistent recovery state reached</em>, <em>selected new timeline ID</em>, <em>archive recovery complete</em>. A later "ready to accept connections" proves nothing on its own.</li>
+    <li>Ask the recovered copy the date of its newest row, compare it with what should be there, then start the rest of the stack.</li>
+  </ol>
+
+  <h3>17.5 What the numbers buy you</h3>
+  <table>
+    <tr><th>If you lose&hellip;</th><th>What you can get back</th><th>What is gone</th></tr>
+    <tr><td class="k">The server</td><td>Everything: chapter 19. Media never left R2, and code never left GitHub</td><td>Nothing, if <code>.env</code> and <code>BACKUP_PASSWORD</code> were saved off-box</td></tr>
+    <tr><td class="k">Rows deleted this morning</td><td>Any minute up to about 8 days back, via 17.4</td><td>Whatever happened after the minute you restore to</td></tr>
+    <tr><td class="k">A corrupt database</td><td>The last daily dump, plus WAL forward to a chosen minute</td><td>Nothing, provided the WAL run is unbroken</td></tr>
+    <tr><td class="k">The backup password</td><td>Nothing</td><td>Every backup, permanently</td></tr>
+    <tr><td class="k">The <code>.env</code> file and its copy</td><td>A rebuilt server that cannot start: the database password, bucket keys and mail key are all in it</td><td>Days of reconstruction, and the console hostname if nobody wrote it down</td></tr>
+  </table>
+</div>
+
+<!-- ============================ CH 18 ============================ -->
+<div class="part" id="c18">
+  <p class="part-label">Part IV. Procedures</p>
+  <h2>18. When something is broken: playbooks</h2>
+
+  <p>Each playbook is written to be followed in order, on a bad day, by someone who is not a developer. Most incidents end at step three.</p>
+
+  <h3>18.1 The site will not load</h3>
+  <ol>
+    <li>Open it on mobile data. If it loads there, the problem is your network.</li>
+    <li>Check UptimeRobot: has it been failing for minutes or hours, and did both monitors fail together? Both failing points at the machine or Cloudflare; one failing points at one service.</li>
+    <li>SSH in and run <code>cd /srv/exposing/deploy &amp;&amp; docker compose ps</code>. A row saying <code>Restarting</code> or <code>unhealthy</code> names the culprit. Read its log: <code>docker compose logs --tail=80 nginx</code> (or web, api).</li>
+    <li>Run <code>df -h /</code>. Over 90 percent and the database cannot write. That is 18.5.</li>
+    <li>If every container is healthy, the fault is in front of the server: Cloudflare's proxy status, the certificate (7.7), and whether the DNS records still point where they should (8.1). An error 521 means Cloudflare cannot reach the box; 522 means the handshake timed out; 525 and 526 mean the TLS mode or the certificate.</li>
+    <li>Only as a last resort: <code>docker compose restart</code>, then the provider panel's reboot. Both are safe; write down what you saw first, because a reboot destroys the evidence.</li>
+  </ol>
+
+  <h3>18.2 The site is slow</h3>
+  <ol>
+    <li>Is it slow for everyone or one person? One person is usually their device or a stalled media file.</li>
+    <li><code>uptime</code> on the box: a load average above about 4 on this 4-core machine means it is genuinely busy.</li>
+    <li><code>docker stats --no-stream</code>: which container is at its cap. Postgres at high CPU usually means a query, and the log lines stamped with a slow-query time name it.</li>
+    <li>Redis at its cap with <code>volatile-lru</code> means cache pressure; the API refuses writes rather than dropping queued messages, so a full cache looks like errors and is fixable by restarting redis if the memory is genuinely needed.</li>
+    <li>A traffic spike is not a fault: check Cloudflare's analytics. A flood of sign-in attempts is exactly what the bot check and the lockout exist for, and the console's alerts desk shows the queue depth.</li>
+  </ol>
+
+  <h3>18.3 Members cannot sign in</h3>
+  <ol>
+    <li>Does the Turnstile box appear on the form? If not, the widget's hostname list is wrong (9.4). Read <code>/api/meta/</code>: <code>turnstileSiteKey</code> blank means the keys are missing from <code>.env</code>; <code>turnstileRequired: true</code> means a form that cannot load a challenge cannot submit.</li>
+    <li>Are password-reset letters arriving? Chapter 12.3, starting with the mail tile and the provider's log.</li>
+    <li>Are you seeing "DisallowedHost" in the API log? A hostname is missing from <code>DJANGO_ALLOWED_HOSTS</code>.</li>
+    <li>Is the account itself locked by the failed-attempt ladder? People desk, unlock. Do not turn off the flood gate to fix one member.</li>
+    <li>If only the app fails, the site works, and the app is on an old build, that is chapter 15.1 rather than a server fault.</li>
+  </ol>
+
+  <h3>18.4 Pictures and clips stopped loading</h3>
+  <ol>
+    <li>Check one file directly: open the address from <code>/api/meta/</code>'s <code>mediaBase</code> plus a known path. If that fails, the media door is the fault, not the site.</li>
+    <li>Is <code>media.exposing.online</code> still proxied and still pointing at the bucket's public domain (8.1, 10.2)?</li>
+    <li>Has the certificate on that name expired (7.7)?</li>
+    <li>Is the bucket's public domain still enabled in R2's settings, and are the two R2 key rows in <code>.env</code> unchanged? A rotated key without a container recreate is exactly this symptom.</li>
+    <li>If only old posts fail, the objects are gone. Check the bucket before assuming a bug.</li>
+  </ol>
+
+  <h3>18.5 The disk is filling</h3>
+  <ol>
+    <li><code>df -h /</code> to confirm, then find it: <code>du -x -d1 -h /var/lib/docker 2&gt;/dev/null | sort -h | tail</code> and <code>docker system df</code>.</li>
+    <li>Container logs are capped (10 MB times a few files per service), so a wall of logs is rarely the cause. The usual growers are the WAL archive in its volume, the staging backups, and leftover files you or a developer put there.</li>
+    <li>The WAL archive is the one to think about before deleting: raw segments are pruned automatically 26 hours after their encrypted twin exists. If <code>/wal</code> is huge, the packer is not running, so read <code>docker compose logs --tail=60 walpack</code> rather than deleting the segments.</li>
+    <li>Free space safely: <code>docker image prune -f</code> (dangling images only). Never <code>docker system prune --volumes</code>: volumes hold the database.</li>
+    <li>If the disk is genuinely full of what you need, resize the volume from the provider panel. This machine has room: measured at 51 percent used on 10 December 2026 (48 GB of 99 GB).</li>
+  </ol>
+
+  <h3>18.6 Notifications stopped arriving</h3>
+  <ol>
+    <li>Web or phone, or both? Both stopping together means the worker or beat is down: <code>docker compose ps worker beat</code>, then their logs.</li>
+    <li>Phone only: is <code>EXPO_PUSH_ENABLED</code> still 1, and is the Expo token valid (15.1)?</li>
+    <li>Web only: browser push needs the site to stay a browser tab or a Home Screen install on iPhone (chapter 15.1's note), and a subscription older than about a week on iPhone is normally gone.</li>
+    <li>Nothing at all, and the console's queue tile is deep: the worker is stuck. <code>docker compose restart worker</code>.</li>
+  </ol>
+
+  <h3>18.7 You think data was lost or damaged</h3>
+  <p>Stop writing to it. If the damage is still being caused by a live feature, close that section with the Features switch rather than deleting anything. Then go to 17.4 and restore to the minute before. Decide the target minute with the person who reported it, and dump the current state first so the restore is reversible.</p>
+
+  <h3>18.8 You think you have been broken into</h3>
+  <ol>
+    <li>Change the console seats' passwords and remove any seat you do not recognise. The audit desk tells you what each seat did.</li>
+    <li>Change every dashboard password in chapter 2 and turn on two-factor everywhere (3.4). Assume the email account they can see is part of it.</li>
+    <li>Rotate the keys the server uses, in the order of chapter 3.3: create the new, install it in <code>.env</code>, recreate, then revoke the old.</li>
+    <li>Read <code>/root/.ssh/authorized_keys</code> on the box and remove any key that is not yours (7.1). A new key there is how an intruder keeps coming back after a password change.</li>
+    <li>Re-run the origin guard (Appendix A) so the web doors still admit Cloudflare only.</li>
+    <li>Take a fresh, verified backup immediately (17.2), then keep the machine's logs. If money moved, freeze the wallet feature with the switch and write down the ledger lines involved.</li>
+    <li>Only after all that: change what the attackers came for, not just what they used.</li>
+  </ol>
+
+  <h3>18.9 The box is gone</h3>
+  <p>Deleted machine, unrecoverable disk, provider failure. Three things survive outside the server and make this recoverable: code in GitHub, media in R2, backups in B2. Full procedure is chapter 19.2; the honest summary is that you need <code>.env</code> and the backup password from chapter 3.1, and about half a day.</p>
+</div>
+
+<!-- ============================ CH 19 ============================ -->
+<div class="part" id="c19">
+  <p class="part-label">Part IV. Procedures</p>
+  <h2>19. Moving the platform: new server, new provider, leaving Cloudflare</h2>
+
+  <h3>19.1 A new server, everything else the same</h3>
+  <p>The platform is deliberately portable: the code is in git, the configuration is one file, and the data lives in buckets that do not care where the server is.</p>
+  <ol>
+    <li>Provision any Ubuntu 24.04 box with at least 2 cores and 6 GB. Buy more than you need for today; the database and the media volume share the one disk.</li>
+    <li>Prepare it: copy <code>deploy/bootstrap.sh</code> from the repository onto it and run <code>sh bootstrap.sh</code> as root. That installs Docker, adds swap, enables unattended security updates and opens only ports 22, 80 and 443.</li>
+    <li>Ship the deploy tree exactly as in 16.1 step 1.</li>
+    <li>Put your saved copy of <code>deploy/.env</code> into <code>/srv/exposing/deploy/.env</code>, mode 600. Update the rows that name the old machine if any do.</li>
+    <li>Bring the data over, one of two ways:
+      <ul>
+        <li><strong>Simple.</strong> Pull the newest dump from B2 on the new box and restore it: <code>docker compose run --rm --entrypoint rclone offsite copy b2:exposing-backups-2026/db /backups</code>, then <code>sh restore.sh --into exposing-recovered</code>, then swap the names as in 19.2 step 7. You lose whatever was written since that dump.</li>
+        <li><strong>Zero loss.</strong> Copy the live database, then cut over:
+<pre># on the OLD box, from /srv/exposing/deploy:
+docker compose exec -T postgres pg_dump -U exposing -Fc exposing &gt; /root/live.dump
+# copy /root/live.dump to the NEW box, then on the NEW box:
+docker cp /root/live.dump $(docker compose ps -q postgres):/tmp/live.dump
+docker compose exec -T postgres pg_restore -U exposing -d exposing --no-owner --no-privileges /tmp/live.dump</pre>
+        </li>
+      </ul>
+    </li>
+    <li>Issue the certificate on the new box: set the DNS records to grey cloud, run <code>sh tls.sh exposing.online you@yourmail.com</code>, set them back to orange (7.7, 8.3).</li>
+    <li>Cut over: change the four A records in Cloudflare to the new address. Because Cloudflare serves the DNS, the switch is minutes rather than a day.</li>
+    <li>Re-apply the origin guard on the new box (Appendix A) and confirm it prints "origin guard active".</li>
+    <li>Soak: keep the old box stopped-but-paid for a few days, then delete it. Only then cancel the old lease.</li>
+  </ol>
+
+  <h3>19.2 If the old box is already gone</h3>
+  <p>Same list, with two differences: step 5 can only use the B2 dump (there is no live database to copy), and until the DNS records are repointed the site is offline for everyone. Work in this order under pressure: new machine, <code>bootstrap.sh</code>, deploy tree, <code>.env</code>, <code>docker compose up -d</code>, then the restore, because a running empty stack proves the machine, the images and the certificate at once:</p>
+  <pre>sh restore.sh --into exposing-recovered
+docker compose exec -T postgres psql -U exposing -d postgres \
+  -c "ALTER DATABASE exposing RENAME TO exposing_old; ALTER DATABASE \"exposing-recovered\" RENAME TO exposing;"
+docker compose up -d --force-recreate api</pre>
+  <p>Then verify from outside before announcing anything: the site loads, a member signs in, media loads, the console answers, <code>/api/ping/</code> answers.</p>
+
+  <h3>19.3 What never needs migrating</h3>
+  <p>Cloudflare (DNS, media, bot check, cache), Backblaze B2, Sentry, Resend, UptimeRobot, Expo, Google sign-in and GitHub are accounts, not installs. They keep working across a server move. Their keys travel inside the <code>.env</code> copy, so if that copy is safe, the migration is a machine job only.</p>
+
+  <h3>19.4 Leaving Cloudflare entirely</h3>
+  <p>Either set each record to DNS only (grey cloud), or move the zone to another DNS provider by changing nameservers at the registrar. The site keeps working, and two things change:</p>
+  <ul>
+    <li>The server's real address becomes public, so the origin guard must be lifted or it will refuse direct visitors.</li>
+    <li>Media keeps working only if the bucket's public domain is reachable without that account. If you leave Cloudflare, plan a media home as part of the move: that bucket holds everything members ever posted.</li>
+  </ul>
+  <p>Certificates renew against whatever DNS answers, so certbot needs no change. The bot check disappears with the account, so a replacement stands in front of the credential doors; that is a code job, not a switch.</p>
+</div>
+
+<!-- ============================ CH 20 ============================ -->
+<div class="part" id="c20">
+  <p class="part-label">Part V. Reference</p>
+  <h2>20. The routine calendar: what to check and how often</h2>
+
+  <p>None of this takes long, and almost every serious incident this platform could have is caught by one of these lines being looked at on schedule. Tick the box in a note when you do it, and write the date. A calendar you do not sign is a wish.</p>
+
+  <h3>20.1 Every day, five minutes</h3>
+  <table>
+    <tr><th>Check</th><th>Where</th><th>What tells you there is a problem</th></tr>
+    <tr><td class="k">The console overview and alerts</td><td>Console</td><td>Any red or amber row: uptime, last backup, queue depth, mail against its cap</td></tr>
+    <tr><td class="k">Reports queue</td><td>Console, Reports</td><td>Anything waiting more than a day</td></tr>
+    <tr><td class="k">One post loads with a picture</td><td>The site, on your phone</td><td>The cheapest possible proof of the whole chain: server, database, bucket, CDN, certificate</td></tr>
+    <tr><td class="k">UptimeRobot mail</td><td>Your inbox</td><td>You should receive nothing. Silence is the healthy state</td></tr>
+  </table>
+
+  <h3>20.2 Every week, about half an hour</h3>
+  <table>
+    <tr><th>Check</th><th>Where</th><th>Why</th></tr>
+    <tr><td class="k">Audit log skim</td><td>Console, Audit</td><td>Who changed what. It is the only witness to a console write</td></tr>
+    <tr><td class="k">Ledger against coins</td><td>Console</td><td>Coin disputes are settled here, and a mismatch is either a bug or a person</td></tr>
+    <tr><td class="k">Sentry top issues</td><td>sentry.io</td><td>An issue that keeps arriving after a deploy is the one to send to a developer</td></tr>
+    <tr><td class="k">Disk and memory</td><td>The box: <code>df -h /</code>, <code>free -m</code></td><td>Trends, not snapshots. Reference: 51 percent disk and about 2.3 GB of 5.8 GB memory used, on 10 December 2026</td></tr>
+    <tr><td class="k">Backups present in the bucket</td><td>backblaze.com, bucket, Files</td><td>A <code>db/</code> file dated today, and <code>wal/</code> files with recent times</td></tr>
+    <tr><td class="k">Open promotions</td><td>Console, Promotions</td><td>Paid work that is stuck is a refund waiting to happen</td></tr>
+  </table>
+
+  <h3>20.3 Every month</h3>
+  <table>
+    <tr><th>Check</th><th>Where</th><th>Why</th></tr>
+    <tr><td class="k">Prove a backup (17.2)</td><td>The box</td><td>The one habit that turns "we have backups" into "we have a recovery"</td></tr>
+    <tr><td class="k">Resend logs, bounce and complaint pages</td><td>resend.com</td><td>A drifting reputation costs you password resets</td></tr>
+    <tr><td class="k">Staff seats, and the SSH key list</td><td>Console, Access; <code>/root/.ssh/authorized_keys</code></td><td>Remove anyone who has left. Both lists should have no names you cannot place</td></tr>
+    <tr><td class="k">Two-factor on all nine dashboards</td><td>Each provider</td><td>One unprotected account undoes nine protected ones</td></tr>
+    <tr><td class="k">Invoices: VPS, R2, B2, Sentry, Resend, Expo</td><td>Each dashboard</td><td>Catch a plan you outgrew before the arrears do it for you</td></tr>
+    <tr><td class="k">A fresh copy of <code>.env</code> into your password manager</td><td>The box (7.9)</td><td>If you edited a row and never re-saved the copy, your day-one copy is the wrong one</td></tr>
+  </table>
+
+  <h3>20.4 Every year, and before a deadline</h3>
+  <ul>
+    <li><strong>Domain renewal:</strong> confirm auto-renew and a live card (8.7). A lost domain is a rebuilt product.</li>
+    <li><strong>Certificate expiry:</strong> the certbot container handles it, but read <code>docker compose run --rm certbot certificates</code> once a year to see the dates.</li>
+    <li><strong>Legal wording:</strong> Terms, Privacy and Refund against what the platform now actually does, especially around coins, promotions and refunds (chapter 4).</li>
+    <li><strong>A full recovery drill:</strong> 17.3, ideally 17.4 on a scratch database. Do it before you need it, and write down how long it took.</li>
+    <li><strong>Free-tier review:</strong> what has grown past a free plan, and what is paying for something you no longer use (chapter 2.2).</li>
+    <li><strong>Password rotation of the machine's SSH key</strong>, and of any dashboard whose staff have changed.</li>
+  </ul>
+
+  <h3>20.5 What never needs your attention</h3>
+  <p>Certificate renewals, security patches, the daily dump, WAL packing, off-box shipping, retention pruning, scheduled-post publishing, and the container health checks that restart what dies. All of it is on a clock. That is why the daily and weekly lists above are short: they are there to notice if a clock stops, not to replace one.</p>
+</div>
+
+<!-- ============================ CH 21 ============================ -->
+<div class="part" id="c21">
+  <p class="part-label">Part V. Reference</p>
+  <h2>21. Quick reference tables</h2>
+
+  <h3>21.1 Dashboards</h3>
+  <table>
+    <tr><th>Service</th><th>Sign in at</th><th>Used for</th><th>Chapter</th></tr>
+    <tr><td class="k">Cloudflare</td><td>dash.cloudflare.com</td><td>Domain, DNS, proxy, bot check, R2, cache, email routing</td><td>8, 9, 10</td></tr>
+    <tr><td class="k">Backblaze B2</td><td>backblaze.com</td><td>Off-box backups, bucket <code>exposing-backups-2026</code></td><td>11</td></tr>
+    <tr><td class="k">Sentry</td><td>sentry.io, org <code>exposing</code></td><td>Errors on the API, the site and the console</td><td>13</td></tr>
+    <tr><td class="k">UptimeRobot</td><td>uptimerobot.com</td><td>Two outside checks, five minutes, email alert</td><td>14</td></tr>
+    <tr><td class="k">Resend</td><td>resend.com</td><td>Outbound email for the whole platform</td><td>12</td></tr>
+    <tr><td class="k">Expo</td><td>expo.dev, <code>@helloy/exposing</code></td><td>Android builds and phone push</td><td>15</td></tr>
+    <tr><td class="k">Google Cloud</td><td>console.cloud.google.com</td><td>Sign-in with Google, web and Android clients</td><td>15</td></tr>
+    <tr><td class="k">GitHub</td><td>github.com</td><td>The code; <code>main</code> is what deploys</td><td>15, 16</td></tr>
+    <tr><td class="k">VPS provider</td><td>The NepalCloud panel</td><td>Reboot, resize, reinstall, billing, snapshots</td><td>7</td></tr>
+    <tr><td class="k">The server</td><td><code>ssh -i ~/.ssh/your_key root@172.255.213.86</code></td><td>Everything under <code>/srv/exposing</code></td><td>7</td></tr>
+    <tr><td class="k">Staff console</td><td>Its own hostname (in <code>.env</code> as <code>EXPOSING_ADMIN_DOMAIN</code>)</td><td>All day-to-day operations</td><td>4</td></tr>
+  </table>
+
+  <h3>21.2 The doors and what answers them</h3>
+  <table>
+    <tr><th>Address</th><th>Answers</th><th>Notes</th></tr>
+    <tr><td class="k">exposing.online, www</td><td>Member site, plus the API under /api, /media, /ws</td><td>One origin on purpose: the session cookie stays first-party</td></tr>
+    <tr><td class="k">api.exposing.online</td><td>Django only</td><td>Baked into the installed Android app</td></tr>
+    <tr><td class="k">media.exposing.online</td><td>R2 bucket <code>exposing</code> at Cloudflare's edge</td><td>Reads only; payment receipts are refused here by design</td></tr>
+    <tr><td class="k">Console hostname</td><td>The staff app, sharing the same API</td><td>Unguessable by design; never print it in a shared document</td></tr>
+  </table>
+
+  <h3>21.3 Commands worth keeping</h3>
+  <table>
+    <tr><th>Job</th><th>Command (run from <code>/srv/exposing/deploy</code> unless noted)</th></tr>
+    <tr><td class="k">Is it all up</td><td><code>docker compose ps</code></td></tr>
+    <tr><td class="k">Read the health door</td><td><code>curl -s https://exposing.online/api/health/</code></td></tr>
+    <tr><td class="k">What is live</td><td><code>cat /srv/exposing/DEPLOY_SHA</code></td></tr>
+    <tr><td class="k">Logs</td><td><code>docker compose logs --tail=80 web</code> (swap the name)</td></tr>
+    <tr><td class="k">Restart one thing</td><td><code>docker compose restart nginx</code> / <code>web</code> / <code>api worker beat</code></td></tr>
+    <tr><td class="k">Re-read .env</td><td><code>docker compose up -d --force-recreate api worker beat</code></td></tr>
+    <tr><td class="k">Disk and memory</td><td><code>df -h /</code> and <code>free -m</code></td></tr>
+    <tr><td class="k">Database shell</td><td><code>docker compose exec -T postgres psql -U exposing -d exposing</code></td></tr>
+    <tr><td class="k">Archive is flowing</td><td><code>docker compose exec -T postgres psql -U exposing -Atc "select archived_count, failed_count, last_archived_time from pg_stat_archiver"</code></td></tr>
+    <tr><td class="k">Certificate dates</td><td><code>docker compose run --rm certbot certificates</code></td></tr>
+    <tr><td class="k">List bucket contents</td><td><code>docker compose run --rm --entrypoint rclone offsite ls b2:exposing-backups-2026</code></td></tr>
+    <tr><td class="k">Prove a backup</td><td><code>sh restore.sh</code> (see 17.2 for the pull that comes first)</td></tr>
+    <tr><td class="k">Send a test letter</td><td>The command in 12.3</td></tr>
+    <tr><td class="k">Re-apply the origin guard</td><td><code>sh /usr/local/sbin/exposing-firewall.sh</code></td></tr>
+  </table>
+
+  <h3>21.4 One-line answers</h3>
+  <table>
+    <tr><th>Question</th><th>Go to</th></tr>
+    <tr><td class="k">The site is down</td><td>18.1, then 19.2 if the box is gone</td></tr>
+    <tr><td class="k">I need yesterday morning back</td><td>17.4</td></tr>
+    <tr><td class="k">A new version has to go live</td><td>16</td></tr>
+    <tr><td class="k">I want to change a rule, a price or a limit</td><td>5</td></tr>
+    <tr><td class="k">A member cannot get in</td><td>6.1, then 18.3</td></tr>
+    <tr><td class="k">A file must disappear today</td><td>8.5</td></tr>
+    <tr><td class="k">Someone left the team</td><td>3.3 and 18.8 step 4</td></tr>
+    <tr><td class="k">I want a new phone build</td><td>15.1</td></tr>
+    <tr><td class="k">What do I pay for, and where is the meter</td><td>2.2</td></tr>
+    <tr><td class="k">What must I do this month</td><td>20</td></tr>
+  </table>
+</div>
+
+<!-- ============================ CH 22 ============================ -->
+<div class="part" id="c22">
+  <p class="part-label">Part V. Reference</p>
+  <h2>22. Glossary</h2>
+  <table>
+    <tr><th>Term</th><th>What it means here</th></tr>
+    <tr><td class="k">API</td><td>The server program that does the work: accounts, posts, comments, coins, chat. It answers JSON, not pages</td></tr>
+    <tr><td class="k">Beat</td><td>The scheduler container. It is the clock that publishes scheduled posts and starts recurring jobs</td></tr>
+    <tr><td class="k">Bucket</td><td>A storage container at a cloud provider. Two matter: R2's <code>exposing</code> for media, B2's <code>exposing-backups-2026</code> for backups</td></tr>
+    <tr><td class="k">CDN / edge</td><td>Cloudflare's copies of your files, held near readers so they load fast and your server is not consulted</td></tr>
+    <tr><td class="k">Certificate (TLS)</td><td>The padlock. Proves a visitor is talking to the real site and encrypts the line</td></tr>
+    <tr><td class="k">Container</td><td>One running piece of software, isolated with its own limits, defined in <code>docker-compose.yml</code></td></tr>
+    <tr><td class="k">Deploy</td><td>Shipping code to the server and starting the rebuilt containers (chapter 16)</td></tr>
+    <tr><td class="k">DKIM, SPF, DMARC</td><td>The three DNS records that say who may send mail as your domain and how a receiver should treat a forgery</td></tr>
+    <tr><td class="k">Dump</td><td>A single file holding a copy of the whole database, taken daily</td></tr>
+    <tr><td class="k">Migration</td><td>A scripted change to the database's shape, applied automatically when the API starts</td></tr>
+    <tr><td class="k">Nepal time (NPT)</td><td>UTC+5:45. Every scheduled-post time is picked and read on this clock on both the site and the app</td></tr>
+    <tr><td class="k">nginx</td><td>The proxy: the one container exposed to the internet, which routes each name to the right app</td></tr>
+    <tr><td class="k">Origin guard</td><td>The firewall rule that admits web traffic only from Cloudflare's addresses (Appendix A)</td></tr>
+    <tr><td class="k">pgbouncer</td><td>The connection pooler: it holds a fixed number of real database sessions so a flood slows down instead of erroring</td></tr>
+    <tr><td class="k">PITR</td><td>Point-in-time recovery: restoring the database to a chosen minute rather than to the last daily dump (17.4)</td></tr>
+    <tr><td class="k">Promotion</td><td>A paid placement a member buys; the money is spent on drawn seats and ending it refunds no coins</td></tr>
+    <tr><td class="k">Proxied (orange cloud)</td><td>A DNS record hidden behind Cloudflare, so the server's real address stays private</td></tr>
+    <tr><td class="k">Redis</td><td>The fast store for caches, counters, presence and message streams; capped at 768 MB</td></tr>
+    <tr><td class="k">Release</td><td>A specific commit of the code, stamped into error reports so you know which version failed</td></tr>
+    <tr><td class="k">Seat</td><td>A staff login on the console. Each has its own permissions and appears in the audit log</td></tr>
+    <tr><td class="k">Turnstile</td><td>Cloudflare's bot check on the credential doors; the human-proof box on a form (chapter 9)</td></tr>
+    <tr><td class="k">Volume</td><td>A persistent disk for a container. The database, the WAL, the staging backups, the media mirror and the certificates live on volumes</td></tr>
+    <tr><td class="k">WAL</td><td>The database's write-ahead log. Archived and encrypted every 15 minutes, it is what makes "restore to any minute" possible</td></tr>
+    <tr><td class="k">Worker</td><td>The container that runs the queued jobs: video handling, mail, notification fan-out</td></tr>
+    <tr><td class="k">Zone</td><td>Cloudflare's word for one domain and all of its records and settings</td></tr>
+  </table>
+</div>
+
+<!-- ============================ APPENDIX A ============================ -->
+<div class="part" id="a1">
+  <p class="part-label">Appendix</p>
+  <h2>Appendix A. The origin firewall script</h2>
+  <p>This lives at <code>/usr/local/sbin/exposing-firewall.sh</code> on the server. It is reproduced in full because the server is the one place a disaster can take it from, and because without it Cloudflare's protection is decoration: anyone who found the real address could open the web doors directly.</p>
+  <p>It admits web traffic on 80 and 443 from Cloudflare's published ranges only, leaves SSH and outbound traffic alone, and is safe to re-run at any time. If Cloudflare publishes new ranges (cloudflare.com/ips-v4), update the list and re-run it.</p>
+  <pre>#!/bin/sh
+# Origin guard for the Exposing box. Only Cloudflare may open NEW connections to
+# the web doors (80/443); every other source is dropped at the edge.
+
+set -e
+
+CF4="173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 \
+141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 \
+197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 \
+104.24.0.0/14 172.64.0.0/13 131.0.72.0/22"
+
+WAN=eth0
+CHAIN=exposing-origin-guard
+
+iptables -N DOCKER-USER 2>/dev/null || :
+
+iptables -N "$CHAIN" 2>/dev/null || iptables -F "$CHAIN"
+for range in $CF4; do
+    iptables -A "$CHAIN" -s "$range" -j RETURN
+done
+iptables -A "$CHAIN" -j DROP
+while iptables -D DOCKER-USER -i "$WAN" -p tcp -m multiport --dports 80,443 -j "$CHAIN" 2>/dev/null; do :; done
+iptables -I DOCKER-USER 1 -i "$WAN" -p tcp -m multiport --dports 80,443 -j "$CHAIN"
+
+ip6tables -D INPUT -p tcp -m multiport --dports 80,443 -j DROP 2>/dev/null || :
+ip6tables -I INPUT 1 -p tcp -m multiport --dports 80,443 -j DROP
+
+echo "origin guard active: 80/443 inbound on $WAN admits Cloudflare only; IPv6 web doors closed"</pre>
+  <p>To lift it (only if you stop using Cloudflare's proxy): remove the rule from the DOCKER-USER chain with the same <code>iptables -D</code> shape, twice if it was added twice, and delete the chain. Keep <code>ufw</code> as the outer layer either way.</p>
+</div>
+
+<!-- ============================ APPENDIX B ============================ -->
+<div class="part" id="a2">
+  <p class="part-label">Appendix</p>
+  <h2>Appendix B. Where every setting and secret lives</h2>
+  <p>The rows of <code>/srv/exposing/deploy/.env</code>, by name and by what they control. The <em>value</em> column deliberately says where to get one, never what yours is. Nothing in this book is a secret; keep it that way if you add to it.</p>
+  <table>
+    <tr><th>Row</th><th>What it controls</th><th>Where the value comes from</th></tr>
+    <tr><td class="k">EXPOSING_SITE_DOMAIN</td><td>The name members type; decides a certificate path and the proxy's routing</td><td>You, and the DNS zone (8.1)</td></tr>
+    <tr><td class="k">EXPOSING_ADMIN_DOMAIN</td><td>The staff console's hostname</td><td>You. Keep a copy off-box (3.1)</td></tr>
+    <tr><td class="k">EXPOSING_DOMAIN</td><td>The bare API host the installed apps use</td><td>You; changing it strands old APKs</td></tr>
+    <tr><td class="k">EXPOSING_SITE_URL</td><td>The base for links inside email, and the address compiled into the site bundle</td><td>Always the site, never the API host</td></tr>
+    <tr><td class="k">NUM_PROXIES</td><td>How many forwarded addresses the app believes; it decides what the flood throttle and the lockout count</td><td>1 with the proxy writing the single hop; read 8.3 before changing</td></tr>
+    <tr><td class="k">POSTGRES_DB / _USER / _PASSWORD</td><td>The database name, owner and password</td><td>Set on first boot; changing the row does not change the cluster</td></tr>
+    <tr><td class="k">DJANGO_DEBUG</td><td>Must be 0 on a server, or every error page prints the settings and the environment</td><td>You</td></tr>
+    <tr><td class="k">DJANGO_SECRET_KEY</td><td>Signs sessions; a change signs members out everywhere</td><td>A generated random string</td></tr>
+    <tr><td class="k">DJANGO_ALLOWED_HOSTS</td><td>Which hostnames the app will answer at all</td><td>Every name in 21.2, comma separated</td></tr>
+    <tr><td class="k">DJANGO_CSRF_TRUSTED_ORIGINS, DJANGO_WS_ORIGINS</td><td>Which browser origins may post writes and open a chat socket</td><td>Each https origin, no trailing slash</td></tr>
+    <tr><td class="k">EXPOSING_PUSH_ORIGINS</td><td>Which browser addresses a notification card may be sealed for</td><td>Every name that shows notifications</td></tr>
+    <tr><td class="k">EXPOSING_ENV, SENTRY_ENVIRONMENT</td><td>What error reports call this deployment</td><td>production; the console is stamped production-console</td></tr>
+    <tr><td class="k">EXPOSING_MEDIA_STORE</td><td>Where uploads are written: r2, disk or row</td><td>r2 today; see 10.2 before changing</td></tr>
+    <tr><td class="k">EXPOSING_R2_ENDPOINT, _BUCKET, _ACCESS_KEY_ID, _SECRET_ACCESS_KEY, _PUBLIC_DOMAIN</td><td>The media bucket and the address readers are sent to</td><td>Cloudflare dashboard, R2</td></tr>
+    <tr><td class="k">EXPOSING_CLOUDFLARE_ZONE_ID, EXPOSING_CLOUDFLARE_PURGE_TOKEN</td><td>Instant takedown of a deleted file from the edge cache</td><td>Cloudflare: the zone overview page, and a token scoped to Zone / Cache Purge / Purge</td></tr>
+    <tr><td class="k">R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT</td><td>The shipper's copy of the R2 remote, used only if a second backup target names it</td><td>Cloudflare R2 API tokens</td></tr>
+    <tr><td class="k">B2_ACCESS_KEY_ID, B2_SECRET_ACCESS_KEY, B2_ENDPOINT</td><td>The backup bucket's keys and its S3-compatible host</td><td>Backblaze, App Keys, scoped to the one bucket</td></tr>
+    <tr><td class="k">EXPOSING_OFFSITE_REMOTE</td><td>Which bucket the encrypted set ships to, as <code>remote:bucket</code></td><td><code>b2:exposing-backups-2026</code> today</td></tr>
+    <tr><td class="k">EXPOSING_OFFSITE_REMOTE_2</td><td>A second copy, at a second provider, on the same schedule</td><td>Blank today; see 11.2</td></tr>
+    <tr><td class="k">EXPOSING_MEDIA_REMOTE</td><td>An optional copy of the uploads volume</td><td>Blank today; see 10.5</td></tr>
+    <tr><td class="k">BACKUP_PASSWORD</td><td>Encrypts every backup. No reset flow exists</td><td>You, and only you (3.1)</td></tr>
+    <tr><td class="k">BACKUP_INTERVAL, OFFSITE_INTERVAL, WAL_PACK_INTERVAL, BASE_BACKUP_INTERVAL</td><td>How often the dump ships, the WAL packs, and the base is retaken</td><td>Defaults: daily dump, 15 minutes for WAL and shipping, weekly base</td></tr>
+    <tr><td class="k">BACKUP_RETENTION_DAYS, WAL_RETENTION_DAYS, BASE_RETENTION_DAYS, WAL_RAW_KEEP_HOURS, BASE_BACKUP_KEEP</td><td>How long each piece is kept, on the bucket and on the box</td><td>Defaults 30 / 8 / 30 days, 26 hours of raw WAL, 2 base backups staged</td></tr>
+    <tr><td class="k">EMAIL_BACKEND, RESEND_API_KEY, DEFAULT_FROM_EMAIL</td><td>How letters are sent, with which key, from which address</td><td>Resend dashboard, API Keys (12.1)</td></tr>
+    <tr><td class="k">SENTRY_DSN, SENTRY_DSN_FRONTEND, SENTRY_DSN_CONSOLE, SENTRY_RELEASE</td><td>Which mailbox each app's errors go to, and which build they are stamped as</td><td>Sentry, project Settings, Client Keys (13)</td></tr>
+    <tr><td class="k">deploy/.sentry_auth_token (a file, not a row)</td><td>Lets the build upload readable stack traces</td><td>Sentry, Auth Tokens; an empty file means minified frames and nothing else changes</td></tr>
+    <tr><td class="k">TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY, TURNSTILE_STRICT</td><td>The bot check, and whether a form may skip it</td><td>Cloudflare Turnstile (9)</td></tr>
+    <tr><td class="k">VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_CLAIMS_EMAIL</td><td>Web push signing. Regenerating orphans every browser that subscribed under the old pair</td><td><code>docker compose exec api python manage.py pushkeys</code>, set once</td></tr>
+    <tr><td class="k">EXPO_PUSH_TOKEN, EXPO_PUSH_ENABLED</td><td>Phone push, and the master switch for it</td><td>expo.dev, project access token (15.1)</td></tr>
+    <tr><td class="k">GOOGLE_CLIENT_ID</td><td>The public id of the web OAuth client</td><td>Google Cloud console (15.2)</td></tr>
+    <tr><td class="k">REDIS_URL, POSTGRES_HOST, POSTGRES_PORT</td><td>How the app finds its cache and its pooler</td><td>Leave as the compose file expects</td></tr>
+    <tr><td class="k">EXPOSING_RATE_LIMITS</td><td>Set to 0 and the spam desk's ceilings stop applying. It exists for measuring, not for production</td><td>Never 0 on the live box</td></tr>
+    <tr><td class="k">CELERY_CONCURRENCY</td><td>How many jobs run at once; each may hold a video process</td><td>2 today; raising it slows the site down</td></tr>
+    <tr><td class="k">EXPOSING_WATCH_INTERVAL, _DIRECT, _PUBLIC, _TIMEOUT</td><td>How the box reports its own state into the console's tiles</td><td>Leave alone unless the console's alerts go stale</td></tr>
+    <tr><td class="k">TLS_CONTACT_EMAIL</td><td>Who Let's Encrypt tells when a certificate is in trouble</td><td>A mailbox you read (7.7)</td></tr>
+  </table>
+</div>
+
+<!-- ============================ APPENDIX C ============================ -->
+<div class="part" id="a3">
+  <p class="part-label">Appendix</p>
+  <h2>Appendix C. Handing the platform to a new developer</h2>
+  <p>Everything a competent stranger needs, and nothing they should not have. Do it in this order, and revoke on the way out.</p>
+  <table>
+    <tr><th>Step</th><th>What you give</th><th>How</th></tr>
+    <tr><td class="k">1</td><td>Read access to the repository</td><td>GitHub, Settings, Collaborators. This one repository holds the site, the console, the app and the deployment scripts</td></tr>
+    <tr><td class="k">2</td><td>A staff seat, only if they will operate content</td><td>Console, Access. Give the minimum permissions; the audit log will name them</td></tr>
+    <tr><td class="k">3</td><td>SSH access to the server</td><td>Their public key appended to <code>/root/.ssh/authorized_keys</code>. Never your password, never your private key</td></tr>
+    <tr><td class="k">4</td><td>Dashboard access they need</td><td>Use the provider's own member and role feature (Cloudflare Members, Sentry Teams, Expo team). Do not share your login: it turns their mistake into your identity</td></tr>
+    <tr><td class="k">5</td><td>Secrets, through a channel that is not chat</td><td>Only what the job needs. For a deploy, they need the SSH key and nothing else; the server already holds <code>.env</code></td></tr>
+    <tr><td class="k">6</td><td>This guide, plus the console hostname and where the secrets are kept</td><td>Two sentences. The hostname is the only address not printed here</td></tr>
+  </table>
+  <h4>On the way out</h4>
+  <ol>
+    <li>Remove their SSH key from <code>authorized_keys</code>, and their seat, and their GitHub access.</li>
+    <li>Rotate any key they held that cannot be scoped: the backup password only if they knew it, and any dashboard whose two-factor rides their phone.</li>
+    <li>Read the audit desk for their last week, so the handover is documented rather than remembered.</li>
+    <li>Confirm the off-box copies of <code>.env</code> and the backup password are ones you still control.</li>
+  </ol>
+</div>
+
+<!-- ============================ INDEX ============================ -->
+<div class="part" id="idx">
+  <p class="part-label">Reference</p>
+  <h2>Index</h2>
+  <div class="index">
+    <p><a href="#c11">Backblaze B2</a><span class="d"></span><span class="pg">26</span></p>
+    <p><a href="#c17">Backup password</a><span class="d"></span><span class="pg">37</span></p>
+    <p><a href="#a2">Backup rows in .env</a><span class="d"></span><span class="pg">52</span></p>
+    <p><a href="#c11">Bucket: B2</a><span class="d"></span><span class="pg">26</span></p>
+    <p><a href="#c10">Bucket: R2</a><span class="d"></span><span class="pg">24</span></p>
+    <p><a href="#c18">Broken into, what to do</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c5">Ceilings, changing</a><span class="d"></span><span class="pg">13</span></p>
+    <p><a href="#c7">Certificate</a><span class="d"></span><span class="pg">16</span></p>
+    <p><a href="#c8">Cache purge</a><span class="d"></span><span class="pg">19</span></p>
+    <p><a href="#c12">Cannot send email</a><span class="d"></span><span class="pg">28</span></p>
+    <p><a href="#c15">CDN</a><span class="d"></span><span class="pg">33</span></p>
+    <p><a href="#c1">Containers, list of</a><span class="d"></span><span class="pg">3</span></p>
+    <p><a href="#c4">Console, desks</a><span class="d"></span><span class="pg">11</span></p>
+    <p><a href="#c2">Costs and meters</a><span class="d"></span><span class="pg">6</span></p>
+    <p><a href="#c18">Disk full</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c16">Deploy</a><span class="d"></span><span class="pg">35</span></p>
+    <p><a href="#c16">Deploy, rollback</a><span class="d"></span><span class="pg">35</span></p>
+    <p><a href="#c8">Domain registration</a><span class="d"></span><span class="pg">19</span></p>
+    <p><a href="#c8">DNS records</a><span class="d"></span><span class="pg">19</span></p>
+    <p><a href="#c21">Doors and addresses</a><span class="d"></span><span class="pg">46</span></p>
+    <p><a href="#c2">Email routing</a><span class="d"></span><span class="pg">6</span></p>
+    <p><a href="#c12">Email: Resend</a><span class="d"></span><span class="pg">28</span></p>
+    <p><a href="#c15">Expo, EAS</a><span class="d"></span><span class="pg">33</span></p>
+    <p><a href="#c15">Google sign-in</a><span class="d"></span><span class="pg">33</span></p>
+    <p><a href="#c15">GitHub</a><span class="d"></span><span class="pg">33</span></p>
+    <p><a href="#c22">Glossary</a><span class="d"></span><span class="pg">49</span></p>
+    <p><a href="#c18">Health, reading the site</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c17">How far back can I restore</a><span class="d"></span><span class="pg">37</span></p>
+    <p><a href="#a3">Handing over to a developer</a><span class="d"></span><span class="pg">55</span></p>
+    <p><a href="#c14">Hourly checks</a><span class="d"></span><span class="pg">32</span></p>
+    <p><a href="#c18">Incidents, playbooks</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c6">Locked account</a><span class="d"></span><span class="pg">15</span></p>
+    <p><a href="#c5">Limits desk</a><span class="d"></span><span class="pg">13</span></p>
+    <p><a href="#c10">Media 404</a><span class="d"></span><span class="pg">24</span></p>
+    <p><a href="#c19">Migration to another provider</a><span class="d"></span><span class="pg">42</span></p>
+    <p><a href="#c18">Mobile push silent</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c16">Nginx change</a><span class="d"></span><span class="pg">35</span></p>
+    <p><a href="#a1">Origin firewall</a><span class="d"></span><span class="pg">51</span></p>
+    <p><a href="#c6">Password resets</a><span class="d"></span><span class="pg">15</span></p>
+    <p><a href="#c3">Passwords, where they live</a><span class="d"></span><span class="pg">9</span></p>
+    <p><a href="#c17">PITR</a><span class="d"></span><span class="pg">37</span></p>
+    <p><a href="#c7">Ports and firewall</a><span class="d"></span><span class="pg">16</span></p>
+    <p><a href="#c6">Promotion refund</a><span class="d"></span><span class="pg">15</span></p>
+    <p><a href="#c13">Release names</a><span class="d"></span><span class="pg">30</span></p>
+    <p><a href="#c20">Routine calendar</a><span class="d"></span><span class="pg">44</span></p>
+    <p><a href="#c17">Restore, prove</a><span class="d"></span><span class="pg">37</span></p>
+    <p><a href="#c7">Restarting services</a><span class="d"></span><span class="pg">16</span></p>
+    <p><a href="#c7">Reboot, updating the machine</a><span class="d"></span><span class="pg">16</span></p>
+    <p><a href="#c13">Sentry</a><span class="d"></span><span class="pg">30</span></p>
+    <p><a href="#c6">Scheduled posts</a><span class="d"></span><span class="pg">15</span></p>
+    <p><a href="#c18">Site down</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c18">Site slow</a><span class="d"></span><span class="pg">39</span></p>
+    <p><a href="#c5">Spam desk</a><span class="d"></span><span class="pg">13</span></p>
+    <p><a href="#c21">Commands cheat sheet</a><span class="d"></span><span class="pg">46</span></p>
+    <p><a href="#c15">Sign-in with Google</a><span class="d"></span><span class="pg">33</span></p>
+    <p><a href="#c4">Staff seats</a><span class="d"></span><span class="pg">11</span></p>
+    <p><a href="#c7">SSH keys</a><span class="d"></span><span class="pg">16</span></p>
+    <p><a href="#c9">Turnstile</a><span class="d"></span><span class="pg">22</span></p>
+    <p><a href="#c9">Turnstile error 110200</a><span class="d"></span><span class="pg">22</span></p>
+    <p><a href="#c8">Transform rules, headers</a><span class="d"></span><span class="pg">19</span></p>
+    <p><a href="#c20">Two-factor</a><span class="d"></span><span class="pg">44</span></p>
+    <p><a href="#c3">Two-factor and rotation</a><span class="d"></span><span class="pg">9</span></p>
+    <p><a href="#c15">The app, new build</a><span class="d"></span><span class="pg">33</span></p>
+    <p><a href="#c2">UptimeRobot</a><span class="d"></span><span class="pg">6</span></p>
+    <p><a href="#c8">Uptime and WAF rules</a><span class="d"></span><span class="pg">19</span></p>
+    <p><a href="#c7">VPS</a><span class="d"></span><span class="pg">16</span></p>
+    <p><a href="#c14">Watchdog</a><span class="d"></span><span class="pg">32</span></p>
+    <p><a href="#c11">WAL</a><span class="d"></span><span class="pg">26</span></p>
+    <p><a href="#c5">Values versus code</a><span class="d"></span><span class="pg">13</span></p>
+    <p><a href="#c15">Vercel and Render, retiring</a><span class="d"></span><span class="pg">33</span></p>
+  </div>
+
+  <div class="foot">
+    Exposing platform, owner's operations guide, edition 1.0, 10 December 2026. Prepared by NepTech Solutions against commit ee8e685 of the codebase and the deployment then running at 172.255.213.86. Every value quoted was read from the live platform on that day. This document contains no password, no key and no token; nothing should ever be added to it that does.
+  </div>
+</div>
+
+</body>
+</html>
