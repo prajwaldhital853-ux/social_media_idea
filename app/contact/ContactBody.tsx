@@ -60,7 +60,10 @@ export default function ContactPage() {
   };
 
   return (
-    <AppShell>
+    // Every address on this page is written into the file, so a crawler is owed the whole
+    // page rather than the two words an unmounted shell leaves it: this is the door a
+    // complaint arrives through, and an empty frame here is how it goes unread.
+    <AppShell paintServer>
       <article className="legal-doc contact-doc">
         <header className="legal-head">
           <span className="legal-mark">{IC.mail}</span>
