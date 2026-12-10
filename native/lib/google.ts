@@ -100,9 +100,17 @@ export async function startGoogleSignIn(): Promise<GoogleRoundTrip> {
   const target = `${API_BASE}/app-google?nonce=${asked}&device=${encodeURIComponent(api.deviceId())}`;
   try {
     const res = await WebBrowser.openAuthSessionAsync(target, HANDOFF_LINK);
-    if (res.type !== 'success') return { kind: 'cancelled' };
+    if (res.type !== 'success') {
+      // The tab closed without answering. The relay parks the same seat with the
+      // server, so a reader who finished there is claimed by the number this press
+      // minted instead of being walked back to the login form empty-handed.
+      const hand = await claimGoogleHandoff(asked);
+      return hand ? { kind: 'handoff', hand } : { kind: 'cancelled' };
+    }
     const hand = await readGoogleHandoff(res.url);
-    return hand ? { kind: 'handoff', hand } : { kind: 'cancelled' };
+    if (hand) return { kind: 'handoff', hand };
+    const claimed = await claimGoogleHandoff(asked);
+    return claimed ? { kind: 'handoff', hand: claimed } : { kind: 'cancelled' };
   } catch {
     try {
       await Linking.openURL(target);
@@ -127,6 +135,48 @@ function queryOf(raw: string): Record<string, string> {
     } catch { /* a ragged escape is not the link we are waiting for */ }
   }
   return out;
+}
+
+/** The request number a handoff link carries, when it carries a well-formed one. */
+export function handoffNonceOf(raw: string | null): string | null {
+  if (!raw) return null;
+  const asked = queryOf(raw).nonce || '';
+  return /^[0-9a-f]{32}$/.test(asked) ? asked : null;
+}
+
+/**
+ * Asks the server for the seat the relay page parked under a number.
+ *
+ * The gate stays shut while this phone still holds a different number: a link the app
+ * never minted must not adopt, which is the same rule the nonce check reads. Holding
+ * nothing, or holding the very number asked for, is a phone that lost its answer
+ * mid-trip, and that phone is allowed to claim.
+ */
+export async function claimGoogleHandoff(asked: string): Promise<GoogleHandoff | null> {
+  let held: string | null = null;
+  try { held = await AsyncStorage.getItem(HANDOFF_KEY); } catch { held = null; }
+  if (held && held !== asked) return null;
+  try {
+    const row = await api.post<Record<string, unknown>>('/api/auth/handoff/claim/', {
+      nonce: asked, device_id: api.deviceId(),
+    });
+    const signup = row?.signup;
+    if (signup && typeof signup === 'object') {
+      const seat = signup as Record<string, unknown>;
+      return { signup: { email: String(seat.email || ''), name: String(seat.name || ''), ticket: String(seat.ticket || '') } };
+    }
+    const access = typeof row?.access === 'string' ? row.access : '';
+    const refresh = typeof row?.refresh === 'string' ? row.refresh : '';
+    if (!access || !refresh) return null;
+    return {
+      access,
+      refresh,
+      csrf: typeof row?.csrf === 'string' ? row.csrf : '',
+      username: typeof row?.username === 'string' ? row.username : '',
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**

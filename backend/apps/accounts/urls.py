@@ -19,6 +19,8 @@ urlpatterns = [
     path('auth/reset/verify/', views.reset_verify),
     path('auth/reset/confirm/', views.reset_confirm),
     path('auth/google/', views.google),
+    path('auth/handoff/', views.handoff_mint),
+    path('auth/handoff/claim/', views.handoff_claim),
     path('auth/me/', views.me),
     path('auth/delete/request/', views.account_delete_request),
     path('auth/delete/confirm/', views.account_delete_confirm),

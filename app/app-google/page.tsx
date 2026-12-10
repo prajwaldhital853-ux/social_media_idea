@@ -85,6 +85,15 @@ export default function AppGooglePage() {
     const q = new URLSearchParams({ ...parts, nonce: nonce.current });
     const link = `${SCHEME}?${q.toString()}`;
     setSent(link);
+    // The link is the fast way home, but a browser may refuse the jump and a phone
+    // may have lost the number it holds by the time it answers. The same answer is
+    // parked with the server for ten minutes, so the app can claim the seat even
+    // when the link never lands.
+    void fetch('/api/auth/handoff/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ ...parts, nonce: nonce.current, device_id: device.current }),
+    }).catch(() => { /* the link on the screen is still the first answer */ });
     try {
       window.location.replace(link);
     } catch {

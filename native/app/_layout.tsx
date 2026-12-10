@@ -7,7 +7,7 @@ import BotCheckHost from '../lib/BotCheckHost';
 import { ConfirmProvider } from '../lib/ConfirmHost';
 import { ErrorBoundary, noteRoute } from '../lib/ErrorGuard';
 import { ShareProvider } from '../lib/ShareHost';
-import { readGoogleHandoff, type GoogleHandoff } from '../lib/google';
+import { claimGoogleHandoff, handoffNonceOf, readGoogleHandoff, type GoogleHandoff } from '../lib/google';
 import { readLandedOn, useNotes } from '../lib/notifications';
 import { syncBadge, watchTaps } from '../lib/push';
 
@@ -28,9 +28,17 @@ function GoogleHandoffHost() {
 
   useEffect(() => {
     // Both halves run out of a link the phone fired, where nothing above this component is
-    // left to catch. A handoff that cannot be read is a handoff that did not happen.
+    // left to catch. A handoff that cannot be read is not the end of the trip: the relay
+    // parked the same seat with the server, so a link that carries a number this phone
+    // could have minted claims it rather than throwing a finished sign-in away.
     const take = (raw?: string | null) => {
-      void readGoogleHandoff(raw || null)
+      void (async () => {
+        const row = await readGoogleHandoff(raw || null);
+        if (row) return row;
+        const asked = handoffNonceOf(raw || null);
+        if (!asked) return null;
+        return claimGoogleHandoff(asked);
+      })()
         .then(row => { if (row) setPending(row); })
         .catch(() => { /* the browser kept its own answer */ });
     };

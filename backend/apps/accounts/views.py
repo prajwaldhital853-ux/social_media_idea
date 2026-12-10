@@ -1,11 +1,13 @@
 import logging
 import random
+import re
 import uuid
 from datetime import date, timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core import signing
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
@@ -1081,6 +1083,79 @@ def google(request):
                                     salt=SIGNUP_TICKET_SALT),
         },
         'detail': 'Finish creating your account: pick a username, date of birth and country.',
+    })
+
+
+# The sign-in the app finishes on the relay page does not always make it home on the
+# link alone: a browser can refuse the jump to the app, and the number the app holds
+# can die with a process Android killed while the tab was up. Both failures end the
+# same way the member described it, a finished sign-in that lands back on the login
+# page. So the relay parks the same answer here for ten minutes, and the app claims
+# it by the number and the device whenever the link did not arrive or did not read.
+HANDOFF_SECONDS = 600
+
+_HEX32 = re.compile(r'^[0-9a-f]{32}$')
+
+
+def _clean(value, cap):
+    text = value if isinstance(value, str) else ''
+    return text[:cap]
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@authentication_classes([])
+def handoff_mint(request):
+    enforce(f'handoff-mint:{client_ip(request)}', 10, 60)
+    data = request.data
+    nonce = data.get('nonce') or ''
+    device = data.get('device_id') or ''
+    if not _HEX32.match(nonce) or not 8 <= len(device) <= 80:
+        return Response({'detail': 'This link has no request behind it.'}, status=400)
+    row = {
+        'device': device[:80],
+        'access': _clean(data.get('access'), 4096),
+        'refresh': _clean(data.get('refresh'), 4096),
+        'csrf': _clean(data.get('csrf'), 200),
+        'username': _clean(data.get('username'), 150),
+    }
+    signup = data.get('signup')
+    if isinstance(signup, dict):
+        row['signup'] = {
+            'email': _clean(signup.get('email'), 254),
+            'name': _clean(signup.get('name'), 150),
+            'ticket': _clean(signup.get('ticket'), 4096),
+        }
+    # Mint-once: a row nobody can overwrite is what keeps a second writer from
+    # swapping the seat under a number it did not mint.
+    added = cache.add(f'auth-handoff:{nonce}', row, HANDOFF_SECONDS)
+    return Response({'stored': bool(added)})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@authentication_classes([])
+def handoff_claim(request):
+    enforce(f'handoff-claim:{client_ip(request)}', 10, 60)
+    data = request.data
+    nonce = data.get('nonce') or ''
+    device = data.get('device_id') or ''
+    if not _HEX32.match(nonce) or not device:
+        return Response({'detail': 'That sign-in link had nothing in it.'}, status=404)
+    key = f'auth-handoff:{nonce}'
+    row = cache.get(key)
+    # One claim is one answer, and a device that does not match gets the same
+    # sentence a missing row gets, so the door never says which numbers exist.
+    if not row or not isinstance(row, dict) or row.get('device') != device[:80]:
+        return Response({'detail': 'That sign-in link had nothing in it.'}, status=404)
+    cache.delete(key)
+    if row.get('signup'):
+        return Response({'signup': row['signup']})
+    if not row.get('access') or not row.get('refresh'):
+        return Response({'detail': 'That sign-in link had nothing in it.'}, status=404)
+    return Response({
+        'access': row['access'], 'refresh': row['refresh'],
+        'csrf': row.get('csrf') or '', 'username': row.get('username') or '',
     })
 
 
