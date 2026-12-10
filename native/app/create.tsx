@@ -322,7 +322,7 @@ export default function CreatePost() {
         setPlan(0);
         setSched(false);
         setQueue((prev) => ({ ...prev, open: prev.open + 1 }));
-        showToast(`Scheduled for ${when}.`);
+        showToast(`Scheduled for ${when}, Nepal time.`);
         leave.current = setTimeout(() => {
           router.push('/scheduled');
         }, 600);

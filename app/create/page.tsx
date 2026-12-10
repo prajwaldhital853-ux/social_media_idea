@@ -186,7 +186,7 @@ export default function CreatePostPage() {
         await schedulePost({ text: text.trim(), audience, mood: mood || '', place: place || '', media, publishAt: plan });
         setSched(false);
         setPlan(0);
-        showToast(`Scheduled for ${when}.`);
+        showToast(`Scheduled for ${when}, Nepal time.`);
         router.push('/scheduled');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Your post could not be scheduled.');

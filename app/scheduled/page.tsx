@@ -86,7 +86,7 @@ export default function ScheduledPage() {
     try {
       await editQueueItem(row.id, { publishAt: draft });
       setMoving('');
-      showToast(`Now scheduled for ${whenLabel(draft)}.`);
+      showToast(`Now scheduled for ${whenLabel(draft)}, Nepal time.`);
       await read();
     } catch (err) {
       say(err, 'That time was refused.');
@@ -170,7 +170,7 @@ export default function ScheduledPage() {
             <div className="header-title">Scheduled posts</div>
             <p className="header-sub">
               {me && API_ENABLED
-                ? `${meta.open} of ${meta.ceiling} waiting · the site publishes them even with this tab closed`
+                ? `${meta.open} of ${meta.ceiling} waiting, Nepal time · the site publishes them even with this tab closed`
                 : 'Write a post now and let the site publish it later.'}
             </p>
           </div>

@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Icon from '../components/Icon';
 import { useApp } from '../lib/AppContext';
-import { clockLabel, dayLabel, waitLabel, whenLabel } from '../lib/schedule';
+import {
+  NPT_ZONE_LABEL, clockLabel, dayLabel, nptAt, nptDayStart, nptOf, nptOn, waitLabel, whenLabel,
+} from '../lib/schedule';
 
 /**
  * A date and a time, taken one step at a time.
@@ -12,6 +14,9 @@ import { clockLabel, dayLabel, waitLabel, whenLabel } from '../lib/schedule';
  * questions in order: which day, what time, and is that the minute you meant. The calendar
  * is drawn rather than borrowed because a phone's own picker is a wheel a thumb cannot aim
  * at, and because the days a member is not allowed to pick have to be visible to be refused.
+ *
+ * Every cell is a Kathmandu date and hour, so the picker reads the same whatever the phone's
+ * own clock is set to.
  */
 
 const DAY = 86400000;
@@ -21,27 +26,14 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 
-const startOfDay = (ms: number) => {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
+const startOfDay = nptDayStart;
+const on = nptOn;
 
-const on = (dayMs: number, hour: number, minute: number) => {
-  const d = new Date(dayMs);
-  d.setHours(hour, minute, 0, 0);
-  return d.getTime();
-};
-
-/** The next quarter hour the server would still accept, so a fresh pick is never illegal. */
+/** The next legal minute on the Nepal clock, so a fresh pick is never refused. */
 const firstSlot = (min: number) => {
-  const d = new Date(min);
-  d.setSeconds(0, 0);
-  const m = d.getMinutes();
-  const up = MINUTES.find(x => x > m) ?? 0;
-  if (up === 0 && m !== 0) d.setHours(d.getHours() + 1);
-  d.setMinutes(up);
-  return d.getTime();
+  const p = nptOf(min);
+  const up = MINUTES.find(x => x > p.minute) ?? 0;
+  return nptAt(p.year, p.month, p.day, p.hour + (up === 0 && p.minute !== 0 ? 1 : 0), up);
 };
 
 const hourLabel = (h: number) => clockLabel(on(startOfDay(Date.now()), h, 0)).replace(':00', '');
@@ -70,11 +62,11 @@ export default function ScheduleSteps({
   const seed = value >= min ? value : firstSlot(min);
   const [step, setStep] = useState(value ? 2 : 0);
   const [day, setDay] = useState<number | null>(value ? startOfDay(value) : null);
-  const [hour, setHour] = useState(new Date(seed).getHours());
-  const [minute, setMinute] = useState(new Date(seed).getMinutes());
+  const [hour, setHour] = useState(nptOf(seed).hour);
+  const [minute, setMinute] = useState(nptOf(seed).minute);
   const [month, setMonth] = useState(() => {
-    const d = new Date(startOfDay(value || min));
-    return { year: d.getFullYear(), month: d.getMonth() };
+    const p = nptOf(startOfDay(value || min));
+    return { year: p.year, month: p.month };
   });
 
   // The window moves while a composer is left open, so a minute that has since gone by is
@@ -84,9 +76,10 @@ export default function ScheduleSteps({
     if (day < startOfDay(min)) {
       const next = startOfDay(min);
       setDay(next);
-      setMonth({ year: new Date(next).getFullYear(), month: new Date(next).getMonth() });
-      setHour(new Date(min).getHours());
-      setMinute(new Date(min).getMinutes());
+      const p = nptOf(next);
+      setMonth({ year: p.year, month: p.month });
+      setHour(nptOf(min).hour);
+      setMinute(nptOf(min).minute);
     }
   }, [day, min]);
 
@@ -96,16 +89,16 @@ export default function ScheduleSteps({
     setDay(ms);
     // A day that is today cannot wear a minute the clock has already spent.
     if (on(ms, hour, minute) < min) {
-      const d = new Date(min);
-      setHour(d.getHours());
-      setMinute(d.getMinutes());
+      const p = nptOf(min);
+      setHour(p.hour);
+      setMinute(p.minute);
     }
     setStep(1);
   };
 
   const pickHour = (h: number) => {
     setHour(h);
-    if (day !== null && on(day, h, minute) < min) setMinute(new Date(min).getMinutes());
+    if (day !== null && on(day, h, minute) < min) setMinute(nptOf(min).minute);
   };
 
   const commitTime = () => {
@@ -115,17 +108,16 @@ export default function ScheduleSteps({
   };
 
   const days = useMemo(() => {
-    const first = new Date(month.year, month.month, 1);
-    const lead = first.getDay();
-    const count = new Date(month.year, month.month + 1, 0).getDate();
+    const lead = nptOf(nptAt(month.year, month.month, 1)).weekday;
+    const count = nptOf(nptAt(month.year, month.month + 1, 0)).day;
     const out: (number | null)[] = Array.from({ length: lead }, () => null);
-    for (let d = 1; d <= count; d += 1) out.push(new Date(month.year, month.month, d).getTime());
+    for (let d = 1; d <= count; d += 1) out.push(nptAt(month.year, month.month, d));
     return out;
   }, [month]);
 
   const monthSpan = (offset: number) => {
-    const first = new Date(month.year, month.month + offset, 1).getTime();
-    const last = new Date(month.year, month.month + offset + 1, 0).getTime() + DAY - 1;
+    const first = nptAt(month.year, month.month + offset, 1);
+    const last = nptAt(month.year, month.month + offset + 1, 0) + DAY - 1;
     return { first, last };
   };
   /** A month with no legal day left is shown as a door that is shut, not one that is gone. */
@@ -168,6 +160,7 @@ export default function ScheduleSteps({
           <Text allowFontScaling={false} style={[s.cancelText, { color: theme.muted }]}>Cancel</Text>
         </Pressable>
       </View>
+      <Text allowFontScaling={false} style={[s.zone, { color: theme.muted }]}>{NPT_ZONE_LABEL}</Text>
 
       {step === 0 && (
         <View style={s.panel}>
@@ -177,8 +170,8 @@ export default function ScheduleSteps({
               accessibilityLabel="Previous month"
               disabled={!canBack}
               onPress={() => setMonth(m => {
-                const d = new Date(m.year, m.month - 1, 1);
-                return { year: d.getFullYear(), month: d.getMonth() };
+                const p = nptOf(nptAt(m.year, m.month - 1, 1));
+                return { year: p.year, month: p.month };
               })}
               style={({ pressed }) => [s.nav, { borderColor: theme.line, opacity: canBack ? (pressed ? 0.7 : 1) : 0.3 }]}
             >
@@ -192,8 +185,8 @@ export default function ScheduleSteps({
               accessibilityLabel="Next month"
               disabled={!canFwd}
               onPress={() => setMonth(m => {
-                const d = new Date(m.year, m.month + 1, 1);
-                return { year: d.getFullYear(), month: d.getMonth() };
+                const p = nptOf(nptAt(m.year, m.month + 1, 1));
+                return { year: p.year, month: p.month };
               })}
               style={({ pressed }) => [s.nav, { borderColor: theme.line, opacity: canFwd ? (pressed ? 0.7 : 1) : 0.3 }]}
             >
@@ -218,7 +211,7 @@ export default function ScheduleSteps({
                 <Pressable
                   key={ms}
                   accessibilityRole="button"
-                  accessibilityLabel={new Date(ms).toDateString()}
+                  accessibilityLabel={dayLabel(ms)}
                   disabled={!open}
                   onPress={() => pickDay(ms)}
                   style={({ pressed }) => [s.dayCell, s.dayBtn, {
@@ -229,7 +222,7 @@ export default function ScheduleSteps({
                   }]}
                 >
                   <Text allowFontScaling={false} style={[s.dayText, { color: chosen ? theme.onBrand : theme.ink }]}>
-                    {new Date(ms).getDate()}
+                    {nptOf(ms).day}
                   </Text>
                 </Pressable>
               );
@@ -352,6 +345,7 @@ const s = StyleSheet.create({
   pillText: { fontSize: 11.5, fontWeight: '800' },
   cancel: { paddingHorizontal: 4 },
   cancelText: { fontSize: 11.5, fontWeight: '600' },
+  zone: { fontSize: 11, fontWeight: '700', marginTop: -4 },
   panel: { gap: 8 },
   monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   monthTitle: { fontSize: 14, fontWeight: '800' },

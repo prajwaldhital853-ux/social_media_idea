@@ -2853,6 +2853,7 @@ a.trend-item:hover { text-decoration: none; }
 .ss-cancel { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 700; padding: 5px 7px; border-radius: 8px; cursor: pointer; }
 .ss-cancel:hover { color: var(--ink); background: var(--tint); }
 .ss-panel { display: flex; flex-direction: column; gap: 7px; }
+.ss-zone { margin: -4px 0 0; font-size: 11px; font-weight: 700; color: var(--muted); }
 .ss-month-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ss-month-title { font-size: 14px; }
 .ss-nav { width: 30px; height: 30px; flex-shrink: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; }

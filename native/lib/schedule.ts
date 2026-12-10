@@ -115,6 +115,55 @@ export function cancelQueueItem(id: string) {
   return api.del<unknown>(`/api/posts/scheduled/${id}/`);
 }
 
+/**
+ * Kathmandu wall clock.
+ *
+ * Every time the queue shows or takes is a Nepal time, whatever clock the phone is set to,
+ * so a member in Doha who picks 7:30 pm means the 7:30 pm their family back home sees the
+ * post at. The instant sent to the server stays absolute, so the promise is exact and only
+ * the calendar it is read off is pinned here. Nepal has held +05:45 with no DST change since
+ * 1986, so the offset is a constant rather than a lookup, and none of this needs Intl.
+ */
+export const NPT_OFFSET_MS = (5 * 60 + 45) * 60000;
+export const NPT_ZONE_LABEL = 'Nepal time (UTC+5:45)';
+
+interface WallClock {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  weekday: number;
+}
+
+export function nptOf(ms: number): WallClock {
+  const d = new Date(ms + NPT_OFFSET_MS);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth(),
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    weekday: d.getUTCDay(),
+  };
+}
+
+/** The instant that reads as this Kathmandu date and time. Out-of-range parts roll over. */
+export function nptAt(year: number, month: number, day: number, hour = 0, minute = 0): number {
+  return Date.UTC(year, month, day, hour, minute) - NPT_OFFSET_MS;
+}
+
+/** Midnight in Kathmandu on the day `ms` falls in. */
+export function nptDayStart(ms: number): number {
+  const p = nptOf(ms);
+  return nptAt(p.year, p.month, p.day);
+}
+
+/** A day taken from `nptDayStart` plus a Kathmandu hour and minute. */
+export function nptOn(dayStartMs: number, hour: number, minute: number): number {
+  return dayStartMs + hour * 3600000 + minute * 60000;
+}
+
 /** The earliest minute the server will accept, with the seconds rounded off. */
 export function soonestMs(minutes: number): number {
   const d = new Date(Date.now() + minutes * 60000);
@@ -129,29 +178,28 @@ export function farthestMs(days: number): number {
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Fri 12 Dec 2026, 8:30 pm" without pulling a date library into the bundle. */
+const sameDay = (a: WallClock, b: WallClock) =>
+  a.year === b.year && a.month === b.month && a.day === b.day;
+
+/** "Fri 12 Dec 2026, 8:30 pm" on the Nepal calendar, without a date library in the bundle. */
 export function whenLabel(ms: number): string {
   if (!ms) return '';
-  const d = new Date(ms);
-  const hour = d.getHours() % 12 || 12;
-  const minute = String(d.getMinutes()).padStart(2, '0');
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hour}:${minute} ${d.getHours() < 12 ? 'am' : 'pm'}`;
+  const p = nptOf(ms);
+  return `${DAYS[p.weekday]} ${p.day} ${MONTHS[p.month]} ${p.year}, ${clockLabel(ms)}`;
 }
 
 /** The day name a chip wears: today's date reads as "Today" rather than as a number. */
 export function dayLabel(ms: number): string {
-  const d = new Date(ms);
-  const today = new Date();
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  const tomorrow = new Date(today.getTime() + 86400000);
-  if (d.toDateString() === tomorrow.toDateString()) return 'Tomorrow';
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const p = nptOf(ms);
+  const now = nptOf(Date.now());
+  if (sameDay(p, now)) return 'Today';
+  if (sameDay(p, nptOf(nptAt(now.year, now.month, now.day + 1)))) return 'Tomorrow';
+  return `${DAYS[p.weekday]} ${p.day} ${MONTHS[p.month]}`;
 }
 
 export function clockLabel(ms: number): string {
-  const d = new Date(ms);
-  const hour = d.getHours() % 12 || 12;
-  return `${hour}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
+  const p = nptOf(ms);
+  return `${p.hour % 12 || 12}:${String(p.minute).padStart(2, '0')} ${p.hour < 12 ? 'am' : 'pm'}`;
 }
 
 /** How long a reader has to wait, in the one unit that carries the message. */

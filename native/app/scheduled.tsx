@@ -124,7 +124,7 @@ export default function ScheduledScreen() {
         rows: prev.rows.map(r => (r.id === next.id ? next : r)),
       }));
       setMoving('');
-      showToast(`Scheduled for ${whenLabel(next.at)}.`);
+      showToast(`Scheduled for ${whenLabel(next.at)}, Nepal time.`);
     } catch (err) {
       showToast(refused(err, 'The time could not be changed.'));
     }
@@ -304,7 +304,7 @@ export default function ScheduledScreen() {
           <Text allowFontScaling={false} numberOfLines={1} style={[st.headerTitle, { color: theme.ink }]}>Scheduled</Text>
           <Text allowFontScaling={false} numberOfLines={1} style={[st.headerSub, { color: theme.muted }]}>
             {loaded
-              ? `${queue.open} of ${queue.ceiling} slots in use`
+              ? `${queue.open} of ${queue.ceiling} in use · Nepal time`
               : 'Your posts that have not gone out yet'}
           </Text>
         </View>

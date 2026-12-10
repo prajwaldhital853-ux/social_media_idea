@@ -213,7 +213,7 @@ function Composer({ original }: { original?: Post }) {
         setBlocked([]);
         setSched(false);
         setPlan(0);
-        showToast(`Scheduled for ${whenLabel(plan)}.`);
+        showToast(`Scheduled for ${whenLabel(plan)}, Nepal time.`);
         requestClose();
         return;
       }
