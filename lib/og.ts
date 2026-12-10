@@ -66,7 +66,7 @@ const readOnce = cache(async (path: string): Promise<{ row: any; gone: boolean }
  *  come back slowly. */
 export async function requireRow(path: string): Promise<void> {
   const { gone } = await readOnce(path);
-  if (gone) notFound();
+  if (canDeclareGone(gone)) notFound();
 }
 
 /** Whether the reader arriving at this page already holds a seat. */
@@ -76,6 +76,20 @@ function readerSignedIn(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether a 404 from the anonymous probe is allowed to end the page.
+ *
+ *  A seat sees more than this probe does, and every one of these doors answers 404 for both
+ *  answers at once: the row is gone, and the row is held back. So a signed-in reader is refused
+ *  the 404 and gets the screen instead, which asks for the row with their own seat and says "isn't
+ *  available" when the seat genuinely is not enough. That is what a private account's own author
+ *  needs: their post is live, and the cookie-less read that built this page cannot see it.
+ *
+ *  A crawler keeps the 404. It arrives with no seat, is refused at /api/, and is the reader the
+ *  hard 404 exists for. */
+function canDeclareGone(rowGone: boolean): boolean {
+  return rowGone && !readerSignedIn();
 }
 
 /**
@@ -93,7 +107,7 @@ function readerSignedIn(): boolean {
  */
 export async function seedRow(path: string): Promise<any> {
   const { row, gone } = await readOnce(path);
-  if (gone) notFound();
+  if (canDeclareGone(gone)) notFound();
   return row && !readerSignedIn() ? row : null;
 }
 
