@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
+import ScheduleSteps from '@/components/ScheduleSteps';
 import { useApp } from '@/lib/AppContext';
 import Avatar from '@/components/Avatar';
 import { IC } from '@/lib/icons';
@@ -12,6 +14,8 @@ import { uid, fmtDur } from '@/lib/utils';
 import { mediaFromFile } from '@/lib/mediaFile';
 import { takeCreateDraft } from '@/lib/draftMedia';
 import { goBack } from '@/lib/navStack';
+import { API_ENABLED } from '@/lib/api';
+import { farthestMs, fetchQueue, schedulePost, soonestMs, whenLabel } from '@/lib/schedule';
 
 const PLACES = ['Kathmandu', 'Pokhara', 'Lalitpur', 'Bhaktapur', 'Chitwan', 'Butwal', 'Dharan', 'Nepalgunj'];
 const MOODS = [
@@ -48,6 +52,12 @@ export default function CreatePostPage() {
   const [upload, setUpload] = useState<{ name: string; pct: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // The page publishes now unless the reader asks it to wait, so `sched` is the door and
+  // `plan` is only ever the minute the three steps actually confirmed.
+  const [sched, setSched] = useState(false);
+  const [plan, setPlan] = useState(0);
+  const [placing, setPlacing] = useState(false);
+  const [queue, setQueue] = useState<{ open: number; ceiling: number; minLeadMinutes: number; maxDays: number } | null>(null);
   // The send can outlast anyone's patience, so the overlay hands back an escape
   // after a few seconds. Dismissing keeps the draft and abandons the wait; if
   // the send still lands, the toast says so instead of a page jump.
@@ -88,6 +98,39 @@ export default function CreatePostPage() {
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [audienceOpen]);
 
+  // The queue is read the moment the page opens, so a person finds out there is no slot
+  // left while they are still writing, not after the caption is finished.
+  useEffect(() => {
+    if (!API_ENABLED) return undefined;
+    let live = true;
+    void fetchQueue().then(answer => {
+      if (live) setQueue({
+        open: answer.open, ceiling: answer.ceiling,
+        minLeadMinutes: answer.minLeadMinutes, maxDays: answer.maxDays,
+      });
+    });
+    return () => { live = false; };
+  }, []);
+
+  // The window is re-measured the moment the reader asks to wait, because a draft left on
+  // screen for an hour has moved its own earliest minute along with it.
+  const soonest = soonestMs(queue?.minLeadMinutes ?? 15);
+  const farthest = farthestMs(queue?.maxDays ?? 90);
+  const slotsFree = queue ? Math.max(0, queue.ceiling - queue.open) : 3;
+  const slotsLeft = !queue || slotsFree > 0;
+  const chooseMode = (next: boolean) => {
+    if (!next) {
+      setSched(false);
+      setPlan(0);
+      return;
+    }
+    if (!slotsLeft) {
+      showToast(`All ${queue?.ceiling ?? 3} of your waiting posts are used.`);
+      return;
+    }
+    setSched(true);
+  };
+
   const photoCount = media.filter(m => m.type === 'image').length;
   const videoCount = media.filter(m => m.type === 'video').length;
   const atCap = photoCount >= limits.photoCount && videoCount >= limits.videoCount;
@@ -119,12 +162,37 @@ export default function CreatePostPage() {
 
   const removeMedia = (index: number) => setMedia(prev => prev.filter((_, i) => i !== index));
 
-  const canPost = !busy && progress === null && (text.trim().length > 0 || media.length > 0);
+  const canPost = !busy && !placing && progress === null && (text.trim().length > 0 || media.length > 0)
+    && (!sched || (plan >= soonest && plan <= farthest));
 
   const publish = async (kind: 'post' | 'reel') => {
     if (!me || !canPost) return;
     if (kind === 'reel' && videoCount === 0) {
       setError('Attach a video first to publish a reel.');
+      return;
+    }
+    // A scheduled post is the same write with a later clock: the media is already uploaded,
+    // the server holds the row, and the site publishes it when its minute comes even if this
+    // tab is shut.
+    if (plan) {
+      if (plan < soonest) {
+        setError('That minute has already gone by. Pick a later time.');
+        setPlan(0);
+        return;
+      }
+      setPlacing(true);
+      const when = whenLabel(plan);
+      try {
+        await schedulePost({ text: text.trim(), audience, mood: mood || '', place: place || '', media, publishAt: plan });
+        setSched(false);
+        setPlan(0);
+        showToast(`Scheduled for ${when}.`);
+        router.push('/scheduled');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Your post could not be scheduled.');
+      } finally {
+        setPlacing(false);
+      }
       return;
     }
     setPublishKind(kind);
@@ -174,10 +242,36 @@ export default function CreatePostPage() {
         <header className="create-post-header">
           <button type="button" className="icon-btn" aria-label="Back" onClick={() => goBack(router, '/')}>{IC.back}</button>
           <h1>{kind === 'reel' ? 'Create reel' : 'Create post'}</h1>
-          <button type="button" className="post-btn-header" onClick={() => void publish(kind)} disabled={!canPost}>Post</button>
+          <button type="button" className="post-btn-header" onClick={() => void publish(kind)} disabled={!canPost}>{sched ? (plan ? 'Schedule' : 'Pick a time') : 'Post'}</button>
         </header>
 
         <div className="create-post-body">
+          {API_ENABLED && (
+            <div className="cp-mode">
+              <div className="cp-mode-seg" role="group" aria-label="When to publish">
+                <button type="button" className={`cp-mode-opt${sched ? '' : ' on'}`} aria-pressed={!sched} onClick={() => chooseMode(false)}>Post now</button>
+                <button type="button" className={`cp-mode-opt${sched ? ' on' : ''}`} aria-pressed={sched} disabled={!slotsLeft && !sched} onClick={() => chooseMode(true)}>Schedule for later</button>
+              </div>
+              {sched ? (
+                <>
+                  <ScheduleSteps
+                    value={plan}
+                    min={soonest}
+                    max={farthest}
+                    onChange={setPlan}
+                    onConfirm={() => void publish(kind)}
+                    onCancel={() => chooseMode(false)}
+                    busy={busy || placing}
+                  />
+                  <p className="cp-mode-note"><Link href="/scheduled">Waiting posts</Link></p>
+                </>
+              ) : (
+                <p className="cp-mode-note">
+                  {`Goes out as soon as you click Post · ${slotsFree} of ${queue?.ceiling ?? 3} waiting slots free`}
+                </p>
+              )}
+            </div>
+          )}
           <div className="create-post-author">
             <Avatar user={me} size={44} />
             <div>
