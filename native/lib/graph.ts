@@ -29,8 +29,20 @@ let savesRead = false;
 
 const wakes = new Set<() => void>();
 
+/**
+ * A page of cards lands and every new author's follow answer calls this in the same
+ * second, so the mounted cards would re-render once per answer while the reader is
+ * mid-scroll. The answers land as a burst, so folding one short window of them into a
+ * single pass costs a frame of delay and buys the scroll back.
+ */
+let wakePending = false;
 function wake(): void {
-  for (const fn of [...wakes]) fn();
+  if (wakePending) return;
+  wakePending = true;
+  setTimeout(() => {
+    wakePending = false;
+    for (const fn of [...wakes]) fn();
+  }, 100);
 }
 
 /** Re-renders whatever is mounted while a card's neighbour changes its state. */

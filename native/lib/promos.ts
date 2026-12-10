@@ -39,8 +39,15 @@ const STALE = 20000;
 
 const wakes = new Set<() => void>();
 
+/** The campaign answers land while cards are being mounted mid-scroll; one pass instead of one per answer. */
+let wakePending = false;
 function wake(): void {
-  for (const fn of [...wakes]) fn();
+  if (wakePending) return;
+  wakePending = true;
+  setTimeout(() => {
+    wakePending = false;
+    for (const fn of [...wakes]) fn();
+  }, 100);
 }
 
 /** Re-renders the cards that are looking at a campaign while its answer lands. */

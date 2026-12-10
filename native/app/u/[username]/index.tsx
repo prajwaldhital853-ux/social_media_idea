@@ -666,7 +666,7 @@ export default function ProfileScreen() {
           <View style={s.actions}>
             {own ? (
               <>
-                <Pressable accessibilityRole="button" onPress={() => router.push(`/u/${person.username}/edit`)} style={[s.followBtn, { backgroundColor: theme.brand }]}>
+                <Pressable accessibilityRole="button" onPress={() => router.push(`/u/${person.username}/edit`)} style={[s.followBtn, s.ownPrimary, { backgroundColor: theme.brand }]}>
                   <Icon name="user" size={16} color={theme.onBrand} />
                   <Text allowFontScaling={false} style={[s.followText, { color: theme.onBrand }]}>{t('editProfile')}</Text>
                 </Pressable>
@@ -1253,6 +1253,10 @@ const s = StyleSheet.create({
     flexShrink: 1,
   },
   followText: { fontSize: 13.5, fontWeight: '700' },
+  // The owner's row now carries Post, Scheduled and three icons besides the primary
+  // button, and a button told to shrink beside them becomes a vertical sliver of
+  // letters. It takes its own full line, the way the site's phone pass stretches it.
+  ownPrimary: { flexBasis: '100%' },
   ghostBtn: {
     flexDirection: 'row',
     alignItems: 'center',

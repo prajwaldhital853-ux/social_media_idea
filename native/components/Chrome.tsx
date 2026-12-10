@@ -323,6 +323,7 @@ export function PostFab({
  */
 export function Toast({ message, floor, onClose }: { message: string; floor: number; onClose: () => void }) {
   const { theme } = useApp();
+  const insets = useSafeAreaInsets();
   const rise = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -337,7 +338,10 @@ export function Toast({ message, floor, onClose }: { message: string; floor: num
       accessibilityRole="alert"
       style={[
         s.toastWrap,
-        { bottom: floor + 16, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] },
+        // The phone's own bar covers the foot of the screen, and a pill at the strip's
+        // edge there hides its close button behind the nav: ride above it the way the
+        // Post button does.
+        { bottom: floor + 16 + insets.bottom, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] },
       ]}
     >
       <View style={[s.toast, { backgroundColor: theme.ink }]}>
