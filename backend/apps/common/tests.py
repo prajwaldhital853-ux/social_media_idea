@@ -432,7 +432,10 @@ class BeatScheduleTests(TestCase):
             with self.subTest(name=name):
                 self.assertIn(entry['task'], app.tasks,
                               f'beat will never run {entry["task"]}')
-                self.assertTrue(entry['schedule'] >= 60,
+                # The publish sweep is the one clock allowed to tick under a minute: a
+                # person who scheduled a post for 7:00 means it appears around 7:00, and a
+                # pass reads at most a few dozen rows off an indexed (status, publish_at).
+                self.assertTrue(entry['schedule'] >= 60 or name == 'publish-scheduled-posts',
                                 f'{name} fires every {entry["schedule"]}s, which is a load of its own')
 
     def test_a_run_answers_with_json_the_result_backend_can_hold(self):
@@ -441,8 +444,10 @@ class BeatScheduleTests(TestCase):
         # to read afterwards: the beat container reports a success nobody can check.
         from apps.adminpanel.tasks import scan_alerts, sweep_proofs
         from apps.comments.tasks import heal_tallies
+        from apps.posts.tasks import publish_scheduled_posts
         for name, body in (('scan_alerts', scan_alerts), ('sweep_proofs', sweep_proofs),
-                           ('heal_tallies', heal_tallies)):
+                           ('heal_tallies', heal_tallies),
+                           ('publish_scheduled_posts', publish_scheduled_posts)):
             with self.subTest(name=name):
                 self.assertTrue(json.dumps(body()).startswith('{'))
 

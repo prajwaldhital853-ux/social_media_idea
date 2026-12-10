@@ -1,11 +1,15 @@
+from datetime import timedelta
+
 from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.common.testutils import auth_client, make_user, run_threads
 from apps.adminpanel.models import AdminSetting
 from apps.follows.models import Follow
-from apps.posts.models import Post, PostMedia
+from apps.posts.models import Post, PostMedia, ScheduledPost
+from apps.posts.tasks import publish_scheduled_posts
 
 
 class PostVisibilityTests(TestCase):
@@ -257,3 +261,37 @@ class ReelViewTests(TestCase):
         row = self.cc.get(f'/api/posts/{self.reels[0].pk}/').data
         self.assertEqual(row['views'], 5)
         self.assertEqual(row['share_count'], 0)
+
+
+class ScheduledPublishTests(TestCase):
+    """The queue's own door: a row whose time has come has to be claimable.
+
+    Claiming takes a row lock, and Postgres refuses FOR UPDATE across the nullable side of
+    an outer join, so a claim that reaches through a one-to-one dies before it selects
+    anything. That failure is invisible from every screen: the post sits in the queue past
+    its own time and nothing says so, which is what these two tests are the net for.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.author = make_user('schedclaim')
+
+    def test_a_row_whose_time_has_come_goes_live(self):
+        row = ScheduledPost.objects.create(
+            author=self.author, text='due now', audience='public',
+            publish_at=timezone.now() - timedelta(minutes=5),
+        )
+        moved = publish_scheduled_posts()
+        row.refresh_from_db()
+        self.assertEqual(row.status, ScheduledPost.Status.PUBLISHED, row.detail)
+        self.assertEqual(moved['published'], [row.post_id])
+        self.assertEqual(Post.objects.filter(author=self.author, text='due now').count(), 1)
+
+    def test_a_row_still_in_the_future_waits(self):
+        row = ScheduledPost.objects.create(
+            author=self.author, text='not yet', audience='public',
+            publish_at=timezone.now() + timedelta(hours=2),
+        )
+        self.assertEqual(publish_scheduled_posts()['published'], [])
+        row.refresh_from_db()
+        self.assertEqual(row.status, ScheduledPost.Status.QUEUED)
