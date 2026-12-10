@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/lib/AppContext';
 import type { FeatureName } from '@/lib/AppContext';
+import { API_ENABLED } from '@/lib/api';
 import { useBackClose, closeLayerWithoutBack } from '@/lib/useBackClose';
 import Avatar from './Avatar';
 import BrandLogo from './BrandLogo';
@@ -25,6 +26,7 @@ export default function Drawer() {
     ...(me ? [{ href: `/u/${me.username}`, label: t('profile'), icon: IC.user }] : []),
     { href: '/messages', label: t('messages'), icon: IC.msg, gate: 'messages' },
     { href: '/saved', label: t('saved'), icon: IC.bookmark },
+    ...(me && API_ENABLED ? [{ href: '/scheduled', label: 'Scheduled', icon: IC.calendar }] : []),
     { href: '/wallet', label: t('wallet'), icon: IC.wallet, gate: 'wallet' },
     { href: '/video', label: t('video'), icon: IC.video, gate: 'video' },
     { href: '/marketplace', label: t('marketplace'), icon: IC.store, gate: 'marketplace' },

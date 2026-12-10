@@ -308,6 +308,13 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.promotions.tasks.close_expired_campaigns',
         'schedule': 60.0,
     },
+    'publish-scheduled-posts': {
+        # Thirty seconds, because a person who scheduled a post for 7:00 means the post
+        # appears around 7:00 and the app is not open to carry it there. A pass reads at
+        # most a few dozen rows, and one beat container means the clock never ticks twice.
+        'task': 'apps.posts.tasks.publish_scheduled_posts',
+        'schedule': 30.0,
+    },
     'heal-comment-tallies': {
         # Every door that writes a comment keeps the columns in step, and this is the
         # net under the ones that do not: an import, a hand-edited row, a bug. Six

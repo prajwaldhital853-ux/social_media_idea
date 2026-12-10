@@ -106,6 +106,18 @@ DEFAULTS = {
     'spam_post_per_day': (30, 'int', 'Posts one account may make in a day',
                           'How many posts one account may publish in a day, counted along with the hourly limit.',
                           'safety'),
+    'spam_scheduled_posts': (3, 'int', 'Posts one account may have waiting to publish',
+                             'How many posts one account can hold in the scheduler at a time. A waiting post '
+                             'already spent its share of the hourly and daily limits when it was queued, so this '
+                             'is only about how much of the site one person can fill with promises. Zero means '
+                             'three, which is what the composer prints on screen.', 'safety'),
+    'spam_schedule_per_hour': (10, 'int', 'Times one account may schedule a post in an hour',
+                               'How often one account may put a post into the scheduler in an hour, counted '
+                               'apart from the posts themselves. Cancelling and re-queueing spends this, so a '
+                               'script cannot use the queue as a way to post without limit.', 'safety'),
+    'spam_schedule_per_day': (30, 'int', 'Times one account may schedule a post in a day',
+                              'The same ceiling over a day. Past it, a person can still publish right now with '
+                              'the ordinary Post button.', 'safety'),
     'spam_comment_per_hour': (20, 'int', 'Comments one account may make in an hour',
                               'How many comments one account may send in an hour. This is the one that stops '
                               'the same reply pasted under every post.', 'safety'),

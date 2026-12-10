@@ -2833,6 +2833,58 @@ a.trend-item:hover { text-decoration: none; }
 .cp-feedback { padding: 0 16px 12px; font-size: 13px; color: var(--muted); }
 .cp-error { color: var(--brand); }
 .composer-signin { display: inline-block; margin-bottom: 18px; font-weight: 700; }
+/* Scheduling a post from the composer: one switch, then the minute it should go out. */
+.cp-schedule { border-top: 1px solid var(--line); padding-top: 12px; }
+.cp-schedule .cp-promote-toggle, .cp-schedule + .cp-promote-toggle { border-top: 0; padding-top: 8px; }
+.cp-schedule-toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; cursor: pointer; }
+.cp-schedule-toggle small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.cp-schedule-toggle input { accent-color: var(--brand); width: 17px; height: 17px; flex-shrink: 0; }
+.cp-schedule-toggle.f-off { color: var(--muted); cursor: default; }
+.cp-schedule-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.cp-schedule-when {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
+  padding: 9px 10px; font-size: 13px; font-family: inherit; color-scheme: light dark;
+}
+.cp-schedule-when:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
+.cp-schedule-note { font-size: 12px; color: var(--muted); }
+.cp-schedule-row a { font-size: 12px; font-weight: 700; margin-left: auto; }
+/* The waiting room page. */
+.sched-list { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 24px; }
+.sched-section { font-size: 13px; color: var(--muted); margin: 10px 0 2px; font-weight: 700; }
+.sched-card {
+  display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px; box-shadow: var(--shadow);
+}
+.sched-shot { position: relative; flex-shrink: 0; width: 78px; height: 78px; border-radius: 9px; overflow: hidden; background: var(--surface); }
+.sched-shot img, .sched-shot video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sched-shot-words { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); }
+.sched-shot-words svg { width: 20px; height: 20px; }
+.sched-shot-n {
+  position: absolute; right: 4px; bottom: 4px; background: rgba(16, 17, 20, .72); color: #fff;
+  font-size: 10px; padding: 2px 5px; border-radius: 999px;
+}
+.sched-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.sched-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sched-when { font-size: 14px; }
+.sched-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--tint); color: var(--muted); }
+.sched-chip.queued { background: var(--amber-tint); color: var(--amber-ink); }
+.sched-chip.sending { background: var(--brand-tint); color: var(--brand); }
+.sched-chip.published { background: rgba(0, 163, 108, .12); color: var(--green); }
+.sched-chip.failed { background: var(--brand-tint); color: var(--brand-d); }
+.sched-text { margin: 0; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; color: var(--ink); }
+.sched-note { font-size: 12px; color: var(--muted); }
+.sched-note.bad { color: var(--brand); }
+.sched-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.sched-move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.sched-move input {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
+  padding: 8px 10px; font-size: 13px; font-family: inherit; color-scheme: light dark;
+}
+@media (max-width: 520px) {
+  .sched-card { padding: 10px; gap: 10px; }
+  .sched-shot { width: 62px; height: 62px; }
+  .cp-schedule-row a { margin-left: 0; }
+}
 .promote-form { display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
 .promote-packages { display: flex; gap: 6px; }
 .promote-package { display: flex; flex: 1; flex-direction: column; gap: 5px; border: 1px solid var(--line); padding: 10px 6px; border-radius: 8px; font-size: 11px; }

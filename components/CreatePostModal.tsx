@@ -10,9 +10,12 @@ import { imageFromFile } from '@/lib/mediaFile';
 import { uploadFile, Progress } from '@/lib/upload';
 import { API_ENABLED } from '@/lib/api';
 import { IC } from '@/lib/icons';
+import {
+  farthestMs, fetchQueue, fromInputValue, inputValue, schedulePost, soonestMs, waitLabel, whenLabel,
+} from '@/lib/schedule';
 import Avatar from './Avatar';
-import PromoteForm from './PromoteForm';
 import BlockedEcho from './BlockedEcho';
+import PromoteForm from './PromoteForm';
 
 // The same forty faces the comment box and the thread hand out, so a caption, a
 // comment and a message are written with one palette.
@@ -32,6 +35,9 @@ function Composer({ original }: { original?: Post }) {
   const [sending, setSending] = useState<{ name: string; pct: number } | null>(null);
   const [promote, setPromote] = useState(false);
   const [promoConfig, setPromoConfig] = useState<PromoConfig | null>(null);
+  // 0 means post now. Any other number is the instant the server is told to publish.
+  const [plan, setPlan] = useState(0);
+  const [queue, setQueue] = useState<{ open: number; ceiling: number; minLeadMinutes: number; maxDays: number } | null>(null);
   const [closing, setClosing] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -67,6 +73,26 @@ function Composer({ original }: { original?: Post }) {
   useEffect(() => {
     if (stage === 'post') areaRef.current?.focus();
   }, [stage]);
+
+  // The queue is read the moment a composer opens, so a person finds out they have no
+  // slot left while they are still writing, not after the caption is finished.
+  useEffect(() => {
+    if (!API_ENABLED || original) return undefined;
+    let live = true;
+    void fetchQueue().then(answer => {
+      if (live) setQueue({
+        open: answer.open, ceiling: answer.ceiling,
+        minLeadMinutes: answer.minLeadMinutes, maxDays: answer.maxDays,
+      });
+    });
+    return () => { live = false; };
+  }, [original]);
+
+  const minLead = queue?.minLeadMinutes ?? 15;
+  const horizon = queue?.maxDays ?? 90;
+  const soonest = soonestMs(minLead);
+  const farthest = farthestMs(horizon);
+  const slotsLeft = !queue || queue.open < queue.ceiling;
 
   useEffect(() => {
     if (!emojiOpen) return;
@@ -137,7 +163,8 @@ function Composer({ original }: { original?: Post }) {
     }
   };
 
-  const canPost = !busy && (text.trim().length > 0 || media.length > 0) && (stage !== 'reel' || media.length > 0) && (!promote || !!promoConfig);
+  const canPost = !busy && (text.trim().length > 0 || media.length > 0) && (stage !== 'reel' || media.length > 0)
+    && (!promote || !!promoConfig) && (!plan || plan >= soonest);
   const publish = async () => {
     if (!me || !canPost) return;
     if (!me.emailVerified || (me.susp && (!me.susp.until || me.susp.until > Date.now()))) {
@@ -146,6 +173,17 @@ function Composer({ original }: { original?: Post }) {
     }
     setBusy(true);
     try {
+      if (plan) {
+        // A scheduled post is the same write with a later clock: the media is already
+        // uploaded, the server holds the row, and the site publishes it when its minute
+        // comes even if this tab, and the phone, are both shut.
+        await schedulePost({ text: text.trim(), audience: 'public', media, publishAt: plan });
+        published.current = true;
+        setBlocked([]);
+        showToast(`Scheduled for ${whenLabel(plan)}.`);
+        requestClose();
+        return;
+      }
       let id = original?.id || '';
       if (original) {
         await updatePost(id, { text: text.trim(), media, edited: true });
@@ -225,7 +263,46 @@ function Composer({ original }: { original?: Post }) {
                   </div>
                 )}
               </div>
-              {!original && !me?.private && <label className={`cp-promote-toggle${promoOff ? ' f-off' : ''}`} {...(promoOff ? promoOff.props : {})}><span>{t('promoteSection')}<small>{promoOff ? promoOff.msg : 'Optional · paid with Coins'}</small></span><input type="checkbox" checked={promote} onChange={e => {
+              {API_ENABLED && !original && (
+                <div className="cp-schedule">
+                  <label className={`cp-schedule-toggle${slotsLeft ? '' : ' f-off'}`}>
+                    <span>Schedule<small>{slotsLeft
+                      ? `Publish it later · ${queue?.ceiling ?? 3} at a time`
+                      : `All ${queue?.ceiling ?? 3} of your waiting posts are used`}</small></span>
+                    <input type="checkbox" disabled={!slotsLeft} checked={!!plan} onChange={e => {
+                      if (!e.target.checked) { setPlan(0); return; }
+                      // A paid campaign needs a live post to point at, so the two
+                      // promises cannot share one row.
+                      setPromote(false);
+                      setPlan(soonest);
+                    }} />
+                  </label>
+                  {!!plan && (
+                    <div className="cp-schedule-row">
+                      <input
+                        type="datetime-local"
+                        className="cp-schedule-when"
+                        aria-label="Date and time to publish"
+                        value={inputValue(plan)}
+                        min={inputValue(soonest)}
+                        max={inputValue(farthest)}
+                        onChange={e => {
+                          const next = fromInputValue(e.target.value);
+                          setPlan(Number.isFinite(next) ? next : 0);
+                        }}
+                      />
+                      <span className="cp-schedule-note">{waitLabel(plan)}</span>
+                      <Link href="/scheduled" onClick={requestClose}>Waiting posts</Link>
+                    </div>
+                  )}
+                  {!!plan && plan < soonest && (
+                    <p className="cp-feedback cp-error" role="alert">
+                      A scheduled post needs at least {minLead} minutes. Pick a later time.
+                    </p>
+                  )}
+                </div>
+              )}
+              {!original && !me?.private && <label className={`cp-promote-toggle${promoOff || plan ? ' f-off' : ''}`} {...(promoOff ? promoOff.props : {})}><span>{t('promoteSection')}<small>{promoOff ? promoOff.msg : plan ? 'Not for a scheduled post' : 'Optional · paid with Coins'}</small></span><input type="checkbox" disabled={!!plan} checked={promote} onChange={e => {
                 // Ticking the box is where a member finds out the desk is still reading
                 // an earlier order, not after the post is already published.
                 if (e.target.checked && pendingPromo()) { showToast(t('promoQueueHold')); return; }
@@ -234,7 +311,7 @@ function Composer({ original }: { original?: Post }) {
               {promote && <PromoteForm targetType="post" confirmLabel="Use this promotion" onConfirm={cfg => setPromoConfig(cfg)} />}
               {promote && promoConfig && <small>Promotion selected. It will be requested when you post.</small>}
             </div>
-            <div className="cp-foot"><span className="cp-count">{text.length}/{limits.textChars}</span><button type="button" className="cp-publish" disabled={!canPost} onClick={publish}>{original ? 'Save changes' : stage === 'reel' ? 'Post reel' : 'Post'}</button></div>
+            <div className="cp-foot"><span className="cp-count">{text.length}/{limits.textChars}</span><button type="button" className="cp-publish" disabled={!canPost} onClick={publish}>{plan ? 'Schedule post' : original ? 'Save changes' : stage === 'reel' ? 'Post reel' : 'Post'}</button></div>
           </>}
           {busy && !sending && <p className="cp-feedback" role="status">Preparing your attachment…</p>}
           {error && <p className="cp-feedback cp-error" role="alert">{error}</p>}

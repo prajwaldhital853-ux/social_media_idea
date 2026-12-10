@@ -49,6 +49,65 @@ class Post(models.Model):
         return f'{self.author.username}: {self.text[:40]}'
 
 
+class ScheduledPost(models.Model):
+    """A post someone wrote now and asked the platform to publish later.
+
+    It is a separate row rather than a fourth `Post` status on purpose. Every reading
+    door on the site asks for `status='live'`, the feed orders by `created_at`, and a
+    hundred places count or prefetch what a post carries; a queued draft living inside
+    `Post` would have to be excluded from all of them, and one missed filter would put
+    tomorrow's words in today's feed. Here nothing can leak: the post row does not
+    exist until its own time arrives, and the author's shelf reads this table.
+
+    The attachment list is kept as JSON rather than as `PostMedia` rows because
+    `PostMedia` hangs off a post that does not exist yet. What is stored is exactly
+    what the composer would have sent to /api/posts/, cleaned to the fields that door
+    accepts, so publishing is the same write the member could have made by hand.
+
+    The media URLs outlive the request that produced them: an upload has no sweeper,
+    and a file a person picked for a post three weeks away is still at the same
+    address when the clock gets there.
+    """
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'Waiting for its time'
+        SENDING = 'sending', 'Publishing'
+        PUBLISHED = 'published', 'Published'
+        FAILED = 'failed', 'Could not be published'
+
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='scheduled_posts')
+    text = models.TextField(blank=True)
+    audience = models.CharField(max_length=10, choices=Post.Audience.choices, default=Post.Audience.PUBLIC)
+    mood = models.CharField(max_length=80, blank=True)
+    place = models.CharField(max_length=120, blank=True)
+    category = models.CharField(max_length=80, blank=True)
+    media = models.JSONField(default=list, blank=True)
+    publish_at = models.DateTimeField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    # Why a run stopped: the sentence the member is shown, never a stack trace.
+    detail = models.CharField(max_length=400, blank=True)
+    # A pass that had to wait (a closed switch, a temporary lock) is retried rather
+    # than killed, and this is how many times it waited. The cap is what stops a
+    # post that can never publish from being re-tried at every beat forever.
+    holds = models.PositiveSmallIntegerField(default=0)
+    post = models.OneToOneField(
+        Post, on_delete=models.SET_NULL, null=True, blank=True, related_name='scheduled_from',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['publish_at']
+        indexes = [
+            # The sweep's one query: rows whose time has come, in the order they came.
+            models.Index(fields=['status', 'publish_at'], name='scheduled_due'),
+            models.Index(fields=['author', 'status', 'publish_at'], name='scheduled_author_open'),
+        ]
+
+    def __str__(self):
+        return f'{self.author.username} for {self.publish_at:%Y-%m-%d %H:%M} ({self.status})'
+
+
 class SharedPost(models.Model):
     """One person handing one post to somebody else.
 

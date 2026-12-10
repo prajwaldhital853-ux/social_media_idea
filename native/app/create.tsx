@@ -13,12 +13,14 @@ import ChatEmojiTray from '../components/chat/EmojiSheet';
 import { Toast } from '../components/Chrome';
 import Icon from '../components/Icon';
 import Popover, { type Anchor } from '../components/Popover';
+import SchedulePicker from '../components/SchedulePicker';
 import { useApp } from '../lib/AppContext';
 import { ApiError, api, mediaUrl } from '../lib/api';
 import { fmtDur, mapPost, type MediaCell } from '../lib/feed';
 import { SHIPPED, fetchLimits, type Limits } from '../lib/limits';
 import { setPostDraft, takeCreateDraft } from '../lib/draftMedia';
 import { openPromo } from '../lib/promos';
+import { farthestMs, fetchQueue, schedulePost, soonestMs, waitLabel, whenLabel } from '../lib/schedule';
 import { pickAttachments, type Attachment } from '../lib/pickMedia';
 import useKeyboardBand from '../lib/useKeyboardBand';
 
@@ -110,7 +112,7 @@ export default function CreatePost() {
   const [mood, setMood] = useState('');
   const [place, setPlace] = useState('');
   const [placeDraft, setPlaceDraft] = useState('');
-  const [panel, setPanel] = useState<'location' | 'feeling' | null>(null);
+  const [panel, setPanel] = useState<'location' | 'feeling' | 'when' | null>(null);
   const [audience, setAudience] = useState<'public' | 'followers'>('public');
   const [audienceAt, setAudienceAt] = useState<Anchor | null>(null);
   const [kind, setKind] = useState<'post' | 'reel'>('post');
@@ -122,6 +124,11 @@ export default function CreatePost() {
   const [escapable, setEscapable] = useState(false);
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
+  // Zero means publish now. Any other number is the instant the server is told to post.
+  const [plan, setPlan] = useState(0);
+  const [placing, setPlacing] = useState(false);
+  const [range, setRange] = useState({ first: soonestMs(15), last: farthestMs(90) });
+  const [queue, setQueue] = useState({ open: 0, ceiling: 3, minLeadMinutes: 15, maxDays: 90 });
   const field = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const dismissed = useRef(false);
@@ -186,6 +193,41 @@ export default function CreatePost() {
     return () => { alive = false; };
   }, []);
 
+  // The queue is read the moment a composer opens, so a person finds out there is no slot
+  // left while they are still writing, not after the caption is finished.
+  useEffect(() => {
+    if (editing) return undefined;
+    let alive = true;
+    void fetchQueue().then((answer) => {
+      if (!alive) return;
+      setQueue({
+        open: answer.open, ceiling: answer.ceiling,
+        minLeadMinutes: answer.minLeadMinutes, maxDays: answer.maxDays,
+      });
+      setRange({ first: soonestMs(answer.minLeadMinutes), last: farthestMs(answer.maxDays) });
+    });
+    return () => { alive = false; };
+  }, [editing]);
+
+  // The window is measured when the panel opens: a composer left on screen for an hour has
+  // moved its own earliest minute along with it.
+  const slotsLeft = Math.max(0, queue.ceiling - queue.open);
+  const openWhen = () => {
+    if (panel === 'when') {
+      setPanel(null);
+      return;
+    }
+    if (!slotsLeft && !plan) {
+      showToast(`You already have ${queue.open} posts waiting. The ceiling is ${queue.ceiling}.`);
+      return;
+    }
+    const first = soonestMs(queue.minLeadMinutes);
+    setRange({ first, last: farthestMs(queue.maxDays) });
+    setPlan((prev) => (prev >= first ? prev : first));
+    setPanel('when');
+  };
+  const floor = Math.max(range.first, Date.now() + 60000);
+
   const photos = media.filter((m) => m.kind === 'image').length;
   const clips = media.filter((m) => m.kind === 'video').length;
   const atCap = photos >= limits.photoCount && clips >= limits.videoCount;
@@ -219,7 +261,9 @@ export default function CreatePost() {
     }
   };
 
-  const canPost = !busy && progress === null && (text.trim().length > 0 || media.length > 0);
+  const canPost = !busy && !placing && progress === null
+    && (text.trim().length > 0 || media.length > 0)
+    && (!plan || plan >= floor);
 
   const insertEmoji = (em: string) => {
     setText(prev => prev + em);
@@ -239,13 +283,6 @@ export default function CreatePost() {
       setError('Attach a video first to publish a reel.');
       return;
     }
-    setPublishKind(which);
-    setError('');
-    dismissed.current = false;
-    setEscapable(false);
-    setProgress(PUBLISHING);
-    escapeAt.current = setTimeout(() => setEscapable(true), 5000);
-    const line = editing ? 'Post updated.' : which === 'reel' ? 'Reel published.' : 'Post published.';
     const cells = media
       .filter((m) => /^https?:/i.test(m.url))
       .map((m) => ({
@@ -254,6 +291,52 @@ export default function CreatePost() {
         duration: m.duration,
         ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
       }));
+    // A scheduled post is handed to the server with its minute attached. The site's own
+    // clock puts it on the feed, so the app is allowed to close the moment it is accepted.
+    if (plan) {
+      if (plan < floor) {
+        setError('That minute has already gone by. Pick a later time.');
+        return;
+      }
+      setPlacing(true);
+      const when = whenLabel(plan);
+      try {
+        await schedulePost({
+          text: text.trim(),
+          audience,
+          mood: mood || '',
+          place: place || '',
+          category: hashtagOf(text),
+          media: cells,
+          publishAt: plan,
+        });
+        setText('');
+        setMedia([]);
+        setMood('');
+        setPlace('');
+        setPanel(null);
+        setPlan(0);
+        setQueue((prev) => ({ ...prev, open: prev.open + 1 }));
+        showToast(`Scheduled for ${when}.`);
+        leave.current = setTimeout(() => {
+          router.push('/scheduled');
+        }, 600);
+      } catch (err) {
+        setError(err instanceof ApiError && err.detail
+          ? err.detail
+          : (err instanceof Error && err.message ? err.message : 'Your post could not be scheduled.'));
+      } finally {
+        setPlacing(false);
+      }
+      return;
+    }
+    setPublishKind(which);
+    setError('');
+    dismissed.current = false;
+    setEscapable(false);
+    setProgress(PUBLISHING);
+    escapeAt.current = setTimeout(() => setEscapable(true), 5000);
+    const line = editing ? 'Post updated.' : which === 'reel' ? 'Reel published.' : 'Post published.';
     try {
       if (editing) {
         // The words and the pictures, and nothing else. The site's composer sends these
@@ -330,7 +413,7 @@ export default function CreatePost() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={editing ? t('save') : 'Post'}
+            accessibilityLabel={editing ? t('save') : plan ? 'Schedule' : 'Post'}
             disabled={!canPost}
             onPress={() => { void publish(kind); }}
             style={({ pressed }) => [st.send, {
@@ -340,7 +423,7 @@ export default function CreatePost() {
             }]}
           >
             <Text allowFontScaling={false} style={[st.sendText, { color: theme.onBrand }]}>
-              {editing ? t('save') : 'Post'}
+              {editing ? t('save') : plan ? 'Schedule' : 'Post'}
             </Text>
           </Pressable>
         </View>
@@ -670,6 +753,49 @@ export default function CreatePost() {
                 </View>
               </Reveal>
             )}
+
+            {!editing && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Schedule"
+                onPress={openWhen}
+                style={({ pressed }) => [st.addonRow, (panel === 'when' || pressed) ? { backgroundColor: theme.tint } : null]}
+              >
+                <Bubble size={38} radius={19} id="addon-when" from="#8ea6ff" to="#4f6ef7">
+                  <Icon name="calendar" size={20} color="#FFFFFF" />
+                </Bubble>
+                <View style={st.addonCopy}>
+                  <Text allowFontScaling={false} style={[st.addonTitle, { color: theme.ink }]}>Schedule</Text>
+                  <Text allowFontScaling={false} numberOfLines={1} style={[st.addonSub, { color: theme.muted }]}>
+                    {plan
+                      ? `${whenLabel(plan)} · ${waitLabel(plan)}`
+                      : slotsLeft
+                        ? `Post later · ${slotsLeft} of ${queue.ceiling} slots free`
+                        : `All ${queue.ceiling} slots are already waiting`}
+                  </Text>
+                </View>
+                <View style={[st.chevWrap, { transform: [{ rotate: panel === 'when' ? '90deg' : '-90deg' }] }]}>
+                  <Icon name="chev" size={16} color={panel === 'when' ? theme.brand : theme.muted} />
+                </View>
+              </Pressable>
+            )}
+            {panel === 'when' && !editing && (
+              <Reveal>
+                <View style={st.whenForm}>
+                  <SchedulePicker value={plan} min={range.first} max={range.last} onChange={setPlan} />
+                  <Text allowFontScaling={false} style={[st.whenNote, { color: theme.muted }]}>
+                    The clock runs on the server, so the post goes out even with the app closed.
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => { setPlan(0); setPanel(null); }}
+                    style={({ pressed }) => [st.whenClear, { borderColor: pressed ? theme.ink : theme.line }]}
+                  >
+                    <Text allowFontScaling={false} style={[st.whenClearText, { color: theme.muted }]}>Don&apos;t schedule</Text>
+                  </Pressable>
+                </View>
+              </Reveal>
+            )}
           </View>
 
           {busy && !upload && (
@@ -915,6 +1041,16 @@ const st = StyleSheet.create({
   chevWrap: { alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.6 },
   placeForm: { flexDirection: 'row', gap: 8, paddingTop: 4, paddingHorizontal: 14, paddingBottom: 10 },
+  whenForm: { gap: 8, paddingTop: 6, paddingHorizontal: 14, paddingBottom: 14 },
+  whenNote: { fontSize: 11.5, lineHeight: 16 },
+  whenClear: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+  },
+  whenClearText: { fontSize: 12, fontWeight: '600' },
   placeInput: {
     flex: 1,
     borderRadius: 12,

@@ -195,6 +195,7 @@ function Screens() {
           <Stack.Screen name="marketplace/index" />
           <Stack.Screen name="marketplace/[id]" />
           <Stack.Screen name="saved" />
+          <Stack.Screen name="scheduled" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="problems" />

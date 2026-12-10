@@ -14,7 +14,7 @@ import CreatePostModal from './CreatePostModal';
 import CreateChooser from './CreateChooser';
 import { usePageRefresh } from '@/lib/usePageRefresh';
 
-const WARM_ROUTES = ['/explore', '/video', '/marketplace', '/create', '/notifications', '/messages', '/wallet', '/saved', '/settings', '/signup', '/login', '/forgot'];
+const WARM_ROUTES = ['/explore', '/video', '/marketplace', '/create', '/notifications', '/messages', '/wallet', '/saved', '/scheduled', '/settings', '/signup', '/login', '/forgot'];
 
 // Every page mounts its own shell, so a shell that paints nothing until an
 // effect has run drops the top bar, the rail and the page for a frame on each
