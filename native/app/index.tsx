@@ -55,6 +55,14 @@ export default function LoginScreen() {
     // the token minted here is spent by the first press, and a fresh one is minted behind it.
     void preRunTurnstile(mode === 'light' ? 'light' : 'dark');
     if (params.flashed) showToast(String(params.flashed));
+    // The minted answer is only spendable for a few minutes, and a reader who sits on
+    // this form longer than that hands Google's sheet back an app that has to solve the
+    // check again after the pick — the pause they feel between the account and the next
+    // page. A beat keeps an answer in hand for however long the form is up.
+    const beat = setInterval(() => {
+      void preRunTurnstile(mode === 'light' ? 'light' : 'dark', true);
+    }, 120_000);
+    return () => clearInterval(beat);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.flashed, mode]));
 

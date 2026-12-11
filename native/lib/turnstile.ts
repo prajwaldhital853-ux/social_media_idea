@@ -105,12 +105,21 @@ export function quietIsBroken(): void {
  * cannot run, and the mint itself is veiled: it never takes the frame.
  */
 const SPARE_FRESH_MS = 280_000;
+/**
+ * A beat that re-mints while the form is open wants to fire *before* the spare goes
+ * stale, not after, so it treats an answer older than this as spent. Kept under half
+ * the freshness window so no tick of a two-minute beat lands on an answer that is
+ * still spendable and gets wasted.
+ */
+const REFRESH_AFTER_MS = 160_000;
 const WARM_PATIENCE = 15_000;
 let spare: { token: string; minted: number } | null = null;
 let warming: Promise<boolean> | null = null;
 
-export function preRunTurnstile(tone: string = 'dark'): Promise<boolean> {
-  if (spare && Date.now() - spare.minted <= SPARE_FRESH_MS) return Promise.resolve(true);
+export function preRunTurnstile(tone: string = 'dark', refresh = false): Promise<boolean> {
+  if (spare && Date.now() - spare.minted <= (refresh ? REFRESH_AFTER_MS : SPARE_FRESH_MS)) {
+    return Promise.resolve(true);
+  }
   if (warming) return warming;
   const run = (async () => {
     const quietAsk = quiet;
