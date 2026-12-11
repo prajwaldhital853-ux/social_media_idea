@@ -661,8 +661,9 @@ export default function ProfileScreen() {
             )}
           </View>
 
-          {/* The phone pass of `.profile-actions` is a full-width row of its own,
-              under the disc and above the name, with the primary button stretched. */}
+          {/* The phone pass of `.profile-actions` wraps: the primary button keeps its
+              own text width beside Post and Scheduled, and the round icons take the
+              line under them. */}
           <View style={s.actions}>
             {own ? (
               <>
@@ -1253,10 +1254,12 @@ const s = StyleSheet.create({
     flexShrink: 1,
   },
   followText: { fontSize: 13.5, fontWeight: '700' },
-  // The owner's row now carries Post, Scheduled and three icons besides the primary
-  // button, and a button told to shrink beside them becomes a vertical sliver of
-  // letters. It takes its own full line, the way the site's phone pass stretches it.
-  ownPrimary: { flexBasis: '100%' },
+  // The site's `flex: 1` grows the primary button into the room its line has left
+  // over, but Yoga has no min-content floor: beside Post, Scheduled and the icons
+  // that room is never enough for the words, and the button reads as a sliver or,
+  // given a whole line, a full-width bar. The owner's button keeps its own text
+  // width instead, and the wrapping row places it the way the site's does.
+  ownPrimary: { flexGrow: 0, flexShrink: 0 },
   ghostBtn: {
     flexDirection: 'row',
     alignItems: 'center',

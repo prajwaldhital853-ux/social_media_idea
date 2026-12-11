@@ -478,7 +478,7 @@ export default function FeedScreen() {
         // re-wrapped. A wider band plus a slower recycle batch keeps the rows that were
         // just on screen where they are.
         initialNumToRender={5}
-        maxToRenderPerBatch={4}
+        maxToRenderPerBatch={2}
         updateCellsBatchingPeriod={120}
         // Nine screens of rows is four either side of the reader: enough that scrolling
         // back up does not recycle a card that was just on the glass, and no more than

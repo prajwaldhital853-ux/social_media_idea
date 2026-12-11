@@ -39,9 +39,14 @@ const NEAR = 0.02;
  *
  * A tile that builds its player only once it is showing pays for the whole first buffer
  * with the reader watching, which is the ring a card's video sits behind for seconds.
- * One screen ahead is enough for the first frames to be in hand on arrival.
+ * Building it far ahead costs differently: the decoder spins up and buffers while the
+ * reader is still flicking through other cards, which is the scroll stutter the feed
+ * complains about. So the distance is the surface's: a page that knows its row (the
+ * reel shelf, whose swipe must land running) builds a screen ahead, and a feed card
+ * builds half a screen close, where the decoder's work lands on the card it belongs to.
  */
-const AHEAD = SCREEN * 0.9;
+const AHEAD_PAGE = SCREEN * 0.9;
+const AHEAD_FEED = SCREEN * 0.4;
 
 type Watch = () => void;
 
@@ -142,15 +147,16 @@ export default function ClipTile(props: Props) {
 
   // The page that knows which row is up answers for itself; a card in a feed watches
   // its own box. Both have to agree before the decoder runs.
+  const ahead = active !== undefined ? AHEAD_PAGE : AHEAD_FEED;
   useEffect(() => {
     if (active !== undefined && !active) return undefined;
     return follow(box, (ratio, gap) => {
       setShown(ratio >= IN_VIEW);
       // A clip the reader is about to scroll into starts reading its file now. A cover
       // does not: a shelf of them would hold a decoder for every cell on the way.
-      setNear(ratio > NEAR || (!poster && gap < AHEAD));
+      setNear(ratio > NEAR || (!poster && gap < ahead));
     });
-  }, [active, poster]);
+  }, [active, ahead, poster]);
 
   const on = active === undefined || active;
 
@@ -169,7 +175,10 @@ function ClipStage({
   const player = useVideoPlayer(src, p => {
     p.loop = true;
     p.muted = poster ? true : feedQuiet;
-    p.timeUpdateEventInterval = poster ? 0 : 0.25;
+    // The reel stage scrubs and prints a running clock, so it wants the fine beat. A
+    // feed card's counter counts seconds, and a tick four times a second on every
+    // playing clip is a re-render burst the thumb scrolls through.
+    p.timeUpdateEventInterval = poster ? 0 : seek ? 0.25 : 1;
     // The reel shelf's own contract: left at their defaults the player holds the clip
     // back until it holds seconds of picture, which is the pause the feed shows before
     // a card's clip starts. Half a second of picture is enough to run.
