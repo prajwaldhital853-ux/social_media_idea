@@ -480,11 +480,13 @@ export default function FeedScreen() {
         initialNumToRender={5}
         maxToRenderPerBatch={2}
         updateCellsBatchingPeriod={120}
-        // Nine screens of rows is four either side of the reader: enough that scrolling
-        // back up does not recycle a card that was just on the glass, and no more than
-        // the phone can hold. Fifteen was a feed of mounted pictures and clips that the
-        // scroll had to drag along every frame.
-        windowSize={9}
+        // Twelve screens of rows is six either side of the reader. Coming down fills
+        // a window that is already mounted; coming back up re-creates rows the window
+        // dropped, and that recreate mid-gesture is the lag the reader feels on the
+        // way up and never on the way down. Fifteen was a feed of mounted pictures the
+        // scroll dragged along every frame; the clips' decoder gate at 0.4 of a screen
+        // is what makes six either side affordable now.
+        windowSize={12}
         removeClippedSubviews={false}
         ListEmptyComponent={empty()}
         ListFooterComponent={footer()}
