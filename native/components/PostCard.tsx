@@ -6,7 +6,7 @@ import { useApp } from '../lib/AppContext';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { Post, ReactionKind, ago, compact, mixOf } from '../lib/feed';
 import {
-  askGraph, cellFor, flipSave, isSaved, readSaves, setGraph, tapFollow, useGraph,
+  askGraph, cellFor, flipSave, isSaved, readSaves, setGraph, tapFollow, useGraphCell, useGraphSaves,
 } from '../lib/graph';
 import Avatar from './Avatar';
 import Icon from './Icon';
@@ -152,7 +152,10 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const router = useRouter();
   const share = useShare();
   const confirm = useConfirm();
-  useGraph();
+  // The card answers for one author's pill and one post's bookmark, so it listens to
+  // those two keys only: an answer landing for anybody else's row leaves this card alone.
+  useGraphCell(post.username);
+  useGraphSaves(post.id);
   // The card's owner menu is built from the campaigns this seat ordered, so the rows are
   // read once and every card on the shelf answers from them.
   usePromos();

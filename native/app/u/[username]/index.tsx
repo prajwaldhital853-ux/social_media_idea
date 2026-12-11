@@ -24,7 +24,7 @@ import VerifiedBadge from '../../../components/VerifiedBadge';
 import { useApp } from '../../../lib/AppContext';
 import { API_BASE, ApiError, api, mediaUrl, type Page, type Query } from '../../../lib/api';
 import { ago, compact, mapPerson, mapPost, type NoticeRow, type Person, type Post } from '../../../lib/feed';
-import { askGraph, cellFor, setGraph, tapFollow, tapUnfollow, useGraph } from '../../../lib/graph';
+import { askGraph, cellFor, setGraph, tapFollow, tapUnfollow, useGraphCell } from '../../../lib/graph';
 import { takePostDraft, takeProfileDraft } from '../../../lib/draftMedia';
 import { COVER_EDGE, pickPicture, refusalOf } from '../../../lib/pickMedia';
 
@@ -154,7 +154,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ username: string }>();
   const username = decodeURIComponent(String(params.username || ''));
-  useGraph();
+  useGraphCell(username);
 
   const [person, setPerson] = useState<ProfileRow | null>(null);
   const [stage, setStage] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');

@@ -27,7 +27,15 @@ const asks = new Map<string, number>();
 const saves = new Set<number>();
 let savesRead = false;
 
-const wakes = new Set<() => void>();
+/**
+ * Subscribers are held by the key they read, not in one pot: a card answers for its own
+ * author's pill and its own post's bookmark, so a follow answer that lands re-renders the
+ * rows that author owns, not the shelf of mounted cards around them. The catch-all set
+ * stays for a screen that reads cells for a list of names it does not fix at mount.
+ */
+const cellWakes = new Map<string, Set<() => void>>();
+const saveWakes = new Map<number, Set<() => void>>();
+const anyWakes = new Set<() => void>();
 
 /**
  * A page of cards lands and every new author's follow answer calls this in the same
@@ -36,21 +44,80 @@ const wakes = new Set<() => void>();
  * single pass costs a frame of delay and buys the scroll back.
  */
 let wakePending = false;
+const dueCells = new Set<string>();
+const dueSaves = new Set<number>();
+let dueAll = false;
 function wake(): void {
   if (wakePending) return;
   wakePending = true;
   setTimeout(() => {
     wakePending = false;
-    for (const fn of [...wakes]) fn();
+    const names = [...dueCells];
+    dueCells.clear();
+    const ids = [...dueSaves];
+    dueSaves.clear();
+    const all = dueAll;
+    dueAll = false;
+    const run = (fn: () => void) => {
+      try { fn(); } catch { /* one subscriber's throw is not the rest of them */ }
+    };
+    if (all) {
+      for (const fn of [...anyWakes]) run(fn);
+      for (const set of [...cellWakes.values()]) for (const fn of [...set]) run(fn);
+      for (const set of [...saveWakes.values()]) for (const fn of [...set]) run(fn);
+      return;
+    }
+    for (const name of names) {
+      const set = cellWakes.get(name);
+      if (set) for (const fn of [...set]) run(fn);
+    }
+    for (const id of ids) {
+      const set = saveWakes.get(id);
+      if (set) for (const fn of [...set]) run(fn);
+    }
   }, 100);
+}
+
+const wakeCell = (username: string): void => { dueCells.add(username); wake(); };
+const wakeSaves = (ids: number[]): void => { for (const id of ids) dueSaves.add(id); wake(); };
+/** A change that lands on every reader's relationship at once: a seat ending. */
+const wakeEverything = (): void => { dueAll = true; wake(); };
+
+/** Re-renders only the cards whose author's pill this answer moves. */
+export function useGraphCell(username: string): void {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!username) return undefined;
+    let set = cellWakes.get(username);
+    if (!set) { set = new Set(); cellWakes.set(username, set); }
+    set.add(bump);
+    return () => {
+      set.delete(bump);
+      if (!set.size && cellWakes.get(username) === set) cellWakes.delete(username);
+    };
+  }, [username, bump]);
+}
+
+/** Re-renders only the card whose bookmark moved, not every bookmark on the shelf. */
+export function useGraphSaves(postId: number): void {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    let set = saveWakes.get(postId);
+    if (!set) { set = new Set(); saveWakes.set(postId, set); }
+    set.add(bump);
+    return () => {
+      set.delete(bump);
+      if (!set.size && saveWakes.get(postId) === set) saveWakes.delete(postId);
+    };
+  }, [postId, bump]);
 }
 
 /** Re-renders whatever is mounted while a card's neighbour changes its state. */
 export function useGraph(): void {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    wakes.add(bump);
-    return () => { wakes.delete(bump); };
+    anyWakes.add(bump);
+    return () => { anyWakes.delete(bump); };
   }, [bump]);
 }
 
@@ -72,14 +139,14 @@ export function askGraph(username: string): void {
         blocked: row?.blocked === true,
         follows_me: row?.follows_me === true,
       });
-      wake();
+      wakeCell(username);
     })
     .catch(() => { asked.delete(username); });
 }
 
 export function setGraph(username: string, next: GraphCell): void {
   cells.set(username, next);
-  wake();
+  wakeCell(username);
 }
 
 /**
@@ -101,11 +168,15 @@ export const askFrom = (username: string): number | undefined => asks.get(userna
 
 /** Replace the waiting set with what the server just said it is. */
 export function rememberAsks(rows: { username: string; request_id: number }[]): void {
+  const names = new Set([...asks.keys()]);
   asks.clear();
   for (const row of rows) {
-    if (row.username && row.request_id) asks.set(row.username, row.request_id);
+    if (row.username && row.request_id) {
+      asks.set(row.username, row.request_id);
+      names.add(row.username);
+    }
   }
-  wake();
+  for (const name of names) wakeCell(name);
 }
 
 /**
@@ -135,7 +206,7 @@ export async function answerAsk(
     // about whether this seat follows them.
     cells.set(username, { ...before, follows_me: yes });
   }
-  wake();
+  wakeCell(username);
   return true;
 }
 
@@ -153,11 +224,11 @@ export async function tapUnfollow(
     blocked: before?.blocked === true,
     follows_me: before?.follows_me,
   });
-  wake();
+  wakeCell(username);
   try {
     await api.del(`/api/follows/${username}/`);
   } catch (err) {
-    if (before) { cells.set(username, before); wake(); }
+    if (before) { cells.set(username, before); wakeCell(username); }
     onRefused(err instanceof ApiError ? err.detail : 'Could not update follow.');
   }
 }
@@ -171,7 +242,7 @@ export function clearGraph(): void {
   cells.clear();
   asked.clear();
   asks.clear();
-  wake();
+  wakeEverything();
 }
 
 /** One tap on the card's Follow. The button goes away the moment it lands. */
@@ -181,17 +252,17 @@ export async function tapFollow(
 ): Promise<void> {
   const before = cells.get(username)?.follow || 'none';
   cells.set(username, { follow: 'pending', blocked: cells.get(username)?.blocked === true });
-  wake();
+  wakeCell(username);
   try {
     const row = await api.post<{ status?: string }>('/api/follows/', { username });
     cells.set(username, {
       follow: row?.status === 'pending' ? 'pending' : 'following',
       blocked: cells.get(username)?.blocked === true,
     });
-    wake();
+    wakeCell(username);
   } catch (err) {
     cells.set(username, { follow: before, blocked: cells.get(username)?.blocked === true });
-    wake();
+    wakeCell(username);
     onRefused(err instanceof ApiError ? err.detail : 'Could not update follow.');
   }
 }
@@ -207,17 +278,24 @@ export function readSaves(): void {
   savesRead = true;
   api.get<{ results?: { id: unknown }[] }>('/api/saved/posts/')
     .then((page) => {
+      const next = new Set<number>();
+      for (const row of page?.results || []) next.add(Number(row.id));
+      // Only the marks the answer actually moved wake their cards.
+      const moved: number[] = [];
+      for (const id of saves) if (!next.has(id)) moved.push(id);
+      for (const id of next) if (!saves.has(id)) moved.push(id);
       saves.clear();
-      for (const row of page?.results || []) saves.add(Number(row.id));
-      wake();
+      for (const id of next) saves.add(id);
+      if (moved.length) wakeSaves(moved);
     })
     .catch(() => { savesRead = false; });
 }
 
 export function clearSaves(): void {
+  const gone = [...saves];
   saves.clear();
   savesRead = false;
-  wake();
+  if (gone.length) wakeSaves(gone);
 }
 
 /**
@@ -226,13 +304,13 @@ export function clearSaves(): void {
  * filled, and its tap has to have something to take away.
  */
 export function rememberSaves(ids: number[]): void {
-  let moved = false;
+  const added: number[] = [];
   for (const id of ids) {
     if (saves.has(id)) continue;
     saves.add(id);
-    moved = true;
+    added.push(id);
   }
-  if (moved) wake();
+  if (added.length) wakeSaves(added);
 }
 
 const lefts = new Set<(postId: number) => void>();
@@ -250,7 +328,7 @@ export async function flipSave(
 ): Promise<void> {
   const was = saves.has(postId);
   if (was) saves.delete(postId); else saves.add(postId);
-  wake();
+  wakeSaves([postId]);
   try {
     if (was) {
       await api.del(`/api/saved/posts/${postId}/`);
@@ -261,7 +339,7 @@ export async function flipSave(
     }
   } catch (err) {
     if (was) saves.add(postId); else saves.delete(postId);
-    wake();
+    wakeSaves([postId]);
     onRefused(err instanceof ApiError ? err.detail : 'Could not save.');
   }
 }

@@ -5,7 +5,7 @@ import Icon, { type IconName } from './Icon';
 import VerifiedBadge from './VerifiedBadge';
 import { useApp } from '../lib/AppContext';
 import { ago } from '../lib/feed';
-import { answerAsk, askFrom, cellFor, tapFollow, useGraph } from '../lib/graph';
+import { answerAsk, askFrom, cellFor, tapFollow, useGraphCell } from '../lib/graph';
 import { markRead } from '../lib/notifications';
 import type { Theme } from '../lib/theme';
 import type { Note, NoteKind } from '../lib/notifications';
@@ -56,9 +56,9 @@ export default function NotificationRow({
   onToast: (message: string) => void;
 }) {
   const { me, lang, theme, t } = useApp();
-  useGraph();
   const actor = note.actor;
   const asked = note.kind === 'follow' && !!actor && !!me && actor.username !== me.username;
+  useGraphCell(asked && actor ? actor.username : '');
   // The row answers the ask that is actually standing, in the same order the site's row
   // uses: confirm or delete it here, and only once it is settled does a follow pill
   // appear in its place.
