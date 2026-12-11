@@ -3,6 +3,9 @@ from django.conf import settings
 UNSAFE = {'POST', 'PUT', 'PATCH', 'DELETE'}
 CSRF_EXEMPT_PATHS = (
     '/api/auth/login/', '/api/auth/signup/', '/api/auth/google/',
+    # The relay tab parking the app's seat usually carries an older web session whose
+    # pair the google answer just rotated, and it never holds the header anyway.
+    '/api/auth/handoff/',
     '/api/auth/otp/', '/api/auth/otp/resend/', '/api/auth/unlock/',
     '/api/auth/unlock/confirm/', '/api/auth/refresh/',
 )
