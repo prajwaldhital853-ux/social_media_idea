@@ -124,7 +124,6 @@ export default function LegalDoc({ title, doc, self, children }: LegalDocProps) 
             {OTHERS.filter(o => o.key !== self).map(o => <Link key={o.href} href={o.href}>{t(o.label)}</Link>)}
             <Link href="/contact">{t('contact')}</Link>
           </nav>
-          <p>Exposing is operated by Exposing Pvt Ltd and built by NepTech Solutions, New Baneshwor, Kathmandu, Nepal.</p>
           <p>© 2026 Exposing · NepTech Solutions. {t('rights')}</p>
           <p className="legal-credit">
             Designed and developed by{' '}

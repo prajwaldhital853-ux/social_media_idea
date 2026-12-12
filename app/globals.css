@@ -7591,6 +7591,8 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
   text-decoration-thickness: 1px; overflow-wrap: anywhere;
 }
 .legal-mono a:hover { color: var(--ink); text-decoration-thickness: 2px; }
+.legal-mono a[href*="facebook.com"] { color: var(--amber); }
+.legal-mono a[href*="facebook.com"]:hover { color: var(--amber-ink); }
 .legal-mono .legal-foot { border-top: 1px solid var(--ink); }
 .legal-mono .legal-foot nav a { color: var(--ink); font-weight: 600; }
 .legal-mono .legal-foot nav a:hover { color: var(--ink); }

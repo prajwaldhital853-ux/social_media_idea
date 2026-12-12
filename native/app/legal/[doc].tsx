@@ -80,7 +80,11 @@ export default function LegalScreen() {
     segments(text).map((part, i) =>
       part.href
         ? (
-          <Text key={`k${i}`} style={s.inlineLink} onPress={() => open(part.href as string)}>
+          <Text
+            key={`k${i}`}
+            style={part.href.includes('facebook.com') ? s.inlineFacebook : s.inlineLink}
+            onPress={() => open(part.href as string)}
+          >
             {part.text}
           </Text>
         )
@@ -118,7 +122,6 @@ export default function LegalScreen() {
           ))}
           <Text style={s.link} onPress={() => router.push('/contact' as never)}>{t('contact')}</Text>
         </View>
-        <Text style={s.copy}>{'Exposing is operated by Exposing Pvt Ltd and built by NepTech Solutions, New Baneshwor, Kathmandu, Nepal.'}</Text>
         <Text style={s.copy}>{'© 2026 Exposing · NepTech Solutions. '}{t('rights')}</Text>
         <Text style={s.credit}>
           {'Designed and developed by '}
@@ -149,6 +152,7 @@ const s = StyleSheet.create({
   // A link in the middle of a sentence is the same ink as the sentence, underlined,
   // so the page reads as a document rather than as a wall of buttons.
   inlineLink: { color: theme.ink, textDecorationLine: 'underline' },
+  inlineFacebook: { color: theme.amber, textDecorationLine: 'underline' },
   legalRow: {
     flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6,
     marginTop: 12, marginBottom: 10,

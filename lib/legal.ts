@@ -423,7 +423,7 @@ const privacy: LegalDocData = {
       h: 'Contact',
       paras: [
         'Privacy questions and data requests: [contact@exposing.online](mailto:contact@exposing.online). Complaints, appeals and reports about how we handled something: [complaints@exposing.online](mailto:complaints@exposing.online). Coins, refunds and Marketplace money: [info@exposing.online](mailto:info@exposing.online). The developer notice address is info@neptech.online.',
-        'By post: NepTech Solutions, New Baneshwor, Kathmandu, Nepal. By telephone: +977 9747498297, Sunday to Friday, 9am to 6pm Nepal time. On the web: the [Contact page](/contact).'
+        'By post: [NepTech Solutions](https://www.facebook.com/profile.php?id=61589607377897), New Baneshwor, Kathmandu, Nepal. By telephone: +977 9747498297, Sunday to Friday, 9am to 6pm Nepal time. On the web: the [Contact page](/contact).'
       ]
     }
   ]
