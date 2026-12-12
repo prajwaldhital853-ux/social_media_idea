@@ -180,7 +180,16 @@ export default function ContactScreen() {
             >{t(key)}</Text>
           ))}
         </View>
-        <Text style={s.copy}>© 2026 Exposing · NepTech Solutions. {t('rights')}</Text>
+        <Text style={s.copy}>© 2026 Exposing. {t('rights')}</Text>
+        <Text style={s.credit}>
+          {'Designed and developed by '}
+          <Text
+            style={s.creditLink}
+            onPress={() => void Linking.openURL('https://www.facebook.com/profile.php?id=61589607377897')}
+          >
+            NepTech Solutions
+          </Text>
+        </Text>
       </ScrollView>
       <Toast message={toast} floor={insets.bottom} onClose={() => setToast('')} />
     </View>
@@ -236,4 +245,6 @@ const styles = (theme: Theme) => StyleSheet.create({
   legalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, marginTop: 6, marginBottom: 10 },
   link: { fontSize: 13, color: theme.brand },
   copy: { fontSize: 12, color: theme.muted },
+  credit: { fontSize: 12, color: theme.ink, fontWeight: '700', textAlign: 'right', marginTop: 4 },
+  creditLink: { color: theme.amber, textDecorationLine: 'underline' },
 });

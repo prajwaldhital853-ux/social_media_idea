@@ -124,7 +124,7 @@ export default function LegalDoc({ title, doc, self, children }: LegalDocProps) 
             {OTHERS.filter(o => o.key !== self).map(o => <Link key={o.href} href={o.href}>{t(o.label)}</Link>)}
             <Link href="/contact">{t('contact')}</Link>
           </nav>
-          <p>© 2026 Exposing · NepTech Solutions. {t('rights')}</p>
+          <p>© 2026 Exposing. {t('rights')}</p>
           <p className="legal-credit">
             Designed and developed by{' '}
             <a href="https://www.facebook.com/profile.php?id=61589607377897" target="_blank" rel="noopener noreferrer">NepTech Solutions</a>

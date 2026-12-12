@@ -139,7 +139,11 @@ export default function ContactPage() {
             <a href="/legal/user-policy">{t('userPolicy')}</a>
             <a href="/legal/cookies">{t('cookies')}</a>
           </nav>
-          <p>© 2026 Exposing · NepTech Solutions. {t('rights')}</p>
+          <p>© 2026 Exposing. {t('rights')}</p>
+          <p className="legal-credit">
+            Designed and developed by{' '}
+            <a href="https://www.facebook.com/profile.php?id=61589607377897" target="_blank" rel="noopener noreferrer">NepTech Solutions</a>
+          </p>
         </footer>
       </article>
     </AppShell>

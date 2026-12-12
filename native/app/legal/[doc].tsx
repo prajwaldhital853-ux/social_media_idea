@@ -122,7 +122,7 @@ export default function LegalScreen() {
           ))}
           <Text style={s.link} onPress={() => router.push('/contact' as never)}>{t('contact')}</Text>
         </View>
-        <Text style={s.copy}>{'© 2026 Exposing · NepTech Solutions. '}{t('rights')}</Text>
+        <Text style={s.copy}>{'© 2026 Exposing. '}{t('rights')}</Text>
         <Text style={s.credit}>
           {'Designed and developed by '}
           <Text
