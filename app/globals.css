@@ -6785,9 +6785,9 @@ textarea {
 .settings-logout svg { width: 17px; height: 17px; }
 .settings-logout:hover { background: rgba(228, 1, 4, .06); }
 
-.settings-credit { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); text-align: right; }
-.settings-credit a { color: var(--muted); text-decoration: underline; }
-.settings-credit a:hover { color: var(--ink); }
+.settings-credit { margin: 14px 0 0; font-size: 12.5px; color: var(--ink); font-weight: 700; text-align: right; }
+.settings-credit a { color: var(--amber); text-decoration: underline; }
+.settings-credit a:hover { color: var(--amber-ink); }
 
 /* People modal (profile followers / new message picker) */
 .people-modal { max-width: 440px; }
@@ -7559,9 +7559,9 @@ a.wallet-sec-note:hover { color: var(--brand); text-decoration: underline; }
 .legal-foot nav a { font-size: 13px; color: var(--brand); font-weight: 650; }
 .legal-foot nav a:hover { text-decoration: underline; }
 .legal-foot p { margin: 0; font-size: 12.5px; color: var(--muted); }
-.legal-credit { text-align: right; }
-.legal-credit a { color: var(--muted); text-decoration: underline; }
-.legal-credit a:hover { color: var(--ink); }
+.legal-credit { text-align: right; color: var(--ink); font-weight: 700; }
+.legal-credit a { color: var(--amber); text-decoration: underline; }
+.legal-credit a:hover { color: var(--amber-ink); }
 
 /* The legal documents are read for information, so they wear no brand. Ink on
    paper, hairline rules, square number chips, underlined links in the body.

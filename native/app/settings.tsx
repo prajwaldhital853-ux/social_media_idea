@@ -440,12 +440,12 @@ export default function SettingsScreen() {
             <Text allowFontScaling={false} style={[st.logoutText, { color: theme.red }]}>{t('logout')}</Text>
           </Pressable>
 
-          <Text allowFontScaling={false} style={[st.credit, { color: theme.muted }]}>
+          <Text allowFontScaling={false} style={[st.credit, { color: theme.ink }]}>
             {'Designed and developed by '}
             <Text
               allowFontScaling={false}
               accessibilityRole="link"
-              style={[st.creditLink, { color: theme.ink }]}
+              style={[st.creditLink, { color: theme.amber }]}
               onPress={() => void Linking.openURL('https://www.facebook.com/profile.php?id=61589607377897')}
             >
               NepTech Solutions
@@ -846,7 +846,7 @@ const st = StyleSheet.create({
   },
   logoutText: { fontSize: 14, fontWeight: '700' },
 
-  credit: { fontSize: 12, textAlign: 'right', marginTop: 14 },
+  credit: { fontSize: 12, fontWeight: '700', textAlign: 'right', marginTop: 14 },
   creditLink: { textDecorationLine: 'underline' },
 
   // .switch / .switch-knob

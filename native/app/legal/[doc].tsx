@@ -155,6 +155,6 @@ const s = StyleSheet.create({
   },
   link: { fontSize: 13, color: theme.ink, textDecorationLine: 'underline' },
   copy: { fontSize: 12, color: theme.muted, marginBottom: 12 },
-  credit: { fontSize: 12, color: theme.muted, textAlign: 'right', marginTop: 4 },
-  creditLink: { color: theme.ink, textDecorationLine: 'underline' },
+  credit: { fontSize: 12, color: theme.ink, fontWeight: '700', textAlign: 'right', marginTop: 4 },
+  creditLink: { color: theme.amber, textDecorationLine: 'underline' },
 });
