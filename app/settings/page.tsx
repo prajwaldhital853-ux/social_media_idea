@@ -308,6 +308,11 @@ export default function SettingsPage() {
         <button type="button" className="settings-logout" onClick={logout}>
           {IC.logout}<span>{t('logout')}</span>
         </button>
+
+        <p className="settings-credit">
+          Designed and developed by{' '}
+          <a href="https://www.facebook.com/profile.php?id=61589607377897" target="_blank" rel="noopener noreferrer">NepTech Solutions</a>
+        </p>
       </div>
 
       {editing && <EditProfileModal onClose={() => setEditing(false)} />}

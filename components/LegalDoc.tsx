@@ -126,6 +126,10 @@ export default function LegalDoc({ title, doc, self, children }: LegalDocProps) 
           </nav>
           <p>Exposing is operated by Exposing Pvt Ltd and built by NepTech Solutions, New Baneshwor, Kathmandu, Nepal.</p>
           <p>© 2026 Exposing · NepTech Solutions. {t('rights')}</p>
+          <p className="legal-credit">
+            Designed and developed by{' '}
+            <a href="https://www.facebook.com/profile.php?id=61589607377897" target="_blank" rel="noopener noreferrer">NepTech Solutions</a>
+          </p>
         </footer>
       </article>
     </AppShell>

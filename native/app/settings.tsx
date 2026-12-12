@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Easing, KeyboardAvoidingView, Modal, Platform,
+  Animated, Easing, KeyboardAvoidingView, Linking, Modal, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -439,6 +439,18 @@ export default function SettingsScreen() {
             <Icon name="logout" size={17} color={theme.red} />
             <Text allowFontScaling={false} style={[st.logoutText, { color: theme.red }]}>{t('logout')}</Text>
           </Pressable>
+
+          <Text allowFontScaling={false} style={[st.credit, { color: theme.muted }]}>
+            {'Designed and developed by '}
+            <Text
+              allowFontScaling={false}
+              accessibilityRole="link"
+              style={[st.creditLink, { color: theme.ink }]}
+              onPress={() => void Linking.openURL('https://www.facebook.com/profile.php?id=61589607377897')}
+            >
+              NepTech Solutions
+            </Text>
+          </Text>
         </ScrollView>
       )}
 
@@ -833,6 +845,9 @@ const st = StyleSheet.create({
     paddingVertical: 13, borderRadius: 12, borderWidth: 1,
   },
   logoutText: { fontSize: 14, fontWeight: '700' },
+
+  credit: { fontSize: 12, textAlign: 'right', marginTop: 14 },
+  creditLink: { textDecorationLine: 'underline' },
 
   // .switch / .switch-knob
   switch: { width: 46, height: 26, borderRadius: 13, justifyContent: 'center', flexShrink: 0 },

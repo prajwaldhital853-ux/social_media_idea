@@ -120,6 +120,15 @@ export default function LegalScreen() {
         </View>
         <Text style={s.copy}>{'Exposing is operated by Exposing Pvt Ltd and built by NepTech Solutions, New Baneshwor, Kathmandu, Nepal.'}</Text>
         <Text style={s.copy}>{'© 2026 Exposing · NepTech Solutions. '}{t('rights')}</Text>
+        <Text style={s.credit}>
+          {'Designed and developed by '}
+          <Text
+            style={s.creditLink}
+            onPress={() => void Linking.openURL('https://www.facebook.com/profile.php?id=61589607377897')}
+          >
+            NepTech Solutions
+          </Text>
+        </Text>
       </ScrollView>
     </View>
   );
@@ -146,4 +155,6 @@ const s = StyleSheet.create({
   },
   link: { fontSize: 13, color: theme.ink, textDecorationLine: 'underline' },
   copy: { fontSize: 12, color: theme.muted, marginBottom: 12 },
+  credit: { fontSize: 12, color: theme.muted, textAlign: 'right', marginTop: 4 },
+  creditLink: { color: theme.ink, textDecorationLine: 'underline' },
 });
