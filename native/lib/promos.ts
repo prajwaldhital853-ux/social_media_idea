@@ -50,13 +50,18 @@ function wake(): void {
   }, 100);
 }
 
-/** Re-renders the cards that are looking at a campaign while its answer lands. */
-export function usePromos(): void {
+/**
+ * Re-renders the cards that are looking at a campaign while its answer lands. A card
+ * that is not the author's own never reads these rows, so it passes `false` and never
+ * joins the room: a desk answer landing re-renders the author's rows, not the shelf.
+ */
+export function usePromos(when = true): void {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
+    if (!when) return undefined;
     wakes.add(bump);
     return () => { wakes.delete(bump); };
-  }, [bump]);
+  }, [when, bump]);
 }
 
 /**

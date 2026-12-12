@@ -152,13 +152,14 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
   const router = useRouter();
   const share = useShare();
   const confirm = useConfirm();
+  // A card only reads the campaign rows for its own post, so only the author's own
+  // cards join the promo room: a desk answer landing re-renders those, not the shelf.
+  const own = !!me && me.id === post.authorId;
   // The card answers for one author's pill and one post's bookmark, so it listens to
   // those two keys only: an answer landing for anybody else's row leaves this card alone.
   useGraphCell(post.username);
   useGraphSaves(post.id);
-  // The card's owner menu is built from the campaigns this seat ordered, so the rows are
-  // read once and every card on the shelf answers from them.
-  usePromos();
+  usePromos(own);
   // The screen the popover has to stay inside. Read once per card as a subscription rather
   // than asked of the layout module on every render of every card on the shelf.
   const win = useWindowDimensions();
@@ -207,12 +208,12 @@ function PostCard({ post, onToast, onNeedSignIn, onBlock, featured, onOpenThread
     if (me) readSaves();
   }, [me]);
 
-  // The seat's own campaigns, read once for every card on the shelf.
+  // The reader's own campaigns are what the owner menu is built from, so only an own
+  // card asks: a shelf of other people's posts costs no read and no re-render.
   useEffect(() => {
-    if (me) void pullPromos(String(me.id));
-  }, [me]);
+    if (me && own) void pullPromos(String(me.id));
+  }, [me, own]);
 
-  const own = !!me && me.id === post.authorId;
   // A suspended post leaves every reader's view and stays for its author as the
   // reminder of why. The server closes every door through it, so the card names the
   // refusal at the touch instead of sending a write that only comes back as an error.
