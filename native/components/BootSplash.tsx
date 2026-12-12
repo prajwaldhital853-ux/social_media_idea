@@ -37,7 +37,7 @@ const RISE = 620;
 const DROP_AT = 760;
 const DROP_FALL = 330;
 const WAVE_AT = 900;
-const MIN_HOLD = 2450;
+const MIN_HOLD = 1500;
 const FADE = 320;
 const WATCHDOG = 6500;
 

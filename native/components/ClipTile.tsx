@@ -54,6 +54,13 @@ let watches: Watch[] = [];
 let beat: ReturnType<typeof setInterval> | null = null;
 
 /**
+ * Whether the app itself is in front. A measurement is a trip to the UI thread, and a
+ * phone whose tab is in the back has no glass to be measured against.
+ */
+let inFront = true;
+AppState.addEventListener('change', next => { inFront = next === 'active'; });
+
+/**
  * The feed's sound is one choice, not one per card. Turning it on in any clip turns it
  * on for every clip the reader scrolls into, and quieting one quiets the whole shelf,
  * which is what the site's AutoVideo does with the same list of listeners. The reel
@@ -74,11 +81,14 @@ function setFeedQuiet(next: boolean): void {
  */
 type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
 
-function follow(box: Box, on: (seen: number, gap: number) => void): () => void {
+function follow(box: Box, on: (seen: number, gap: number) => void, awake?: () => boolean): () => void {
   const check: Watch = () => {
     // A full picture is on the glass: nothing behind it needs to know where it is, and the
     // measure is a trip to the UI thread each tile takes twice a second.
-    if (stageHeld()) return;
+    if (stageHeld() || !inFront) return;
+    // A screen the stack left mounted measures a box that has not moved, for as long as
+    // the reader stays on the page they pushed to.
+    if (awake && !awake()) return;
     // The measurement lands on the UI thread after the tile may have gone away, and a
     // throw here is not one tile's problem: it stops the tick for every tile behind it,
     // whose `near` gate then stays open and keeps its decoder. So each watch is answered
@@ -98,7 +108,11 @@ function follow(box: Box, on: (seen: number, gap: number) => void): () => void {
   watches.push(check);
   if (!beat) beat = setInterval(() => { for (const fn of [...watches]) { try { fn(); } catch { /* one tile's tick is not all of them */ } } }, 600);
   check();
+  // The first look can land before the row has a height of its own, so one more goes out
+  // as soon as the layout has settled instead of waiting for the beat.
+  const soon = setTimeout(check, 60);
   return () => {
+    clearTimeout(soon);
     watches = watches.filter(fn => fn !== check);
     if (!watches.length && beat) {
       clearInterval(beat);
@@ -142,8 +156,12 @@ type Zone = 'left' | 'right';
 export default function ClipTile(props: Props) {
   const { active, poster } = props;
   const box = useRef<React.ComponentRef<typeof View> | null>(null);
-  const [shown, setShown] = useState(true);
-  const [near, setNear] = useState(true);
+  const nav = useNavigation();
+  // A page that knows its row builds its clip at once. A feed tile waits for its first
+  // measurement: a row the list mounts six screens away would otherwise build a decoder
+  // and throw it away the frame after.
+  const [shown, setShown] = useState(active !== undefined);
+  const [near, setNear] = useState(active !== undefined);
 
   // The page that knows which row is up answers for itself; a card in a feed watches
   // its own box. Both have to agree before the decoder runs.
@@ -155,8 +173,8 @@ export default function ClipTile(props: Props) {
       // A clip the reader is about to scroll into starts reading its file now. A cover
       // does not: a shelf of them would hold a decoder for every cell on the way.
       setNear(ratio > NEAR || (!poster && gap < ahead));
-    });
-  }, [active, ahead, poster]);
+    }, () => nav.isFocused());
+  }, [active, ahead, poster, nav]);
 
   const on = active === undefined || active;
 

@@ -305,7 +305,7 @@ export default function FeedScreen() {
   // we only call setState when the answer actually changes.
   const liftedRef = useRef(false);
   const compactRef = useRef(false);
-  const onScroll = Animated.event(
+  const onScroll = useMemo(() => Animated.event(
     [{ nativeEvent: { contentOffset: { y: thin } } }],
     {
       useNativeDriver: true,
@@ -333,13 +333,13 @@ export default function FeedScreen() {
         }
       },
     },
-  );
+  ), [thin]);
 
   // Two things happen at the seam. The window opens over rows already in hand, which
   // costs no network and so shows no loader, and the cursor is asked for the page
   // after them while the reader still has rows to walk through. Asking only after the
   // window had eaten every fetched row is what made a normal scroll stop and wait.
-  const onEndReached = () => {
+  const onEndReached = useCallback(() => {
     const before = listRef.current;
     if (limit < before.rows.length) {
       if (windowTimer.current) clearTimeout(windowTimer.current);
@@ -349,13 +349,13 @@ export default function FeedScreen() {
       }, 180);
     }
     if (!before.done && before.rows.length - limit < PAGE * 2) void more();
-  };
+  }, [limit, more]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     flat.current?.scrollToOffset({ offset: 0, animated: false });
     setLimit(PAGE);
     void pull(true);
-  };
+  }, [pull]);
 
   const signIn = useCallback(() => router.push('/'), [router]);
   const dropAuthor = useCallback((authorId: number) => {
@@ -364,6 +364,41 @@ export default function FeedScreen() {
   const forget = useCallback((postId: number) => {
     setList(prev => ({ ...prev, rows: prev.rows.filter(p => p.id !== postId) }));
   }, []);
+
+  // The bars are memoised, so the screen has to hand them the same callbacks on every
+  // render: a fresh arrow each time the scroll flips `compact` repainted the whole chrome
+  // mid-gesture, which is the jank a thumb feels. The same goes for the list's own props,
+  // where a new style array or a new refresh control re-laid the column out for nothing.
+  const openDrawer = useCallback(() => setDrawer(true), []);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  const openSearch = useCallback(() => router.push('/search'), [router]);
+  const openBell = useCallback(() => router.push('/notifications'), [router]);
+  const fabPress = useCallback(() => { if (me) setCreating(true); else signIn(); }, [me, signIn]);
+  const closeCreating = useCallback(() => setCreating(false), []);
+  const closeToast = useCallback(() => setToast(''), []);
+  const signedOut = useCallback(() => { void pull(true); }, [pull]);
+  const onTab = useCallback((key: string) => {
+    // The tab the reader is standing on is the page's own refresh: back to the
+    // head of the shelf and a new reading of page one.
+    if (key === '/') { refresh(); return; }
+    if (key === '/video') { router.push('/video'); return; }
+    if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
+    if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
+    if (key === '/marketplace') { router.push('/marketplace'); return; }
+    if (key !== '/') openWeb(key);
+  }, [me, refresh, router, signIn, openWeb]);
+  const listPad = useMemo(
+    () => [s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }],
+    [insets.bottom],
+  );
+  const refreshControl = useMemo(() => (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={refresh}
+      tintColor={theme.muted}
+      colors={[theme.brand]}
+    />
+  ), [refreshing, refresh, theme.muted, theme.brand]);
   // The card is memoised, so the row builder itself has to hold still while the
   // list scrolls; otherwise every frame re-renders every card on screen.
   const rowFor = useCallback(({ item }: { item: Post }) => (
@@ -425,9 +460,9 @@ export default function FeedScreen() {
     <View style={[s.screen, { backgroundColor: theme.paper }]}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <TopBar
-        onDrawer={() => setDrawer(true)}
-        onSearch={() => router.push('/search')}
-        onBell={() => router.push('/notifications')}
+        onDrawer={openDrawer}
+        onSearch={openSearch}
+        onBell={openBell}
       />
 
       {/* The tabs belong under the bar and stay there while the column scrolls beneath. */}
@@ -460,7 +495,7 @@ export default function FeedScreen() {
         data={rows}
         keyExtractor={rowKey}
         renderItem={rowFor}
-        contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR + insets.bottom + 12 }]}
+        contentContainerStyle={listPad}
         // A modal above this list is still a React child of it, so Android's default
         // tap-to-dismiss had this scroller eating the first tap in a comment sheet and
         // dropping the keyboard. The site's sheets sit outside the feed's scroller.
@@ -480,48 +515,29 @@ export default function FeedScreen() {
         initialNumToRender={5}
         maxToRenderPerBatch={2}
         updateCellsBatchingPeriod={120}
-        // Twelve screens of rows is six either side of the reader. Coming down fills
+        // Eight screens of rows is four either side of the reader. Coming down fills
         // a window that is already mounted; coming back up re-creates rows the window
         // dropped, and that recreate mid-gesture is the lag the reader feels on the
         // way up and never on the way down. Fifteen was a feed of mounted pictures the
         // scroll dragged along every frame; the clips' decoder gate at 0.4 of a screen
-        // is what makes six either side affordable now.
-        windowSize={12}
+        // is what makes a window this wide affordable at all.
+        windowSize={8}
         removeClippedSubviews={false}
         ListEmptyComponent={empty()}
         ListFooterComponent={footer()}
-        refreshControl={(
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refresh}
-            tintColor={theme.muted}
-            colors={[theme.brand]}
-          />
-        )}
+        refreshControl={refreshControl}
       />
 
-      <PostFab compact={compact} onPress={() => (me ? setCreating(true) : signIn())} />
-      <BottomNav
-        active="/"
-        onTab={(key) => {
-          // The tab the reader is standing on is the page's own refresh: back to the
-          // head of the shelf and a new reading of page one.
-          if (key === '/') { refresh(); return; }
-          if (key === '/video') { router.push('/video'); return; }
-          if (key === '/messages') { if (me) router.push('/messages'); else signIn(); return; }
-          if (key === '/me') { if (me) router.push(`/u/${me.username}`); else signIn(); return; }
-          if (key === '/marketplace') { router.push('/marketplace'); return; }
-          if (key !== '/') openWeb(key);
-        }}
-      />
+      <PostFab compact={compact} onPress={fabPress} />
+      <BottomNav active="/" onTab={onTab} />
       <MenuSheet
         open={drawer}
-        onClose={() => setDrawer(false)}
+        onClose={closeDrawer}
         onToast={showToast}
-        onSignedOut={() => void pull(true)}
+        onSignedOut={signedOut}
       />
-      <CreateChooser visible={creating} onClose={() => setCreating(false)} onToast={showToast} />
-      <Toast message={toast} floor={BOTTOM_BAR} onClose={() => setToast('')} />
+      <CreateChooser visible={creating} onClose={closeCreating} onToast={showToast} />
+      <Toast message={toast} floor={BOTTOM_BAR} onClose={closeToast} />
     </View>
   );
 }

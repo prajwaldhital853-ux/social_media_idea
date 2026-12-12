@@ -32,7 +32,7 @@ const LOGO_DARK = require('../assets/logo-dark.png');
 const BRAND_H = 30;
 const BRAND_W = Math.round(BRAND_H * (1200 / 544));
 
-export function TopBar({
+export const TopBar = React.memo(function TopBar({
   onDrawer,
   onSearch,
   onBell,
@@ -113,7 +113,7 @@ export function TopBar({
       </Pressable>
     </View>
   );
-}
+});
 
 // The site keeps one glyph per tab and only changes its colour: `IC.home`, `IC.video`,
 // `IC.msg`, `IC.store`, `IC.user`, active or not.
@@ -141,7 +141,7 @@ const NAV_DARK = {
 // the hairline, and the 6 below it. `BOTTOM_BAR` is the room a page leaves for it.
 const RAIL = 4 + 48 + 1 + 6;
 
-export function BottomNav({
+export const BottomNav = React.memo(function BottomNav({
   active,
   onTab,
   onDark,
@@ -231,7 +231,7 @@ export function BottomNav({
       })}
     </Animated.View>
   );
-}
+});
 
 /**
  * The round Post button: 54 at the top of the feed, 48 once the reader starts going
@@ -239,7 +239,7 @@ export function BottomNav({
  * 240ms transition, so the whole swap rides a single animated value rather than
  * jumping between two static trees the way the first port did.
  */
-export function PostFab({
+export const PostFab = React.memo(function PostFab({
   compact,
   onPress,
 }: {
@@ -314,7 +314,7 @@ export function PostFab({
       </Pressable>
     </Animated.View>
   );
-}
+});
 
 /**
  * The one dark pill the app speaks in. The site paints it with the page's own ink

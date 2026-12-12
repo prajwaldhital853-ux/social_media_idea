@@ -263,11 +263,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const saved = await AsyncStorage.getItem(MODE_KEY);
         if (saved === 'dark' || saved === 'light') setModeState(saved);
       } catch { /* nothing kept yet */ }
-      setMetaKnown(await readMeta());
-      try {
-        const row = await api.get<Me>('/api/auth/me/');
-        if (row && typeof row.id === 'number') setMe(row);
-      } catch { /* signed out, or the network is away */ }
+      // Both reads go out together: the opening waits on them, and asking one after the
+      // other made a cold start pay for two round trips before the first frame.
+      await Promise.all([
+        readMeta().then(setMetaKnown),
+        api.get<Me>('/api/auth/me/')
+          .then(row => { if (row && typeof row.id === 'number') setMe(row); })
+          .catch(() => { /* signed out, or the network is away */ }),
+      ]);
       setBooted(true);
     })();
   }, [readMeta]);
