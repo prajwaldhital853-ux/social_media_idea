@@ -125,9 +125,13 @@ push_set() {
                 --include "exposing-*.dump.enc" --include "exposing-*.dump.enc.sha256" \
                 --ignore-existing --no-update-modtime \
                 --transfers 4 --checkers 8 2>&1); then
-        rclone delete "$dst/db" --min-age "${DUMP_KEEP}d" \
-            --include "exposing-*.dump.enc*" >/dev/null 2>&1 || true
-        log "dumps copied to ${dst}, retention ${DUMP_KEEP}d applied"
+        if out=$(rclone delete "$dst/db" --min-age "${DUMP_KEEP}d" \
+                --include "exposing-*.dump.enc*" -v 2>&1); then
+            log "dumps copied to ${dst}, retention ${DUMP_KEEP}d applied ($(printf '%s\n' "$out" | awk '/: Deleted$/{c++} END{print c+0}') aged object(s) removed)"
+        else
+            show "$out"
+            log "WARN: dump retention delete failed for ${dst}; aged dumps stay until a pass succeeds"
+        fi
     else
         show "$out"
         log "WARN: dump copy failed for ${dst}"
@@ -141,9 +145,13 @@ push_set() {
         if out=$(rclone copy "$WAL_PACKED" "$dst/wal" \
                     --ignore-existing --no-update-modtime \
                     --transfers 4 --checkers 8 2>&1); then
-            rclone delete "$dst/wal" --min-age "${WAL_KEEP}d" \
-                --include "*.tar.gz.enc*" >/dev/null 2>&1 || true
-            log "wal copied to ${dst}, retention ${WAL_KEEP}d applied"
+            if out=$(rclone delete "$dst/wal" --min-age "${WAL_KEEP}d" \
+                    --include "*.tar.gz.enc*" -v 2>&1); then
+                log "wal copied to ${dst}, retention ${WAL_KEEP}d applied ($(printf '%s\n' "$out" | awk '/: Deleted$/{c++} END{print c+0}') aged object(s) removed)"
+            else
+                show "$out"
+                log "WARN: wal retention delete failed for ${dst}; aged packs stay until a pass succeeds"
+            fi
         else
             show "$out"
             log "WARN: wal copy failed for ${dst}. Point-in-time recovery is at risk until this recovers."
@@ -158,8 +166,12 @@ push_set() {
         if out=$(rclone copy "$SRC/base" "$dst/base" \
                     --ignore-existing --no-update-modtime \
                     --transfers 2 --checkers 4 2>&1); then
-            rclone delete "$dst/base" --min-age "${BASE_KEEP}d" >/dev/null 2>&1 || true
-            log "base backups copied to ${dst}, retention ${BASE_KEEP}d applied"
+            if out=$(rclone delete "$dst/base" --min-age "${BASE_KEEP}d" -v 2>&1); then
+                log "base backups copied to ${dst}, retention ${BASE_KEEP}d applied ($(printf '%s\n' "$out" | awk '/: Deleted$/{c++} END{print c+0}') aged object(s) removed)"
+            else
+                show "$out"
+                log "WARN: base retention delete failed for ${dst}; aged base backups stay until a pass succeeds"
+            fi
         else
             show "$out"
             log "WARN: base copy failed for ${dst}. Without a base backup the WAL archive restores nothing."

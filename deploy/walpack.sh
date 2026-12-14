@@ -38,6 +38,13 @@ KEEP="${WAL_RETENTION_DAYS:-8}"
 INTERVAL="${WAL_PACK_INTERVAL:-900}"
 # How long the raw segment itself stays on this disk once its ciphertext twin exists.
 RAW_KEEP="${WAL_RAW_KEEP_HOURS:-26}"
+# How long the packed segment stays in the stage. The stage is a shuttle, not an archive:
+# sync.sh ships it every 900 seconds, so this only has to outlive the raw window below.
+# It must age out well before the bucket's own retention, because the bucket's delete
+# removes a pack once it crosses WAL_KEEP days — and if the stage still held that pack,
+# the very next copy would put it straight back, an endless delete and re-upload loop
+# that makes the off-box window meaningless and spends a thousand API calls a cycle.
+STAGE_KEEP="${WAL_STAGE_KEEP_HOURS:-48}"
 
 stamp() { date -u +%Y%m%d-%H%M%S; }
 log() { echo "[exposing-walpack $(stamp)] $*"; }
@@ -46,7 +53,7 @@ log() { echo "[exposing-walpack $(stamp)] $*"; }
 [ -n "${BACKUP_PASSWORD:-}" ] || { log "FATAL: BACKUP_PASSWORD is unset, so nothing can be encrypted. The same key the dumps use."; exit 1; }
 mkdir -p "$STAGE"
 
-log "packing $WAL_SRC into $STAGE every ${INTERVAL}s, settling ${AFTER}min, keeping ${KEEP}d packed and ${RAW_KEEP}h raw"
+log "packing $WAL_SRC into $STAGE every ${INTERVAL}s, settling ${AFTER}min, stage kept ${STAGE_KEEP}h, bucket keeps ${KEEP}d, raw kept ${RAW_KEEP}h"
 
 while :; do
     packed=0
@@ -76,10 +83,14 @@ while :; do
         fi
     done
 
-    # The stage is pruned on the same clock as the bucket, so a restore point cannot exist
-    # on one side and have quietly aged out of the other.
-    find "$STAGE" -maxdepth 1 -name '*.tar.gz.enc' -mtime +"$KEEP" -delete 2>/dev/null || true
-    find "$STAGE" -maxdepth 1 -name '*.tar.gz.enc.sha256' -mtime +"$KEEP" -delete 2>/dev/null || true
+    # The stage ages out on the shuttle clock above, not the bucket's: a pack the
+    # shipper has had two days to move is not coming back, and holding it longer is
+    # exactly what lets a bucket-side delete be undone by the next copy.
+    aged=$(find "$STAGE" -maxdepth 1 -name '*.tar.gz.enc*' -mmin +"$((STAGE_KEEP * 60))" 2>/dev/null | wc -l)
+    if [ "$aged" -gt 0 ]; then
+        find "$STAGE" -maxdepth 1 -name '*.tar.gz.enc*' -mmin +"$((STAGE_KEEP * 60))" -delete 2>/dev/null || true
+        log "pruned $aged aged pack file(s) from $STAGE (older than ${STAGE_KEEP}h)"
+    fi
 
     # The raw archive is the copy this chain never pruned. The stage ages out and the bucket
     # ages out, while /wal only grows: measured at 5.4 GB and 349 segments 28 hours after
