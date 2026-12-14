@@ -230,12 +230,15 @@ while :; do
         # container is created copies the whole bucket.
         if [ -n "$MEDIA_SOURCE" ]; then
             now=$(date +%s)
-            last=$(cat "$MEDIA_STAMP" 2>/dev/null)
+            # `|| echo 0` is load-bearing, not decoration: a bare `last=$(cat missing)`
+            # inherits cat's exit status under set -eu, and the loop would die here on
+            # every cycle before the mirror ever ran, restarting without a word.
+            last=$(cat "$MEDIA_STAMP" 2>/dev/null || echo 0)
             case "$last" in ''|*[!0-9]*) last=0 ;; esac
             if [ "$now" -ge $((last + MEDIA_INTERVAL)) ]; then
                 if push_media "$REMOTE"; then
                     [ -n "$SECONDARY" ] && push_media "$SECONDARY"
-                    touch "$MEDIA_STAMP"
+                    touch "$MEDIA_STAMP" || true
                 fi
             fi
         fi
