@@ -268,6 +268,35 @@ export async function profileMetadata(username: string): Promise<Metadata> {
   );
 }
 
+/** `/u/<name>/followers` and `/u/<name>/following`.
+ *
+ *  These two doors carried the root metadata, so every one of them told Google it was the home
+ *  page, and the HTML behind it was a heading with nothing under it. A circle is its own page
+ *  now: it names the person it belongs to, states the tally the profile row answers with, and
+ *  points its canonical at its own address. */
+export async function circleMetadata(username: string, kind: 'followers' | 'following'): Promise<Metadata> {
+  const { row } = await readOnce(`/api/profiles/${username}/`);
+  const path = `/u/${username}/${kind}`;
+  if (!row) {
+    return card(
+      kind === 'followers' ? `Followers of @${username} on Exposing` : `Accounts @${username} follows on Exposing`,
+      DESCRIPTION, path, [], 'website',
+    );
+  }
+  const who = clip(row.name || username, 40);
+  const tally = Number(row[kind]) || 0;
+  const crowd = `${tally} ${tally === 1 ? 'account' : 'accounts'}`;
+  return card(
+    clip(kind === 'followers'
+      ? `${who}'s followers on Exposing (@${row.username || username})`
+      : `Accounts ${who} follows on Exposing (@${row.username || username})`, 90),
+    kind === 'followers'
+      ? `${crowd} follow ${who} on Exposing.`
+      : `${who} follows ${crowd} on Exposing.`,
+    path, [abs(row.avatar_url)], 'website',
+  );
+}
+
 export async function listingMetadata(id: string): Promise<Metadata> {
   const { row } = await readOnce(`/api/marketplace/${id}/`);
   const path = `/marketplace/${id}`;

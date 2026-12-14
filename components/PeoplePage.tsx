@@ -8,19 +8,40 @@ import Avatar from '@/components/Avatar';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import PeopleList from '@/components/PeopleList';
 import { useApp } from '@/lib/AppContext';
-import { usersFragment, useList, usePull } from '@/lib/lists';
+import { usersFragment, useList, usePull, useSeedCache, useServerSeed } from '@/lib/lists';
+import { Fragment } from '@/lib/store';
 import { IC } from '@/lib/icons';
 import { goBack } from '@/lib/navStack';
 import { User } from '@/lib/types';
 
-export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }) {
+export default function PeoplePage({ kind, seedRow, seedPeople }: {
+  kind: 'followers' | 'following';
+  seedRow?: any;
+  seedPeople?: any[];
+}) {
   const params = useParams();
   const router = useRouter();
-  const { db, me, t, incomingRequests, acceptRequest, declineRequest, removeFollower, serverMode, loadPerson } = useApp();
+  const { db: cache, me, t, incomingRequests, acceptRequest, declineRequest, removeFollower, serverMode, loadPerson } = useApp();
   const username = String(params.username || '');
-  const user = db.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-  const [profile, setProfile] = useState<{ followers: number; following: number; locked: boolean } | null>(null);
+  const [profile, setProfile] = useState<{ followers: number; following: number; locked: boolean } | null>(
+    // The server's own read of the profile row, which is the only answer a crawler will ever get,
+    // and the only honest head tally for it: the list below carries one page, not the count.
+    seedRow ? { followers: Number(seedRow.followers) || 0, following: Number(seedRow.following) || 0, locked: !!seedRow.locked } : null,
+  );
   const [personRead, setPersonRead] = useState(!serverMode);
+
+  // The owner and the first page of their circle, in the shape the cache keeps. robots.txt rules
+  // /api/ out, so a crawler is refused at every door this screen reads through: without these rows
+  // the page it judges is a heading over an empty column, which is the soft 404 it reports.
+  const ownerSeed = useServerSeed(seedRow ? [seedRow] : undefined, usersFragment);
+  const circleSeed = useServerSeed(seedPeople, usersFragment);
+  const seed = useMemo<Fragment | null>(() => {
+    const users = [...(ownerSeed?.users || []), ...(circleSeed?.users || [])];
+    return users.length ? { users } : null;
+  }, [ownerSeed, circleSeed]);
+  const liveUser = cache.users.find(u => u.username.toLowerCase() === username.toLowerCase());
+  const db = useSeedCache(cache, seed, !liveUser);
+  const user = db.users.find(u => u.username.toLowerCase() === username.toLowerCase());
 
   // The circle is the server's page, in the server's order: newest edge first,
   // ten at a time, cursor and all — nothing here re-sorts it.
@@ -55,6 +76,9 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
   const people = useMemo<User[]>(() => {
     if (!user) return [];
     if (serverMode) {
+      // The browser's own page wins as soon as it has rows; until then the circle on screen is
+      // the one that travelled in the HTML, which is all a crawler is ever going to be handed.
+      if (!circle.ids.length && circleSeed?.users) return circleSeed.users;
       const index = new Map(db.users.map(u => [u.id, u] as [string, User]));
       return circle.ids.map(id => index.get(id)).filter((u): u is User => !!u);
     }
@@ -65,11 +89,11 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
       .map(f => db.users.find(u => u.id === (kind === 'followers' ? f.follower : f.following)))
       .filter((u): u is User => !!u)
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [circle.ids, db.follows, db.users, serverMode, user, kind]);
+  }, [circle.ids, circleSeed, db.follows, db.users, serverMode, user, kind]);
 
   if (!user) {
     return (
-      <AppShell>
+      <AppShell paintServer>
         <header className="detail-header">
           <button type="button" className="icon-btn" aria-label={t('back')} onClick={() => router.push('/')}>{IC.back}</button>
           <h1>{kind === 'followers' ? t('followers') : t('followingCount')}</h1>
@@ -118,7 +142,9 @@ export default function PeoplePage({ kind }: { kind: 'followers' | 'following' }
   };
 
   return (
-    <AppShell>
+    // The owner block and the rows the server read are the whole answer for a crawler, so they
+    // have to reach the HTML rather than wait for a mount it will never run.
+    <AppShell paintServer>
       <div className="people-page">
         <header className="detail-header">
           <button type="button" className="icon-btn" aria-label={t('back')} onClick={() => goBack(router, `/u/${user.username}`)}>{IC.back}</button>
