@@ -250,7 +250,9 @@ while :; do
             if [ "$now" -ge $((last + MEDIA_INTERVAL)) ]; then
                 if push_media "$REMOTE"; then
                     [ -n "$SECONDARY" ] && push_media "$SECONDARY"
-                    touch "$MEDIA_STAMP" || true
+                    # The stamp carries the epoch, not a bare touch: an empty file reads
+                    # back as 0 below, which would run the mirror on every cycle.
+                    date +%s > "$MEDIA_STAMP" 2>/dev/null || true
                 fi
             fi
         fi
