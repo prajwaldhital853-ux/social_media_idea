@@ -41,10 +41,17 @@ BASE_KEEP="${BASE_RETENTION_DAYS:-30}"
 # here. And the two kinds of object are named apart by their suffix, which is what lets
 # retiring the plaintext set stay one enumerated delete instead of a guess.
 WAL_PACKED="${WAL_PACK_DIR:-/backups/walenc}"
-# Members' files. Empty means "not asked for", which is how a box with no bucket for
-# them keeps running its database backups instead of failing on a remote that is not set.
-MEDIA_REMOTE="${EXPOSING_MEDIA_REMOTE:-}"
-MEDIA_SRC="${MEDIA_DIR:-/media}"
+# Members' media. Since the R2 cutover of 2026-12-03 the bytes live in Cloudflare's
+# bucket, not on this box, so the mirror reads that bucket rather than a volume.
+# EXPOSING_MEDIA_SOURCE names it in the same remote:bucket form the off-site remote
+# uses, and empty means "no media mirror": a database-only box keeps running instead
+# of failing on a source that is not set.
+MEDIA_SOURCE="${EXPOSING_MEDIA_SOURCE:-}"
+# A bucket that changes a few times a day does not need the WAL's fifteen minutes,
+# and re-listing it every cycle would spend reads for nothing, so the mirror rides
+# this loop behind its own stamp file: one run per MEDIA_SYNC_INTERVAL.
+MEDIA_INTERVAL="${MEDIA_SYNC_INTERVAL:-86400}"
+MEDIA_STAMP="${SRC}/.media_last_run"
 
 stamp() { date -u +%Y%m%d-%H%M%S; }
 log() { echo "[exposing-offsite $(stamp)] $*"; }
@@ -91,7 +98,7 @@ fi
 
 log "pushing ${SRC} and ${WAL_PACKED} to ${REMOTE} every ${INTERVAL}s"
 [ -n "$SECONDARY" ] && log "the same set also goes to ${SECONDARY}"
-[ -n "$MEDIA_REMOTE" ] && log "pushing ${MEDIA_SRC} to ${MEDIA_REMOTE}" || log "EXPOSING_MEDIA_REMOTE is unset: uploads stay on this box only"
+[ -n "$MEDIA_SOURCE" ] && log "mirroring media from ${MEDIA_SOURCE} once every ${MEDIA_INTERVAL}s" || log "EXPOSING_MEDIA_SOURCE is unset: the media mirror is off"
 
 # One full pass of the copy half of the job against one remote: the dumps with their
 # digests, the packed WAL and the base backups, each with its own retention. Written
@@ -160,6 +167,29 @@ push_set() {
     fi
 }
 
+# The media mirror, one pass against one remote. copy, never sync, and here the rule
+# is sharper than it is for the database set: the mirror exists so that the day the
+# live bucket is emptied, by accident or by someone else, is the day this bucket
+# still holds every file. So it never propagates a deletion: an object removed from
+# the live bucket stays in the mirror for good, which is a few dead files' worth of
+# storage and the whole point of the copy.
+push_media() {
+    dst="$1"
+    if [ "$dst" = "$MEDIA_SOURCE" ]; then
+        log "media mirror skipped for ${dst}: that remote is the live bucket"
+        return 0
+    fi
+    if out=$(rclone copy "$MEDIA_SOURCE" "$dst/media" \
+                --ignore-existing --no-update-modtime \
+                --transfers 4 --checkers 8 2>&1); then
+        log "media mirrored to ${dst}/media"
+    else
+        show "$out"
+        log "WARN: media mirror failed for ${dst}. The live bucket is still the only copy."
+        return 1
+    fi
+}
+
 while :; do
     # The probe asks the bucket, never the bare remote. A bucket-scoped key is the
     # right grant for a backup box, and it refuses ListBuckets: `rclone lsd b2:`
@@ -191,23 +221,22 @@ while :; do
             fi
         fi
 
-        # Members' files. A dump alone restores a site with no pictures on it, and on
-        # this box the volume rather than the database is what holds them.
-        #
-        # copy, never sync: the one failure of a synced source is the volume that was
-        # not mounted, and that mistake should cost a cycle rather than the bucket. An
-        # empty source is said out loud for the same reason, because a container that
-        # came up without its volume would otherwise report a healthy run that copied
-        # nothing, which is indistinguishable from a site nobody has posted to.
-        if [ -n "$MEDIA_REMOTE" ]; then
-            if [ -z "$(ls -A "$MEDIA_SRC" 2>/dev/null)" ]; then
-                log "WARN: $MEDIA_SRC holds no files, so the media copy is skipped this cycle"
-            elif out=$(rclone copy "$MEDIA_SRC" "$MEDIA_REMOTE" \
-                          --transfers 4 --checkers 8 2>&1); then
-                log "media copied to ${MEDIA_REMOTE}"
-            else
-                show "$out"
-                log "WARN: media copy failed. The only copy of what members posted is on this box."
+        # Members' media, mirrored from the live bucket. A dump alone restores a site
+        # with no pictures on it, and since the cutover the pictures live in R2, so the
+        # mirror's failure costs a warning while the live bucket still holds every byte,
+        # never a half-erased copy. The stamp lives in the backups volume and is only
+        # written once the primary's pass has succeeded, so a failed mirror is retried
+        # on the next cycle rather than a day later, and the first run after the
+        # container is created copies the whole bucket.
+        if [ -n "$MEDIA_SOURCE" ]; then
+            now=$(date +%s)
+            last=$(cat "$MEDIA_STAMP" 2>/dev/null)
+            case "$last" in ''|*[!0-9]*) last=0 ;; esac
+            if [ "$now" -ge $((last + MEDIA_INTERVAL)) ]; then
+                if push_media "$REMOTE"; then
+                    [ -n "$SECONDARY" ] && push_media "$SECONDARY"
+                    touch "$MEDIA_STAMP"
+                fi
             fi
         fi
 

@@ -731,16 +731,15 @@ services:
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       WAL_RETENTION_DAYS: ${WAL_RETENTION_DAYS:-8}
       BASE_RETENTION_DAYS: ${BASE_RETENTION_DAYS:-30}
-      # Left blank, the media copy below is skipped: a box can be backed up in the
-      # database alone until its owner points a bucket at the uploads.
-      EXPOSING_MEDIA_REMOTE: ${EXPOSING_MEDIA_REMOTE:-}
-      MEDIA_DIR: /media
+      # The live media bucket, mirrored once a day into each remote's media/ prefix.
+      # Since the R2 cutover the bytes live in Cloudflare's bucket rather than on this
+      # box, so this names a remote, not a volume. Left blank, the mirror is off: a box
+      # can be backed up in the database alone.
+      EXPOSING_MEDIA_SOURCE: ${EXPOSING_MEDIA_SOURCE:-}
+      MEDIA_SYNC_INTERVAL: ${MEDIA_SYNC_INTERVAL:-86400}
     volumes:
       - ./sync.sh:/scripts/sync.sh:ro
       - dbdump:/backups
-      # Read-only again for the same reason nginx mounts it read-only: the process that
-      # copies what members posted should not also be able to delete it.
-      - media:/media:ro
     healthcheck:
       disable: true
     logging:
