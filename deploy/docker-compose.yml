@@ -737,6 +737,12 @@ services:
       # can be backed up in the database alone.
       EXPOSING_MEDIA_SOURCE: ${EXPOSING_MEDIA_SOURCE:-}
       MEDIA_SYNC_INTERVAL: ${MEDIA_SYNC_INTERVAL:-86400}
+      # Quorlyn's Healthchecks monitor for the nightly media pass: /start opens the run,
+      # a plain POST carrying the R2 and B2 counts and sizes closes it green, and
+      # /<exit-code> marks the run failed, which is what raises the alert. Blank turns
+      # every ping off. The URL itself is typed into .env and lives nowhere in the repo:
+      # it is not a secret credential, but it is not for public channels either.
+      MEDIA_HEARTBEAT_URL: ${MEDIA_HEARTBEAT_URL:-}
     volumes:
       - ./sync.sh:/scripts/sync.sh:ro
       - dbdump:/backups

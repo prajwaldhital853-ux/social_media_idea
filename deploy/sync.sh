@@ -52,6 +52,13 @@ MEDIA_SOURCE="${EXPOSING_MEDIA_SOURCE:-}"
 # this loop behind its own stamp file: one run per MEDIA_SYNC_INTERVAL.
 MEDIA_INTERVAL="${MEDIA_SYNC_INTERVAL:-86400}"
 MEDIA_STAMP="${SRC}/.media_last_run"
+# Quorlyn's Healthchecks monitor for this mirror: /start opens a run, a plain POST
+# carrying the R2 and B2 counts and sizes closes it green, and /<exit-code> marks the
+# run failed, which is what raises the alert. Blank turns every ping off. The URL is
+# typed into .env and lives nowhere in the repo: it is not a secret credential, but it
+# is not for public channels either. The job image ships busybox wget and no curl, so
+# the pings are wget, with --post-data carrying the body.
+MEDIA_HEARTBEAT_URL="${MEDIA_HEARTBEAT_URL:-}"
 
 stamp() { date -u +%Y%m%d-%H%M%S; }
 log() { echo "[exposing-offsite $(stamp)] $*"; }
@@ -248,11 +255,39 @@ while :; do
             last=$(cat "$MEDIA_STAMP" 2>/dev/null || echo 0)
             case "$last" in ''|*[!0-9]*) last=0 ;; esac
             if [ "$now" -ge $((last + MEDIA_INTERVAL)) ]; then
+                # The heartbeat wraps the pass itself, whatever the pass does: /start
+                # opens it, a plain POST with the R2 and B2 sizes closes it green, and
+                # /<exit-code> marks it failed. A ping that cannot leave never fails
+                # the pass, and a blank URL disables all three.
+                if [ -n "$MEDIA_HEARTBEAT_URL" ]; then
+                    wget -q -T 10 -O /dev/null "$MEDIA_HEARTBEAT_URL/start" 2>/dev/null \
+                        || log "media heartbeat: the start ping failed; the run continues"
+                fi
                 if push_media "$REMOTE"; then
                     [ -n "$SECONDARY" ] && push_media "$SECONDARY"
                     # The stamp carries the epoch, not a bare touch: an empty file reads
                     # back as 0 below, which would run the mirror on every cycle.
                     date +%s > "$MEDIA_STAMP" 2>/dev/null || true
+                    if [ -n "$MEDIA_HEARTBEAT_URL" ]; then
+                        r2stats=$(rclone size "$MEDIA_SOURCE" --json 2>/dev/null || true)
+                        b2stats=$(rclone size "$REMOTE/media" --json 2>/dev/null || true)
+                        if wget -q -T 10 -O /dev/null \
+                                --post-data "r2=$r2stats b2=$b2stats" \
+                                "$MEDIA_HEARTBEAT_URL" 2>/dev/null; then
+                            log "media heartbeat: success pinged r2=$r2stats b2=$b2stats"
+                        else
+                            log "WARN: media heartbeat: the success ping failed"
+                        fi
+                    fi
+                else
+                    media_rc=$?
+                    if [ -n "$MEDIA_HEARTBEAT_URL" ]; then
+                        if wget -q -T 10 -O /dev/null "$MEDIA_HEARTBEAT_URL/$media_rc" 2>/dev/null; then
+                            log "media heartbeat: failure pinged with exit code ${media_rc}"
+                        else
+                            log "WARN: media heartbeat: the failure ping failed too"
+                        fi
+                    fi
                 fi
             fi
         fi
