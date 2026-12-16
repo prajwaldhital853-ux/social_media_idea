@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search. News247</title>
+<meta name="description" content="Search News247 articles by keyword, author or subject.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="नतिजासम्म जानुहोस्">Skip to the results</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow" data-ne="तीन ढोका">Three doors</p>
+    <h1 data-ne="खोज">Search</h1>
+    <p class="sub" data-ne="एउटा शब्द, एउटा लेखक वा एउटा विषय। यी तीनैलाई एउटै अनुक्रमणिकाले जवाफ दिन्छ, र त्यो धारामा देखिएको मात्र होइन, संग्रह पनि खोज्छ।">A word, an author, or a subject. The same index answers all three, and it covers the archive rather than only what is on the river.</p>
+  </div>
+
+  <div class="layout layout--2">
+    <section>
+      <div class="grid-2" style="margin-bottom:16px">
+        <div class="field">
+          <label class="label" for="searchBox"><span data-ne="शब्द">Keyword</span></label>
+          <input class="input" id="searchBox" type="search" placeholder="water, remittance, census, coalition" data-ne-ph="पानी, विप्रेषण, जनगणना, गठबन्धन">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="authorSel"><span data-ne="लेखक">Author</span></label>
+            <select class="select" id="authorSel"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="catSel"><span data-ne="विषय">Subject</span></label>
+            <select class="select" id="catSel">
+              <option value="">Any subject</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="kindSel"><span data-ne="लेखको प्रकार">Kind of piece</span></label>
+        <select class="select" id="kindSel" style="max-width:220px">
+          <option value="" data-ne="लेख र समाचार">Articles and news</option>
+          <option value="article" data-ne="केवल लेख">Articles only</option>
+          <option value="news" data-ne="केवल समाचार">News items only</option>
+        </select>
+      </div>
+
+      <p class="meta" id="resultCount" style="margin:6px 0 10px"></p>
+      <div class="river" id="results"></div>
+
+      <p class="hint" style="margin-top:18px"><span data-ne="अहिले बढी पढिएका:">Popular just now:</span>
+        <a class="chip" href="search.html?q=water">water</a>
+        <a class="chip" href="search.html?q=remittance">remittance</a>
+        <a class="chip" href="search.html?q=R.%20Shrestha">R. Shrestha</a>
+        <a class="chip" href="search.html?q=society">society</a>
+      </p>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4 data-ne="खाताबिना पढाइ">Reading without an account</h4>
+        <p data-ne="News247 को सबै कुरा पढ्न निःशुल्क छ। लेख सूची चाहिन्छ भन्नुभएमात्र इमेल सोधिन्छ।">Everything on News247 is free to read. An email address is asked for only if you want the article letter.</p>
+        <p style="margin-top:10px"><a class="btn btn--ghost btn--sm" href="saved.html" data-ne="तपाईँको सुरक्षित सूची">Your saved list</a></p>
+      </div>
+      <div class="adslot">
+        <p class="adtag"><i data-ne="विज्ञापन">Ad</i> <span data-ne="स्लट ३।">Slot 3.</span></p>
+        <div class="creative ad-tall">
+          <span class="ph"><img src="assets/img/queue.jpg" alt=""></span>
+          <span class="bd">
+            <span class="ad-brand"><b>J</b> Janata Service Centre</span>
+            <span class="ad-head">Passport and citizenship forms, filled and checked before you stand in line.</span>
+            <span class="ad-sub">Rs 400 a form, one visit. We print, you sign, you keep the receipt.</span>
+            <span class="fine">A paid box. A reader who searched for a form is exactly the customer an office like this buys.</span>
+            <button class="ad-cta" type="button" data-ad="the search page unit: bought on intent, so it carries the highest rate per thousand of the six slots.">Call the desk</button>
+          </span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

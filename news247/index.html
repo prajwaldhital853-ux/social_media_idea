@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News247. Opinion first, news beside it.</title>
+<meta name="description" content="News247 is an independent opinion publication with a daily news desk. Articles in English and Nepali, one photograph each.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="कथाहरूसम्म जानुहोस्">Skip to the stories</a>
+<div id="nav"></div>
+
+<main class="wrap layout layout--3" id="main">
+
+  <div>
+    <p class="rail-title" data-ne="डेस्कमा">On the desk</p>
+    <div class="tagrail tagrail--col" id="tags">
+      <p class="rail-group" data-ne="के पढ्ने">What to read</p>
+      <button class="tag is-on" data-tag="all" type="button"><span data-ne="सबै">All</span><b></b></button>
+      <button class="tag" data-tag="article" type="button"><span data-ne="विचार लेख">Articles</span><b></b></button>
+      <button class="tag" data-tag="news" type="button"><span data-ne="समाचार">News</span><b></b></button>
+
+      <p class="rail-group" data-ne="अहिले">Right now</p>
+      <button class="tag tag--breaking" data-tag="breaking" type="button"><span data-ne="ब्रेकिङ">Breaking</span><b></b></button>
+      <button class="tag" data-tag="new" type="button"><span data-ne="नयाँ">New</span><b></b></button>
+      <button class="tag" data-tag="latest" type="button"><span data-ne="पछिल्लो">Latest</span><b></b></button>
+
+      <p class="rail-group" data-ne="विषय">Subjects</p>
+      <button class="tag" data-tag="Politics" type="button"><span data-ne="राजनीति">Politics</span><b></b></button>
+      <button class="tag" data-tag="Economics" type="button"><span data-ne="अर्थतन्त्र">Economics</span><b></b></button>
+      <button class="tag" data-tag="International" type="button"><span data-ne="अन्तर्राष्ट्रिय">International</span><b></b></button>
+      <button class="tag" data-tag="Society" type="button"><span data-ne="समाज">Society</span><b></b></button>
+    </div>
+  </div>
+
+  <section>
+    <article class="feature">
+      <p class="kicker-row">
+        <span class="kicker" data-ne="विचार">Opinion</span>
+        <span class="cat" data-ne="राजनीति">Politics</span>
+        <span class="chip chip--breaking" data-ne="ब्रेकिङ">Breaking</span>
+      </p>
+      <h2><a href="article.html" data-ne="काठमाडौँले कहिल्यै नपाउने पानीको भुक्तानी गरिरहेको छ">Kathmandu keeps paying for water it never receives</a></h2>
+      <p class="dek" data-ne="दशकौँदेखिको महसुल, तीन अधुरा योजना, र त्यो फरकको जवाफ दिने कुनै कार्यालय छैन।">Two decades of tariffs, three unfinished schemes, and no office that answers for the gap between them.</p>
+      <a class="shot" href="article.html"><img src="assets/img/tanker.jpg" alt="A water tanker parked on a Kathmandu street"><span data-ne="यातक्खा बहालमा पानी ट्यांकर">A tanker at Yatkha Bahal</span></a>
+      <span class="credit">Photograph: Immanuelle, Wikimedia Commons (CC BY 4.0)</span>
+      <p class="foot-row">
+        <span class="meta">R. Shrestha <span class="dot">.</span> 14 Dec 2026 <span class="dot">.</span> <span data-ne="७ मिनेट">7 min</span></span>
+        <span class="views">1.2k <span data-ne="पठन">reads</span></span>
+      </p>
+    </article>
+
+    <div class="adslot">
+      <p class="adtag"><i data-ne="विज्ञापन">Ad</i> <span data-ne="स्लट १, डेस्कबाट बन्द-चालु हुने।">Slot 1, switchable from the desk.</span></p>
+      <div class="creative ad-band">
+        <span class="ph"><img src="assets/img/highway.jpg" alt=""></span>
+        <span class="bd">
+          <span class="ad-brand"><b>Y</b> Yatra Bus</span>
+          <span class="ad-head">Pokhara seats from Rs 720, chosen by window or aisle.</span>
+          <span class="ad-sub">Boarding point shown on the ticket. Cancellation refunds the fare inside 24 hours.</span>
+          <button class="ad-cta" type="button" data-ad="a band unit sold direct to one advertiser, 92px tall, the same box AdSense fills later.">Book a seat</button>
+        </span>
+      </div>
+    </div>
+
+    <h2 class="section-title" data-ne="ताजा">Latest</h2>
+    <div class="river" id="river"></div>
+
+    <div class="skeleton" id="skeleton" hidden><i></i><i></i><i></i></div>
+    <div class="sentinel" id="sentinel"></div>
+    <p class="pager-note" id="riverEnd" hidden data-ne="हामीले अहिलेसम्म चलाएको यति नै छ। बाँकी संग्रहमा छ।">That is every piece we have run. The archive holds the rest.</p>
+    <p class="pager-note"><button class="btn btn--ghost btn--sm" id="riverMore" type="button" data-ne="पुराना लेखहरू">Older pieces</button></p>
+  </section>
+
+  <aside class="aside">
+    <div class="panel">
+      <h4 data-ne="यस हप्ताका विचार">Opinion this week</h4>
+      <ul class="list" id="opinionList"></ul>
+    </div>
+
+    <div class="panel">
+      <h4 data-ne="संग्रहबाट">From the archive</h4>
+      <ul class="list" id="archiveList"></ul>
+      <p style="margin-top:10px"><a class="btn btn--ghost btn--sm" href="archive.html" data-ne="संग्रह खोल्नुहोस्">Open the archive</a></p>
+    </div>
+
+    <div class="panel">
+      <h4 data-ne="ताजा सूचना">Breaking alerts</h4>
+      <p data-ne="हामी सूचना केवल ताजा समाचार र दिनको मुख्य विचारका लागि मात्र पठाउँछौँ। अरू कतैका लागि होइन।">We send an alert only for breaking news and for the day's lead opinion. Nothing else.</p>
+      <p style="margin-top:10px"><button class="btn btn--accent btn--sm" id="alertBtn" type="button" data-ne="सूचना चालु गर्नुहोस्">Turn on alerts</button></p>
+      <p class="hint" style="margin-top:8px" data-ne="आईफोनमा पहिले News247 होम स्क्रिनमा राख्नुहोस्। सफारीले स्थापित गरिएको साइटलाई मात्र सूचना पठाउँछ।">On an iPhone, add News247 to the Home Screen first. Safari only delivers alerts to an installed site.</p>
+    </div>
+
+    <div class="adslot">
+      <p class="adtag"><i data-ne="विज्ञापन">Ad</i> <span data-ne="स्लट ३।">Slot 3.</span></p>
+      <div class="creative ad-tall">
+        <span class="ph"><img src="assets/img/mountain.jpg" alt=""></span>
+        <span class="bd">
+          <span class="ad-brand"><b>N</b> Nagarkot Retreat</span>
+          <span class="ad-head">Rooms above the cloud line from Rs 6,800.</span>
+          <span class="ad-sub">Two nights with breakfast, clear weather guaranteed or a free repeat stay.</span>
+          <span class="fine">Booked by phone or messenger. The desk takes no commission on this unit.</span>
+          <button class="ad-cta" type="button" data-ad="a 300x250 shaped sidebar unit, the one every demand side can fill.">Check dates</button>
+        </span>
+      </div>
+    </div>
+  </aside>
+
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

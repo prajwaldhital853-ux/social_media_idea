@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write for us. News247</title>
+<meta name="description" content="How to pitch a guest contribution to the News247 opinion desk.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="फारमसम्म जानुहोस्">Skip to the form</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow">Guest contributions</p>
+    <h1>Write for us</h1>
+    <p class="sub">We pay nothing and we take a small number of pieces from writers outside the desk. What we ask for is a claim, evidence, and a reader who is
+      not already convinced.</p>
+  </div>
+
+  <div class="layout layout--2">
+    <section class="prose-lite">
+      <h2>What fits</h2>
+      <ul>
+        <li>Politics, economics, international affairs, and society. If the piece needs a paragraph of background before it can argue, it belongs on a
+          news item instead, and the desk can publish that as news rather than opinion.</li>
+        <li>700 to 1200 words. Longer pieces run when the argument cannot be shorter, not when it is merely long.</li>
+        <li>Your own analysis or your own reporting. We do not rewrite another outlet's work, and we will not publish a piece that does.</li>
+        <li>One photograph if you hold the rights to it, with a credit line. Otherwise the desk chooses.</li>
+      </ul>
+
+      <h2>How the pitch goes</h2>
+      <p>Send the argument in two sentences, the evidence you intend to use, and who you are. If the desk wants it, you will hear back within five working
+        days with a word count and a date. Nothing runs without your approval of the final text, and the label on your piece says
+        <em>Guest contribution</em> so a reader knows whose view it is.</p>
+      <p>We publish in the language you write in. If you write in Nepali, it stays Nepali and the translate button carries it to readers who prefer English.</p>
+
+      <h2>Send it</h2>
+      <form class="block" data-ack="Pitch received. The opinion desk reads every one and answers within five working days.">
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="wName">Your name</label>
+            <input class="input" id="wName" required>
+          </div>
+          <div class="field">
+            <label class="label" for="wEmail">Email</label>
+            <input class="input" id="wEmail" type="email" required>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="wLang">Language of the piece</label>
+            <select class="select" id="wLang">
+              <option>English</option>
+              <option>नेपाली (Nepali)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="wCat">Subject</label>
+            <select class="select" id="wCat">
+              <option>Politics</option>
+              <option>Economics</option>
+              <option>International affairs</option>
+              <option>Society</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="wPitch">The argument, in two sentences</label>
+          <textarea class="textarea" id="wPitch" required></textarea>
+        </div>
+        <div class="field">
+          <label class="label" for="wDraft">Draft link or attached text</label>
+          <input class="input" id="wDraft" placeholder="Optional. A link or a file name is enough at this stage.">
+        </div>
+        <div class="actions">
+          <button class="btn" type="submit">Send the pitch</button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4>Before you write</h4>
+        <p>Read two pieces on the <a href="opinions.html">Opinion page</a>. If you would not argue with either of them, this is probably the wrong shape for
+          what you have.</p>
+      </div>
+      <div class="panel">
+        <h4>We will not</h4>
+        <ul class="list">
+          <li><a href="about.html#disclaimer">Take a fee to publish</a><span>Sponsored pieces are marked, and never called opinion</span></li>
+          <li><a href="about.html#independence">Run a piece an advertiser reviewed</a><span>The desk reads it first and last</span></li>
+          <li><a href="news.html">Publish a rewrite</a><span>Original work only, and other people's work is labelled</span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

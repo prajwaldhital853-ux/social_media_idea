@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opinion. News247</title>
+<meta name="description" content="Editorials, opinion pieces, commentary and guest contributions on politics, economics, international affairs and society.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="कथाहरूसम्म जानुहोस्">Skip to the stories</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow" data-ne="प्रकाशन">The publication</p>
+    <h1 data-ne="विचार">Opinion</h1>
+    <p class="sub" data-ne="News247 वास्तवमै यसकै लागि छ। सम्पादकीय, हस्ताक्षरित स्तम्भ, टिप्पणी र अतिथि लेख, प्रत्येकमा एउटा फोटो र पाठकले मागेको अनुवाद। कुन लेख माथि बस्छ भन्ने निर्णय डेस्कको हो।">This is what News247 exists for. Editorials, signed columns, commentary and guest contributions, each with one photograph and a
+      translation the reader asks for. The desk chooses what sits at the top.</p>
+  </div>
+
+  <div class="layout layout--2">
+    <section>
+      <article class="feature">
+        <p class="kicker-row">
+          <span class="kicker" data-ne="डेस्कले छानेको">Featured by the desk</span>
+          <span class="cat" data-ne="राजनीति">Politics</span>
+        </p>
+        <h2><a href="article.html" data-ne="गठबन्धन नीति होइन, गठबन्धन भनेको ढिलाइ हो">Coalitions are not a policy. They are a delay.</a></h2>
+        <p class="dek" data-ne="प्रत्येक प्रदेशमा त्यस्तो प्रतिबद्धताको बजेट लाइन छ जसको उदाहरण अब कसैले देखाउन सक्दैन।">Every province carries a budget line for a promise nobody can point to any more.</p>
+        <a class="shot" href="article.html"><img src="assets/img/city.jpg" alt="Kathmandu seen from a hill"><span data-ne="हत्तिबानबाट उपत्यका">The valley from Hattiban</span></a>
+        <p class="foot-row">
+          <span class="meta">B. Thapa <span class="dot">.</span> 08 Dec 2026 <span class="dot">.</span> <span data-ne="६ मिनेट">6 min</span></span>
+          <span class="views">1.5k <span data-ne="पठन">reads</span></span>
+        </p>
+      </article>
+
+      <div class="tagrail" id="tags">
+        <button class="tag is-on" data-tag="all" type="button"><span data-ne="सबै">Everything</span></button>
+        <button class="tag" data-tag="Politics" type="button"><span data-ne="राजनीति">Politics</span></button>
+        <button class="tag" data-tag="Economics" type="button"><span data-ne="अर्थतन्त्र">Economics</span></button>
+        <button class="tag" data-tag="International" type="button"><span data-ne="अन्तर्राष्ट्रिय">International affairs</span></button>
+        <button class="tag" data-tag="Society" type="button"><span data-ne="समाज">Society</span></button>
+      </div>
+
+      <p class="hint" style="margin-bottom:8px"><span data-ne="लेबलहरू:">Labels:</span>
+        <a class="chip" href="search.html?q=editorial" data-ne="सम्पादकीय">Editorial</a>
+        <a class="chip" href="search.html?q=opinion" data-ne="विचार">Opinion</a>
+        <a class="chip" href="search.html?q=commentary" data-ne="टिप्पणी">Commentary</a>
+        <a class="chip" href="search.html?q=guest" data-ne="अतिथि लेख">Guest contribution</a>
+      </p>
+
+      <div class="river" id="river" data-pool="articles"></div>
+      <div class="skeleton" id="skeleton" hidden><i></i><i></i><i></i></div>
+      <div class="sentinel" id="sentinel"></div>
+      <p class="pager-note" id="riverEnd" hidden data-ne="यो महिनाका हामीले चलाएका सबै लेख यहीँ हुन्। बाँकी संग्रहमा छ।">That is every article we have run this month. The archive holds the rest.</p>
+      <p class="pager-note"><button class="btn btn--ghost btn--sm" id="riverMore" type="button" data-ne="पुराना हेर्नुहोस्">Load older</button></p>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4 data-ne="हामीलाई लेख्नुहोस्">Write for us</h4>
+        <p data-ne="राजनीति, अर्थतन्त्र, अन्तर्राष्ट्रिय विषय र समाजमा हामी अतिथि लेख लिन्छौँ। ७०० देखि १२०० शब्द, र हक अधिकार भए एउटा फोटो।">We take guest contributions on politics, economics, international affairs and society. 700 to 1,200 words, one photograph if you have the rights to it.</p>
+        <p style="margin-top:10px"><a class="btn btn--ghost btn--sm" href="write.html" data-ne="कसरी पठाउने">How to pitch</a></p>
+      </div>
+      <div class="panel">
+        <h4 data-ne="लेख सूची">The article letter</h4>
+        <p data-ne="प्रकाशित हरेक विचार लेख तपाईँको इन्बक्समा एक पटक। निःशुल्क, इमेल बाहेक अरू कुनै खाता चाहिँदैन।">Every opinion piece we publish, once in your inbox. Free, no account needed beyond an email.</p>
+      </div>
+      <div class="adslot">
+        <p class="adtag"><i data-ne="विज्ञापन">Ad</i> <span data-ne="स्लट २।">Slot 2.</span></p>
+        <div class="creative ad-tall">
+          <span class="ph"><img src="assets/img/exam.jpg" alt=""></span>
+          <span class="bd">
+            <span class="ad-brand"><b>G</b> Golfeshwar Study Centre</span>
+            <span class="ad-head">A Saturday class that reads the budget with you.</span>
+            <span class="ad-sub">Eight weeks, Rs 4,500. Economics and current affairs for +2 and Lok Sewa.</span>
+            <span class="fine">Editorial never sees who bought this box, and a paying advertiser cannot place a piece.</span>
+            <button class="ad-cta" type="button" data-ad="a tall sidebar creative, 300 wide by roughly 250, the shape that earns most on a reading page.">Enrol</button>
+          </span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

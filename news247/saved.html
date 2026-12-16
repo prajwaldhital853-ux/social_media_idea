@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved articles. News247</title>
+<meta name="description" content="Articles you saved on this device, and the free article letter.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="तपाईँको सूचीसम्म जानुहोस्">Skip to your list</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow" data-ne="खाता छैन, इमेल छैन, पासवर्ड छैन">No account, no email, no password</p>
+    <h1 data-ne="पछि पढ्न सुरक्षित">Saved for later</h1>
+    <p class="sub"><span data-ne="कुनै पनि लेखमा">On any piece, press</span> <em data-ne="पछि पढ्न सुरक्षित">Save for later</em> <span data-ne="थिच्नुहोस्, र त्यो यही ब्राउजर, यही यन्त्रमा रहन्छ। सर्वरतर्फ केही पठाइँदैन, त्यसैले ब्राउजर खाली गरे सूची पनि खाली हुन्छ।">and it keeps it here, in this browser, on this device. Nothing is sent to a server, so clearing the
+      browser clears the list.</span> <span data-ne="सदस्यता केवल लेख सूचीका लागि मात्र हो।">Signing up exists only for the article letter.</span></p>
+  </div>
+
+  <div class="layout layout--2">
+    <section>
+      <div class="river" id="savedList"></div>
+      <p class="pager-note"><a class="btn btn--ghost btn--sm" href="latest.html" data-ne="धारा फर्कनुहोस्">Back to the river</a></p>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4 data-ne="लेख सूची">The article letter</h4>
+        <p data-ne="प्रकाशित हरेक विचार लेख तपाईँको इन्बक्समा एक पटक। निःशुल्क। आज यस साइटमा सदस्यता बिक्दैन; कहिले बिक्न थाल्यो भने पहिले सूचनाधिष्टालाई offer हुनेछ।">Every opinion piece we publish, once in your inbox. Free. Paid membership is not part of this site today, and if it ever is, it will be offered
+          to subscribers first.</p>
+        <p style="margin-top:12px"><a class="btn btn--accent btn--sm" href="#foot" data-ne="इमेल थप्नुहोस्">Add an email</a></p>
+      </div>
+      <div class="panel">
+        <h4 data-ne="सूचनाबाट">Alerts instead</h4>
+        <p data-ne="ताजा समाचार र दिनको मुख्य विचार ब्राउजर सूचनाका रूपमा आउन सक्छ। एन्ड्रोइड र डेस्कटपमा सिधै चल्छ। आईफोनमा पहिले साइट होम स्क्रिनमा राख्नुहोस्।">Breaking news and the day's lead opinion can arrive as browser alerts. Android and desktop work straight away. On an iPhone, add the site to the
+          Home Screen first.</p>
+        <p style="margin-top:12px"><button class="btn btn--ghost btn--sm" id="alertBtn" type="button" data-ne="सूचना चालु गर्नुहोस्">Turn on alerts</button></p>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

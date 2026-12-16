@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact and corrections. News247</title>
+<meta name="description" content="How to reach the News247 desk, report a correction, ask for an image credit to be fixed, or request a takedown.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="फारमसम्म जानुहोस्">Skip to the form</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow">One door, three addresses</p>
+    <h1>Contact</h1>
+    <p class="sub">There is no comment section on this site, so this is where a reader answers back. Mail is read by the desk, and a correction is printed on
+      the article itself.</p>
+  </div>
+
+  <div class="layout layout--2">
+    <section class="prose-lite">
+      <div class="cols">
+        <div class="tile">
+          <h3>Corrections</h3>
+          <p>Named, dated, and placed at the foot of the piece. We do not silently rewrite what we published.</p>
+          <p class="meta">corrections@news247.example</p>
+        </div>
+        <div class="tile">
+          <h3>Rightsholders</h3>
+          <p>An image or text used wrongly. Send the link and what you own. Removal does not wait for a legal notice.</p>
+          <p class="meta">rights@news247.example</p>
+        </div>
+        <div class="tile">
+          <h3>Complaints</h3>
+          <p>Anything about the desk, a writer, or an advert that broke our own rules.</p>
+          <p class="meta">desk@news247.example</p>
+        </div>
+        <div class="tile">
+          <h3>Not answered here</h3>
+          <p>Subscribers, saved pieces and alerts: the article letter carries an unsubscribe line in every issue, and a saved list is only on your own device
+            so we cannot clear it for you.</p>
+        </div>
+      </div>
+
+      <h2>Write to the desk</h2>
+      <form class="block" data-ack="Sent. The desk answers in working days, and a correction goes on the article rather than in a private reply.">
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="cName">Your name</label>
+            <input class="input" id="cName" required>
+          </div>
+          <div class="field">
+            <label class="label" for="cEmail">Email for the reply</label>
+            <input class="input" id="cEmail" type="email" required>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="cKind">What this is about</label>
+          <select class="select" id="cKind" style="max-width:320px">
+            <option>A correction</option>
+            <option>An image or text right</option>
+            <option>A complaint about an advert</option>
+            <option>Feedback to a writer</option>
+            <option>Something else</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="cLink">Link to the piece, if there is one</label>
+          <input class="input" id="cLink" type="url" placeholder="https://">
+        </div>
+        <div class="field">
+          <label class="label" for="cBody">Your message</label>
+          <textarea class="textarea" id="cBody" required></textarea>
+        </div>
+        <div class="actions">
+          <button class="btn" type="submit">Send to the desk</button>
+        </div>
+      </form>
+
+      <p class="hint" style="margin-top:16px">Published by NepTech Solutions, Kathmandu. Working days are Sunday to Friday. Mail sent to a writer's own
+        address, where a piece prints one, does not reach the desk.</p>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4>Why no comments</h4>
+        <p>A comment board on a political site is a moderation job, and the liability for what strangers say is not worth the traffic. Write to us instead,
+          and if a letter is worth publishing it runs as a guest contribution under its own label.</p>
+      </div>
+      <div class="panel">
+        <h4>Elsewhere</h4>
+        <ul class="list">
+          <li><a href="write.html">Write for us</a><span>Pitches to the opinion desk</span></li>
+          <li><a href="advertise.html">Advertise with us</a><span>Slots, banners, sponsored pieces</span></li>
+          <li><a href="about.html">About and legal</a><span>Independence, disclaimer, who runs the desk</span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latest. News247</title>
+<meta name="description" content="Every article and news item on News247, newest first.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="कथाहरूसम्म जानुहोस्">Skip to the stories</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow" data-ne="समाचार धारा">The river</p>
+    <h1 data-ne="ताजा">Latest</h1>
+    <p class="sub" data-ne="समाचार र विचार लेख एकै धारमा, नयाँ पहिले। यस पृष्ठबाट केही पनि हटाइँदैन; पुरानो लेख संग्रहमा सर्छ।">News items and opinion pieces in one line, newest first. Nothing on this page is ever deleted. Older work moves to the archive.</p>
+  </div>
+
+  <div class="layout layout--2">
+    <section>
+      <div class="tagrail" id="tags">
+        <button class="tag is-on" data-tag="all" type="button"><span data-ne="सबै">All</span></button>
+        <button class="tag tag--breaking" data-tag="breaking" type="button"><span data-ne="ब्रेकिङ">Breaking</span></button>
+        <button class="tag" data-tag="news" type="button"><span data-ne="समाचार">News</span></button>
+        <button class="tag" data-tag="article" type="button"><span data-ne="विचार लेख">Articles</span></button>
+        <button class="tag" data-tag="Politics" type="button"><span data-ne="राजनीति">Politics</span></button>
+        <button class="tag" data-tag="Economics" type="button"><span data-ne="अर्थतन्त्र">Economics</span></button>
+        <button class="tag" data-tag="International" type="button"><span data-ne="अन्तर्राष्ट्रिय">International</span></button>
+        <button class="tag" data-tag="Society" type="button"><span data-ne="समाज">Society</span></button>
+      </div>
+
+      <div class="river" id="river"></div>
+      <div class="skeleton" id="skeleton" hidden><i></i><i></i><i></i></div>
+      <div class="sentinel" id="sentinel"></div>
+      <p class="pager-note" id="riverEnd" hidden data-ne="ताजा धारा यहीँ सकिन्छ। भन्दा पुराना सबै संग्रहमा छन्।">You have reached the end of the live river. The archive keeps everything older.</p>
+      <p class="pager-note"><button class="btn btn--ghost btn--sm" id="riverMore" type="button" data-ne="पुराना हेर्नुहोस्">Load older</button></p>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4 data-ne="बढी पढिएका लेख">Most read articles</h4>
+        <ul class="list" id="opinionList"></ul>
+      </div>
+      <div class="adslot">
+        <p class="adtag"><i data-ne="विज्ञापन">Ad</i> <span data-ne="स्लट २।">Slot 2.</span></p>
+        <div class="creative ad-tall">
+          <span class="ph"><img src="assets/img/river.jpg" alt=""></span>
+          <span class="bd">
+            <span class="ad-brand"><b>R</b> Riverfront Lodge, Chitwan</span>
+            <span class="ad-head">Two nights by the Rapti from Rs 9,400.</span>
+            <span class="ad-sub">Canoe, jeep and a guide included. Free cancellation up to seven days out.</span>
+            <span class="fine">Booked with the property direct. The desk is paid for the box, not for the guest.</span>
+            <button class="ad-cta" type="button" data-ad="a sidebar unit like the one Google AdSense serves once a site is approved.">See rooms</button>
+          </span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

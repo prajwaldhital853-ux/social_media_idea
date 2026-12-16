@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advertise with us. News247</title>
+<meta name="description" content="Three advertising slots per page, each switchable from the desk, and sponsored articles that are marked as such.">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="मूल्यसूचीसम्म जानुहोस्">Skip to the rates</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow">Slots and sponsored pieces</p>
+    <h1>Advertise with us</h1>
+    <p class="sub">Three positions on a page, never more. You can send your own banner or your AdSense code, and the desk can close any slot on any section
+      without touching a line of the site.</p>
+  </div>
+
+  <div class="layout layout--2">
+    <section class="prose-lite">
+      <div class="cols">
+        <div class="tile">
+          <h3>Slot 1. Under the lead</h3>
+          <p>A wide band on the home page and at the top of an article. Reads as part of the page rather than as a popup.</p>
+          <p class="meta">728 by 90 on desktop, 320 by 100 on phone.</p>
+        </div>
+        <div class="tile">
+          <h3>Slot 2. Inside the piece</h3>
+          <p>One placement between paragraphs, after the argument has already begun. Never above the headline.</p>
+          <p class="meta">Responsive in-page unit.</p>
+        </div>
+        <div class="tile">
+          <h3>Slot 3. The column</h3>
+          <p>The right column on desktop. On a phone it sits below the river, so nobody has to scroll past it to read.</p>
+          <p class="meta">300 by 250, and it does not follow you down the page.</p>
+        </div>
+        <div class="tile">
+          <h3>Sponsored article</h3>
+          <p>A paid piece runs with the label <em>Sponsored</em> in its row and in the letter, and is filed under News or a subject rather than under
+            Editorial, Opinion or Commentary. It is written by the payer or by us, and the label stays whatever the deal is.</p>
+        </div>
+      </div>
+
+      <h2>Formats we accept</h2>
+      <p>Static banner images, your own HTML for an ad served elsewhere, or an AdSense unit code pasted into the desk. Nothing that autoplays sound, nothing
+        that covers the article, no popups, and no ad above the headline. One photograph stays with each piece, which is why an ad never pretends to be a
+        photo.</p>
+
+      <h2>What we will not run</h2>
+      <p>Currency schemes, miracle health claims, anything aimed at children, and political advertising presented as news. An advertiser cannot see an
+        article before it is published and cannot have one removed after.</p>
+
+      <h2>Booking</h2>
+      <form class="block" data-ack="Thank you. The desk answers booking mail within two working days with dates and a rate card.">
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="adName">Organisation and contact name</label>
+            <input class="input" id="adName" required>
+          </div>
+          <div class="field">
+            <label class="label" for="adEmail">Email</label>
+            <input class="input" id="adEmail" type="email" required>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="adSlot">Which slot</label>
+            <select class="select" id="adSlot">
+              <option>Slot 1, under the lead</option>
+              <option>Slot 2, inside the piece</option>
+              <option>Slot 3, the column</option>
+              <option>Sponsored article</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="adRun">Run dates</label>
+            <input class="input" id="adRun" placeholder="For example: 01 Jan to 31 Jan 2027">
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="adNote">What is being advertised</label>
+          <textarea class="textarea" id="adNote" required></textarea>
+        </div>
+        <div class="actions">
+          <button class="btn" type="submit">Ask for dates</button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="aside">
+      <div class="panel">
+        <h4>Why the count stays at three</h4>
+        <p>Google has no fixed cap on units per page any more; its rule is about placement and about ads that catch a click by accident. Three is our own
+          limit, and the desk can close a slot on one section only.</p>
+      </div>
+      <div class="panel">
+        <h4>Until AdSense arrives</h4>
+        <p>A new site is usually approved after it has real content and some age on its own domain. Slots run your own banners in the meantime, so an empty
+          box never shows on the page.</p>
+      </div>
+      <div class="ad ad--tall"><span>This is slot 3. Same box, your banner.</span></div>
+    </aside>
+  </div>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

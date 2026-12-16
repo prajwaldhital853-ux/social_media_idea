@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk. News247</title>
+<meta name="description" content="The News247 publishing desk: compose, schedule in Nepal time, keep history, seats, ad slots and alerts.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="assets/styles.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>/* The theme is chosen before the first paint: a page that flashes white
+     and then settles dark reads as a bug, not as a setting. */
+(function () {
+  try {
+    var t = localStorage.getItem('news247.theme');
+    if (!t && window.matchMedia) { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main" data-ne="डेस्कसम्म जानुहोस्">Skip to the desk</a>
+<div id="nav"></div>
+
+<main class="wrap" id="main">
+  <div class="head">
+    <p class="eyebrow">Signed in</p>
+    <h1>The desk</h1>
+    <p class="sub">One console for both publication lines. What an editor may open depends on the seat they hold, and the seat is created by the super admin.</p>
+  </div>
+
+  <div class="desk-bar">
+    <label class="label" for="roleSel">Preview this desk as</label>
+    <select class="select" id="roleSel" style="min-width:210px">
+      <option value="owner">Super admin</option>
+      <option value="opinion">Opinion editor</option>
+      <option value="news">News editor</option>
+    </select>
+    <span class="hint" id="roleNote"></span>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="new" type="button">Compose</button>
+    <button data-tab="scheduled" type="button">Schedule</button>
+    <button data-tab="history" type="button">History</button>
+    <button data-tab="editors" type="button">Seats</button>
+    <button data-tab="ads" type="button">Ad slots</button>
+    <button data-tab="alerts" type="button">Alerts</button>
+  </div>
+
+  <!-- compose -->
+  <section class="pane tabpane" id="pane-new">
+    <h2>A new piece</h2>
+    <div class="desk-split">
+      <div class="block">
+        <div class="field">
+          <span class="label">Publication line</span>
+          <label class="choice">
+            <input type="radio" name="kind" data-kind="article" checked>
+            <span><strong>Article</strong><br><span class="hint">Editorial, opinion, commentary or a guest contribution. Carries a read count.</span></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="kind" data-kind="news">
+            <span><strong>News</strong><br><span class="hint">A desk written news item. No read count is shown to readers.</span></span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="label" for="cTitle">Headline</label>
+          <input class="input" id="cTitle" value="Kathmandu keeps paying for water it never receives">
+        </div>
+
+        <div class="field">
+          <label class="label" for="cDek">One line under the headline</label>
+          <input class="input" id="cDek" value="Two decades of tariffs, three unfinished schemes, and no office that answers for the gap.">
+        </div>
+
+        <div class="field">
+          <label class="label" for="cLang">Written in</label>
+          <select class="select" id="cLang" style="max-width:240px">
+            <option value="en">English</option>
+            <option value="ne">Nepali</option>
+          </select>
+          <p class="hint">The piece is published in the language it was written in. The reader's translate button is switched on for every piece, and the
+            original stays the text that counts.</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="cBody">Body</label>
+          <textarea class="textarea" id="cBody" style="min-height:200px">Kathmandu's water problem is old, and the honesty with which it is described is not.</textarea>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="cLabel">Label</label>
+            <select class="select" id="cLabel">
+              <option>Opinion</option>
+              <option>Editorial</option>
+              <option>Commentary</option>
+              <option>Guest contribution</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="cCat">Subject</label>
+            <select class="select" id="cCat">
+              <option>Politics</option>
+              <option>Economics</option>
+              <option>International</option>
+              <option>Society</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="label" for="cAuthor">Writer as printed</label>
+            <input class="input" id="cAuthor" value="R. Shrestha">
+          </div>
+          <div class="field">
+            <label class="label" for="cUrl">Address</label>
+            <input class="input" id="cUrl" value="/opinion/kathmandu-keeps-paying-for-water">
+            <p class="hint">No date in the address, so a piece from last year does not announce its age.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Tags on the rail</span>
+          <label class="choice"><input type="checkbox" checked><span>Breaking</span></label>
+          <label class="choice"><input type="checkbox"><span>New</span></label>
+          <label class="choice"><input type="checkbox"><span>Latest</span></label>
+          <div class="grid-2" style="margin-top:8px">
+            <div class="field">
+              <label class="label" for="cTags">Custom tags</label>
+              <input class="input" id="cTags" value="Water, Federalism">
+            </div>
+            <div class="field">
+              <label class="label" for="cPin">Feature on the subject page</label>
+              <select class="select" id="cPin">
+                <option>Not featured</option>
+                <option>Top of Politics</option>
+                <option>Top of the Opinion page</option>
+              </select>
+            </div>
+          </div>
+          <p class="hint">A news editor's own tags stay on news. The Opinion page is arranged by the opinion editor.</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="cPhoto">The one photograph</label>
+          <input class="input" id="cPhoto" type="file" accept="image/*">
+          <p class="hint" id="photoName">No picture chosen. One image per piece, no gallery and no video.</p>
+          <input class="input" placeholder="Credit line, as printed under the picture" style="margin-top:8px"
+                 value="The Melamchu intake at Singati after the 2021 flood">
+        </div>
+
+        <div class="switch-row">
+          <input class="switch" type="checkbox" id="cPaid">
+          <div><strong>Paid placement</strong><br><span class="hint">Prints the Sponsored chip on the card, the article and in the letter.</span></div>
+        </div>
+        <div class="switch-row">
+          <input class="switch" type="checkbox" id="cLetter" checked>
+          <div><strong>Include in the article letter</strong><br><span class="hint">Free to switch off per piece.</span></div>
+        </div>
+
+        <div class="field" style="margin-top:14px">
+          <span class="label">Publish</span>
+          <label class="choice">
+            <input type="radio" name="publish" value="draft">
+            <span><strong>Keep as draft</strong><br><span class="hint">Visible on the desk only.</span></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="publish" value="now" checked>
+            <span><strong>Publish now</strong><br><span class="hint">Onto the Latest river as soon as it saves.</span></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="publish" value="later">
+            <span><strong>Schedule</strong></span>
+          </label>
+          <div class="grid-2" style="margin-top:8px">
+            <div class="field">
+              <label class="label" for="cWhen">Date and time</label>
+              <input class="input" id="cWhen" type="datetime-local" value="2026-12-17T07:30">
+            </div>
+            <div class="field">
+              <label class="label" for="cZone">Zone</label>
+              <input class="input" id="cZone" value="Nepal time, UTC+5:45" readonly>
+            </div>
+          </div>
+          <p class="hint">The desk clock is Nepal time and the stored moment is absolute, so a scheduled piece lands on the same second for a reader in
+            Kathmandu and a reader abroad.</p>
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="publishBtn" type="button">Publish</button>
+          <button class="btn btn--ghost" id="saveDraft" type="button">Save draft</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="block" data-requires="new">
+          <h3>Type controls</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label class="label" for="fSize">Headline size</label>
+              <select class="select" id="fSize" data-font="h-size">
+                <option value="24px">Small</option>
+                <option value="28px" selected>Default</option>
+                <option value="34px">Large</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="fWeight">Headline weight</label>
+              <select class="select" id="fWeight" data-font="h-weight">
+                <option value="600" selected>Regular</option>
+                <option value="700">Bold</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="fBody">Body size</label>
+            <select class="select" id="fBody" data-font="b-size" style="max-width:180px">
+              <option value="16px">Compact</option>
+              <option value="17px" selected>Default</option>
+              <option value="19px">Large</option>
+            </select>
+          </div>
+          <p class="hint">The headline and the article text only. The rest of the site keeps one type scale so the pages do not drift apart.</p>
+        </div>
+
+        <div class="preview" id="preview" style="margin-top:18px">
+          <p class="pv-kicker">Opinion <span class="dot">.</span> Politics <span class="dot">.</span> Breaking</p>
+          <h4 class="pv-title">Kathmandu keeps paying for water it never receives</h4>
+          <p class="pv-dek">Two decades of tariffs, three unfinished schemes, and no office that answers for the gap.</p>
+          <div class="shot pv-shot"><span>The one photograph</span></div>
+          <p class="pv-body">Kathmandu's water problem is old, and the honesty with which it is described is not.</p>
+        </div>
+        <p class="hint" style="margin-top:8px">Exactly what the reader sees, on the width of screen they use.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- schedule -->
+  <section class="pane tabpane" id="pane-scheduled" hidden>
+    <h2>Scheduled</h2>
+    <div class="note">Everything waiting on the clock, newest first. Nothing here is live yet, and an editor who created a row can move it back to draft.</div>
+    <table class="table table--stack">
+      <thead>
+        <tr><th>Piece</th><th>Line</th><th>Publishes</th><th>Set by</th><th class="ta-r">Now</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td data-label="Piece"><a href="article.html">The census is a promise the map cannot keep</a></td>
+          <td data-label="Line">Article <span class="dot">.</span> Society</td>
+          <td data-label="Publishes">17 Dec 2026, 07:30 NPT</td>
+          <td data-label="Set by">S. Maharjan</td>
+          <td class="ta-r" data-label="Now"><button class="btn btn--ghost btn--sm" type="button" data-unschedule>Move to draft</button></td>
+        </tr>
+        <tr>
+          <td data-label="Piece"><a href="news.html">Cross border power trade talks resume in Kathmandu</a></td>
+          <td data-label="Line">News <span class="dot">.</span> International</td>
+          <td data-label="Publishes">17 Dec 2026, 18:15 NPT</td>
+          <td data-label="Set by">P. Karki</td>
+          <td class="ta-r" data-label="Now"><button class="btn btn--ghost btn--sm" type="button" data-unschedule>Move to draft</button></td>
+        </tr>
+        <tr>
+          <td data-label="Piece"><a href="article.html">What a district hospital learns that a capital hospital never will</a> <span class="chip chip--sponsored">Sponsored</span></td>
+          <td data-label="Line">Article <span class="dot">.</span> Guest contribution</td>
+          <td data-label="Publishes">20 Dec 2026, 08:00 NPT</td>
+          <td data-label="Set by">Ad desk</td>
+          <td class="ta-r" data-label="Now"><button class="btn btn--ghost btn--sm" type="button" data-unschedule>Move to draft</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- history -->
+  <section class="pane tabpane" id="pane-history" hidden>
+    <h2>History and undo</h2>
+    <div class="note">The published version stays addressable. Restoring an earlier version does not delete the newer one, and the reader sees a dated
+      correction line rather than silence.</div>
+
+    <div class="block">
+      <h3>Kathmandu keeps paying for water it never receives</h3>
+      <table class="table table--stack">
+        <thead>
+          <tr><th>Version</th><th>What changed</th><th>When</th><th>By</th><th class="ta-r">Action</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="Version">v4 <span class="chip chip--on">Live</span></td>
+            <td data-label="Change">Headline shortened, one figure moved to the second paragraph</td>
+            <td data-label="When">14 Dec, 11:02</td>
+            <td data-label="By">R. Shrestha</td>
+            <td class="ta-r" data-label="Action"><span class="hint">Current text</span></td>
+          </tr>
+          <tr>
+            <td data-label="Version">v3</td>
+            <td data-label="Change">Correction line added after the reader's letter</td>
+            <td data-label="When">14 Dec, 10:44</td>
+            <td data-label="By">Opinion desk</td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-restore="3">Restore</button></td>
+          </tr>
+          <tr>
+            <td data-label="Version">v2</td>
+            <td data-label="Change">Two paragraphs swapped, photograph replaced</td>
+            <td data-label="When">14 Dec, 09:15</td>
+            <td data-label="By">S. Maharjan</td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-restore="2">Restore</button></td>
+          </tr>
+          <tr>
+            <td data-label="Version">v1</td>
+            <td data-label="Change">First publication</td>
+            <td data-label="When">14 Dec, 08:30</td>
+            <td data-label="By">R. Shrestha</td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-restore="1">Restore</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="block">
+      <h3>Pulled from the river, not deleted</h3>
+      <table class="table table--stack">
+        <thead><tr><th>Piece</th><th>Reason printed</th><th>Unpublished</th><th>By</th></tr></thead>
+        <tbody>
+          <tr>
+            <td data-label="Piece">A budget that reads like a wish list</td>
+            <td data-label="Reason">Legal review pending</td>
+            <td data-label="Unpublished">09 Dec 2026</td>
+            <td data-label="By">Super admin</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="hint">An unpublished piece leaves the river and the sitemap but keeps its address, so an old share still shows what happened to it instead of a
+        dead page.</p>
+    </div>
+  </section>
+
+  <!-- seats -->
+  <section class="pane tabpane" id="pane-editors" hidden>
+    <h2>Seats</h2>
+    <div class="note" data-requires="editors">Only the super admin creates or removes a seat. Three to five news editors is the plan, so no single absence stops
+      the news line.</div>
+
+    <div class="block" data-requires="editors">
+      <table class="table table--stack" id="seatTable">
+        <thead><tr><th>Name</th><th>Seat</th><th>Status</th><th class="ta-r">Action</th></tr></thead>
+        <tbody id="seatBody">
+          <tr>
+            <td data-label="Name">Owner</td>
+            <td data-label="Seat">Super admin</td>
+            <td data-label="Status"><span class="chip chip--on">Active</span></td>
+            <td class="ta-r" data-label="Action"><span class="hint">Cannot be removed</span></td>
+          </tr>
+          <tr>
+            <td data-label="Name">S. Maharjan</td>
+            <td data-label="Seat">Opinion editor</td>
+            <td data-label="Status"><span class="chip chip--on">Active</span></td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-strip>Remove</button></td>
+          </tr>
+          <tr>
+            <td data-label="Name">P. Karki</td>
+            <td data-label="Seat">News editor</td>
+            <td data-label="Status"><span class="chip chip--on">Active</span></td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-strip>Remove</button></td>
+          </tr>
+          <tr>
+            <td data-label="Name">N. Adhikari</td>
+            <td data-label="Seat">News editor</td>
+            <td data-label="Status"><span class="chip chip--on">Active</span></td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-strip>Remove</button></td>
+          </tr>
+          <tr>
+            <td data-label="Name">T. Lama</td>
+            <td data-label="Seat">News editor</td>
+            <td data-label="Status"><span class="chip">Asleep</span></td>
+            <td class="ta-r" data-label="Action"><button class="btn btn--ghost btn--sm" type="button" data-strip>Remove</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="hint" id="seatCount" style="margin-top:6px"></p>
+
+      <h3 style="margin-top:22px">Add a seat</h3>
+      <div class="grid-2">
+        <div class="field">
+          <label class="label" for="seatName">Name and email</label>
+          <input class="input" id="seatName" placeholder="Name, then the address they sign in with">
+        </div>
+        <div class="field">
+          <label class="label" for="seatRole">Seat</label>
+          <select class="select" id="seatRole">
+            <option>Opinion editor</option>
+            <option selected>News editor</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">A new seat gets an email with a link that expires. No password is ever chosen by the desk or sent in plain text.</p>
+      <div class="actions">
+        <button class="btn" id="addSeat" type="button">Create the seat</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>What each seat may do</h3>
+      <ul class="list">
+        <li><a href="#">Super admin</a><span>Both lines, every desk, seats, ad slots, alerts</span></li>
+        <li><a href="#">Opinion editor</a><span>Articles, the label of a piece, what is featured on the Opinion page, alerts</span></li>
+        <li><a href="#">News editor</a><span>News items, their tags and their schedule. Cannot publish an article</span></li>
+      </ul>
+      <p class="hint" style="margin-top:10px">Switch the preview at the top of this page to see the desks a news editor cannot open go grey.</p>
+    </div>
+  </section>
+
+  <!-- ads -->
+  <section class="pane tabpane" id="pane-ads" hidden>
+    <h2>Ad slots</h2>
+    <div class="note">Three positions, and the third one is only used by pages that have a column. A slot that is closed simply disappears instead of leaving a
+      grey box.</div>
+
+    <div class="slot">
+      <div class="slot-head">
+        <input class="switch" type="checkbox" data-adswitch="1" checked>
+        <strong>Slot 1. Under the lead</strong>
+        <span class="hint">Home page and every article</span>
+      </div>
+      <div class="field">
+        <label class="label">Fill it with</label>
+        <select class="select" data-slot style="max-width:240px">
+          <option value="banner" selected>Our own banner</option>
+          <option value="adsense">AdSense code</option>
+          <option value="off">Closed on this section</option>
+        </select>
+      </div>
+      <div class="field slot-banner">
+        <label class="label">Banner image</label>
+        <input class="input" type="file" accept="image/*">
+        <p class="hint">Replacing the file replaces it on every page at once. Alt text is asked for so the slot still reads sensibly without colour.</p>
+      </div>
+      <div class="field slot-adsense" hidden>
+        <label class="label">AdSense unit code</label>
+        <textarea class="textarea" placeholder="Paste the whole unit, script included"></textarea>
+      </div>
+    </div>
+
+    <div class="slot">
+      <div class="slot-head">
+        <input class="switch" type="checkbox" data-adswitch="2" checked>
+        <strong>Slot 2. Inside the piece</strong>
+        <span class="hint">After the argument has begun, never above the headline</span>
+      </div>
+      <div class="field">
+        <label class="label">Fill it with</label>
+        <select class="select" data-slot style="max-width:240px">
+          <option value="adsense" selected>AdSense code</option>
+          <option value="banner">Our own banner</option>
+          <option value="off">Closed on this section</option>
+        </select>
+      </div>
+      <div class="field slot-adsense">
+        <label class="label">AdSense unit code</label>
+        <textarea class="textarea" placeholder="Paste the whole unit, script included"></textarea>
+      </div>
+      <div class="field slot-banner" hidden>
+        <label class="label">Banner image</label>
+        <input class="input" type="file" accept="image/*">
+      </div>
+    </div>
+
+    <div class="slot">
+      <div class="slot-head">
+        <input class="switch" type="checkbox" data-adswitch="3">
+        <strong>Slot 3. The column</strong>
+        <span class="hint">Desktop only. On a phone it drops below the river.</span>
+      </div>
+      <div class="field">
+        <label class="label">Fill it with</label>
+        <select class="select" data-slot style="max-width:240px">
+          <option value="off" selected>Nothing booked</option>
+          <option value="banner">Our own banner</option>
+          <option value="adsense">AdSense code</option>
+        </select>
+        <p class="hint">An empty slot is closed, not shown. Nothing is booked here yet.</p>
+      </div>
+      <div class="field slot-banner" hidden>
+        <label class="label">Banner image</label>
+        <input class="input" type="file" accept="image/*">
+      </div>
+      <div class="field slot-adsense" hidden>
+        <label class="label">AdSense unit code</label>
+        <textarea class="textarea"></textarea>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Sponsorship of a piece</h3>
+      <div class="switch-row">
+        <input class="switch" type="checkbox" checked>
+        <div><strong>Mark paid pieces in the letter too</strong><br><span class="hint">The Sponsored chip rides into the email, not only onto the page.</span></div>
+      </div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn" id="saveAds" type="button">Save ad settings</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- alerts -->
+  <section class="pane tabpane" id="pane-alerts" hidden>
+    <h2>Alerts</h2>
+    <div class="desk-split">
+      <div class="block">
+        <div class="field">
+          <span class="label">Who receives it</span>
+          <label class="choice"><input type="radio" name="pushwho" value="breaking" checked><span><strong>Breaking only</strong><br><span class="hint">Readers who allowed alerts and asked for breaking news.</span></span></label>
+          <label class="choice"><input type="radio" name="pushwho" value="opinion"><span><strong>Breaking and the day's lead opinion</strong><br><span class="hint">The full list. Use it once a day.</span></span></label>
+        </div>
+        <div class="field">
+          <label class="label" for="pTitle">Alert headline</label>
+          <input class="input" id="pTitle" value="Parliament passes the local finance calendar">
+        </div>
+        <div class="field">
+          <label class="label" for="pBody">One line</label>
+          <input class="input" id="pBody" value="The vote closed a session stalled twice on one clause.">
+        </div>
+        <div class="field">
+          <label class="label" for="pLink">Opens</label>
+          <input class="input" id="pLink" value="/news/parliament-local-finance-calendar">
+        </div>
+        <div class="actions">
+          <button class="btn btn--accent" id="sendPush" type="button">Queue the alert</button>
+          <button class="btn btn--ghost" type="button">Test on my device</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="block">
+          <h3>Reach today</h3>
+          <ul class="list">
+            <li><a href="#">Android and desktop browsers</a><span>1,240 subscribers, delivered straight away</span></li>
+            <li><a href="#">iPhone readers with the site installed</a><span>86 subscribers</span></li>
+            <li><a href="#">iPhone readers who never installed</a><span>410. Safari will not alert them. Send the letter instead.</span></li>
+          </ul>
+        </div>
+        <div class="block" style="margin-top:18px">
+          <h3>Rules we keep</h3>
+          <p class="hint">Three alerts a day at most, breaking or lead opinion only, and every alert has the piece it opens. Unsubscribe sits in the browser's
+            own site settings, and the letter carries its own line.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="foot"></div>
+<script src="assets/site.js"></script>
+<script>
+/* The desk rows that only answer with a note, so nothing on this prototype pretends to write. */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-unschedule]');
+  if (b) News247.toast('Moved back to draft. The schedule is empty and nothing published.');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+{
+ "tanker": {
+  "file": "tanker.jpg",
+  "w": 1920,
+  "h": 2560,
+  "kb": 1281,
+  "license": "CC BY 4.0",
+  "artist": "Immanuelle",
+  "title": "File:Om Mani Padme Hum on the back of a water tanker truck in Kathmandu.jpg"
+ },
+ "tap": {
+  "file": "tap.jpg",
+  "w": 1920,
+  "h": 1117,
+  "kb": 837,
+  "license": "CC BY-SA 4.0",
+  "artist": "Rajesh Dhungana",
+  "title": "File:Manga Hiti traditional stone drinking fountain Patan Durbar Square Patan Lalitpur, Nepal Rajesh Dhungana (4).jpg"
+ },
+ "exam": {
+  "file": "exam.jpg",
+  "w": 1920,
+  "h": 1277,
+  "kb": 228,
+  "license": "CC BY-SA 4.0",
+  "artist": "Jonashtand",
+  "title": "File:202412 Students outside of classroom, Shree Bhagawati Secondary School, Sankhu.jpg"
+ },
+ "airport": {
+  "file": "airport.jpg",
+  "w": 1920,
+  "h": 960,
+  "kb": 328,
+  "license": "CC BY-SA 4.0",
+  "artist": "Gaurav Dhwaj Khadka",
+  "title": "File:Domestic Terminal at Tribhuvan International Airport.jpg"
+ },
+ "city": {
+  "file": "city.jpg",
+  "w": 1920,
+  "h": 1012,
+  "kb": 322,
+  "license": "CC BY-SA 4.0",
+  "artist": "Shekharphotography",
+  "title": "File:Kathmandu city from hattiban.jpg"
+ },
+ "river": {
+  "file": "river.jpg",
+  "w": 1920,
+  "h": 1013,
+  "kb": 633,
+  "license": "CC BY 4.0",
+  "artist": "Alberto Rey",
+  "title": "File:\"Bagmati River flowing into Kathmandu, Nepal\".jpg"
+ },
+ "farm": {
+  "file": "farm.jpg",
+  "w": 1920,
+  "h": 1080,
+  "kb": 1062,
+  "license": "CC BY-SA 4.0",
+  "artist": "Bijay Chaurasia",
+  "title": "File:Terrace farming in Tarakeshwor, Kathmandu Nepal 2026-070A9415.jpg"
+ },
+ "market": {
+  "file": "market.jpg",
+  "w": 1920,
+  "h": 1280,
+  "kb": 972,
+  "license": "CC BY-SA 4.0",
+  "artist": "Everhard van Eimeren",
+  "title": "File:Asan Bazaar woman selling vegetables in front of Jwalamai temple Kathmandu Nepal 20Apr2008.jpg"
+ },
+ "paliment": {
+  "file": "paliment.jpg",
+  "w": 1920,
+  "h": 1080,
+  "kb": 736,
+  "license": "CC BY-SA 4.0",
+  "artist": "Bijay Chaurasia",
+  "title": "File:Sansad Bhavan of Nepal (International Convention Centre Nepal)-070A4427.jpg"
+ },
+ "valley": {
+  "file": "valley.jpg",
+  "w": 1920,
+  "h": 1440,
+  "kb": 1483,
+  "license": "CC BY-SA 4.0",
+  "artist": "Saddam19",
+  "title": "File:The Bhotekoshi River in Sindhupalchowk District, Nepal (2025) -01.jpg"
+ },
+ "highway": {
+  "file": "highway.jpg",
+  "w": 1920,
+  "h": 1440,
+  "kb": 602,
+  "license": "CC BY 4.0",
+  "artist": "Saddam Hussain Ansari",
+  "title": "File:Views of Madan-Ashrit Highway (Narayanghat–Mugling Road), Chitwan, Nepal (10).jpg"
+ },
+ "temple": {
+  "file": "temple.jpg",
+  "w": 1920,
+  "h": 1440,
+  "kb": 827,
+  "license": "CC BY-SA 4.0",
+  "artist": "Chainwit.",
+  "title": "File:2023 January night aarti at Pashupatinath Temple, Kathmandu 02.jpg"
+ },
+ "bridge": {
+  "file": "bridge.jpg",
+  "w": 1920,
+  "h": 1280,
+  "kb": 1485,
+  "license": "CC BY-SA 4.0",
+  "artist": "Bijay Chaurasia",
+  "title": "File:Suspension bridge in nepal-3033.jpg"
+ },
+ "bus": {
+  "file": "bus.jpg",
+  "w": 1920,
+  "h": 1405,
+  "kb": 1522,
+  "license": "CC BY-SA 4.0",
+  "artist": "Rajesh Dhungana",
+  "title": "File:Seto Ganesh Temple New Road Gate New Road Bagmati Zone Kathmandu Nepal Rajesh Dhungana (1).jpg"
+ },
+ "mountain": {
+  "file": "mountain.jpg",
+  "w": 1920,
+  "h": 1440,
+  "kb": 663,
+  "license": "CC BY-SA 4.0",
+  "artist": "Kuber Rana Magar",
+  "title": "File:Terrace Farming in Chamunda VDC of Dailekh.jpg"
+ },
+ "queue": {
+  "file": "queue.jpg",
+  "w": 1920,
+  "h": 1280,
+  "kb": 1034,
+  "license": "CC BY-SA 2.5",
+  "artist": "",
+  "title": "File:Kathmandu street.jpg"
+ }
+}
