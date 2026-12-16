@@ -788,18 +788,6 @@
 
     var chips = document.getElementById('tags');
     if (chips) {
-      Array.prototype.forEach.call(chips.querySelectorAll('[data-tag]'), function (c) {
-        var b = c.querySelector('b');
-        /* A reader chooses a filter by what it holds, so the count is real rather than
-           left out of the mock. */
-        if (b) {
-          var want = c.getAttribute('data-tag');
-          var was = active;
-          active = want;
-          b.textContent = pool.filter(match).length;
-          active = was;
-        }
-      });
       chips.addEventListener('click', function (e) {
         var chip = e.target.closest('[data-tag]');
         if (!chip) return;
