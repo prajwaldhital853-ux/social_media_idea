@@ -150,6 +150,9 @@ p { margin: 0; }
      so the index sits hard against the river instead of floating in a gutter of slack. */
   .layout--3 { grid-template-columns: max-content minmax(0, 1fr) 282px; }
   .layout--2 { grid-template-columns: minmax(0, 1fr) 282px; }
+  /* And the home grid runs wider than the reading pages and keeps a small gutter off the
+     window, because an index belongs to the edge of the page, not to the text column. */
+  main.layout--3 { max-width: 1440px; padding-left: 24px; padding-right: 24px; }
 }
 @media (min-width: 900px) and (max-width: 1079px) {
   .layout--3 { grid-template-columns: max-content minmax(0, 1fr); }
@@ -178,7 +181,6 @@ p { margin: 0; }
    the wider breakpoint: between the two the rail sat in a narrow gutter as a strip of
    pills with only one of them visible. */
 .rail-group { display: none; }
-.rail-title { display: none; }
 @media (min-width: 900px) {
   .tagrail:not(.tagrail--col) { flex-wrap: wrap; overflow: visible; }
   /* The column reads as a desk index rather than as a row of buttons: one hairline spine,
@@ -215,11 +217,7 @@ p { margin: 0; }
     content: ''; position: absolute; left: -1px; top: .6em; width: 7px; height: 1px;
     background: var(--line);
   }
-  .rail-group:first-child { margin-top: 0; }
-  .rail-title {
-    display: block; font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase;
-    color: var(--muted); margin: 0 0 10px; padding-left: 12px; font-weight: 800;
-  }
+  .rail-group:first-child { margin-top: 2px; }
 }
 @media (max-width: 899px) {
   /* Below the width where the grid gains a column, the index is a strip you swipe. It bleeds
@@ -579,7 +577,7 @@ figcaption cite { font-style: normal; color: #85878d; }
 /* Wide tracking is the enemy of Devanagari: a vowel sign is meant to sit on its consonant, and
    letter-spacing slides it away, so the syllable reads as two. Every small label that is tracked
    in Latin goes flat in Nepali. */
-.lang-ne .eyebrow, .lang-ne .rail-title, .lang-ne .rail-group, .lang-ne .section-title,
+.lang-ne .eyebrow, .lang-ne .rail-group, .lang-ne .section-title,
 .lang-ne .shot span, .lang-ne .kicker, .lang-ne .cat, .lang-ne .chip, .lang-ne .panel h4,
 .lang-ne .adtag, .lang-ne .label, .lang-ne .langtag, .lang-ne .keypoints h4,
 .lang-ne .dayblock h3, .lang-ne .pane h3, .lang-ne .table th, .lang-ne .footer h5,
