@@ -1,9 +1,12 @@
 #!/bin/sh
-# Push the encrypted dumps and the archived WAL segments to object storage.
+# Push the encrypted dumps and the archived WAL segments to object storage, and sync
+# the members' media bucket into its dedicated backup bucket.
 #
-# copy, never sync: `rclone sync` deletes whatever the destination holds that the
-# source does not, so one mis-mounted volume would erase the off-box backup set.
-# Age-based deletion here is explicit and narrow.
+# copy, never sync, for the database set: `rclone sync` deletes whatever the
+# destination holds that the source does not, so one mis-mounted volume would erase
+# the off-box backup set. Age-based deletion here is explicit and narrow. The media
+# set is the one deliberate sync, and its guard is a different one, written where
+# push_media is defined.
 set -eu
 
 # Backblaze B2 is the primary because it is the bucket that has always existed: the
@@ -44,13 +47,17 @@ WAL_PACKED="${WAL_PACK_DIR:-/backups/walenc}"
 # Members' media. Since the R2 cutover of 2026-12-03 the bytes live in Cloudflare's
 # bucket, not on this box, so the mirror reads that bucket rather than a volume.
 # EXPOSING_MEDIA_SOURCE names it in the same remote:bucket form the off-site remote
-# uses, and empty means "no media mirror": a database-only box keeps running instead
-# of failing on a source that is not set.
+# uses (r2media, the read-only job token), and EXPOSING_MEDIA_REMOTE names the
+# dedicated B2 media bucket it is synced into (b2media, the job key that cannot
+# hard-delete). Either one blank means "no media mirror": a database-only box keeps
+# running instead of failing on a source that is not set.
 MEDIA_SOURCE="${EXPOSING_MEDIA_SOURCE:-}"
-# A bucket that changes a few times a day does not need the WAL's fifteen minutes,
-# and re-listing it every cycle would spend reads for nothing, so the mirror rides
-# this loop behind its own stamp file: one run per MEDIA_SYNC_INTERVAL.
-MEDIA_INTERVAL="${MEDIA_SYNC_INTERVAL:-86400}"
+MEDIA_REMOTE="${EXPOSING_MEDIA_REMOTE:-}"
+# The mirror rides this loop behind its own stamp file, but unlike the database set
+# its clock is a wall-clock slot, not an interval: the spec's fixed nightly moment,
+# 01:00 Nepal time, which is 19:15 UTC and stays 19:15 UTC because Nepal has no
+# daylight saving. 69300 is 19h15m in seconds past midnight UTC.
+MEDIA_SLOT_UTC=$((19 * 3600 + 15 * 60))
 MEDIA_STAMP="${SRC}/.media_last_run"
 # Quorlyn's Healthchecks monitor for this mirror: /start opens a run, a plain POST
 # carrying the R2 and B2 counts and sizes closes it green, and /<exit-code> marks the
@@ -103,9 +110,26 @@ if [ -n "$SECONDARY" ]; then
     fi
 fi
 
+# The media mirror gets the same once-at-startup key check as the second copy: both
+# remotes must hold their keys, or the mirror is said to be off in plain words rather
+# than discovered nightly as a failing sync that pings the monitor into an alert
+# storm. Skipping the pass leaves the monitor silent, and a silent monitor is exactly
+# what Healthchecks' grace period turns into its own alert.
+if [ -n "$MEDIA_SOURCE" ] && [ -n "$MEDIA_REMOTE" ]; then
+    if [ -z "${RCLONE_CONFIG_R2MEDIA_ACCESS_KEY_ID:-}" ] || [ -z "${RCLONE_CONFIG_B2MEDIA_KEY:-}" ]; then
+        log "WARN: the media mirror is configured (${MEDIA_SOURCE} -> ${MEDIA_REMOTE}) but the r2media or b2media keys are unset, so the mirror stays off"
+        MEDIA_SOURCE=""
+        MEDIA_REMOTE=""
+    fi
+fi
+
 log "pushing ${SRC} and ${WAL_PACKED} to ${REMOTE} every ${INTERVAL}s"
 [ -n "$SECONDARY" ] && log "the same set also goes to ${SECONDARY}"
-[ -n "$MEDIA_SOURCE" ] && log "mirroring media from ${MEDIA_SOURCE} once every ${MEDIA_INTERVAL}s" || log "EXPOSING_MEDIA_SOURCE is unset: the media mirror is off"
+if [ -n "$MEDIA_SOURCE" ] && [ -n "$MEDIA_REMOTE" ]; then
+    log "syncing media ${MEDIA_SOURCE} -> ${MEDIA_REMOTE} at the fixed $(printf '%02d:%02d' $((MEDIA_SLOT_UTC / 3600)) $((MEDIA_SLOT_UTC % 3600 / 60))) UTC slot"
+else
+    log "EXPOSING_MEDIA_SOURCE or EXPOSING_MEDIA_REMOTE is unset: the media mirror is off"
+fi
 
 # One full pass of the copy half of the job against one remote: the dumps with their
 # digests, the packed WAL and the base backups, each with its own retention. Written
@@ -186,25 +210,28 @@ push_set() {
     fi
 }
 
-# The media mirror, one pass against one remote. copy, never sync, and here the rule
-# is sharper than it is for the database set: the mirror exists so that the day the
-# live bucket is emptied, by accident or by someone else, is the day this bucket
-# still holds every file. So it never propagates a deletion: an object removed from
-# the live bucket stays in the mirror for good, which is a few dead files' worth of
-# storage and the whole point of the copy.
+# The media mirror, one pass from the live R2 bucket into its dedicated B2 bucket's
+# root. This is the one sync in the script, and it is safe for two reasons the copy
+# above does not enjoy. The destination is a bucket of its own, never shared with the
+# database set, so a bad pass cannot reach anything else. And the job key held for it
+# has no deleteFiles: a file removed or replaced at the source makes rclone hide the
+# destination copy rather than erase it, hiding is reversible, and the bucket's
+# 90-day keep-prior-versions lifecycle is what expires hidden versions server-side
+# long after this job has forgotten them. --max-delete 200 caps how much one confused
+# pass (a mis-mounted source, an empty listing) can hide at once.
 push_media() {
     dst="$1"
     if [ "$dst" = "$MEDIA_SOURCE" ]; then
-        log "media mirror skipped for ${dst}: that remote is the live bucket"
+        log "media sync skipped for ${dst}: that remote is the live bucket"
         return 0
     fi
-    if out=$(rclone copy "$MEDIA_SOURCE" "$dst/media" \
-                --ignore-existing --no-update-modtime \
+    if out=$(rclone sync "$MEDIA_SOURCE" "$dst" \
+                --max-delete 200 \
                 --transfers 4 --checkers 8 2>&1); then
-        log "media mirrored to ${dst}/media"
+        log "media synced to ${dst} ($(printf '%s\n' "$out" | awk '/: Deleted$/{c++} END{print c+0}') version(s) hidden, $(printf '%s\n' "$out" | awk '/: Copied/{c++} END{print c+0}') new, $(printf '%s\n' "$out" | awk '/: Updated/{c++} END{print c+0}') updated)"
     else
         show "$out"
-        log "WARN: media mirror failed for ${dst}. The live bucket is still the only copy."
+        log "WARN: media sync failed for ${dst}. The live bucket is still the only copy."
         return 1
     fi
 }
@@ -240,21 +267,23 @@ while :; do
             fi
         fi
 
-        # Members' media, mirrored from the live bucket. A dump alone restores a site
-        # with no pictures on it, and since the cutover the pictures live in R2, so the
-        # mirror's failure costs a warning while the live bucket still holds every byte,
-        # never a half-erased copy. The stamp lives in the backups volume and is only
-        # written once the primary's pass has succeeded, so a failed mirror is retried
-        # on the next cycle rather than a day later, and the first run after the
-        # container is created copies the whole bucket.
-        if [ -n "$MEDIA_SOURCE" ]; then
+        # Members' media, synced into its dedicated bucket at the fixed nightly slot.
+        # A dump alone restores a site with no pictures on it, and since the cutover
+        # the pictures live in R2, so the sync's failure costs a warning while the
+        # live bucket still holds every byte. The stamp holds the epoch of the last
+        # success and the slot test compares it against today's 19:15 UTC boundary:
+        # a run happens only once the boundary has passed and the stamp is still
+        # older than it, so the job lands at 01:00 Nepal time whatever time the box
+        # rebooted, and a pass that failed is retried on the next 900 s cycle.
+        if [ -n "$MEDIA_SOURCE" ] && [ -n "$MEDIA_REMOTE" ]; then
             now=$(date +%s)
+            slot=$(( now / 86400 * 86400 + MEDIA_SLOT_UTC ))
             # `|| echo 0` is load-bearing, not decoration: a bare `last=$(cat missing)`
             # inherits cat's exit status under set -eu, and the loop would die here on
             # every cycle before the mirror ever ran, restarting without a word.
             last=$(cat "$MEDIA_STAMP" 2>/dev/null || echo 0)
             case "$last" in ''|*[!0-9]*) last=0 ;; esac
-            if [ "$now" -ge $((last + MEDIA_INTERVAL)) ]; then
+            if [ "$now" -ge "$slot" ] && [ "$last" -lt "$slot" ]; then
                 # The heartbeat wraps the pass itself, whatever the pass does: /start
                 # opens it, a plain POST with the R2 and B2 sizes closes it green, and
                 # /<exit-code> marks it failed. Every ping is a POST, because the check
@@ -265,14 +294,13 @@ while :; do
                     wget -q -T 10 -O /dev/null --post-data "start" "$MEDIA_HEARTBEAT_URL/start" 2>/dev/null \
                         || log "media heartbeat: the start ping failed; the run continues"
                 fi
-                if push_media "$REMOTE"; then
-                    [ -n "$SECONDARY" ] && push_media "$SECONDARY"
+                if push_media "$MEDIA_REMOTE"; then
                     # The stamp carries the epoch, not a bare touch: an empty file reads
                     # back as 0 below, which would run the mirror on every cycle.
                     date +%s > "$MEDIA_STAMP" 2>/dev/null || true
                     if [ -n "$MEDIA_HEARTBEAT_URL" ]; then
                         r2stats=$(rclone size "$MEDIA_SOURCE" --json 2>/dev/null || true)
-                        b2stats=$(rclone size "$REMOTE/media" --json 2>/dev/null || true)
+                        b2stats=$(rclone size "$MEDIA_REMOTE" --json 2>/dev/null || true)
                         if wget -q -T 10 -O /dev/null \
                                 --post-data "r2=$r2stats b2=$b2stats" \
                                 "$MEDIA_HEARTBEAT_URL" 2>/dev/null; then

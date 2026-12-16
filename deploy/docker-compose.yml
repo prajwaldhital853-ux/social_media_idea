@@ -731,12 +731,21 @@ services:
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       WAL_RETENTION_DAYS: ${WAL_RETENTION_DAYS:-8}
       BASE_RETENTION_DAYS: ${BASE_RETENTION_DAYS:-30}
-      # The live media bucket, mirrored once a day into each remote's media/ prefix.
-      # Since the R2 cutover the bytes live in Cloudflare's bucket rather than on this
-      # box, so this names a remote, not a volume. Left blank, the mirror is off: a box
-      # can be backed up in the database alone.
+      # The nightly media mirror. The live R2 media bucket (r2media: the read-only
+      # job token) is synced at the fixed 01:00 Nepal slot into the dedicated B2
+      # media bucket (b2media: the job key with no deleteFiles, so every removal is
+      # a reversible hide that the bucket's 90-day lifecycle expires). Either name
+      # blank turns the mirror off: a box can be backed up in the database alone.
       EXPOSING_MEDIA_SOURCE: ${EXPOSING_MEDIA_SOURCE:-}
-      MEDIA_SYNC_INTERVAL: ${MEDIA_SYNC_INTERVAL:-86400}
+      EXPOSING_MEDIA_REMOTE: ${EXPOSING_MEDIA_REMOTE:-}
+      RCLONE_CONFIG_R2MEDIA_TYPE: s3
+      RCLONE_CONFIG_R2MEDIA_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2MEDIA_ACCESS_KEY_ID: ${R2MEDIA_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_R2MEDIA_SECRET_ACCESS_KEY: ${R2MEDIA_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_R2MEDIA_ENDPOINT: ${R2MEDIA_ENDPOINT:-}
+      RCLONE_CONFIG_B2MEDIA_TYPE: b2
+      RCLONE_CONFIG_B2MEDIA_ACCOUNT: ${B2MEDIA_ACCOUNT:-}
+      RCLONE_CONFIG_B2MEDIA_KEY: ${B2MEDIA_KEY:-}
       # Quorlyn's Healthchecks monitor for the nightly media pass: /start opens the run,
       # a plain POST carrying the R2 and B2 counts and sizes closes it green, and
       # /<exit-code> marks the run failed, which is what raises the alert. Blank turns
