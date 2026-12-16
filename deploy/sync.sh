@@ -257,10 +257,12 @@ while :; do
             if [ "$now" -ge $((last + MEDIA_INTERVAL)) ]; then
                 # The heartbeat wraps the pass itself, whatever the pass does: /start
                 # opens it, a plain POST with the R2 and B2 sizes closes it green, and
-                # /<exit-code> marks it failed. A ping that cannot leave never fails
-                # the pass, and a blank URL disables all three.
+                # /<exit-code> marks it failed. Every ping is a POST, because the check
+                # is set to accept POST only: a browser GET on this URL would otherwise
+                # count as a run. A ping that cannot leave never fails the pass, and a
+                # blank URL disables all three.
                 if [ -n "$MEDIA_HEARTBEAT_URL" ]; then
-                    wget -q -T 10 -O /dev/null "$MEDIA_HEARTBEAT_URL/start" 2>/dev/null \
+                    wget -q -T 10 -O /dev/null --post-data "start" "$MEDIA_HEARTBEAT_URL/start" 2>/dev/null \
                         || log "media heartbeat: the start ping failed; the run continues"
                 fi
                 if push_media "$REMOTE"; then
@@ -282,7 +284,7 @@ while :; do
                 else
                     media_rc=$?
                     if [ -n "$MEDIA_HEARTBEAT_URL" ]; then
-                        if wget -q -T 10 -O /dev/null "$MEDIA_HEARTBEAT_URL/$media_rc" 2>/dev/null; then
+                        if wget -q -T 10 -O /dev/null --post-data "rc=$media_rc" "$MEDIA_HEARTBEAT_URL/$media_rc" 2>/dev/null; then
                             log "media heartbeat: failure pinged with exit code ${media_rc}"
                         else
                             log "WARN: media heartbeat: the failure ping failed too"
