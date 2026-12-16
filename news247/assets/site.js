@@ -1314,7 +1314,6 @@
     try {
       LANG = localStorage.getItem('news247.lang') === 'ne' ? 'ne' : 'en';
       var stored = localStorage.getItem('news247.theme');
-      if (!stored && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) stored = 'dark';
       THEME = stored === 'dark' ? 'dark' : 'light';
     } catch (e) {}
     document.documentElement.setAttribute('data-theme', THEME);

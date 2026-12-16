@@ -13,10 +13,11 @@
   --body: #22222a;
   --field: #ffffff;
   --btn-hover: #000000;
-  /* The masthead and the footer are brand chrome: they stay dark in either theme,
-     so they read these instead of --ink, which flips. */
+  /* The footer and the toast are brand chrome: they stay dark in either theme, so they
+     read these instead of --ink, which flips. The masthead is not chrome any more: it
+     takes the page's own paper, so a white page has a white top and a dark page a dark one. */
   --bar-bg: #0d0d0f;
-  --bar-line: #222226;
+  --wrap-pad: 16px;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
   --bar: 54px;
@@ -58,8 +59,8 @@ img { max-width: 100%; display: block; }
 h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
 p { margin: 0; }
 
-.wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 16px; }
-@media (max-width: 620px) { .wrap { padding: 0 22px; } }
+.wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--wrap-pad); }
+@media (max-width: 620px) { :root { --wrap-pad: 22px; } }
 
 .skip {
   position: absolute; left: -9999px; top: 0; background: var(--bar-bg); color: #fff; padding: 10px 14px; z-index: 60;
@@ -70,7 +71,10 @@ p { margin: 0; }
 
 /* ------------------------------------------------------------------ masthead */
 
-.masthead { position: sticky; top: 0; z-index: 40; background: var(--bar-bg); }
+.masthead {
+  position: sticky; top: 0; z-index: 40; background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
 
 .masthead-in {
   min-height: var(--bar);
@@ -78,32 +82,32 @@ p { margin: 0; }
 }
 
 .mark {
-  font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -.02em; color: #fff; white-space: nowrap;
+  font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); white-space: nowrap;
 }
 .mark em { font-style: normal; color: var(--accent); }
 
 .quicksearch { flex: 1; display: flex; gap: 8px; justify-content: flex-end; }
 .quicksearch input {
-  width: 100%; max-width: 320px; background: #17171a; border: 1px solid #2e2e33; color: #fff;
+  width: 100%; max-width: 320px; background: var(--surface); border: 1px solid var(--line); color: var(--ink);
   border-radius: 4px; padding: 8px 10px; font: inherit; font-size: 14px;
 }
-.quicksearch input::placeholder { color: #8a8a90; }
+.quicksearch input::placeholder { color: var(--muted); }
 .quicksearch input:focus { border-color: var(--accent); outline: none; }
 
 .menu-btn {
-  display: inline-flex; align-items: center; gap: 6px; background: transparent; color: #fff;
-  border: 1px solid #2e2e33; border-radius: 4px; padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer;
 }
-.menu-btn:hover { border-color: #fff; }
+.menu-btn:hover { border-color: var(--ink); }
 .menu-btn::before { content: ""; width: 14px; height: 2px; background: currentColor; box-shadow: 0 -4px 0 currentColor, 0 4px 0 currentColor; }
 
 .links {
-  display: none; border-top: 1px solid var(--bar-line); background: var(--bar-bg);
+  display: none; border-top: 1px solid var(--line); background: var(--paper);
 }
 .links a {
-  display: block; padding: 12px 16px; color: #d6d6d9; font-size: 14px; border-top: 1px solid #1d1d20;
+  display: block; padding: 12px 16px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line);
 }
-.links a:hover, .links a.is-on { color: #fff; background: #17171a; box-shadow: inset 3px 0 0 var(--accent); }
+.links a:hover, .links a.is-on { color: var(--ink); background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
 .links.is-open { display: block; }
 
 /* On a phone the search field is the point of the bar, so it takes its own line rather
@@ -118,7 +122,7 @@ p { margin: 0; }
 @media (min-width: 900px) {
   .menu-btn { display: none; }
   .links {
-    display: flex; gap: 2px; background: var(--paper); border-top: 0; border-bottom: 1px solid var(--line);
+    display: flex; gap: 2px; background: var(--paper); border-top: 0;
     position: sticky; top: var(--bar); z-index: 30; overflow-x: auto;
   }
   .links a {
@@ -216,6 +220,21 @@ p { margin: 0; }
     display: block; font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase;
     color: var(--muted); margin: 0 0 10px; padding-left: 12px; font-weight: 800;
   }
+}
+@media (max-width: 899px) {
+  /* Below the width where the grid gains a column, the index is a strip you swipe. It bleeds
+     to the screen edges and fades on the right so the half chip itself says there is more,
+     and it takes the page's paper with a hairline above and below so it never sits on the
+     lead story as a loose row of buttons. */
+  .tagrail--col {
+    margin: 2px calc(var(--wrap-pad) * -1) 18px; padding: 9px var(--wrap-pad) 10px;
+    background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    scroll-padding: 0 var(--wrap-pad);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 34px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 34px), transparent);
+  }
+  .tagrail--col .tag { font-size: 13px; padding: 6px 12px; }
+  .tagrail--col .tag.is-on { font-size: 13px; }
 }
 
 /* ------------------------------------------------------------------ cards */
@@ -664,20 +683,20 @@ figcaption cite { font-style: normal; color: #85878d; }
 
 .bar-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: 0 0 auto; }
 
-.lang-seg { display: flex; border: 1px solid #2e2e33; border-radius: 4px; overflow: hidden; }
+.lang-seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .lang-seg button {
-  background: transparent; color: #b6b6bd; border: 0; padding: 7px 9px; font: inherit;
+  background: transparent; color: var(--muted); border: 0; padding: 7px 9px; font: inherit;
   font-size: 11.5px; font-weight: 700; letter-spacing: .06em; cursor: pointer;
 }
-.lang-seg button + button { border-left: 1px solid #2e2e33; }
-.lang-seg button:hover { color: #fff; }
-.lang-seg button.is-on { background: #fff; color: #101013; }
+.lang-seg button + button { border-left: 1px solid var(--line); }
+.lang-seg button:hover { color: var(--ink); }
+.lang-seg button.is-on { background: var(--ink); color: var(--paper); }
 
 .theme-btn {
-  display: inline-flex; align-items: center; gap: 7px; background: transparent; color: #fff;
-  border: 1px solid #2e2e33; border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; background: transparent; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
 }
-.theme-btn:hover { border-color: #fff; }
+.theme-btn:hover { border-color: var(--ink); }
 .theme-btn i {
   width: 13px; height: 13px; border-radius: 50%; border: 1px solid currentColor;
   background: linear-gradient(90deg, currentColor 0 50%, transparent 50% 100%);
