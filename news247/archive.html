@@ -14,6 +14,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -68,7 +76,7 @@
             <article class="card card--news">
               <a class="shot shot--news" href="news.html"><img src="assets/img/airport.jpg" alt="" loading="lazy"><span>Economics</span></a>
               <div class="card-body">
-                <p class="kicker-row"><span class="kicker kicker--news">News</span><span class="cat">Economics</span><span class="chip chip--new">New</span></p>
+                <p class="kicker-row"><span class="kicker kicker--news">News</span><span class="cat">Economics</span></p>
                 <h3><a href="news.html">Himalayan Everest Air adds two weekly Biratnagar rotations</a></h3>
                 <p class="dek">The carrier says the extra seats answer domestic demand, not tourist season.</p>
                 <p class="foot-row"><span class="meta">News247 desk <span class="dot">.</span> 16 Dec 2026</span></p>

@@ -14,6 +14,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -45,7 +53,7 @@
       <p>Send the argument in two sentences, the evidence you intend to use, and who you are. If the desk wants it, you will hear back within five working
         days with a word count and a date. Nothing runs without your approval of the final text, and the label on your piece says
         <em>Guest contribution</em> so a reader knows whose view it is.</p>
-      <p>We publish in the language you write in. If you write in Nepali, it stays Nepali and the translate button carries it to readers who prefer English.</p>
+      <p>We publish in the language you write in. If you write in Nepali, it stays Nepali, and the reader picks the edition of the site around it.</p>
 
       <h2>Send it</h2>
       <form class="block" data-ack="Pitch received. The opinion desk reads every one and answers within five working days.">

@@ -14,6 +14,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -36,8 +44,9 @@
       <p>Two kinds of thing. Articles, which are editorials, signed opinion columns, commentary and guest contributions; and news items, which the desk
         reports and which carry no opinion in the text. The label above every headline tells you which one you are reading, and the label is not a decoration:
         an editorial speaks for the publication, a signed column speaks for its writer, and a guest contribution speaks for neither of us.</p>
-      <p>We publish in English and in Nepali. A piece runs in the language it was written in. The translate button exists so a reader is not stopped by
-        language, not so the desk can avoid saying something clearly.</p>
+      <p>The paper reads in four editions: English, Nepali, Hindi and Urdu. Pick one at the top of any page and the whole site follows it, including the dates and
+        the numbers. A piece runs in the edition it was filed in, and until the desk files it in yours you read that original rather than a machine's guess at
+        it. Nothing is published in an edition nobody at the desk can read.</p>
 
       <h2>How the desk is arranged</h2>
       <p id="staff">One super admin holds the publication, the settings and the staff seats. An opinion editor runs the articles and chooses what is featured on
@@ -50,8 +59,8 @@
       <p>The desk decides what runs. Owners, advertisers and sponsors do not see a piece before it is published and cannot pull it down afterwards. Where a
         subject involves the publication's own funding, we say so inside the piece.</p>
       <p>Money from an advertiser buys a place, never a voice. A paid article is marked <em>Sponsored</em> in its label row and in the letter, and a paid
-        article is never filed under Editorial or Commentary. Advertising slots are switchable from the desk, and the same is true of the machine
-        translation and the alerts.</p>
+        article is never filed under Editorial or Commentary. Advertising slots are switchable from the desk, and the same is true of the editions and the
+        alerts.</p>
       <p>If we get a fact wrong, we correct it at the foot of the piece, name what was wrong, and keep the date of the first publication visible. We do not
         quietly rewrite history.</p>
 
@@ -61,8 +70,8 @@
       <p>Photographs are either taken for the publication, supplied with written permission by the person or office named in the caption, or used under a
         licence that permits it. A credit is printed on the page. If a rightsholder believes an image or a text has been used wrongly, the contact page
         carries the address and a removal is made without waiting for a legal notice.</p>
-      <p>Translations shown through the translate button are produced by a machine at the reader's request. Where the translation and the original disagree,
-        the original governs.</p>
+      <p>Where a piece is carried into an edition other than the one it was filed in, the work is done by a machine at the reader's request, and the edition
+        picker says which language a piece was written in. Where the two disagree, the original governs.</p>
       <p>External links are pointed at for context. We do not control them and we do not answer for what they say. Advertisements on this site are marked as
         such; a reader who clicks one is dealing with the advertiser, not with the publication.</p>
       <p>This site keeps no reader account, asks no reader to log in, and does not comment on what readers say about each other, because there are no

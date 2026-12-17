@@ -15,6 +15,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -81,9 +89,13 @@
           <select class="select" id="cLang" style="max-width:240px">
             <option value="en">English</option>
             <option value="ne">Nepali</option>
+            <option value="hi">Hindi</option>
+            <option value="ur">Urdu</option>
           </select>
-          <p class="hint">The piece is published in the language it was written in. The reader's translate button is switched on for every piece, and the
-            original stays the text that counts.</p>
+          <p class="hint">The edition a reader picks at the top of the page turns the whole site into that language, and a piece filed in this edition is what
+            they read inside it. The language filed here is printed on the piece and stays the text that counts.</p>
+          <p class="hint" style="margin-top:6px">A writer may file in more than one edition. Until then a reader in another edition is offered the original,
+            never a machine's guess at it.</p>
         </div>
 
         <div class="field">
@@ -108,7 +120,10 @@
               <option>Economics</option>
               <option>International</option>
               <option>Society</option>
+              <option>Sports</option>
             </select>
+            <p class="hint">The mark stays granular on the piece. The reader is offered one door called Current affairs, and the opinion editor chooses the
+              subject a column carries.</p>
           </div>
         </div>
 
@@ -125,10 +140,28 @@
         </div>
 
         <div class="field">
+          <span class="label">Sub-section inside News</span>
+          <p class="hint">News is one door for the reader. What sits under it is the news editor's own call: open a sub-section here and it appears on the News
+            rail as soon as one piece is filed under it.</p>
+          <div class="desk-subs" id="subChips"></div>
+          <div class="grid-2" style="margin-top:10px">
+            <div class="field">
+              <label class="label" for="cSub">File this news item under</label>
+              <select class="select" id="cSub"></select>
+            </div>
+            <div class="field">
+              <label class="label" for="newSub">Open a new sub-section</label>
+              <input class="input" id="newSub" placeholder="One or two words, as printed on the rail">
+            </div>
+          </div>
+          <div class="actions" style="margin-top:2px">
+            <button class="btn btn--ghost btn--sm" id="addSubBtn" type="button">Open the sub-section</button>
+          </div>
+        </div>
+
+        <div class="field">
           <span class="label">Tags on the rail</span>
           <label class="choice"><input type="checkbox" checked><span>Breaking</span></label>
-          <label class="choice"><input type="checkbox"><span>New</span></label>
-          <label class="choice"><input type="checkbox"><span>Latest</span></label>
           <div class="grid-2" style="margin-top:8px">
             <div class="field">
               <label class="label" for="cTags">Custom tags</label>
@@ -143,7 +176,8 @@
               </select>
             </div>
           </div>
-          <p class="hint">A news editor's own tags stay on news. The Opinion page is arranged by the opinion editor.</p>
+          <p class="hint">Breaking is the only rail tag a reader is offered beside the sections, and it is spent on a piece the desk would ring an alert for.
+            A news editor's own tags stay on news. The Opinion page is arranged by the opinion editor.</p>
         </div>
 
         <div class="field">
@@ -171,7 +205,7 @@
           </label>
           <label class="choice">
             <input type="radio" name="publish" value="now" checked>
-            <span><strong>Publish now</strong><br><span class="hint">Onto the Latest river as soon as it saves.</span></span>
+            <span><strong>Publish now</strong><br><span class="hint">Onto the All stories river as soon as it saves.</span></span>
           </label>
           <label class="choice">
             <input type="radio" name="publish" value="later">
@@ -547,6 +581,19 @@
             own site settings, and the letter carries its own line.</p>
         </div>
       </div>
+    </div>
+
+    <div class="block">
+      <h3>How a published piece reaches a subscriber</h3>
+      <ul class="list">
+        <li><a href="#">Publishing is the trigger</a><span>The letter is queued the moment a piece moves from draft to published. There is no second list an editor signs a piece on to, and nothing waits for the next morning.</span></li>
+        <li><a href="#">A scheduled piece fires at its own second</a><span>Set for 18:20 Nepal time and the send queues at 18:20, whether or not anyone is at the desk.</span></li>
+        <li><a href="#">The subject the piece is filed under is the key</a><span>A reader's ticks are matched against the mark on the piece. A column filed under Economics reaches everyone who asked for Economics, and the single door called Current affairs is what the reader browses by, never what the send sorts by.</span></li>
+        <li><a href="#">Switched off per piece</a><span>Turn off "Include in the article letter" and the piece enters no letter, published now or scheduled later.</span></li>
+        <li><a href="#">What the letter carries</a><span>Headline, one line, the subject it was filed under, the picture, the time it went out, and the Sponsored chip when the piece is paid.</span></li>
+        <li><a href="#">What it does not do</a><span>A browser alert is its own thing. Only Breaking rings one, and three in a day is the ceiling.</span></li>
+      </ul>
+      <p class="hint" style="margin-top:10px">Nothing on this page has a server behind it, so no letter leaves the prototype. In the build the send is a queued job: the piece publishes, the subscribers whose ticks match are looked up, and the batch goes out within a few minutes so one large list cannot delay another.</p>
     </div>
   </section>
 </main>

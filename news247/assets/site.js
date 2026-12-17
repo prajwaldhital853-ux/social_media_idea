@@ -19,7 +19,7 @@
       href: 'article.html', img: 'tanker'
     },
     {
-      type: 'article', label: 'Editorial', cat: 'Economics', tags: ['new'],
+      type: 'article', label: 'Editorial', cat: 'Economics', tags: [],
       title: 'A remittance economy should not need a permit to breathe',
       dek: 'The compliance bill reads like it was drafted by someone who never moved money home.',
       ne: { title: 'विप्रेषणको अर्थतन्त्रलाई बाँच्न परमिट चाहिँदैन',
@@ -27,7 +27,7 @@
       author: 'News247 Desk', when: '13 Dec 2026', mins: 5, views: 861, href: 'article.html', img: 'airport'
     },
     {
-      type: 'article', label: 'Commentary', cat: 'International', tags: ['latest'],
+      type: 'article', label: 'Commentary', cat: 'International', tags: [],
       title: 'Small states keep writing the rules they will not be asked to sign',
       dek: 'Three conferences, one sentence of leverage, and the cost of being polite about it.',
       ne: { title: 'साना राज्यले आफूलाई हस्ताक्षर गर्नै नभनेका नियम लेिरहेका छन्',
@@ -58,15 +58,25 @@
       ne: { title: 'गठबन्धन नीति होइन, गठबन्धन भनेको ढिलाइ हो',
         dek: 'प्रत्येक प्रदेशमा त्यस्तो प्रतिबद्धताको बजेट छ जसको उदाहरण अब कसैले देखाउन सक्दैन।' },
       author: 'B. Thapa', when: '08 Dec 2026', mins: 6, views: 1512, href: 'article.html'
-    , img: 'market'}
+    , img: 'market'},
+    {
+      type: 'article', label: 'Opinion', cat: 'Sports', tags: [],
+      title: 'A national team should not have to borrow its own ground',
+      dek: 'Every home fixture starts with a letter asking another federation for a stadium.',
+      ne: { title: 'राष्ट्रिय टोलीले आफ्नै मैदानका लागि ऋण लिन हुँदैन',
+        dek: 'हरेक गृह खेल अर्को संघबाट मैदान माग्ने पत्रबाट सुरु हुन्छ।' },
+      author: 'K. Rai', when: '07 Dec 2026', mins: 5, views: 743, href: 'article.html', img: 'city'
+    }
   ];
 
+  /* The news line. `cat` is the granular mark the desk files a piece under: one of the
+     current-affairs subjects below, or a sub-section of News such as Sports. */
   var NEWS = [
     { type: 'news', label: 'News', cat: 'Politics', tags: ['breaking'], title: 'Parliament passes the local finance calendar for 2027/28',
       dek: 'The vote closed a session that had stalled twice on the same schedule clause.', when: '16 Dec 2026', href: 'news.html' , img: 'paliment',
       ne: { title: 'संसद्ले २०२७/२८ को स्थानीय वित्त क्यालेन्डर पार्यो',
         dek: 'एउटै तालिका बुँदामा दुई पटक अल्लिएको अधिवेशनको काम मतदानले टुङ्ग्यायो।' } },
-    { type: 'news', label: 'News', cat: 'Economics', tags: ['new'], title: 'Himalayan Everest Air adds two weekly Biratnagar rotations',
+    { type: 'news', label: 'News', cat: 'Economics', tags: [], title: 'Himalayan Everest Air adds two weekly Biratnagar rotations',
       dek: 'The carrier says the extra seats answer domestic demand, not tourist season.', when: '16 Dec 2026', href: 'news.html' , img: 'airport',
       ne: { title: 'हिमालयन एभरेस्ट एयरले विराटनगरका दुई साप्ताहिक उडान थप्यो',
         dek: 'कम्पनी भन्छ, थप सिट आन्तरिक मागको जवाफ हो, पर्यटन मौसमको होइन।' } },
@@ -74,10 +84,42 @@
       dek: 'Notice went to campuses on Tuesday; the academic calendar is still a month behind.', when: '15 Dec 2026', href: 'news.html' , img: 'exam',
       ne: { title: 'त्रिभुवन विश्वविद्यालयले पहिलो सेमेस्टरको परीक्षा मार्चमा तोक्यो',
         dek: 'मङ्गलबार क्याम्पसलाई सूचना गयो; शैक्षिक क्यालेन्डर अझै एक महिना पछाडि छ।' } },
-    { type: 'news', label: 'News', cat: 'International', tags: ['latest'], title: 'Cross border power trade talks resume in Kathmandu',
+    { type: 'news', label: 'News', cat: 'International', tags: [], title: 'Cross border power trade talks resume in Kathmandu',
       dek: 'Both sides want the transmission corridor surveyed before the dry season ends.', when: '15 Dec 2026', href: 'news.html' , img: 'valley',
       ne: { title: 'काठमाडौँमा सीपारित विद्युत् व्यापार वार्ता फेरि सुरु',
-        dek: 'सुक्खा मौसम सकिन्छ भन्दाअघि प्रसारण गल्लोको सर्वेक्षण दुवै पक्ष चाहन्छन्।' } }
+        dek: 'सुक्खा मौसम सकिन्छ भन्दाअघि प्रसारण गल्लोको सर्वेक्षण दुवै पक्ष चाहन्छन्।' } },
+    { type: 'news', label: 'News', cat: 'Sports', tags: [], title: 'A goalless night in Thimphu sends Nepal into the semi-final',
+      dek: 'The draw was enough, because the tie-breaker had already fallen Nepal\'s way on goals scored.', when: '15 Dec 2026', href: 'news.html', img: 'queue',
+      ne: { title: 'थिम्फुमा गोलरहित बराबरी, नेपाल सेमिफाइनलमा',
+        dek: 'बराबरी नै पर्याप्त भयो, किनभने प्रहार संख्याको टाइब्रेकर पहिले नै नेपालको पक्षमा थियो।' } },
+    { type: 'news', label: 'News', cat: 'Sports', tags: [], title: 'The Kathmandu 10K returns on a route the monsoon left intact',
+      dek: 'Organisers cut two climbs out of the old course and moved the start before six in the morning.', when: '14 Dec 2026', href: 'news.html', img: 'river',
+      ne: { title: 'मनसुनले नबिगारेको बाटोमा काठमाडौं १० के. फर्कियो',
+        dek: 'आयोजकले पुरानो कोर्सका दुई उकाली काटेर सुरुवात बिहान छ बजेअघि सारेका छन्।' } },
+    { type: 'news', label: 'News', cat: 'Sports', tags: [], title: 'Martyr\'s Day club football moves to Butwal after a ground dispute',
+      dek: 'The district association and the club never agreed on who pays for the floodlights.', when: '13 Dec 2026', href: 'news.html', img: 'market',
+      ne: { title: 'मैदानको विवादपछि सहिद दिवस क्लब फुटबल बुटवल सारियो',
+        dek: 'प्रकाश व्यवस्थाको खर्च कसले बेहोर्ने भन्ने कुरा जिल्ला संघ र क्लबबीच मिल्न सकेन।' } },
+    { type: 'news', label: 'News', cat: 'Sports', tags: [], title: 'Nepal name eight first-time caps in the women\'s sevens squad',
+      dek: 'A month of camp in Kathmandu replaces the tour the budget could not fund.', when: '12 Dec 2026', href: 'news.html', img: 'mountain',
+      ne: { title: 'महिला सेभन्स टोलीमा आठ पहिलो पटक टोलीमा परेका खेलाडी',
+        dek: 'बजेटले नपुगेको विदेश भ्रमणको सट्टा काठमाडौंमा एक महिनाको क्याम्प राखिएको छ।' } },
+    { type: 'news', label: 'News', cat: 'Economics', tags: [], title: 'The regulator tightens two-wheeler loans as consumer credit outgrows deposits',
+      dek: 'One income test on the dealer\'s file, it says, rather than the three that run today.', when: '14 Dec 2026', href: 'news.html', img: 'highway',
+      ne: { title: 'निक्षेपभन्दा छिटो बढेको उपभोक्ता ऋणमा नियामकको कडाइ',
+        dek: 'डिलरको फाइलमा अहिले चल्ने तीनको सट्टा एउटै आम्दानी परीक्षण चाहिन्छ, नियामक भन्छ।' } },
+    { type: 'news', label: 'News', cat: 'Society', tags: [], title: 'A Kulekhani intake closes for repair and the valley\'s dry hours stretch',
+      dek: 'The ward offices promise four hours a day where six had begun to arrive.', when: '13 Dec 2026', href: 'news.html', img: 'tap',
+      ne: { title: 'कुलेखानीको इनटेल मर्मतका लागि बन्द, उपत्यकाको पानीविहीन घण्टा बढ्यो',
+        dek: 'जुन वडामा पहिले छ घण्टा पानी आउन थालेको थियो, अब चार घण्टाको वाचा गरिएको छ।' } },
+    { type: 'news', label: 'News', cat: 'International', tags: [], title: 'Raxaul and Birgunj return to the pre-2020 bus timetable',
+      dek: 'Eight crossings a day again; the freight queue at the bridge is still an hour long.', when: '12 Dec 2026', href: 'news.html', img: 'bus',
+      ne: { title: 'रक्सौल र बिरगंजबीच सन् २०२० अघिको बस तालिका फर्कियो',
+        dek: 'दिनको आठ सवारी फेरि चलेको छ, तर पुलमा मालवाहकको लाम अझै एक घण्टाको छ।' } },
+    { type: 'news', label: 'News', cat: 'Politics', tags: [], title: 'Lalitpur\'s parties sign a local election accord after eleven rounds',
+      dek: 'The deal settles candidate adjustment in four wards and leaves the mayoral race open.', when: '11 Dec 2026', href: 'news.html', img: 'temple',
+      ne: { title: 'एकान्द चरणपछि ललितपुरका दलहरू स्थानीय निर्वाचन सम्झौतामा',
+        dek: 'सम्झौताले चार वडाको उम्मेदवारी मिलाउँछ, मेयरको लडाइँ भने खुलै छोड्छ।' } }
   ];
 
   var ARCHIVE = [
@@ -91,8 +133,37 @@
       ne: { title: 'कुनै वडाको पनि नमानिने नदी' } }
   ];
 
-  var CATS = ['Politics', 'Economics', 'International', 'Society'];
+  /* The reader's rail carries one affairs button instead of four subjects. Inside a piece the
+     granular mark survives, because that is how the opinion editor labels the work. */
+  var AFFAIRS = ['Politics', 'Economics', 'International', 'Society'];
+  var CATS = AFFAIRS.concat(['Sports']);
   var LABELS = ['Opinion', 'Editorial', 'Commentary', 'Guest contribution'];
+
+  /* Sub-sections under News. A news editor creates them from the desk (admin > Compose) and the
+     rail paints one button under News for every section that holds a live item, so a new section
+     is a desk decision rather than a code change. */
+  var BASE_SUBS = ['Sports'];
+
+  function deskSubs() {
+    var added = [];
+    try { added = JSON.parse(localStorage.getItem('news247.subs') || '[]'); } catch (e) {}
+    return BASE_SUBS.concat(added.filter(function (s) { return BASE_SUBS.indexOf(s) === -1; }));
+  }
+
+  function liveSubs() {
+    var subs = deskSubs();
+    return subs.filter(function (s) {
+      return NEWS.some(function (it) { return it.type === 'news' && it.cat === s; });
+    });
+  }
+
+  function addSub(name) {
+    var added = [];
+    try { added = JSON.parse(localStorage.getItem('news247.subs') || '[]'); } catch (e) {}
+    if (added.indexOf(name) === -1 && BASE_SUBS.indexOf(name) === -1) added.push(name);
+    localStorage.setItem('news247.subs', JSON.stringify(added));
+    return added;
+  }
 
   /* Demo creatives. Every one of them is a stand-in for what the ad server would
      return; nothing here is billed and no tracker runs. An advertiser's own wording is
@@ -112,39 +183,58 @@
     '</div>';
   }
 
-  /* A Nepali edition counts in its own numerals. A date left in Latin digits inside a Devanagari
-     line reads as a copy-paste rather than as a translation. */
-  var NE_DIGIT = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
-  var NE_MONTH = {
-    Jan: 'जनवरी', Feb: 'फेब्रुअरी', Mar: 'मार्च', Apr: 'अप्रिल', May: 'मे', Jun: 'जुन',
-    Jul: 'जुलाई', Aug: 'अगस्ट', Sep: 'सेप्टेम्बर', Oct: 'अक्टोबर', Nov: 'नोभेम्बर', Dec: 'डिसेम्बर'
+  /* Every edition counts in its own numerals. A date left in Latin digits inside a Devanagari or
+     Nastaliq line reads as a copy-paste rather than as a translation. */
+  var DIGITS = {
+    ne: ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'],
+    hi: ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'],
+    ur: ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹']
   };
+  var MONTHS = {
+    ne: {
+      Jan: 'जनवरी', Feb: 'फेब्रुअरी', Mar: 'मार्च', Apr: 'अप्रिल', May: 'मे', Jun: 'जुन',
+      Jul: 'जुलाई', Aug: 'अगस्ट', Sep: 'सेप्टेम्बर', Oct: 'अक्टोबर', Nov: 'नोभेम्बर', Dec: 'डिसेम्बर'
+    },
+    hi: {
+      Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून',
+      Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितम्बर', Oct: 'अक्टूबर', Nov: 'नवम्बर', Dec: 'दिसम्बर'
+    },
+    ur: {
+      Jan: 'جنوری', Feb: 'فروری', Mar: 'مارچ', Apr: 'اپریل', May: 'مئی', Jun: 'جون',
+      Jul: 'جولائی', Aug: 'اگست', Sep: 'ستمبر', Oct: 'اکتوبر', Nov: 'نومبر', Dec: 'دسمبر'
+    }
+  };
+  var THOUSAND = { ne: 'हजार', hi: 'हज़ार', ur: 'ہزار' };
 
-  function neNum(s) {
-    if (LANG !== 'ne') return String(s);
-    return String(s).replace(/[0-9]/g, function (d) { return NE_DIGIT[+d]; });
+  function locNum(s) {
+    var map = DIGITS[LANG];
+    if (!map) return String(s);
+    return String(s).replace(/[0-9]/g, function (d) { return map[+d]; });
   }
 
   /* A bare figure gets its own pass: month tallies, view counts and read-time live in dozens of
      small nodes, and tagging each one would bury the copy under bookkeeping. */
-  function neFig(s) {
-    if (/^\d{1,2} [A-Za-z]{3,9} \d{4}$/.test(s)) return neDate(s);
-    if (/^\d[\d.,]*$/.test(s)) return neNum(s);
-    if (/^\d[\d.,]*k$/.test(s)) return neNum(s.slice(0, -1)) + ' हजार';
-    if (/^\d[\d.,]*x$/i.test(s)) return neNum(s);
+  function locFig(s) {
+    if (!DIGITS[LANG]) return null;
+    if (/^\d{1,2} [A-Za-z]{3,9} \d{4}$/.test(s)) return locDate(s);
+    if (/^\d[\d.,]*$/.test(s)) return locNum(s);
+    if (/^\d[\d.,]*k$/.test(s)) return locNum(s.slice(0, -1)) + ' ' + THOUSAND[LANG];
+    if (/^\d[\d.,]*x$/i.test(s)) return locNum(s);
     return null;
   }
 
-  function neDate(s) {
-    if (LANG !== 'ne' || !s) return s;
+  function locDate(s) {
+    var map = MONTHS[LANG];
+    if (!map || !s) return s;
     var m = /^(\d{1,2}) ([A-Za-z]{3,9}) (\d{4})$/.exec(String(s).trim());
-    if (!m) return neNum(s);
-    return neNum(m[1]) + ' ' + (NE_MONTH[m[2].slice(0, 3)] || m[2]) + ' ' + neNum(m[3]);
+    if (!m) return locNum(s);
+    return locNum(m[1]) + ' ' + (map[m[2].slice(0, 3)] || m[2]) + ' ' + locNum(m[3]);
   }
 
   function fmtViews(n) {
-    var s = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
-    return LANG === 'ne' ? neNum(s).replace('k', ' हजार') : s;
+    if (n < 1000 || !DIGITS[LANG]) return String(n);
+    var s = (n / 1000).toFixed(1).replace(/\.0$/, '');
+    return locNum(s) + ' ' + THOUSAND[LANG];
   }
 
   /* ------------------------------------------------- language + theme state */
@@ -153,44 +243,51 @@
   var THEME = 'light';
   var LANG_HOOKS = [];
 
+  /* The editions the bar offers. The names are written in their own script on purpose: a reader
+     picks a language by recognising it, not by reading it translated into another. */
+  var LANGS = [['en', 'ENG'], ['ne', 'नेपाली'], ['hi', 'हिन्दी'], ['ur', 'اردو']];
+
   function onLang(fn) { LANG_HOOKS.push(fn); }
 
-  /* Chrome strings the scripts write themselves. A word with no row here stays English
+  /* Chrome strings the scripts write themselves, in Nepali. A word with no row stays English
      rather than being guessed at on screen, so the gap is visible instead of wrong. */
   var NE = {
     /* nav + footer */
-    'Home': 'गृहपृष्ठ', 'Latest': 'ताजा', 'Opinion': 'विचार', 'Archive': 'संग्रह',
+    'Home': 'गृहपृष्ठ', 'All stories': 'सबै कथाहरू', 'Opinion': 'विचार', 'Archive': 'संग्रह',
     'Saved': 'सुरक्षित', 'About': 'हाम्रो बारेमा', 'Write for us': 'लेख पठाउनुहोस्',
-    'Advertise': 'विज्ञापन', 'Menu': 'मेनु', 'Go': 'जानुहोस्',
+    'Advertise': 'विज्ञापन', 'Menu': 'मेनु', 'More': 'अरू', 'Go': 'जानुहोस्', 'Language': 'भाषा',
     'Search articles, authors, subjects': 'लेख, लेखक र विषय खोज्नुहोस्', 'Search': 'खोज',
     'News247': 'News247',
     'About us': 'हाम्रो बारेमा', 'Editorial independence': 'सम्पादकीय स्वतन्त्रता',
     'Legal disclaimer': 'कानुनी अस्वीकरण', 'Contact': 'सम्पर्क', 'Sections': 'विभागहरू',
-    'Latest news': 'ताजा समाचार', 'Saved articles': 'सुरक्षित लेखहरू', 'Contribute': 'योगदान',
+    'Saved articles': 'सुरक्षित लेखहरू', 'Contribute': 'योगदान',
     'Advertise with us': 'विज्ञापन दिनुहोस्', 'The article letter': 'लेख सूची',
-    'Every opinion piece we publish, once in your inbox. Free, and you can leave at any time.':
-      'प्रकाशित हरेक विचार लेख तपाईँको इन्बक्समा एक पटक। निःशुल्क, र जुनसुकै बेला छोड्न मिल्छ।',
+    'Tick the subjects you want. Only those pieces reach your inbox, free, and you can leave at any time.':
+      'कुन विषय चाहिए टिक गर्नुहोस्। तिनै लेख मात्र तपाईँको इन्बक्समा आउँछन्, निःशुल्क, र जुनसुकै बेला छोड्न मिल्छ।',
+    'Send me': 'मलाई पठाउनुहोस्',
     'Subscribe': 'सदस्यता लिनुहोस्',
-    'News247 is an independent opinion publication with a daily news desk. Machine translation is offered for reader convenience; the language in which a piece was written is the one that stands.':
-      'News247 दैनिक समाचार डेस्क भएको एक स्वतन्त्र विचार प्रकाशन हो। पाठकको सुविधाका लागि मेसिन अनुवाद दिइएको छ; कुन भाषामा लेख लेखियो त्यही नै मान्य हुन्छ।',
+    'News247 is an independent opinion publication with a daily news desk. Editions in English, Nepali, Hindi and Urdu; the language a piece was filed in is the one that stands.':
+      'News247 दैनिक समाचार डेस्क भएको एक स्वतन्त्र विचार प्रकाशन हो। अंग्रेजी, नेपाली, हिन्दी र उर्दू संस्करण छन्; लेख जुन भाषामा आयो त्यही नै मान्य हुन्छ।',
 
     /* card furniture */
     'Politics': 'राजनीति', 'Economics': 'अर्थतन्त्र', 'International': 'अन्तर्राष्ट्रिय', 'Society': 'समाज',
+    'Sports': 'खेल', 'Current affairs': 'समसामयिक', 'Share': 'साझा',
+    'Subjects': 'विषयहरू', 'What to read': 'के पढ्ने',
     'Editorial': 'सम्पादकीय', 'Commentary': 'टिप्पणी', 'Guest contribution': 'अतिथि लेख', 'News': 'समाचार',
-    'breaking': 'ताजा', 'new': 'नयाँ', 'latest': 'पछिल्लो',
+    'breaking': 'ब्रेकिङ',
     'min': 'मिनेट', 'reads': 'पठन', 'Sponsored': 'प्रायोजित', 'Ad': 'विज्ञापन',
     'The desk takes no part in what an advertiser writes, and a paid card never carries an editorial label.':
       'विज्ञापनदाताले के लेख्छ भन्ने कुरामा डेस्कको संलग्नता हुँदैन, र पैसा लिइएको कार्डमा कहिल्यै सम्पादकीय लेबल राखिँदैन।',
 
     /* buttons, notes, empty states */
-    'Read in Nepali': 'नेपालीमा पढ्नुहोस्', 'Read in English': 'अंग्रेजीमा पढ्नुहोस्',
-    'Show the original': 'मूल पाठ हेर्नुहोस्', 'Original language': 'मूल भाषा',
-    'Machine translation': 'मेसिन अनुवाद',
+    'Language switched. The language a piece was written in is the one that stands.':
+      'भाषा फेरियो। लेख जुन भाषामा लेखियो त्यही नै मान्य रहन्छ।',
     'Save for later': 'पछि पढ्न सुरक्षित', 'Saved on this device': 'यही यन्त्रमा सुरक्षित',
     'Removed from your saved list.': 'सुरक्षित सूचीबाट हटाइयो।',
     'Saved on this device. No account needed.': 'यही यन्त्रमा सुरक्षित भयो। खाता चाहिँदैन।',
-    'Check your inbox. Confirm once and the letter is yours.':
-      'आफ्नो इन्बक्स हेर्नुहोस्। एक पटक पुष्टि गरेपछि सूची तपाईँको हो।',
+    'Check your inbox. Confirm once and only the subjects you ticked will arrive.':
+      'आफ्नो इन्बक्स हेर्नुहोस्। एक पटक पुष्टि गरेपछि तपाईँले टिक गरेको विषयका लेख आउनेछ।',
+    'Tick at least one subject first.': 'कम्तीमा एउटा विषय टिक गर्नुहोस्।',
     'Link copied.': 'लिंक प्रतिलिपि भयो।',
     'Your browser has no share sheet. Copy the link instead.':
       'तपाईँको ब्राउजरमा साझा सुविधा छैन। लिंक प्रतिलिपि गर्नुहोस्।',
@@ -273,8 +370,8 @@
     'What we publish': 'हामीले के प्रकाशित गर्छौं',
     'Two kinds of thing. Articles, which are editorials, signed opinion columns, commentary and guest contributions; and news items, which the desk reports and which carry no opinion in the text. The label above every headline tells you which one you are reading, and the label is not a decoration: an editorial speaks for the publication, a signed column speaks for its writer, and a guest contribution speaks for neither of us.':
       'दुई प्रकारका लेख। एउटा लेख, अर्थात् सम्पादकीय, हस्ताक्षरित विचार, टिप्पणी र अतिथि लेख; अर्को डेस्कले रिपोर्ट गर्ने समाचार, जसको पाठमा कुनै विचार हुँदैन। हरेक शीर्षकमाथिको लेबलले कुन पढ्दैहुनुहुन्छ भन्छ, र त्यो सजावट होइन: सम्पादकीयले प्रकाशनको भनाइ राख्छ, हस्ताक्षरित लेखले लेखकको, र अतिथि लेखले हामीमध्ये कसैको पनि होइन।',
-    'We publish in English and in Nepali. A piece runs in the language it was written in. The translate button exists so a reader is not stopped by language, not so the desk can avoid saying something clearly.':
-      'हामी अंग्रेजी र नेपाली दुवैमा प्रकाशित गर्छौं। लेख जुन भाषामा लेखियो त्यही भाषामै छापिन्छ। अनुवाद बटन पाठकलाई भाषाले रोक्न नदिन हो, डेस्कलाई स्पष्ट लेख्नै नपरोस् भन्ने होइन।',
+    'The paper reads in four editions: English, Nepali, Hindi and Urdu. Pick one at the top of any page and the whole site follows it, including the dates and the numbers. A piece runs in the edition it was filed in, and until the desk files it in yours you read that original rather than a machine\'s guess at it. Nothing is published in an edition nobody at the desk can read.':
+      'पत्रिका चार संस्करणमा पढिन्छ: अंग्रेजी, नेपाली, हिन्दी र उर्दू। कुनै पनि पृष्ठको माथि एउटा रोज्ने बित्तिकै मिति र संख्यासहित पूरै साइट त्यहीँमा सर्छ। लेख जुन संस्करणमा आयो त्यहीँमा छापिन्छ, र डेस्कले तपाईँको संस्करणमा नसम्म त्यो मूल पाठ नै पढिन्छ, मेसिनको अनुमान होइन। डेस्कमा कसैले पनि पढ्न नसक्ने संस्करणमा कुनै लेख निस्किँदैन।',
     'How the desk is arranged': 'डेस्क कसरी चल्छ',
     'One super admin holds the publication, the settings and the staff seats. An opinion editor runs the articles and chooses what is featured on the Opinion page. News editors run the daily news line, and there are several of them on purpose, so that a single absence cannot stop the publication. Editors may schedule a piece in advance; the schedule is kept in Nepal time and the site says so out loud.':
       'एउटा सुपर एडमिनले प्रकाशन, सेटिङ र स्टाफ सिट सम्हाल्छ। विचार सम्पादकले लेख चलाउँछ र विचार पृष्ठमा कुन अगाडि आउने भन्ने तोक्छ। समाचार सम्पादकहरू जानीजानी धेरै राखिएका छन्, ताकि एकजनाको अनुपस्थितिले प्रकाशन रोकिनेछैन। सम्पादकले लेख पहिले नै तालिकाबद्ध गर्न सक्छन्; समय नेपालको घडी अनुसार राखिन्छ र साइटले त्यही खुलेर भन्छ।',
@@ -285,8 +382,8 @@
       'के छापिन्छ भन्ने डेस्कले तोक्छ। मालिक, विज्ञापनदाता र प्रायोजकले प्रकाशनअघि लेख देख्दैनन्, र पछि हटाउन पनि सक्दैनन्। कुनै विषय प्रकाशनको आफ्नै आम्दानीसँग जोडिएको भए त्यो कुरा लेखभित्रै लेखिन्छ।',
     'Money from an advertiser buys a place, never a voice. A paid article is marked':
       'विज्ञापनदाताको पैसाले ठाउँ किन्छ, विचार होइन। पैसा लिइएको लेख',
-    'in its label row and in the letter, and a paid article is never filed under Editorial or Commentary. Advertising slots are switchable from the desk, and the same is true of the machine translation and the alerts.':
-      'लेबल लाइनमा र इमेलमा पनि चिनिन्छ, र पैसा लिइएको लेख कहिल्यै सम्पादकीय वा टिप्पणीमा राखिँदैन। विज्ञापन स्लट डेस्कबाट खोल्न-बन्द गर्न मिल्छ, मेसिन अनुवाद र सूचना पनि उस्तै हुन्।',
+    'in its label row and in the letter, and a paid article is never filed under Editorial or Commentary. Advertising slots are switchable from the desk, and the same is true of the editions and the alerts.':
+      'लेबल लाइनमा र इमेलमा पनि चिनिन्छ, र पैसा लिइएको लेख कहिल्यै सम्पादकीय वा टिप्पणीमा राखिँदैन। विज्ञापन स्लट डेस्कबाट खोल्न-बन्द गर्न मिल्छ, संस्करण र सूचना पनि उस्तै हुन्।',
     'If we get a fact wrong, we correct it at the foot of the piece, name what was wrong, and keep the date of the first publication visible. We do not quietly rewrite history.':
       'हामीले कुनै तथ्य गल्ती गरेमा लेखको तल सच्याउँछौं, के गलत थियो भन्छौं, र पहिलो प्रकाशनको मिति देखिँदै राख्छौं। इतिहास चुपचाप फेरि लेखिँदैन।',
     'Legal disclaimer': 'कानुनी अस्वीकरण',
@@ -294,8 +391,8 @@
       'लेखमा लेखकको निजी विचार हुन्छ; त्यो News247 वा NepTech Solutions को भन्नाई अनिवार्य होइन। यहाँ प्रकाशित कुनै पनि कुरा कानुनी, चिकित्सा, लगानी वा करको सल्लाह होइन।',
     'Photographs are either taken for the publication, supplied with written permission by the person or office named in the caption, or used under a licence that permits it. A credit is printed on the page. If a rightsholder believes an image or a text has been used wrongly, the contact page carries the address and a removal is made without waiting for a legal notice.':
       'फोटोहरू प्रकाशनकै लागि खिचिएका, क्याप्शनमा नाम लेखिएको व्यक्ति वा कार्यालयले लिखित अनुमति दिएका, वा अनुमति दिइएको इजाजतअन्तर्गत प्रयोग गरिएका हुन्छन्। पृष्ठमा क्रेडिट छापिन्छ। कुनै तस्बिर वा पाठ गलत प्रयोग भएको भन्ने अधिकारभोगताले सम्पर्क पृष्ठको ठेगानामा लेख्दा कानुनी पत्र पर्खनुपर्दैन, हटाइदिइन्छ।',
-    'Translations shown through the translate button are produced by a machine at the reader\'s request. Where the translation and the original disagree, the original governs.':
-      'अनुवाद बटनले देखाउने पाठ पाठकको अनुरोधमा मेसिनले गरेको हो। अनुवाद र मूल पाठ फरक पर्छन् भने मूल पाठ नै मान्य हुन्छ।',
+    'Where a piece is carried into an edition other than the one it was filed in, the work is done by a machine at the reader\'s request, and the edition picker says which language a piece was written in. Where the two disagree, the original governs.':
+      'कुनै लेख फरक संस्करणमा लैजाने हो भने त्यो पाठकको अनुरोधमा मेसिनले गर्छ, र संस्करण रोज्ने ठाउँमा लेख कुन भाषामा लेखिएको हो भन्ने लेखिएको हुन्छ। दुवै फरक पर्छन् भने मूल पाठ नै मान्य हुन्छ।',
     'External links are pointed at for context. We do not control them and we do not answer for what they say. Advertisements on this site are marked as such; a reader who clicks one is dealing with the advertiser, not with the publication.':
       'बाहिरी लिंक सन्दर्भका लागि राखिएका हुन्। तिनमाथि हाम्रो नियन्त्रण छैन र तिनले के भन्छन् भन्ने जवाफदेही हामी होइनौं। यो साइटका विज्ञापन चिन्हित हुन्छन्; क्लिक गर्ने पाठक विज्ञापनदातासँग सौदा गर्छ, प्रकाशनसँग होइन।',
     'This site keeps no reader account, asks no reader to log in, and does not comment on what readers say about each other, because there are no comments. What it stores in a browser is the list of pieces you saved.':
@@ -329,8 +426,8 @@
     'Send the argument in two sentences, the evidence you intend to use, and who you are. If the desk wants it, you will hear back within five working days with a word count and a date. Nothing runs without your approval of the final text, and the label on your piece says':
       'बहस दुई वाक्यमा, प्रयोग गर्ने प्रमाण, र तपाईँ को हुनुहुन्छ भन्ने पठाउनुहोस्। डेस्कलाई मन परे पाँच कार्यदिनभित्र शब्दसंख्या र मितिसहित जवाफ आउँछ। अन्तिम पाठ तपाईँले मानेपछि मात्र छापिन्छ, र तपाईँको लेखमाथिको लेबलले',
     'so a reader knows whose view it is.': 'भन्छ, ताकि पाठकलाई कसको विचार हो थाहा हुन्छ।',
-    'We publish in the language you write in. If you write in Nepali, it stays Nepali and the translate button carries it to readers who prefer English.':
-      'जुन भाषामा लेख्नुहुन्छ त्यही भाषामै छापिन्छ। नेपालीमा लेख्नुभए नेपाली नै रहन्छ, र अनुवाद बटनले अंग्रेजी रोज्ने पाठकसम्म पुर्‍याउँछ।',
+    'We publish in the language you write in. If you write in Nepali, it stays Nepali, and the reader picks the edition of the site around it.':
+      'जुन भाषामा लेख्नुहुन्छ त्यही भाषामै छापिन्छ। नेपालीमा लेख्नुभए नेपाली नै रहन्छ, र पाठकले साइटको संस्करण आफै रोज्छ।',
     'Send it': 'पठाउनुहोस्',
     'Your name': 'तपाईँको नाम', 'Email': 'इमेल',
     'Language of the piece': 'लेखको भाषा', 'English': 'अंग्रेजी', 'Subject': 'विषय',
@@ -433,13 +530,146 @@
     'Independence, disclaimer, who runs the desk': 'स्वतन्त्रता, अस्वीकरण, डेस्क चलाउने को'
   };
 
+  /* The same chrome in the other editions the bar offers. Body copy is the desk's own work and is
+     only hand-written here in Nepali: a Hindi or Urdu reader sees the chrome in their language and
+     the filed text, with the machine translation carrying a piece across once the site has a server.
+     A string with no row stays English rather than being invented on screen. */
+  var HI = {
+    'Home': 'होम', 'All stories': 'सभी कहानियाँ', 'Opinion': 'विचार', 'Archive': 'संग्रह',
+    'Saved': 'सहेजे', 'About': 'हमारे बारे में', 'Write for us': 'हमारे लिए लिखें',
+    'Advertise': 'विज्ञापन', 'Menu': 'मेन्यू', 'More': 'अन्य', 'Go': 'जाएँ', 'Language': 'भाषा',
+    'Search articles, authors, subjects': 'लेख, लेखक और विषय खोजें', 'Search': 'खोज',
+    'About us': 'हमारे बारे में', 'Editorial independence': 'संपादकीय स्वतंत्रता',
+    'Legal disclaimer': 'कानूनी अस्वीकरण', 'Contact': 'संपर्क', 'Sections': 'विभाग',
+    'Saved articles': 'सहेजे गए लेख', 'Contribute': 'योगदान',
+    'Advertise with us': 'विज्ञापन दें', 'The article letter': 'लेख-पत्रिका',
+    'Tick the subjects you want. Only those pieces reach your inbox, free, and you can leave at any time.':
+      'जो विषय चाहिए उन्हें टिक करें। वही लेख आपके इनबॉक्स में आते हैं, निःशुल्क, और कभी भी छोड़ सकते हैं।',
+    'Send me': 'मुझे भेजें', 'Subscribe': 'सदस्यता लें',
+    'News247 is an independent opinion publication with a daily news desk. Editions in English, Nepali, Hindi and Urdu; the language a piece was filed in is the one that stands.':
+      'News247 दैनिक समाचार-डेस्क वाला एक स्वतंत्र विचार-प्रकाशन है। अंग्रेज़ी, नेपाली, हिन्दी और उर्दू संस्करण हैं; लेख जिस भाषा में आया है वही मान्य रहती है।',
+    'Politics': 'राजनीति', 'Economics': 'अर्थव्यवस्था', 'International': 'अंतर्राष्ट्रीय', 'Society': 'समाज',
+    'Sports': 'खेल', 'Current affairs': 'समसामयिकी', 'Subjects': 'विषय', 'Share': 'साझा करें',
+    'Editorial': 'संपादकीय', 'Commentary': 'टिप्पणी', 'Guest contribution': 'अतिथि-लेख', 'News': 'समाचार',
+    'breaking': 'ब्रेकिंग', 'Breaking': 'ब्रेकिंग', 'min': 'मिनट', 'reads': 'पढ़े',
+    'Sponsored': 'प्रायोजित', 'Ad': 'विज्ञापन', 'Slot 1.': 'स्लॉट 1।', 'Slot 2.': 'स्लॉट 2।', 'Slot 3.': 'स्लॉट 3।',
+    'What to read': 'क्या पढ़ें', 'All': 'सभी', 'Everything': 'सब कुछ', 'International affairs': 'अंतर्राष्ट्रीय विषय',
+    'Opinion this week': 'इस सप्ताह के विचार', 'From the archive': 'संग्रह से', 'Breaking alerts': 'ब्रेकिंग अलर्ट',
+    'We send an alert only for breaking news and for the day\'s lead opinion. Nothing else.':
+      'हम अलर्ट केवल ब्रेकिंग खबर और दिन के मुख्य विचार के लिए भेजते हैं। किसी और चीज़ के लिए नहीं।',
+    'Open the archive': 'संग्रह खोलें', 'Older pieces': 'पुराने लेख', 'Turn on alerts': 'अलर्ट चालू करें',
+    'On an iPhone, add News247 to the Home Screen first. Safari only delivers alerts to an installed site.':
+      'आईफ़ोन पर पहले News247 को होम स्क्रीन पर जोड़ें। सफ़ारी केवल स्थापित साइट को ही अलर्ट भेजता है।',
+    'That is every piece we have run. The archive holds the rest.':
+      'यही हमारे चलाए गए सभी लेख हैं। बाकी संग्रह में हैं।',
+    'Save for later': 'बाद में पढ़ने के लिए सहेजें', 'Saved on this device': 'इस डिवाइस पर सहेजा',
+    'Saved on this device. No account needed.': 'इस डिवाइस पर सहेजा गया। कोई खाता नहीं चाहिए।',
+    'Removed from your saved list.': 'आपकी सहेजी सूची से हटाया गया।',
+    'Check your inbox. Confirm once and only the subjects you ticked will arrive.':
+      'अपना इनबॉक्स देखें। एक बार पुष्टि करें, फिर केवल वही लेख आएँगे जिन विषयों को आपने टिक किया।',
+    'Tick at least one subject first.': 'पहले कम से कम एक विषय टिक करें।',
+    'Link copied.': 'लिंक कॉपी हो गया।',
+    'Your browser has no share sheet. Copy the link instead.':
+      'आपके ब्राउज़र में शेयर सुविधा नहीं है। लिंक कॉपी करें।',
+    'This browser cannot receive site alerts. On an iPhone, add News247 to the Home Screen first.':
+      'यह ब्राउज़र साइट अलर्ट नहीं ले सकता। आईफ़ोन पर पहले News247 को होम स्क्रीन पर जोड़ें।',
+    'Alerts are on. Breaking pieces and the day\'s opinion will reach this device.':
+      'अलर्ट चालू हो गए। ब्रेकिंग खबरें और दिन का विचार इसी डिवाइस पर पहुँचेंगे।',
+    'You said no. You can turn alerts on again from your browser settings.':
+      'आप ने मना कर दिया। ब्राउज़र सेटिंग से अलर्ट फिर चालू किए जा सकते हैं।',
+    'The browser refused the request.': 'ब्राउज़र ने अनुरोध अस्वीकार किया।',
+    'Any author': 'कोई भी लेखक', 'Any subject': 'कोई भी विषय',
+    'Dark': 'डार्क', 'Light': 'लाइट',
+    'Switch to the light page': 'हल्के रंग के पृष्ठ पर जाएँ', 'Switch to the dark page': 'गहरे रंग के पृष्ठ पर जाएँ',
+    'Language switched. The language a piece was written in is the one that stands.':
+      'भाषा बदल गई। लेख जिस भाषा में लिखा गया है वही मान्य रहती है।',
+    'More stories': 'और कहानियाँ', 'Loading more': 'और लोड हो रहा है',
+    'That is everything in this section for now.': 'अभी के लिए इस विभाग का यही सब है।',
+    'Nothing under that word yet. Try an author, a subject, or a shorter phrase.':
+      'उस शब्द में अभी कुछ नहीं। लेखक, विषय या छोटा वाक्यांश आज़माएँ।',
+    'result': 'नतीजा', 'results': 'नतीजे',
+    'Nothing saved yet. Open any article and press':
+      'अभी कुछ सहेजा नहीं है। कोई भी लेख खोलकर',
+    'Save': 'सहेजें', 'The list lives on this device only, so no account and no email is asked for.':
+      'सूची केवल इस डिवाइस पर रहती है, इसलिए न खाता माँगा जाता है न ईमेल।',
+    'Reporting note.': 'रिपोर्टिंग नोट।', 'About this piece.': 'इस लेख के बारे में।',
+    'Keep reading': 'पढ़ते रहें', 'Also today': 'आज भी'
+  };
+
+  var UR = {
+    'Home': 'صفحہ اول', 'All stories': 'تمام کہانیاں', 'Opinion': 'راۓ', 'Archive': 'محفوظات',
+    'Saved': 'محفوظ شدہ', 'About': 'ہمارے بارے میں', 'Write for us': 'ہمارے لیے لکھیں',
+    'Advertise': 'اشتہار', 'Menu': 'فہرست', 'More': 'مزید', 'Go': 'جاؤں', 'Language': 'زبان',
+    'Search articles, authors, subjects': 'لیکھ، مصنف اور موضوع تلاش کریں', 'Search': 'تلاش',
+    'About us': 'ہمارے بارے میں', 'Editorial independence': 'تحریری آزادی',
+    'Legal disclaimer': 'قانونی وضاحت', 'Contact': 'رابطہ', 'Sections': 'ابواب',
+    'Saved articles': 'محفوظ شدہ لیکھ', 'Contribute': 'شرکت',
+    'Advertise with us': 'ہمیں اشتہار دیں', 'The article letter': 'لیکھ نامہ',
+    'Tick the subjects you want. Only those pieces reach your inbox, free, and you can leave at any time.':
+      'جو موضوع چاہیں نشان لگائیں۔ وہی لیکھ آپ کے ان باکس میں آتے ہیں، مفت، اور آپ کبھی بھی چھوڑ سکتے ہیں۔',
+    'Send me': 'مجھے بھیجیں', 'Subscribe': 'رکنیت لیں',
+    'News247 is an independent opinion publication with a daily news desk. Editions in English, Nepali, Hindi and Urdu; the language a piece was filed in is the one that stands.':
+      'News247 روزانہ کے خبری ڈیسک کے ساتھ ایک خودمختار راۓ کا رسالہ ہے۔ انگریزی، نیپالی، ہندی اور اردو نسخے ہیں؛ لیکھ جس زبان میں درج ہوا وہی معتبر رہتی ہے۔',
+    'Politics': 'سیاست', 'Economics': 'معاشیات', 'International': 'بین الاقوامی', 'Society': 'معاشرہ',
+    'Sports': 'کھیل', 'Current affairs': 'معاصر امور', 'Subjects': 'موضوعات', 'Share': 'شیئر کریں',
+    'Editorial': 'اداریہ', 'Commentary': 'تبصرہ', 'Guest contribution': 'مہمان لیکھ', 'News': 'خبر',
+    'breaking': 'بریکنگ', 'Breaking': 'بریکنگ', 'min': 'منٹ', 'reads': 'مطالعے',
+    'Sponsored': 'اشتراکی', 'Ad': 'اشتہار', 'Slot 1.': 'جگہ 1۔', 'Slot 2.': 'جگہ 2۔', 'Slot 3.': 'جگہ 3۔',
+    'What to read': 'کیا پڑھیں', 'All': 'سب', 'Everything': 'سب کچھ', 'International affairs': 'بین الاقوامی امور',
+    'Opinion this week': 'اس ہفتے کی راۓ', 'From the archive': 'محفوظات سے', 'Breaking alerts': 'بریکنگ الرٹ',
+    'We send an alert only for breaking news and for the day\'s lead opinion. Nothing else.':
+      'ہم الرٹ صرف بریکنگ خبر اور دن کے مرکزی راۓ کے لیے بھیجتے ہیں۔ کسی اور چیز کے لیے نہیں۔',
+    'Open the archive': 'محفوظات کھولیں', 'Older pieces': 'پرانے لیکھ', 'Turn on alerts': 'الرٹ چالو کریں',
+    'On an iPhone, add News247 to the Home Screen first. Safari only delivers alerts to an installed site.':
+      'آئی فون پر پہلے News247 کو ہوم اسکرین پر شامل کریں۔ سفاری صرف نصب شدہ سائٹ کو الرٹ پہنچاتا ہے۔',
+    'That is every piece we have run. The archive holds the rest.':
+      'یہی ہم نے ابھی تک شائع کیے۔ باقی محفوظات میں ہیں۔',
+    'Save for later': 'بعد میں پڑھنے کے لیے محفوظ کریں', 'Saved on this device': 'اس آلہ پر محفوظ',
+    'Saved on this device. No account needed.': 'اس آلہ پر محفوظ ہو گیا۔ کسی اکاؤنٹ کی ضرورت نہیں۔',
+    'Removed from your saved list.': 'آپ کی فہرست سے ہٹا دیا گیا۔',
+    'Check your inbox. Confirm once and only the subjects you ticked will arrive.':
+      'اپنا ان باکس دیکھیں۔ ایک بار تصدیق کریں، پھر صرف انہی موضوعات کے لیکھ آئیں جن پر نشان لگایا۔',
+    'Tick at least one subject first.': 'پہلے کم از کم ایک موضوع پر نشان لگائیں۔',
+    'Link copied.': 'لنک کاپی ہو گیا۔',
+    'Your browser has no share sheet. Copy the link instead.':
+      'آپ کے براؤزر میں شیئر کی سہولت نہیں ہے۔ بدل میں لنک کاپی کریں۔',
+    'This browser cannot receive site alerts. On an iPhone, add News247 to the Home Screen first.':
+      'یہ براؤزر سائٹ کے الرٹ نہیں لے سکتا۔ آئی فون پر پہلے News247 کو ہوم اسکرین پر شامل کریں۔',
+    'Alerts are on. Breaking pieces and the day\'s opinion will reach this device.':
+      'الرٹ چالو ہو گئے۔ بریکنگ خبریں اور دن کا راۓ اسی آلہ پر پہنچیں گے۔',
+    'You said no. You can turn alerts on again from your browser settings.':
+      'آپ نے انکار کیا۔ براؤزر کی ترتیبات سے الرٹ دوبارہ چالو کیے جا سکتے ہیں۔',
+    'The browser refused the request.': 'براؤزر نے درخواست رد کر دی۔',
+    'Any author': 'کوئی مصنف', 'Any subject': 'کوئی موضوع',
+    'Dark': 'گہرا', 'Light': 'ہلکا',
+    'Switch to the light page': 'ہلکے رنگ کے صفحے پر جائیں', 'Switch to the dark page': 'گہرے رنگ کے صفحے پر جائیں',
+    'Language switched. The language a piece was written in is the one that stands.':
+      'زبان بدل گئی۔ لیکھ جس زبان میں لکھا گیا وہی معتبر رہتی ہے۔',
+    'More stories': 'مزید کہانیاں', 'Loading more': 'مزید لوڈ ہو رہا ہے',
+    'That is everything in this section for now.': 'ابھی کے لیے اس باب میں اتنا ہی ہے۔',
+    'Nothing under that word yet. Try an author, a subject, or a shorter phrase.':
+      'اس لفظ میں ابھی کچھ نہیں۔ مصنف، موضوع یا مختصر جملہ آزمائیں۔',
+    'result': 'نتیجہ', 'results': 'نتائج',
+    'Nothing saved yet. Open any article and press':
+      'ابھی کچھ محفوظ نہیں۔ کوئی بھی لیکھ کھول کر',
+    'Save': 'محفوظ کریں', 'The list lives on this device only, so no account and no email is asked for.':
+      'فہرست صرف اسی آلہ پر رہتی ہے، اس لیے نہ اکاؤنٹ مانگا جاتا ہے نہ ای میل۔',
+    'Reporting note.': 'رپورٹنگ نوٹ۔', 'About this piece.': 'اس لیکھ کے بارے میں۔',
+    'Keep reading': 'پڑھتے رہیں', 'Also today': 'آج بھی'
+  };
+
+  var LOCALES = { ne: NE, hi: HI, ur: UR };
+
   Object.keys(NE_FILE).forEach(function (k) { NE[k] = NE_FILE[k]; });
 
-  function tr(s) { return NE[s] || s; }
-  function ui(s) { return LANG === 'ne' ? tr(s) : s; }
+  function tr(s) {
+    var table = LOCALES[LANG];
+    return (table && table[s]) || s;
+  }
+  function ui(s) { return LANG === 'en' ? s : tr(s); }
 
-  /* The English the author filed, or the Nepali the reader asked for. A piece with no
-     translation falls back to the original instead of rendering an empty card. */
+  /* The English the author filed, or the Nepali the desk wrote beside it. Only Nepali carries
+     hand-written card text; the other editions reach the copy through the translation service. */
   function txt(item) {
     var alt = LANG === 'ne' && item.ne ? item.ne : null;
     return {
@@ -463,38 +693,53 @@
   }
 
   /* The static pages carry hundreds of filed sentences. Tagging every one of them by hand in
-     the markup is the same dictionary written twice, so the desk keeps one table and matches a
-     text node against it by its exact wording. Advertisers' copy, and any paragraph the author
-     filed as a language pair, is left alone. */
+     the markup is the same dictionary written twice, so the desk keeps one table per edition and
+     matches a text node against it by its filed wording. Advertisers' copy, and any paragraph the
+     author filed as a language pair, is left alone. */
   var FILED = new WeakMap();
 
   function filePass() {
     var root = document.querySelector('main');
     if (!root || currentPage() === 'admin.html') return;
+    var table = LOCALES[LANG] || {};
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var hosts = [];
     var node;
     while ((node = walker.nextNode())) {
       var host = node.parentElement;
-      if (!host || host.closest('[data-ne], [data-lang], .creative, script, style')) continue;
-      var key = node.textContent.replace(/\s+/g, ' ').trim();
-      var word = Object.prototype.hasOwnProperty.call(NE, key) ? NE[key] : null;
-      var fig = LANG === 'ne' ? neFig(key) : null;
-      if (!word && !fig && !FILED.has(node)) continue;
+      if (!host || host.closest('[data-lang], .creative, script, style')) continue;
+      /* In Nepali the hand-written pair in the markup wins, because the desk wrote it. In any
+         other edition that same node holds its filed English, which is what this table reads. */
+      if (LANG === 'ne' && host.closest('[data-ne]')) continue;
       if (!FILED.has(node)) FILED.set(node, node.textContent);
-      if (LANG !== 'ne') { node.textContent = FILED.get(node); continue; }
+      var filed = FILED.get(node);
+      if (LANG === 'en') { restore(node, filed); continue; }
+      var key = filed.replace(/\s+/g, ' ').trim();
+      var word = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null;
+      var fig = locFig(key);
+      if (!word && !fig) { restore(node, filed); continue; }
       /* The gap a node arrived with is what keeps two swapped neighbours from running together,
-         so the spacing is measured once and put back around the Nepali text. */
-      var gaps = /^\s*/.exec(FILED.get(node))[0];
-      var tail = /\s*$/.exec(FILED.get(node))[0];
+         so the spacing is measured once and put back around the translated text. */
+      var gaps = /^\s*/.exec(filed)[0];
+      var tail = /\s*$/.exec(filed)[0];
       node.textContent = gaps + (word || fig) + tail;
       if (hosts.indexOf(host) === -1) hosts.push(host);
     }
     Array.prototype.forEach.call(hosts, function (el) { el.setAttribute('lang', LANG); });
   }
 
+  function restore(node, filed) {
+    if (node.textContent !== filed) node.textContent = filed;
+  }
+
   function applyLang() {
-    document.documentElement.classList.toggle('lang-ne', LANG === 'ne');
+    var root = document.documentElement;
+    ['en'].concat(Object.keys(LOCALES)).forEach(function (code) { root.classList.remove('lang-' + code); });
+    root.classList.add('lang-' + LANG);
+    root.lang = LANG;
+    /* Urdu reads the other way round, and the page follows the direction instead of carrying a
+       mirrored stylesheet: the grid, the rail and every flex row turn with it. */
+    root.dir = LANG === 'ur' ? 'rtl' : 'ltr';
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-ne]'), function (el) {
       /* The first pass remembers the filed text, so switching back is lossless even for
@@ -509,13 +754,12 @@
     });
     filePass();
 
+    /* The desk files a piece in two languages, so the pair only has two halves. Any other edition
+       reads the half it was written in until the translation service carries the text across. */
+    var filed = LANG === 'ne' ? 'ne' : 'en';
     Array.prototype.forEach.call(document.querySelectorAll('[data-pair] [data-lang]'), function (el) {
-      el.hidden = el.getAttribute('data-lang') !== LANG;
+      el.hidden = el.getAttribute('data-lang') !== filed;
     });
-    var note = document.querySelector('[data-tnote]');
-    if (note) note.hidden = LANG === 'en';
-    var tag = document.querySelector('[data-langtag]');
-    if (tag) tag.textContent = ui(LANG === 'en' ? 'Original language' : 'Machine translation');
 
     LANG_HOOKS.forEach(function (fn) { fn(LANG); });
     paintTools();
@@ -525,7 +769,7 @@
 
   var LINKS = [
     ['index.html', 'Home'],
-    ['latest.html', 'Latest'],
+    ['latest.html', 'All stories'],
     ['opinions.html', 'Opinion'],
     ['archive.html', 'Archive'],
     ['saved.html', 'Saved'],
@@ -564,14 +808,15 @@
       '<div class="wrap masthead-in">' +
         '<a class="mark" href="index.html">News<em>247</em></a>' +
         '<form class="quicksearch" action="search.html" method="get" role="search">' +
-          '<input type="search" name="q" placeholder="Search articles, authors, subjects" aria-label="Search" data-ne-ph="लेख, लेखक र विषय खोज्नुहोस्">' +
+          '<input type="search" name="q" aria-label="Search">' +
           '<button type="submit" class="btn btn--sm">' + ui('Go') + '</button>' +
         '</form>' +
         '<div class="bar-tools">' +
-          '<div class="lang-seg" role="group" aria-label="Language">' +
-            '<button type="button" data-lang-set="en">ENG</button>' +
-            '<button type="button" data-lang-set="ne" lang="ne">नेपाली</button>' +
-          '</div>' +
+          '<label class="lang-pick"><span class="vh">' + ui('Language') + '</span>' +
+            '<select class="lang-sel" id="langSel">' + LANGS.map(function (l) {
+              return '<option value="' + l[0] + '"' + (l[0] === LANG ? ' selected' : '') + '>' + l[1] + '</option>';
+            }).join('') + '</select>' +
+          '</label>' +
           '<button class="theme-btn" id="themeBtn" type="button"><i></i><span>Dark</span></button>' +
         '</div>' +
         '<button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="links">Menu</button>' +
@@ -591,16 +836,18 @@
       btn.textContent = ui('Menu');
       var go = host.querySelector('.quicksearch .btn');
       if (go) go.textContent = ui('Go');
+      var box = host.querySelector('.quicksearch input');
+      if (box) {
+        box.placeholder = ui('Search articles, authors, subjects');
+        box.setAttribute('aria-label', ui('Search'));
+      }
+      var lab = host.querySelector('.lang-pick .vh');
+      if (lab) lab.textContent = ui('Language');
     });
 
-    Array.prototype.forEach.call(host.querySelectorAll('[data-lang-set]'), function (b) {
-      b.addEventListener('click', function () {
-        if (b.getAttribute('data-lang-set') === LANG) return;
-        setLang(LANG === 'en' ? 'ne' : 'en');
-        toast(LANG === 'ne'
-          ? 'साइट नेपालीमा ल्याइयो। अनुवाद मेसिनले गरेको हो; लेख जुन भाषामा लेखियो त्यही मान्य रहन्छ।'
-          : 'The site is back in English. Machine translation, and the filed text still stands.');
-      });
+    document.getElementById('langSel').addEventListener('change', function (e) {
+      setLang(e.target.value);
+      toast(ui('Language switched. The language a piece was written in is the one that stands.'));
     });
 
     document.getElementById('themeBtn').addEventListener('click', function () {
@@ -610,13 +857,10 @@
     paintTools();
   }
 
-  /* Which half of the bar is switched on right now. */
+  /* What the bar shows right now: which edition is picked, and which half the theme switch is on. */
   function paintTools() {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-lang-set]'), function (b) {
-      var on = b.getAttribute('data-lang-set') === LANG;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
+    var sel = document.getElementById('langSel');
+    if (sel) sel.value = LANG;
     var t = document.getElementById('themeBtn');
     if (!t) return;
     var dark = THEME === 'dark';
@@ -628,10 +872,26 @@
   var FOOT = [
     ['News247', [['about.html', 'About us'], ['about.html#independence', 'Editorial independence'],
       ['about.html#disclaimer', 'Legal disclaimer'], ['contact.html', 'Contact']]],
-    ['Sections', [['latest.html', 'Latest news'], ['opinions.html', 'Opinion'],
+    ['Sections', [['latest.html', 'All stories'], ['opinions.html', 'Opinion'],
       ['archive.html', 'Archive'], ['saved.html', 'Saved articles']]],
     ['Contribute', [['write.html', 'Write for us'], ['advertise.html', 'Advertise with us']]]
   ];
+
+  /* The subjects a reader may ask the letter for. These are the marks a piece carries, not the
+     one door the rail offers, because a reader picks a subject by its own name. */
+  function letterSubjects() {
+    return AFFAIRS.concat(deskSubs()).filter(function (s, i, all) {
+      return all.indexOf(s) === i;
+    });
+  }
+
+  function letterPrefs() {
+    var stored;
+    try { stored = JSON.parse(localStorage.getItem('news247.letter')); } catch (e) { return letterSubjects(); }
+    /* An empty list is a choice the reader made, so it is kept rather than replaced with all of
+       them: the door refuses to send a letter nobody asked for. */
+    return Array.isArray(stored) ? stored : letterSubjects();
+  }
 
   function buildFooter() {
     var host = document.getElementById('foot');
@@ -644,25 +904,52 @@
           return '<li><a href="' + l[0] + '">' + ui(l[1]) + '</a></li>';
         }).join('') + '</ul></div>';
       }).join('');
+      var picked = letterPrefs();
+      var prefs = letterSubjects().map(function (s) {
+        var on = picked.indexOf(s) !== -1;
+        return '<button class="pref' + (on ? ' is-on' : '') + '" type="button" data-pref="' + s + '" ' +
+          'aria-pressed="' + (on ? 'true' : 'false') + '"><span' + nl() + '>' + ui(s) + '</span></button>';
+      }).join('');
       host.innerHTML =
         '<div class="wrap footer-in">' +
           '<div class="footer-cols">' + cols + '</div>' +
           '<form class="news-signup" id="newsSignup">' +
             '<h5>' + ui('The article letter') + '</h5>' +
-            '<p>' + ui('Every opinion piece we publish, once in your inbox. Free, and you can leave at any time.') + '</p>' +
+            '<p>' + ui('Tick the subjects you want. Only those pieces reach your inbox, free, and you can leave at any time.') + '</p>' +
+            '<div class="pref-row" role="group" aria-label="' + ui('Subjects') + '">' + prefs + '</div>' +
             '<div class="signup-row">' +
               '<input class="input" type="email" required placeholder="you@example.com" aria-label="Email address">' +
-              '<button class="btn btn--accent" type="submit">' + ui('Subscribe') + '</button>' +
+              '<button class="btn btn--accent" type="submit">' + ui('Send me') + '</button>' +
             '</div>' +
           '</form>' +
-          '<p class="fine">' + ui('News247 is an independent opinion publication with a daily news desk. Machine translation is offered for reader convenience; the language in which a piece was written is the one that stands.') + '</p>' +
+          '<p class="fine">' + ui('News247 is an independent opinion publication with a daily news desk. Editions in English, Nepali, Hindi and Urdu; the language a piece was filed in is the one that stands.') + '</p>' +
         '</div>';
 
       var f = document.getElementById('newsSignup');
+
+      /* The ticks are remembered on the device, which is all a prototype can do without a
+         subscriber table. In the build this is one row per address and the send filters on it. */
+      Array.prototype.forEach.call(f.querySelectorAll('[data-pref]'), function (b) {
+        b.addEventListener('click', function () {
+          var name = b.getAttribute('data-pref');
+          var list = letterPrefs();
+          var at = list.indexOf(name);
+          if (at === -1) { list.push(name); } else { list.splice(at, 1); }
+          try { localStorage.setItem('news247.letter', JSON.stringify(list)); } catch (e) {}
+          var on = list.indexOf(name) !== -1;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      });
+
       f.addEventListener('submit', function (e) {
         e.preventDefault();
+        if (letterPrefs().length === 0) {
+          toast(ui('Tick at least one subject first.'));
+          return;
+        }
         f.reset();
-        toast(ui('Check your inbox. Confirm once and the letter is yours.'));
+        toast(ui('Check your inbox. Confirm once and only the subjects you ticked will arrive.'));
       });
     }
 
@@ -680,15 +967,16 @@
   function meta(item) {
     var bits = [];
     if (item.author) bits.push(item.author);
-    bits.push(neDate(item.when));
-    if (item.mins) bits.push(neNum(item.mins) + ' ' + ui('min'));
+    bits.push(locDate(item.when));
+    if (item.mins) bits.push(locNum(item.mins) + ' ' + ui('min'));
     return '<span class="meta">' + bits.join(' <span class="dot">.</span> ') + '</span>';
   }
 
-  /* Nepali needs its own font stack, and a heading written in Devanagari has to be marked
-     as such or the serif face drops the vowels below the baseline. */
+  /* A heading written in Devanagari or in the Perso-Arabic script has to be marked as such or the
+     serif face drops the vowels below the baseline, so every string the scripts write carries its
+     own language rather than inheriting the page's. */
   function nl(s) {
-    return LANG === 'ne' ? ' lang="ne"' : '';
+    return LANG === 'en' ? '' : ' lang="' + LANG + '"';
   }
 
   function card(item) {
@@ -697,7 +985,7 @@
     var sponsor = item.sponsored ? '<span class="chip chip--sponsored">' + ui('Sponsored') + '</span>' : '';
     var tag = item.tags && item.tags.length ? '<span class="chip chip--' + item.tags[0] + '">' + ui(item.tags[0]) + '</span>' : '';
     var pic = item.img ? '<img src="assets/img/' + item.img + '.jpg" alt="" loading="lazy" onerror="this.remove()">' : '';
-    return '<article class="card card--' + item.type + '">' +
+    return '<article class="card card--' + item.type + '"' + nl() + '>' +
       '<a class="shot shot--' + item.type + '" href="' + item.href + '" aria-label="' + s.title + '">' + pic + '<span>' + ui(item.cat) + '</span></a>' +
       '<div class="card-body">' +
         '<p class="kicker-row">' + kicker(item) + '<span class="cat">' + ui(item.cat) + '</span>' + tag + sponsor + '</p>' +
@@ -710,7 +998,8 @@
 
   function plainCard(item) {
     var s = txt(item);
-    return '<li><a href="' + item.href + '"' + nl() + '>' + s.title + '</a><span>' + ui(item.cat) + ' <span class="dot">.</span> ' + neDate(item.when) + '</span></li>';
+    return '<li><a href="' + item.href + '"' + nl() + '>' + s.title + '</a><span' + nl() + '>' + ui(item.cat) +
+      ' <span class="dot">.</span> ' + locDate(item.when) + '</span></li>';
   }
 
   /* ---------------------------------------------------------------- saved */
@@ -753,7 +1042,10 @@
     function match(it) {
       if (active === 'all') return true;
       if (active === 'article' || active === 'news') return it.type === active;
-      if (active === 'breaking' || active === 'new' || active === 'latest') return it.tags.indexOf(active) !== -1;
+      if (active === 'breaking') return it.tags.indexOf('breaking') !== -1;
+      /* "Current affairs" is the one door the reader is offered for the four subjects, so it
+         has to answer for all of them, opinion pieces included. */
+      if (active === 'affairs') return AFFAIRS.indexOf(it.cat) !== -1;
       return it.cat === active;
     }
 
@@ -787,6 +1079,22 @@
     }
 
     var chips = document.getElementById('tags');
+    /* The sub-sections that live inside News. Sports is planned; whatever else the news editor
+       creates on the desk arrives here as well, so the row is built from the list instead of
+       being written into the page. A sub-section only shows once it carries a published piece. */
+    var subs = document.getElementById('newsSubs');
+
+    function paintSubs() {
+      if (!subs) return;
+      var list = liveSubs();
+      subs.innerHTML = list.map(function (s) {
+        var on = active === s;
+        return '<button class="tag tag--sub' + (on ? ' is-on' : '') + '" type="button" data-tag="' + s + '"' +
+          (on ? ' aria-current="true"' : '') + '><span' + nl() + '>' + ui(s) + '</span></button>';
+      }).join('');
+      subs.hidden = !list.length;
+    }
+
     if (chips) {
       chips.addEventListener('click', function (e) {
         var chip = e.target.closest('[data-tag]');
@@ -795,12 +1103,26 @@
         Array.prototype.forEach.call(chips.querySelectorAll('[data-tag]'), function (c) {
           c.classList.toggle('is-on', c === chip);
         });
+        paintSubs();
         shown = [];
         adAt = -1;
         exhausted = false;
         fill();
       });
     }
+
+    /* A sub-section door on a reading page arrives as a query, so the river opens already
+       filtered instead of showing everything for a frame and then narrowing. */
+    var want = new URLSearchParams(location.search).get('tag');
+    if (want && chips) {
+      active = want;
+      Array.prototype.forEach.call(chips.querySelectorAll('[data-tag]'), function (c) {
+        c.classList.toggle('is-on', c.getAttribute('data-tag') === want);
+      });
+    }
+
+    paintSubs();
+    onLang(paintSubs);
 
     fill();
 
@@ -902,33 +1224,26 @@
     });
   }
 
-  /* ---------------------------------------------------------------- translate */
+  /* ---------------------------------------------------------------- share */
 
-  /* The in-article button used to own a language of its own. Now that the bar carries one
-     switch for the whole site, it only asks the same state for the other half of the pair. */
-  function initTranslate() {
-    var btn = document.querySelector('[data-translate]');
-    if (!btn) return;
-    var base = btn.getAttribute('data-translate');
-    var alt = base === 'en' ? 'ne' : 'en';
-
+  /* A news sub-section is the desk's own list, so every door that offers it is built from the
+     list rather than written into a page: a sports button added on the desk shows up on the
+     reading pages the next time anybody opens one. */
+  function initSubLinks() {
+    var host = document.querySelector('[data-sublinks]');
+    if (!host) return;
     function paint() {
-      /* The button always names what the next press gives you, in the language you are
-         reading right now. */
-      btn.textContent = LANG === base
-        ? ui(alt === 'ne' ? 'Read in Nepali' : 'Read in English')
-        : ui('Show the original');
-      btn.setAttribute('data-state', LANG === base ? 'base' : 'alt');
+      var list = liveSubs();
+      host.innerHTML = '<span class="sub-k"' + nl() + '>' + ui('News') + '</span>' +
+        list.map(function (s) {
+          return '<a class="sub" href="latest.html?tag=' + encodeURIComponent(s) + '"' + nl() + '>' + ui(s) + '</a>';
+        }).join('');
+      host.hidden = !list.length;
     }
-
-    btn.addEventListener('click', function () {
-      setLang(LANG === base ? alt : base);
-    });
     paint();
     onLang(paint);
   }
 
-  /* ---------------------------------------------------------------- share */
 
   function initShare() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-share]'), function (btn) {
@@ -1022,7 +1337,7 @@
       });
       out.innerHTML = hits.length ? hits.map(card).join('')
         : '<p class="empty">' + ui('Nothing under that word yet. Try an author, a subject, or a shorter phrase.') + '</p>';
-      count.textContent = neNum(hits.length) + ' ' + ui(hits.length === 1 ? 'result' : 'results');
+      count.textContent = locNum(hits.length) + ' ' + ui(hits.length === 1 ? 'result' : 'results');
     }
 
     box.addEventListener('input', run);
@@ -1169,7 +1484,7 @@
     if (publish) {
       publish.addEventListener('click', function () {
         var when = document.querySelector('[name=publish]:checked').value;
-        toast(when === 'now' ? 'Published. It is on the Latest river now.' : 'Scheduled. It publishes on the Nepal time you set.');
+        toast(when === 'now' ? 'Published. It is on the All stories river now.' : 'Scheduled. It publishes on the Nepal time you set.');
       });
     }
 
@@ -1207,6 +1522,38 @@
       paintSeats();
     });
     paintSeats();
+
+    /* News sub-sections. Which doors sit under News is the news editor's own call, so the desk
+       keeps the list: a sub-section opened here is the same list the reader's rail reads. */
+    var subChips = document.getElementById('subChips');
+    var subSel = document.getElementById('cSub');
+    function paintSubs() {
+      if (!subChips) return;
+      var list = deskSubs();
+      subChips.innerHTML = list.map(function (s) {
+        return '<span class="desk-sub">' + s + (BASE_SUBS.indexOf(s) === -1 ? '<i>opened by the desk</i>' : '') + '</span>';
+      }).join('');
+      if (subSel) {
+        var keep = subSel.value;
+        subSel.innerHTML = list.map(function (s) { return '<option>' + s + '</option>'; }).join('');
+        if (keep) subSel.value = keep;
+      }
+    }
+    paintSubs();
+
+    var addSubBtn = document.getElementById('addSubBtn');
+    if (addSubBtn) {
+      addSubBtn.addEventListener('click', function () {
+        var box = document.getElementById('newSub');
+        var name = box.value.trim();
+        if (!name) { toast('Give the sub-section a name first.'); return; }
+        addSub(name);
+        box.value = '';
+        paintSubs();
+        if (subSel) subSel.value = name;
+        toast(name + ' is open. It reaches the News rail as soon as one piece is filed under it.');
+      });
+    }
 
     /* ad slots */
     Array.prototype.forEach.call(document.querySelectorAll('[data-slot]'), function (sel) {
@@ -1312,7 +1659,8 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     try {
-      LANG = localStorage.getItem('news247.lang') === 'ne' ? 'ne' : 'en';
+      var saved = localStorage.getItem('news247.lang');
+      LANG = LOCALES[saved] ? saved : 'en';
       var stored = localStorage.getItem('news247.theme');
       THEME = stored === 'dark' ? 'dark' : 'light';
     } catch (e) {}
@@ -1323,7 +1671,7 @@
     initRiver();
     initAds();
     initSave();
-    initTranslate();
+    initSubLinks();
     initShare();
     initAlerts();
     initSearch();

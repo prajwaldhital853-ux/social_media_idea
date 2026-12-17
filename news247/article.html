@@ -9,7 +9,7 @@
 <meta property="og:description" content="Two decades of tariffs, three unfinished schemes, and no office that answers for the gap.">
 <meta property="og:type" content="article">
 <meta property="og:image" content="assets/img/tanker.jpg">
-<link rel="canonical" href="https://news247.example/opinion/kathmandu-keeps-paying-for-water">
+<link rel="canonical" href="https://www.news-24.today/opinion/kathmandu-keeps-paying-for-water">
 <link rel="stylesheet" href="assets/styles.css">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <script>/* The theme is chosen before the first paint: a page that flashes white
@@ -19,6 +19,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -33,9 +41,9 @@
   "publisher": {
     "@type": "Organization",
     "name": "News247",
-    "logo": { "@type": "ImageObject", "url": "https://news247.example/assets/logo.png" }
+    "logo": { "@type": "ImageObject", "url": "https://www.news-24.today/assets/logo.png" }
   },
-  "image": "https://news247.example/assets/img/tanker.jpg"
+  "image": "https://www.news-24.today/assets/img/tanker.jpg"
 }
 </script>
 </head>
@@ -64,11 +72,15 @@
   </div>
 
   <div class="toolbar">
-    <button class="translate-btn" data-translate="en" data-state="base" type="button">नेपालीमा पढ्नुहोस्</button>
-    <span class="langtag" data-langtag>Original language</span>
+    <span class="toolbar-k" data-ne="साझा">Share</span>
+    <button class="share-btn" data-share="fb" type="button">Facebook</button>
+    <button class="share-btn" data-share="x" type="button">X</button>
+    <button class="share-btn" data-share="wa" type="button">WhatsApp</button>
+    <button class="share-btn" data-share="copy" type="button" data-ne="लिंक प्रतिलिपि">Copy link</button>
+    <button class="share-btn" data-share="native" type="button" data-ne="अरू">More</button>
+    <span class="toolbar-gap"></span>
     <button class="share-btn" data-save="Kathmandu keeps paying for water it never receives" type="button">Save for later</button>
   </div>
-  <p class="hint" data-tnote hidden data-ne="यो पाठ मेसिनले अनुवाद गरेको हो। जुन भाषामा लेख लेखियो त्यही नै मान्य रहन्छ।">This text is machine translated. The version in the language it was written in is the one that stands.</p>
 
   <p class="byline">
     <span class="who">R. Shrestha</span>
@@ -194,14 +206,6 @@
     <strong data-ne="यो लेखबारे।">About this piece.</strong> <span data-ne="हस्ताक्षरित लेखमा लेखककै विचार हुन्छ, पत्रिकाको होइन। शीर्षकमाथिको लेबलले तपाईंले के पढ्दैहुनुहुन्छ भन्छ: सम्पादकीय, विचार, टिप्पणी वा अतिथि लेख। सच्याइएको अंश लेखको तल छापिन्छ र पुरानो पाठ डेस्कको इतिहासमा रहन्छ।">Signed columns carry the writer's own view, not the publication's. The label above the headline tells you which kind
     of piece you are reading: editorial, opinion, commentary, or a guest contribution. Corrections are printed at the foot of the article and the earlier
     text stays in the desk's history.</span>
-  </div>
-
-  <div class="share">
-    <button class="share-btn" data-share="fb" type="button">Facebook</button>
-    <button class="share-btn" data-share="x" type="button">X</button>
-    <button class="share-btn" data-share="wa" type="button">WhatsApp</button>
-    <button class="share-btn" data-share="copy" type="button" data-ne="लिंक प्रतिलिपि">Copy link</button>
-    <button class="share-btn" data-share="native" type="button" data-ne="अरू">More</button>
   </div>
 
   <div class="adslot">

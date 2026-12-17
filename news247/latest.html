@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Latest. News247</title>
-<meta name="description" content="Every article and news item on News247, newest first.">
+<title>All stories. News247</title>
+<meta name="description" content="Every news item and opinion piece on News247, newest first, with one door to filter them.">
 <link rel="stylesheet" href="assets/styles.css">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <script>/* The theme is chosen before the first paint: a page that flashes white
@@ -14,6 +14,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -25,7 +33,7 @@
 <main class="wrap" id="main">
   <div class="head">
     <p class="eyebrow" data-ne="समाचार धारा">The river</p>
-    <h1 data-ne="ताजा">Latest</h1>
+    <h1 data-ne="सबै कथाहरू">All stories</h1>
     <p class="sub" data-ne="समाचार र विचार लेख एकै धारमा, नयाँ पहिले। यस पृष्ठबाट केही पनि हटाइँदैन; पुरानो लेख संग्रहमा सर्छ।">News items and opinion pieces in one line, newest first. Nothing on this page is ever deleted. Older work moves to the archive.</p>
   </div>
 
@@ -34,12 +42,10 @@
       <div class="tagrail" id="tags">
         <button class="tag is-on" data-tag="all" type="button"><span data-ne="सबै">All</span></button>
         <button class="tag tag--breaking" data-tag="breaking" type="button"><span data-ne="ब्रेकिङ">Breaking</span></button>
+        <button class="tag" data-tag="affairs" type="button"><span data-ne="समसामयिक">Current affairs</span></button>
         <button class="tag" data-tag="news" type="button"><span data-ne="समाचार">News</span></button>
-        <button class="tag" data-tag="article" type="button"><span data-ne="विचार लेख">Articles</span></button>
-        <button class="tag" data-tag="Politics" type="button"><span data-ne="राजनीति">Politics</span></button>
-        <button class="tag" data-tag="Economics" type="button"><span data-ne="अर्थतन्त्र">Economics</span></button>
-        <button class="tag" data-tag="International" type="button"><span data-ne="अन्तर्राष्ट्रिय">International</span></button>
-        <button class="tag" data-tag="Society" type="button"><span data-ne="समाज">Society</span></button>
+        <div class="rail-subs" id="newsSubs" hidden></div>
+        <button class="tag" data-tag="article" type="button"><span data-ne="विचार">Opinion</span></button>
       </div>
 
       <div class="river" id="river"></div>

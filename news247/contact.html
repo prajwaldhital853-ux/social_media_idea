@@ -14,6 +14,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -36,17 +44,17 @@
         <div class="tile">
           <h3>Corrections</h3>
           <p>Named, dated, and placed at the foot of the piece. We do not silently rewrite what we published.</p>
-          <p class="meta">corrections@news247.example</p>
+          <p class="meta">corrections@news-24.today</p>
         </div>
         <div class="tile">
           <h3>Rightsholders</h3>
           <p>An image or text used wrongly. Send the link and what you own. Removal does not wait for a legal notice.</p>
-          <p class="meta">rights@news247.example</p>
+          <p class="meta">rights@news-24.today</p>
         </div>
         <div class="tile">
           <h3>Complaints</h3>
           <p>Anything about the desk, a writer, or an advert that broke our own rules.</p>
-          <p class="meta">desk@news247.example</p>
+          <p class="meta">desk@news-24.today</p>
         </div>
         <div class="tile">
           <h3>Not answered here</h3>

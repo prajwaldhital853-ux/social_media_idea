@@ -6,7 +6,7 @@
 <title>Parliament passes the local finance calendar for 2027/28. News247</title>
 <meta name="description" content="The vote closed a session that had stalled twice on the same schedule clause.">
 <meta property="og:type" content="article">
-<link rel="canonical" href="https://news247.example/news/parliament-local-finance-calendar">
+<link rel="canonical" href="https://www.news-24.today/news/parliament-local-finance-calendar">
 <link rel="stylesheet" href="assets/styles.css">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <script>/* The theme is chosen before the first paint: a page that flashes white
@@ -16,6 +16,14 @@
     var t = localStorage.getItem('news247.theme');
     /* No stored choice means the white page. The masthead switch is the only way into dark. */
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    /* The edition is read the same way. An Urdu page that paints left to right and then turns
+       throws every column about, so its direction is settled before the first frame too. */
+    var l = localStorage.getItem('news247.lang');
+    if (l === 'ne' || l === 'hi' || l === 'ur') {
+      document.documentElement.lang = l;
+      document.documentElement.classList.add('lang-' + l);
+      if (l === 'ur') document.documentElement.dir = 'rtl';
+    }
   } catch (e) {}
 })();
 </script>
@@ -43,11 +51,18 @@
   </div>
 
   <div class="toolbar">
-    <button class="translate-btn" data-translate="en" data-state="base" type="button">नेपालीमा पढ्नुहोस्</button>
-    <span class="langtag" data-langtag>Original language</span>
+    <span class="toolbar-k" data-ne="साझा">Share</span>
+    <button class="share-btn" data-share="fb" type="button">Facebook</button>
+    <button class="share-btn" data-share="x" type="button">X</button>
+    <button class="share-btn" data-share="wa" type="button">WhatsApp</button>
+    <button class="share-btn" data-share="copy" type="button" data-ne="लिंक प्रतिलिपि">Copy link</button>
+    <button class="share-btn" data-share="native" type="button" data-ne="अरू">More</button>
+    <span class="toolbar-gap"></span>
     <button class="share-btn" data-save="Parliament passes the local finance calendar for 2027/28" type="button">Save for later</button>
   </div>
-  <p class="hint" data-tnote hidden data-ne="यो पाठ मेसिनले अनुवाद गरेको हो। जुन भाषामा लेख लेखियो त्यही नै मान्य रहन्छ।">This text is machine translated. The version in the language it was written in is the one that stands.</p>
+
+  <!-- The sub-sections inside News, built from the desk's own list. -->
+  <div class="subnav" data-sublinks hidden></div>
 
   <p class="byline">
     <span class="who" data-ne="News247 डेस्क">News247 desk</span>
@@ -135,13 +150,6 @@
   <div class="signoff">
     <strong data-ne="समाचार टिप्पणी।">Reporting note.</strong> <span data-ne="समाचार डेस्कले लेख्ने समाचारमा पढ्ने संख्या राखिँदैन; त्यो विचार लेखका लागि हो। यो साइटमा टिप्पणी खोलिँदैन। सच्याउनुपर्ने कुरा सम्पर्क पृष्ठको डेस्क ठेगानामा पठाउनुहोस्।">News items are desk written and carry no view count; the count belongs on the opinion pieces. This site does not open
     comments. Corrections go to the desk address on the contact page.</span>
-  </div>
-
-  <div class="share">
-    <button class="share-btn" data-share="fb" type="button">Facebook</button>
-    <button class="share-btn" data-share="x" type="button">X</button>
-    <button class="share-btn" data-share="wa" type="button">WhatsApp</button>
-    <button class="share-btn" data-share="copy" type="button" data-ne="लिंक प्रतिलिपि">Copy link</button>
   </div>
 
   <div class="adslot">

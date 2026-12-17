@@ -181,6 +181,9 @@ p { margin: 0; }
    the wider breakpoint: between the two the rail sat in a narrow gutter as a strip of
    pills with only one of them visible. */
 .rail-group { display: none; }
+/* The sub-sections sit under the News chip. In a strip they join the row; in a column they indent. */
+.rail-subs { display: contents; }
+.rail-subs[hidden] { display: none; }
 @media (min-width: 900px) {
   .tagrail:not(.tagrail--col) { flex-wrap: wrap; overflow: visible; }
   /* The column reads as a desk index rather than as a row of buttons: one hairline spine,
@@ -188,15 +191,15 @@ p { margin: 0; }
      and a number beside every line only argues with the type. */
   .tagrail--col {
     display: block; position: sticky; overflow: visible; padding-bottom: 0;
-    top: calc(var(--bar) + 54px); border-left: 1px solid var(--line);
+    top: calc(var(--bar) + 54px); border-inline-start: 1px solid var(--line);
   }
   .tagrail--col .tag {
-    position: relative; display: block; width: 100%; margin: 0; text-align: left;
+    position: relative; display: block; width: 100%; margin: 0; text-align: start;
     background: transparent; border: 0; border-radius: 0;
     padding: 6px 4px 6px 11px; font-size: 14px; color: var(--ink);
   }
   .tagrail--col .tag::before {
-    content: ''; position: absolute; left: -1px; top: 5px; bottom: 5px; width: 2px;
+    content: ''; position: absolute; inset-inline-start: -1px; top: 5px; bottom: 5px; width: 2px;
     background: transparent;
   }
   .tagrail--col .tag:hover { background: transparent; border-color: transparent; color: var(--ink); }
@@ -208,13 +211,21 @@ p { margin: 0; }
   .tagrail--col .tag.is-on::before { background: var(--accent); }
   .tagrail--col .tag--breaking { background: transparent; color: var(--accent); }
   .tagrail--col .tag--breaking.is-on { background: transparent; color: var(--accent); }
+  /* A sub-section is a door inside News, so it hangs off the spine one indent down and slightly
+     quieter than its parent. The reader should see which chip it belongs to. */
+  .rail-subs {
+    display: block; margin: 0 0 2px; padding-inline-start: 11px;
+    border-inline-start: 1px solid var(--line);
+  }
+  .rail-subs .tag { font-size: 13px; padding: 5px 4px 5px 10px; color: var(--muted); }
+  .rail-subs .tag.is-on { color: var(--accent); font-size: 13.5px; }
   .rail-group {
     position: relative; display: block; font-size: 11.5px; letter-spacing: .14em;
     text-transform: uppercase; color: var(--ink); font-weight: 800; white-space: nowrap;
-    margin: 18px 0 3px; padding-left: 11px;
+    margin: 18px 0 3px; padding-inline-start: 11px;
   }
   .rail-group::before {
-    content: ''; position: absolute; left: -1px; top: .6em; width: 7px; height: 1px;
+    content: ''; position: absolute; inset-inline-start: -1px; top: .6em; width: 7px; height: 1px;
     background: var(--line);
   }
   .rail-group:first-child { margin-top: 2px; }
@@ -230,6 +241,12 @@ p { margin: 0; }
     scroll-padding: 0 var(--wrap-pad);
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 34px), transparent);
     mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 34px), transparent);
+  }
+  /* A gradient is physical, so an edition that reads the other way needs the fade on its own
+     trailing edge or it hides the first chip and shows the overflow at the wrong end. */
+  [dir="rtl"] .tagrail--col {
+    -webkit-mask-image: linear-gradient(-90deg, transparent, #000 16px, #000 calc(100% - 34px), transparent);
+    mask-image: linear-gradient(-90deg, transparent, #000 16px, #000 calc(100% - 34px), transparent);
   }
   .tagrail--col .tag { font-size: 13px; padding: 6px 12px; }
   .tagrail--col .tag.is-on { font-size: 13px; }
@@ -287,14 +304,13 @@ p { margin: 0; }
   border-radius: 3px; padding: 2px 6px; color: var(--muted);
 }
 .chip--breaking { background: var(--accent); border-color: var(--accent); color: #fff; letter-spacing: .1em; }
-.chip--new, .chip--latest { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 .chip--sponsored { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .chip--on { color: var(--ink); border-color: var(--ink); }
 
 .meta { color: var(--muted); font-size: 12.5px; }
 .dot { color: var(--line); padding: 0 2px; }
 .foot-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
-.views { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.views { margin-inline-start: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ aside */
 
@@ -431,7 +447,7 @@ p { margin: 0; }
 .switch-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .switch-row:last-child { border-bottom: 0; }
 .switch-row strong { font-weight: 600; }
-.switch-row .hint { margin-left: auto; text-align: right; }
+.switch-row .hint { margin-inline-start: auto; text-align: end; }
 
 /* ------------------------------------------------------------------ article */
 
@@ -447,17 +463,15 @@ p { margin: 0; }
   font-size: 13px; color: var(--muted);
 }
 .byline .who { color: var(--ink); font-weight: 700; }
-.byline .views { margin-left: auto; }
+.byline .views { margin-inline-start: auto; }
 
 .toolbar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 16px 0 4px;
 }
-.translate-btn {
-  background: var(--paper); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px;
-  padding: 8px 14px; font: inherit; font-size: 13.5px; cursor: pointer;
-}
-.translate-btn:hover { background: var(--accent); color: #fff; }
-.langtag { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+/* The bar carries one language switch for the whole site, so the reading toolbar holds the doors
+   out instead of a translator. The word before the row is what makes it read as a row of actions. */
+.toolbar-k { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.toolbar-gap { width: 1px; height: 18px; background: var(--line); }
 
 .prose { font-family: var(--serif); font-size: 18px; line-height: 1.7; }
 .prose p { margin: 0 0 18px; }
@@ -504,13 +518,21 @@ figcaption cite { font-style: normal; color: #85878d; }
 .signoff { border: 1px solid var(--line); padding: 14px; margin: 22px 0; font-size: 13.5px; color: var(--muted); }
 .signoff strong { color: var(--ink); }
 
-.share { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 18px 0; }
 .share-btn {
   background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px;
   font: inherit; font-size: 13px; cursor: pointer; color: var(--ink);
 }
 .share-btn:hover { border-color: var(--ink); }
 .share-btn.is-on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* The sub-sections inside News, offered on a reading page as doors into the filtered river. */
+.subnav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 2px; }
+.sub-k { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.sub {
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px;
+  color: var(--ink); text-decoration: none; background: var(--paper);
+}
+.sub:hover { border-color: var(--ink); }
 
 .more { display: grid; gap: 0; }
 
@@ -522,7 +544,7 @@ figcaption cite { font-style: normal; color: #85878d; }
   font-family: var(--serif); font-size: 22px;
 }
 .yearband > summary::-webkit-details-marker { display: none; }
-.yearband > summary::after { content: "+"; color: var(--accent); font-family: var(--sans); font-size: 18px; margin-left: auto; }
+.yearband > summary::after { content: "+"; color: var(--accent); font-family: var(--sans); font-size: 18px; margin-inline-start: auto; }
 .yearband[open] > summary::after { content: ""; }
 .yearband .months { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .month { border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font-size: 13.5px; }
@@ -557,6 +579,16 @@ figcaption cite { font-style: normal; color: #85878d; }
 .desk-split { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .desk-split { grid-template-columns: minmax(0, 1fr) 360px; } }
 
+/* The sub-sections under News are the news editor's own list, and it grows, so it reads as a row of
+   filed cards rather than a select: the standing ones plain, the ones the desk opened marked. */
+.desk-subs { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.desk-subs:empty { display: none; }
+.desk-sub {
+  border: 1px solid var(--line); border-radius: 3px; background: var(--field); color: var(--ink);
+  font-size: 12.5px; padding: 4px 9px;
+}
+.desk-sub i { font-style: normal; color: var(--muted); margin-inline-start: 7px; font-size: 11.5px; }
+
 .block { border: 1px solid var(--line); padding: 16px; }
 .block > h3 { margin-bottom: 12px; }
 .block .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
@@ -569,25 +601,44 @@ figcaption cite { font-style: normal; color: #85878d; }
 .pv-title { font-family: var(--serif); font-size: var(--h-size); font-weight: var(--h-weight); line-height: 1.15; margin: 6px 0; }
 .pv-dek { color: var(--muted); font-size: 14px; }
 .pv-shot { aspect-ratio: 16 / 9; margin: 12px 0; }
-/* Devanagari needs its own stack: the serif headline face has no Nepali glyphs, and a
-   browser that falls back mid-sentence produces mixed sizes inside one line. */
-[data-lang="ne"], [lang="ne"] {
+/* Devanagari needs its own stack: the serif headline face has no Nepali or Hindi glyphs, and a
+   browser that falls back mid-sentence produces mixed sizes inside one line. Urdu is nastaliq,
+   whose slanting joins need far more room, so it gets its own family and its own leading. */
+[data-lang="ne"], [lang="ne"], [data-lang="hi"], [lang="hi"] {
   font-family: "Nirmala UI", "Kokila", "Noto Sans Devanagari", "Mangal", var(--serif);
 }
-/* Wide tracking is the enemy of Devanagari: a vowel sign is meant to sit on its consonant, and
+[data-lang="ur"], [lang="ur"] {
+  font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Nafees Nastaleeq", "Segoe UI", var(--serif);
+}
+/* Wide tracking is the enemy of both scripts: a vowel sign is meant to sit on its consonant, and
    letter-spacing slides it away, so the syllable reads as two. Every small label that is tracked
-   in Latin goes flat in Nepali. */
+   in Latin goes flat in the other editions. */
 .lang-ne .eyebrow, .lang-ne .rail-group, .lang-ne .section-title,
 .lang-ne .shot span, .lang-ne .kicker, .lang-ne .cat, .lang-ne .chip, .lang-ne .panel h4,
-.lang-ne .adtag, .lang-ne .label, .lang-ne .langtag, .lang-ne .keypoints h4,
+.lang-ne .adtag, .lang-ne .label, .lang-ne .keypoints h4,
 .lang-ne .dayblock h3, .lang-ne .pane h3, .lang-ne .table th, .lang-ne .footer h5,
-.lang-ne .ad, .lang-seg button[lang="ne"] { letter-spacing: 0; }
-/* 1.2 was cut for Latin, whose ascenders stop short. Nepali stacks a mark above and below the
-   same line, so the headline needs the extra air or the marks touch. */
-.lang-ne h1, .lang-ne h2, .lang-ne h3, .lang-ne h4 { line-height: 1.32; }
-/* A Nepali "first letter" is a whole conjunct, and floating it out of the word reads as a
-   spelling mistake rather than a drop cap. */
-.lang-ne .prose p:first-of-type::first-letter {
+.lang-ne .toolbar-k, .lang-ne .sub-k, .lang-ne .views, .lang-ne .meta,
+.lang-hi .eyebrow, .lang-hi .rail-group, .lang-hi .section-title,
+.lang-hi .shot span, .lang-hi .kicker, .lang-hi .cat, .lang-hi .chip, .lang-hi .panel h4,
+.lang-hi .adtag, .lang-hi .label, .lang-hi .keypoints h4,
+.lang-hi .toolbar-k, .lang-hi .sub-k, .lang-hi .views, .lang-hi .meta,
+.lang-ur .eyebrow, .lang-ur .rail-group, .lang-ur .section-title,
+.lang-ur .shot span, .lang-ur .kicker, .lang-ur .cat, .lang-ur .chip, .lang-ur .panel h4,
+.lang-ur .adtag, .lang-ur .label, .lang-ur .keypoints h4,
+.lang-ur .toolbar-k, .lang-ur .sub-k, .lang-ur .views, .lang-ur .meta,
+.lang-ur .table th, .lang-ur .footer h5, .lang-ur .dayblock h3, .lang-ur .pane h3 { letter-spacing: 0; }
+/* 1.2 was cut for Latin, whose ascenders stop short. Devanagari stacks a mark above and below the
+   same line, and nastaliq descends into it, so both need the extra air or the marks touch. */
+.lang-ne h1, .lang-ne h2, .lang-ne h3, .lang-ne h4,
+.lang-hi h1, .lang-hi h2, .lang-hi h3, .lang-hi h4 { line-height: 1.32; }
+.lang-ur h1, .lang-ur h2, .lang-ur h3, .lang-ur h4 { line-height: 1.5; }
+.lang-ur .prose { line-height: 2.1; }
+.lang-ur .card .dek, .lang-ur .feature .dek, .lang-ur .authorbox p, .lang-ur .fine { line-height: 1.9; }
+/* A "first letter" is a whole conjunct in Devanagari and a joining shape in Urdu, and floating
+   either of them out of its word reads as a spelling mistake rather than a drop cap. */
+.lang-ne .prose p:first-of-type::first-letter,
+.lang-hi .prose p:first-of-type::first-letter,
+.lang-ur .prose p:first-of-type::first-letter {
   font-size: inherit; float: none; padding: 0; line-height: inherit; font-weight: inherit;
 }
 .pv-body { font-family: var(--serif); font-size: var(--b-size); line-height: 1.65; white-space: pre-line; }
@@ -598,7 +649,7 @@ figcaption cite { font-style: normal; color: #85878d; }
   padding: 8px 10px; border-bottom: 1px solid var(--ink); font-weight: 700;
 }
 .table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.ta-r { text-align: right; }
+.ta-r { text-align: end; }
 
 @media (max-width: 780px) {
   .table--stack { font-size: 14px; }
@@ -615,7 +666,7 @@ figcaption cite { font-style: normal; color: #85878d; }
 .slot + .slot { margin-top: 12px; }
 .slot-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .slot-head strong { font-size: 15px; }
-.slot-head .hint { margin-left: auto; }
+.slot-head .hint { margin-inline-start: auto; }
 .slot .field:last-child { margin-bottom: 0; }
 
 .note {
@@ -673,22 +724,37 @@ figcaption cite { font-style: normal; color: #85878d; }
 @media (min-width: 640px) { .footer-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .news-signup { border-top: 1px solid #26262a; margin-top: 24px; padding-top: 20px; max-width: 520px; }
 .news-signup p { font-size: 13.5px; color: #9a9aa1; margin: 4px 0 12px; }
+/* The letter is sent by subject, so the address is only half of the form. These are the ticks the
+   send reads, kept as chips rather than a checkbox list because a reader brings four or five names. */
+.pref-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.pref {
+  background: #17171a; border: 1px solid #2e2e33; border-radius: 999px; color: #c9c9cf;
+  padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.pref:hover { border-color: #6a6a72; color: #fff; }
+.pref.is-on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .signup-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .signup-row .input { flex: 1; min-width: 200px; background: #17171a; border-color: #2e2e33; color: #fff; }
 .fine { font-size: 12px; color: #7e7e86; margin-top: 20px; max-width: 76ch; }
 
 /* ------------------------------------------------------------------ bar tools */
 
-.bar-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+.bar-tools { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; flex: 0 0 auto; }
 
-.lang-seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-.lang-seg button {
-  background: transparent; color: var(--muted); border: 0; padding: 7px 9px; font: inherit;
-  font-size: 11.5px; font-weight: 700; letter-spacing: .06em; cursor: pointer;
+/* One native select carries every edition. Four scripts shown as four buttons would eat the bar on
+   a phone, and a reader recognises their own language by its shape, which is why the option names
+   are written in the language they stand for. */
+.lang-pick { display: inline-flex; align-items: center; }
+.lang-sel {
+  background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 4px;
+  padding: 6px 6px; font: inherit; font-size: 12.5px; cursor: pointer; max-width: 116px;
 }
-.lang-seg button + button { border-left: 1px solid var(--line); }
-.lang-seg button:hover { color: var(--ink); }
-.lang-seg button.is-on { background: var(--ink); color: var(--paper); }
+.lang-sel:hover { border-color: var(--ink); }
+.lang-sel option { color: var(--ink); background: var(--paper); }
+.vh {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 .theme-btn {
   display: inline-flex; align-items: center; gap: 7px; background: transparent; color: var(--ink);
@@ -716,4 +782,4 @@ figcaption cite { font-style: normal; color: #85878d; }
 [data-theme="dark"] .switch { background: #33333a; border-color: #33333a; }
 [data-theme="dark"] .switch::after { background: #e8e8e4; }
 [data-theme="dark"] .ad, [data-theme="dark"] .empty { border-color: #34343c; }
-[data-theme="dark"] .quicksearch input, [data-theme="dark"] .menu-btn, [data-theme="dark"] .theme-btn, [data-theme="dark"] .lang-seg { border-color: #33333a; }
+[data-theme="dark"] .quicksearch input, [data-theme="dark"] .menu-btn, [data-theme="dark"] .theme-btn, [data-theme="dark"] .lang-sel { border-color: #33333a; }
