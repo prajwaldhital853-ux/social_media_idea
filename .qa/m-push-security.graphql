@@ -1,0 +1,8 @@
+mutation($appId:ID!,$on:Boolean!){
+  app {
+    setPushSecurityEnabled(appId:$appId, pushSecurityEnabled:$on){
+      id
+      pushSecurityEnabled
+    }
+  }
+}

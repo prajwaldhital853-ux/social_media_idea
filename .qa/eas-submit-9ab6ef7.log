@@ -1,0 +1,9 @@
+(node:11636) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:21572) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+npm ERR! cb.apply is not a function
+
+npm ERR! A complete log of this run can be found in:
+npm ERR!     D:\Cache\npm\_logs\2026-12-06T11_44_27_287Z-debug.log
+Install for [ 'eas-cli@latest' ] failed with code 1

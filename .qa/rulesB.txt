@@ -1,0 +1,7 @@
+/*
+!/native
+.expo
+dist
+web-build
+*.p8
+GoogleService-Info.plist

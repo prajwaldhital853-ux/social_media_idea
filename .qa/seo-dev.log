@@ -1,0 +1,13 @@
+  ▲ Next.js 14.2.5
+  - Local:        http://localhost:3007
+
+ ✓ Starting...
+ ✓ Ready in 13.7s
+ ○ Compiling / ...
+ ✓ Compiled / in 26.9s (718 modules)
+ GET / 200 in 28013ms
+ ○ Compiling /sitemap.xml ...
+ ✓ Compiled /sitemap.xml in 6.8s (424 modules)
+ GET /sitemap.xml 200 in 9229ms
+ ✓ Compiled in 38ms
+[?25h

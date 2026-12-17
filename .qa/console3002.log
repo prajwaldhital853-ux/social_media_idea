@@ -1,0 +1,25 @@
+  ▲ Next.js 14.2.5
+  - Local:        http://localhost:3002
+
+ ✓ Starting...
+ ✓ Ready in 7.4s
+ ○ Compiling /login ...
+ ✓ Compiled /login in 6.2s (646 modules)
+ GET /login 200 in 6661ms
+ ○ Compiling / ...
+ ✓ Compiled / in 7.4s (640 modules)
+ GET / 200 in 7635ms
+ GET /login 200 in 198ms
+(node:15904) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ○ Compiling /icon.png ...
+ ✓ Compiled /icon.png in 1199ms (407 modules)
+ GET /icon.png?b651c2e593c018ea 200 in 1498ms
+ GET /login 200 in 327ms
+ GET /icon.png?b651c2e593c018ea 200 in 68ms
+ GET /login 200 in 60ms
+ GET /icon.png?b651c2e593c018ea 200 in 35ms
+ ○ Compiling /overview ...
+ ✓ Compiled /overview in 1724ms (726 modules)
+ ○ Compiling /me ...
+ ✓ Compiled /me in 1183ms (734 modules)

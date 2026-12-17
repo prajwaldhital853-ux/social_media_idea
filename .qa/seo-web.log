@@ -1,0 +1,1535 @@
+  ▲ Next.js 14.2.5
+  - Local:        http://localhost:3008
+
+ ✓ Starting...
+ ✓ Ready in 15.5s
+ ○ Compiling /post/[id] ...
+ ✓ Compiled /post/[id] in 7.2s (710 modules)
+ GET /post/999999 200 in 9031ms
+ GET /post/6089 200 in 398ms
+ ○ Compiling /marketplace/[id] ...
+ ✓ Compiled /marketplace/[id] in 3s (721 modules)
+ GET /marketplace/999999 200 in 4030ms
+ GET /marketplace/not-a-number 200 in 92ms
+ GET /marketplace/307 200 in 238ms
+ ○ Compiling /u/[username] ...
+ ✓ Compiled /u/[username] in 687ms (736 modules)
+ GET /u/nobody-here-xyz 200 in 1684ms
+ GET /u/anish 200 in 190ms
+ ○ Compiling /video/[key] ...
+ ✓ Compiled /video/[key] in 573ms (743 modules)
+ GET /video/999999-0 200 in 1506ms
+ GET /video/5636-0 200 in 220ms
+ ✓ Compiled in 40ms
+ ○ Compiling /marketplace ...
+ ✓ Compiled /marketplace in 1453ms (712 modules)
+ GET /marketplace 200 in 1872ms
+ GET /marketplace 200 in 71ms
+ ○ Compiling /marketplace/[id] ...
+ ✓ Compiled /marketplace/[id] in 611ms (395 modules)
+ GET /marketplace/307 200 in 1148ms
+ GET /marketplace/999999 404 in 196ms
+ GET /marketplace/not-a-number 404 in 122ms
+ ✓ Compiled /post/[id] in 304ms (408 modules)
+ GET /post/6089 200 in 844ms
+ GET /post/999999 404 in 227ms
+ ○ Compiling /post/[id]/media/[index] ...
+ ✓ Compiled /post/[id]/media/[index] in 912ms (743 modules)
+ GET /post/999999/media/0 404 in 2017ms
+ ✓ Compiled /u/[username] in 405ms (422 modules)
+ GET /u/anish 200 in 915ms
+ GET /u/nobody-here-xyz 404 in 233ms
+ ✓ Compiled /video/[key] in 393ms (427 modules)
+ GET /video/5636-0 200 in 915ms
+ GET /video/999999-0 404 in 240ms
+ ○ Compiling /explore ...
+ ✓ Compiled /explore in 811ms (764 modules)
+ GET /explore 200 in 1093ms
+ ○ Compiling /people ...
+ ✓ Compiled /people in 1108ms (773 modules)
+ GET /people 200 in 1424ms
+ ○ Compiling /video ...
+ ✓ Compiled /video in 669ms (775 modules)
+ GET /video 200 in 906ms
+ ○ Compiling /login ...
+ ✓ Compiled /login in 940ms (793 modules)
+ GET /login 200 in 1207ms
+ ○ Compiling /contact ...
+ ✓ Compiled /contact in 971ms (799 modules)
+ GET /contact 200 in 1154ms
+ ○ Compiling / ...
+ ✓ Compiled / in 870ms (807 modules)
+ GET / 200 in 1095ms
+ GET /marketplace 200 in 95ms
+ GET /video 200 in 68ms
+ GET /explore 200 in 80ms
+ GET /people 200 in 66ms
+ GET /marketplace/307 200 in 256ms
+ GET /post/6089 200 in 256ms
+ GET /u/anish 200 in 500ms
+ ○ Compiling /sitemap.xml ...
+ ✓ Compiled /sitemap.xml in 967ms (499 modules)
+ GET /sitemap.xml 200 in 2217ms
+ GET /marketplace/999999 404 in 1180ms
+ ✓ Compiled in 2.2s (736 modules)
+ ✓ Compiled in 523ms (346 modules)
+ ✓ Compiled in 2.6s (346 modules)
+ ✓ Compiled in 1590ms (346 modules)
+ ✓ Compiled in 705ms (346 modules)
+ ✓ Compiled in 541ms (346 modules)
+ ✓ Compiled in 429ms (346 modules)
+ ✓ Compiled in 502ms (346 modules)
+ ○ Compiling /marketplace ...
+ ✓ Compiled /marketplace in 1761ms (384 modules)
+ GET /marketplace 200 in 2528ms
+ GET /marketplace 200 in 302ms
+ ○ Compiling /manifest.webmanifest ...
+ ✓ Compiled /manifest.webmanifest in 548ms (417 modules)
+ GET /manifest.webmanifest 200 in 717ms
+(node:8620) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ○ Compiling /_error ...
+ ✓ Compiled /_error in 6.3s (995 modules)
+ GET /apple-icon.png 500 in 8531ms
+ GET /icon.png?b651c2e593c018ea 200 in 8549ms
+ ✓ Compiled in 778ms (995 modules)
+ GET /marketplace 200 in 514ms
+ GET /manifest.webmanifest 200 in 70ms
+ GET /apple-icon.png 500 in 75ms
+ GET /icon.png?b651c2e593c018ea 200 in 313ms
+ ✓ Compiled in 1167ms (958 modules)
+ ✓ Compiled in 776ms (958 modules)
+ GET /marketplace 200 in 392ms
+ GET /marketplace 200 in 516ms
+ ○ Compiling /manifest.webmanifest ...
+ ✓ Compiled /manifest.webmanifest in 1492ms (456 modules)
+ GET /manifest.webmanifest 200 in 1754ms
+ ○ Compiling /icon.png ...
+ ✓ Compiled /icon.png in 925ms (995 modules)
+ GET /apple-icon.png 500 in 1504ms
+ GET /icon.png?b651c2e593c018ea 200 in 1600ms
+ GET /marketplace 200 in 517ms
+ GET /manifest.webmanifest 200 in 66ms
+ GET /apple-icon.png 500 in 16ms
+ GET /icon.png?b651c2e593c018ea 200 in 54ms
+ ✓ Compiled in 1096ms (423 modules)
+ ✓ Compiled in 612ms (430 modules)
+ ✓ Compiled in 1714ms (965 modules)
+ ✓ Compiled in 724ms (965 modules)
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ✓ Compiled in 428ms (430 modules)
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ✓ Compiled in 1300ms (430 modules)
+ ✓ Compiled in 266ms (430 modules)
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ○ Compiling /_error ...
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ GET /marketplace 500 in 5284ms
+ GET /marketplace 500 in 36ms
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+<w> [webpack.cache.PackFileCacheStrategy] Caching failed for pack: Error: ENOENT: no such file or directory, rename 'D:\social_medial\.next\cache\webpack\client-development\0.pack.gz_' -> 'D:\social_medial\.next\cache\webpack\client-development\0.pack.gz'
+ ✓ Compiled /_error in 5.1s (432 modules)
+ ✓ Compiled in 292ms (432 modules)
+ ✓ Compiled in 1013ms (432 modules)
+ ✓ Compiled in 534ms (432 modules)
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx
+ ⨯ ./app/page.tsx
+Error: 
+  [31mx[0m You are attempting to export "metadata" from a component marked with "use client", which is disallowed. Either remove the export, or the "use client" directive. Read more: https://nextjs.org/
+  [31m|[0m docs/getting-started/react-essentials#the-use-client-directive
+  [31m|[0m 
+  [31m|[0m 
+   ,-[[36;1;4mD:\social_medial\app\page.tsx[0m:3:1]
+ [2m3[0m | import Feed from '@/components/Feed';
+ [2m4[0m | import { shelfMetadata, shelfRows } from '@/lib/og';
+ [2m5[0m | 
+ [2m6[0m | export const metadata: Metadata = shelfMetadata(
+   : [31;1m             ^^^^^^^^[0m
+ [2m7[0m |   '/',
+ [2m8[0m |   'Exposing',
+ [2m9[0m |   'See it. Share it. Exposing. Photos, clips and stories from your corner of the world.',
+   `----
+
+Import trace for requested module:
+./app/page.tsx

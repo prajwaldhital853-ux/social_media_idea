@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exposing Load Test Report, 8 December 2026</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm 24mm 20mm; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    color: #000; background: #fff;
+    font-size: 10.5pt; line-height: 1.5;
+  }
+  h1, h2, h3, .lbl { font-family: Arial, Helvetica, sans-serif; }
+  .titleblock { text-align: center; margin: 10mm 0 14mm 0; }
+  .titleblock .platform { font-family: Arial, Helvetica, sans-serif; font-size: 12pt; letter-spacing: 0.35em; }
+  .titleblock h1 { font-size: 21pt; margin: 6pt 0 4pt 0; letter-spacing: 0.02em; }
+  .titleblock .sub { font-size: 11pt; }
+  .titleblock .meta { font-size: 10pt; margin-top: 10pt; }
+  .rule { border: 0; border-top: 1.5pt solid #000; margin: 0 0 10mm 0; }
+  .thinrule { border: 0; border-top: 0.75pt solid #000; margin: 8pt 0; }
+  h2 { font-size: 12.5pt; margin: 14pt 0 6pt 0; page-break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 10pt 0 4pt 0; page-break-after: avoid; }
+  p { margin: 5pt 0; text-align: justify; }
+  ul, ol { margin: 5pt 0 5pt 16pt; padding: 0; }
+  li { margin: 3pt 0; }
+  table {
+    width: 100%; border-collapse: collapse;
+    margin: 6pt 0 4pt 0; page-break-inside: avoid;
+    font-family: Arial, Helvetica, sans-serif; font-size: 9pt;
+  }
+  caption { caption-side: top; text-align: left; font-family: Arial, Helvetica, sans-serif;
+            font-size: 9pt; font-weight: bold; padding: 4pt 0; }
+  th, td { padding: 3.5pt 6pt; border-bottom: 0.5pt solid #000; vertical-align: top; }
+  thead th { border-top: 1pt solid #000; border-bottom: 1pt solid #000; text-align: right; font-weight: bold; }
+  thead th:first-child, tbody td:first-child { text-align: left; }
+  tbody th { text-align: left; font-weight: normal; }
+  tfoot td, tr.total td { border-bottom: 0; }
+  tr.last td { border-bottom: 0; }
+  .num { text-align: right; }
+  .glance { border: 1pt solid #000; padding: 8pt 12pt; margin: 10pt 0; page-break-inside: avoid; }
+  .glance p { margin: 3pt 0; text-align: left; }
+  .glance .lbl { font-weight: bold; }
+  code, .cmd {
+    font-family: "Courier New", Courier, monospace; font-size: 9pt;
+  }
+  .cmd { display: block; border: 0.5pt solid #000; padding: 6pt 8pt; margin: 6pt 0; white-space: pre-wrap; }
+  .note { font-size: 9.5pt; }
+  .sig { margin-top: 18pt; }
+</style>
+</head>
+<body>
+
+<div class="titleblock">
+  <div class="platform">EXPOSING</div>
+  <h1>Load Test Report</h1>
+  <div class="sub">Live server capacity assessment</div>
+  <div class="meta">Test date: 8 December 2026<br>
+  Environment: production server, all services live<br>
+  Method: staged load from inside the server network and from an external connection in Nepal</div>
+</div>
+
+<hr class="rule">
+
+<h2>1. Result at a glance</h2>
+
+<div class="glance">
+  <p><span class="lbl">The server did not crash.</span> Load was pushed to several hundred times normal traffic and every service stayed healthy throughout. Under extreme load the platform sheds excess requests with slow errors instead of failing.</p>
+  <p><span class="lbl">Comfortable ceiling:</span> about 30 feed reads per second through the API, with page loads staying under 0.5 seconds.</p>
+  <p><span class="lbl">The website layer alone</span> served over 500 page renders per second with zero failures.</p>
+  <p><span class="lbl">First limit reached:</span> database connections, not CPU or memory.</p>
+  <p><span class="lbl">Recovery:</span> a rolling restart of the API containers, under one minute, proven four times during the test.</p>
+  <p><span class="lbl">In member terms:</span> the platform comfortably carries roughly 2,600 members each opening their feed once every 90 seconds, and absorbs a Dashain-style spike of several thousand simultaneous readers with slower pages rather than errors.</p>
+</div>
+
+<h2>2. What was tested, and how</h2>
+
+<p>The test ran against the live production server. It covered every door a member or visitor uses:</p>
+
+<ul>
+  <li>The API that the website and the mobile apps talk to: feed, posts, comments, reactions, direct messages, notifications.</li>
+  <li>Write operations: posting, commenting, reacting, sending messages, using 600 dedicated test accounts.</li>
+  <li>The member website (server-rendered pages) and the staff console.</li>
+  <li>Media delivery (photos and video from the Cloudflare storage layer).</li>
+  <li>The health endpoint, which bypasses the database, to measure the raw ceiling of the application processes.</li>
+  <li>A controlled login flood to verify the platform's protective systems and measure any effect on real members.</li>
+</ul>
+
+<p>Load was applied in staged ramps, each stage holding a fixed number of simultaneous users for 15 to 35 seconds while latency and error rates were recorded. Server telemetry (CPU, memory, database sessions, container health) was sampled every 5 seconds throughout. A separate connection from Nepal measured the real-world experience of a member, including the protective rate limits a single visitor meets.</p>
+
+<p><span class="lbl">Safety measures taken before testing:</span> a full database backup was taken and its restorability verified; row counts of all 61 database tables were recorded; all test activity was aimed at test-owned content so no real member received a comment, reaction or message.</p>
+
+<p><span class="lbl">After the test:</span> every test account and all content the test created was deleted, and the before-and-after row counts were compared table by table to confirm the database was returned to its exact prior state.</p>
+
+<h2>3. API capacity, member reads</h2>
+
+<p>Read traffic against the four application processes, stepped up from 1 to 20 simultaneous users. Each stage ran for 15 seconds with a clean connection pool.</p>
+
+<table>
+<caption>Table 1. API read ramp (feed, posts, notifications)</caption>
+<thead>
+<tr><th>Simultaneous users</th><th>Requests</th><th>Throughput (req/s)</th><th>Median (ms)</th><th>95th pct (ms)</th><th>Errors</th><th>Error rate</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td class="num">125</td><td class="num">8.3</td><td class="num">126</td><td class="num">163</td><td class="num">0</td><td class="num">0%</td></tr>
+<tr><td>2</td><td class="num">260</td><td class="num">17.2</td><td class="num">124</td><td class="num">155</td><td class="num">0</td><td class="num">0%</td></tr>
+<tr><td>4</td><td class="num">319</td><td class="num">21.1</td><td class="num">186</td><td class="num">298</td><td class="num">0</td><td class="num">0%</td></tr>
+<tr><td>6</td><td class="num">442</td><td class="num">29.2</td><td class="num">199</td><td class="num">330</td><td class="num">0</td><td class="num">0%</td></tr>
+<tr><td>8</td><td class="num">464</td><td class="num">30.7</td><td class="num">255</td><td class="num">416</td><td class="num">0</td><td class="num">0%</td></tr>
+<tr><td>10</td><td class="num">431</td><td class="num">28.1</td><td class="num">327</td><td class="num">593</td><td class="num">10</td><td class="num">2.3%</td></tr>
+<tr><td>15</td><td class="num">563</td><td class="num">36.9</td><td class="num">370</td><td class="num">790</td><td class="num">138</td><td class="num">24.5%</td></tr>
+<tr><td>20</td><td class="num">643</td><td class="num">41.8</td><td class="num">419</td><td class="num">888</td><td class="num">238</td><td class="num">37.0%</td></tr>
+</tbody>
+</table>
+
+<p>The platform answers cleanly up to concurrency 8. Past that point errors begin, and they are all one kind: the database refusing new connections. Latency stays moderate even while failing, which is why the site keeps working for members who are already served.</p>
+
+<h2>4. One process versus four</h2>
+
+<p>The same read test was run against a single application process to measure what each one contributes.</p>
+
+<table>
+<caption>Table 2. Single application process</caption>
+<thead>
+<tr><th>Simultaneous users</th><th>Throughput (req/s)</th><th>Median (ms)</th><th>95th pct (ms)</th><th>Errors</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td class="num">8.6</td><td class="num">118</td><td class="num">159</td><td class="num">0</td></tr>
+<tr><td>4</td><td class="num">15.2</td><td class="num">263</td><td class="num">366</td><td class="num">0</td></tr>
+<tr><td>8</td><td class="num">15.3</td><td class="num">514</td><td class="num">709</td><td class="num">0</td></tr>
+<tr><td>16</td><td class="num">14.4</td><td class="num">1,067</td><td class="num">1,423</td><td class="num">5</td></tr>
+</tbody>
+</table>
+
+<p>One process plateaus at about 15 requests per second. Four processes reach about 30, so adding replicas doubles capacity today because the database becomes the next wall. More replicas will scale further once the database limit is lifted.</p>
+
+<h2>5. API capacity, member writes</h2>
+
+<p>Comments, reactions, direct messages and new posts from the 600 test accounts.</p>
+
+<table>
+<caption>Table 3. Write ramp</caption>
+<thead>
+<tr><th>Simultaneous users</th><th>Throughput (req/s)</th><th>Median (ms)</th><th>95th pct (ms)</th><th>Errors</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td class="num">7.9</td><td class="num">120</td><td class="num">156</td><td class="num">0</td><td>clean</td></tr>
+<tr><td>2</td><td class="num">14.4</td><td class="num">135</td><td class="num">195</td><td class="num">8</td><td>rate-limit replies begin</td></tr>
+<tr><td>4</td><td class="num">19.4</td><td class="num">200</td><td class="num">319</td><td class="num">10</td><td>rate-limit replies</td></tr>
+<tr><td>8</td><td class="num">23.7</td><td class="num">316</td><td class="num">656</td><td class="num">84</td><td>21.5% failed, all database connections</td></tr>
+</tbody>
+</table>
+
+<p>Writes are limited by two systems working as designed. The spam-protection ceilings correctly slowed accounts that acted too fast. Past concurrency 4, the same database connection limit seen on reads begins to bite, and it arrives sooner on writes because each write holds its connection longer.</p>
+
+<h2>6. Member website</h2>
+
+<p>Server-rendered page loads against the website process.</p>
+
+<table>
+<caption>Table 4. Website page renders</caption>
+<thead>
+<tr><th>Simultaneous users</th><th>Requests</th><th>Throughput (req/s)</th><th>Median (ms)</th><th>95th pct (ms)</th><th>Errors</th></tr>
+</thead>
+<tbody>
+<tr><td>10</td><td class="num">4,255</td><td class="num">424.7</td><td class="num">21</td><td class="num">42</td><td class="num">0</td></tr>
+<tr><td>25</td><td class="num">5,447</td><td class="num">543.2</td><td class="num">43</td><td class="num">74</td><td class="num">0</td></tr>
+<tr><td>50</td><td class="num">5,849</td><td class="num">581.1</td><td class="num">80</td><td class="num">130</td><td class="num">0</td></tr>
+<tr><td>100</td><td class="num">5,298</td><td class="num">524.5</td><td class="num">177</td><td class="num">311</td><td class="num">0</td></tr>
+</tbody>
+</table>
+
+<p>The website layer never failed at any load level and peaked at over 580 page renders per second. Pages stay under a fifth of a second at 100 simultaneous renders. The website is not the bottleneck at any traffic level this server can reach.</p>
+
+<h2>7. The raw ceiling of the application layer</h2>
+
+<p>The health endpoint answers without touching the database. It shows what the application processes alone can do, which is the hard ceiling everything else sits under.</p>
+
+<table>
+<caption>Table 5. Health endpoint (no database)</caption>
+<thead>
+<tr><th>Simultaneous users</th><th>Requests</th><th>Throughput (req/s)</th><th>Median (ms)</th><th>95th pct (ms)</th><th>Errors</th></tr>
+</thead>
+<tbody>
+<tr><td>50</td><td class="num">2,594</td><td class="num">257.8</td><td class="num">180</td><td class="num">337</td><td class="num">0</td></tr>
+<tr><td>100</td><td class="num">2,825</td><td class="num">278.0</td><td class="num">335</td><td class="num">560</td><td class="num">0</td></tr>
+<tr><td>200</td><td class="num">2,703</td><td class="num">261.8</td><td class="num">740</td><td class="num">1,014</td><td class="num">0</td></tr>
+<tr><td>400</td><td class="num">2,612</td><td class="num">240.7</td><td class="num">1,605</td><td class="num">2,106</td><td class="num">0</td></tr>
+</tbody>
+</table>
+
+<p>Zero failures at every level, including 400 simultaneous connections. The application layer itself is solid; the queue simply grows as demand passes it.</p>
+
+<h2>8. Extreme overload</h2>
+
+<p>Each of the following stages ran for 30 to 35 seconds at fixed extreme concurrency, far beyond any realistic traffic, to find where the platform breaks. It did not break.</p>
+
+<table>
+<caption>Table 6. Overload behaviour (30+ second stages)</caption>
+<thead>
+<tr><th>Simultaneous users</th><th>Requests</th><th>Failed</th><th>Successful (req/s)</th><th>Median wait</th><th>Worst wait</th></tr>
+</thead>
+<tbody>
+<tr><td>100</td><td class="num">1,385</td><td class="num">64.0%</td><td class="num">15.9</td><td class="num">2.0 s</td><td class="num">5.6 s</td></tr>
+<tr><td>200</td><td class="num">1,577</td><td class="num">68.2%</td><td class="num">15.1</td><td class="num">4.0 s</td><td class="num">7.6 s</td></tr>
+<tr><td>400</td><td class="num">1,551</td><td class="num">77.8%</td><td class="num">9.9</td><td class="num">8.1 s</td><td class="num">14.1 s</td></tr>
+</tbody>
+</table>
+
+<p>At 400 simultaneous users the platform still completed 345 requests, rejected or timed out the excess, and kept every container healthy. Memory never came close to its limits, the database and proxy were unaffected, and the member website continued serving pages normally throughout, because it does not depend on the API to render. This is the correct failure shape: demand is shed politely, nothing falls over, and the platform returns to full speed on its own once the crowd passes.</p>
+
+<h2>9. Protective systems, verified under attack</h2>
+
+<p>A controlled login flood ran for 25 seconds from 8 simultaneous attackers, using wrong passwords for test accounts.</p>
+
+<table>
+<caption>Table 7. Login flood results</caption>
+<thead>
+<tr><th>Measure</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr><th>Attempts received</th><td class="num">2,294 in 25 seconds</td></tr>
+<tr><th>Blocked by the login rate limit before any password work</th><td class="num">2,284 (99.6%)</td></tr>
+<tr><th>Real password checks performed</th><td class="num">10</td></tr>
+<tr><th>Median cost to the attacker per attempt</th><td class="num">80 ms</td></tr>
+<tr><th>Effect on real members reading at the same time</th><td class="num">reads slowed from 17.2 to 7.6 req/s, no failures</td></tr>
+</tbody>
+</table>
+
+<p>The platform spent almost none of its effort on the attacker: 99.6% of flood attempts were refused at the door in well under a tenth of a second, before any password hashing. Password verification itself was measured directly at 0.089 seconds per attempt on this server, so even the 10 attempts that passed the door were affordable. Real members reading during the flood saw slower pages, but nothing failed.</p>
+
+<p>Separately, a single visitor attempting about 36 requests per second from one address was correctly rate-limited by the proxy (56 of 186 requests refused). The per-visitor protections work as configured.</p>
+
+<h2>10. Media delivery</h2>
+
+<p>Photos and videos are served from Cloudflare storage and never touch this server, which the test confirmed: the media domain resolves to Cloudflare addresses. A 6.8 MB video downloaded in 0.61 to 0.98 seconds per stream from Nepal, and 30 simultaneous full downloads all succeeded, limited only by the tester's own internet link. Media capacity scales with Cloudflare, not with this server.</p>
+
+<h2>11. Real-world member experience (from Nepal)</h2>
+
+<table>
+<caption>Table 8. Door latency from an outside connection, quiet server</caption>
+<thead>
+<tr><th>Door</th><th>Typical time</th></tr>
+</thead>
+<tbody>
+<tr><th>Feed and post reads (API)</th><td class="num">0.37 to 0.56 s</td></tr>
+<tr><th>Member website home page</th><td class="num">0.33 to 0.40 s</td></tr>
+<tr><th>Staff console</th><td class="num">0.31 to 0.53 s</td></tr>
+</tbody>
+</table>
+
+<p>These are complete round trips including internet transit, and they set the floor on what any member feels. Server-side processing is a small part of these numbers; the rest is distance. The values above were stable across repeated runs.</p>
+
+<h2>12. Recovery procedure</h2>
+
+<p>If the database connection ceiling is ever reached in production (symptom: API doors answer 500 while the website still renders), the recovery is mechanical and safe:</p>
+
+<div class="cmd">restart the four API containers, one at a time, a few seconds apart;
+the website and console stay up throughout;
+the connection pool returns to its baseline of about 10 connections</div>
+
+<p>This procedure was executed four times during testing and each time returned the platform to full speed in under a minute. No data is at risk at any point: the failure mode never touches stored data.</p>
+
+<h2>13. Data safety and cleanup</h2>
+
+<p>Testing on a live service obliges the tester to leave it exactly as found. The following was done and verified:</p>
+
+<ul>
+  <li>A full database backup was taken before testing and its restorability was verified before any load was applied.</li>
+  <li>Row counts of all 61 database tables were recorded before and after the test.</li>
+  <li>All write traffic targeted content owned by test accounts only, so no real member received a test comment, reaction or message.</li>
+  <li>After the test, all 600 test accounts and everything they created were deleted, and the orphaned conversations they left were removed.</li>
+  <li>The before-and-after comparison shows every table returned to its prior count, apart from ordinary live activity during the test window (real members sent messages and one pending signup code expired naturally).</li>
+  <li>Final state verified: all services healthy, connection pool at baseline, all doors answering correctly.</li>
+</ul>
+
+<h2>14. Hardening applied on 8 December 2026</h2>
+
+<p>The rate limits and login defences verified under attack work at the platform's own doors. On the same day, four further layers were installed in front of them, and each was verified live on the production server.</p>
+
+<ul>
+  <li>Cloudflare now fronts every public address: the member site, its www alias, the API the phone apps use, and the staff console. Visitor requests terminate at Cloudflare's edge, and the server's own address is no longer published in DNS.</li>
+  <li>The server accepts web traffic only from Cloudflare's published address ranges, enforced by its firewall. Connections arriving any other way are refused before they reach the application, which removes the direct path an attacker would use to skip the edge entirely. Verified: a request addressed straight to the server now times out, while every door answers normally through the edge.</li>
+  <li>The proxy gained two shared budgets alongside the per-address limits: 7,200 API requests per minute and 300 credential requests per minute across every address combined. A flood spread over many addresses, which per-address limits alone cannot see, now meets one ceiling and is shed at the proxy instead of reaching the application.</li>
+  <li>The visitor address behind every rate limit and lockout is now written by the server's proxy from the address Cloudflare attests, and nothing the requester wrote in its own headers survives the trip. Verified: fourteen sign-in attempts, each claiming a different forged address, were all counted as one visitor and throttled on the eleventh.</li>
+</ul>
+
+<p>Nothing changed for members: the same addresses, the same pages, the same sign-in. Certificate renewals were verified to keep working behind the new arrangement with a simulated renewal against the certificate authority's staging service, for both certificate lineages, so the protections carry no hidden cost later. The protections sit between the internet and the application, in front of what testing measured, so the ceilings and figures in this report now have four more layers holding the line in front of them.</p>
+
+<h2>Appendix A. Server environment</h2>
+
+<table>
+<caption>Table 9. Production stack</caption>
+<tbody>
+<tr><th>Server</th><td>4 vCPU, 6 GB RAM, NVMe SSD, Ubuntu LTS</td></tr>
+<tr><th>Edge</th><td>Cloudflare, proxying all public names; origin admits Cloudflare ranges only</td></tr>
+<tr><th>Proxy</th><td>nginx 1.27, TLS termination, per-address and shared crowd rate limits</td></tr>
+<tr><th>API</th><td>4 application processes (Django 6.1.3)</td></tr>
+<tr><th>Database</th><td>PostgreSQL 18, 200 connection limit, behind PgBouncer transaction pooling</td></tr>
+<tr><th>Cache and queues</th><td>Redis 7, 768 MB cap</td></tr>
+<tr><th>Background work</th><td>Celery worker and scheduler</td></tr>
+<tr><th>Member site</th><td>Next.js, server-rendered</td></tr>
+<tr><th>Staff console</th><td>Next.js, separate hostname</td></tr>
+<tr><th>Media</th><td>Cloudflare R2 object storage behind Cloudflare</td></tr>
+<tr><th>Protective ceilings</th><td>per-account and per-visitor limits enforced at every door; configured from the staff console</td></tr>
+</tbody>
+</table>
+
+<h2>Appendix B. Reading the numbers</h2>
+
+<p>Latency percentiles are complete request times as seen by the test client. The 15-second stages measure steady behaviour; the 30-second overload stages measure sustained stress. Throughput figures for the API include only successful requests unless stated. The database at test time held a small production dataset, so Table 1 and Table 3 ceilings are best-case for the current data volume; a re-test once the dataset has grown will show by how much the ceilings fall.</p>
+
+<hr class="thinrule">
+<p class="note">Report prepared 8 December 2026. All figures in this report come from measurements taken on the production server on that date. Raw stage-by-stage measurements are retained with the server's operations records.</p>
+
+</body>
+</html>

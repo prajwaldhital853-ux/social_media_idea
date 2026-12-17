@@ -1,0 +1,57 @@
+  ▲ Next.js 14.2.5
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/30) ...
+   Generating static pages (7/30) 
+   Generating static pages (14/30) 
+   Generating static pages (22/30) 
+ ✓ Generating static pages (30/30)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+┌ ○ /                                    1.56 kB        91.9 kB
+├ ○ /_not-found                          872 B            88 kB
+├ ○ /access                              4.54 kB         114 kB
+├ ƒ /access/[username]                   1.67 kB         111 kB
+├ ○ /alerts                              6.12 kB         111 kB
+├ ○ /algorithm                           6.09 kB         111 kB
+├ ○ /apple-icon.png                      0 B                0 B
+├ ○ /audit                               3.53 kB         108 kB
+├ ○ /coins                               3.86 kB         109 kB
+├ ƒ /coins/[id]                          6.23 kB         111 kB
+├ ○ /content                             4.88 kB         113 kB
+├ ○ /exports                             3.46 kB         108 kB
+├ ○ /features                            3.47 kB         108 kB
+├ ○ /flags                               3.93 kB         109 kB
+├ ○ /icon.png                            0 B                0 B
+├ ○ /ledger                              262 kB          366 kB
+├ ○ /legal                               5.11 kB         110 kB
+├ ○ /limits                              4.05 kB         109 kB
+├ ○ /login                               15.6 kB         106 kB
+├ ○ /me                                  2.86 kB         108 kB
+├ ○ /notices                             6.13 kB         111 kB
+├ ○ /overview                            8.3 kB          113 kB
+├ ○ /packages                            3.96 kB         109 kB
+├ ○ /people                              4.17 kB         109 kB
+├ ƒ /people/[username]                   6.17 kB         114 kB
+├ ○ /policy                              5.22 kB         110 kB
+├ ○ /pricing                             3.81 kB         108 kB
+├ ○ /promotions                          4.66 kB         109 kB
+├ ƒ /promotions/[id]                     4.76 kB         112 kB
+├ ○ /reports                             4.57 kB         109 kB
+├ ƒ /review/[kind]/[id]                  5.06 kB         113 kB
+├ ○ /spam                                4.34 kB         109 kB
+└ ○ /welcome                             4.98 kB         110 kB
++ First Load JS shared by all            87.1 kB
+  ├ chunks/23-5830501bf14dffc4.js        31.5 kB
+  ├ chunks/fd9d1056-fa541fd641fe4f41.js  53.6 kB
+  └ other shared chunks (total)          1.95 kB
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

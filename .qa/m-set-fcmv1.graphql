@@ -1,0 +1,8 @@
+mutation($cred:ID!,$key:ID!){
+  androidAppCredentials {
+    setGoogleServiceAccountKeyForFcmV1(id:$cred, googleServiceAccountKeyId:$key){
+      id
+      googleServiceAccountKeyForFcmV1 { id clientEmail projectIdentifier privateKeyIdentifier }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+HTTP/1.1 200 OK
+Date: Wed, 09 Dec 2026 11:16:30 GMT
+Content-Type: text/html; charset=utf-8
+Transfer-Encoding: chunked
+Connection: keep-alive
+Server: cloudflare
+vary: RSC, Next-Router-State-Tree, Next-Router-Prefetch, Accept-Encoding
+x-powered-by: Next.js
+Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate
+Nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+strict-transport-security: max-age=31536000; includeSubDomains
+x-frame-options: DENY
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://accounts.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' data: wss: https://accounts.google.com https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+cf-cache-status: DYNAMIC
+Report-To: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=Jcvgnar2wFDnxt3%2B9%2BubQxeT%2Fg4JlWdDebR55vLaUKw8YIXs1SMy03orWV6X0Cp9oIrO4o89OB2ogIjGXI5%2Bv4ikR3MXlOpMNwu%2BxDraxhLRusTkN1%2BwHPthunz7ru5tT3mbMj%2BdUhEfyQEn%2BYg%3D"}]}
+CF-RAY: a6739917acb98e51-KTM
+alt-svc: h3=":443"; ma=86400
+

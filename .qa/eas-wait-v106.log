@@ -1,0 +1,13 @@
+(node:8908) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-12T09:34:58.698Z in progress <in progress>
+2026-12-12T09:36:55.049Z in progress <in progress>
+2026-12-12T09:38:31.457Z in progress <in progress>
+2026-12-12T09:40:08.637Z in progress <in progress>
+2026-12-12T09:41:44.875Z in progress <in progress>
+2026-12-12T09:43:20.932Z in progress <in progress>
+2026-12-12T09:45:04.337Z in progress <in progress>
+2026-12-12T09:46:59.731Z in progress <in progress>
+2026-12-12T09:48:59.999Z in progress <in progress>
+2026-12-12T09:51:05.413Z finished https://expo.dev/artifacts/eas/kd5u7Eatt1z-pfKqDwvApQEpLZeDb1mvrzeHgtKwjMQ.apk
+DONE

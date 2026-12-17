@@ -1,0 +1,1239 @@
+Performing system checks...
+
+System check identified no issues (0 silenced).
+
+You have 26 unapplied migration(s). Your project may not work properly until you apply the migrations for app(s): accounts, adminpanel, chat, comments, common, notifications, posts, profiles, promotions, reactions, wallet.
+Run 'python manage.py migrate' to apply them.
+December 08, 2026 - 13:24:24
+Django version 6.1.3, using settings 'exposing.settings'
+Starting ASGI/Daphne version 4.2.3 development server at http://127.0.0.1:8003/
+Quit the server with CTRL-BREAK.
+HTTP GET /api/ping/ 200 [0.02, 127.0.0.1:60174]
+2026-12-08 13:24:52,421 INFO [-] django.channels.server: HTTP GET /api/ping/ 200 [0.02, 127.0.0.1:60174]
+HTTP GET /api/ping/ 200 [0.09, 127.0.0.1:62580]
+2026-12-08 13:50:02,455 INFO [-] django.channels.server: HTTP GET /api/ping/ 200 [0.09, 127.0.0.1:62580]
+2026-12-08 13:50:28,130 INFO [09dd39e572604a3f] exposing.request: GET /api/admin/session/ -> 401 in 94ms
+HTTP GET /api/admin/session 401 [0.17, 127.0.0.1:62638]
+2026-12-08 13:50:28,159 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.17, 127.0.0.1:62638]
+HTTP GET /api/meta 200 [0.35, 127.0.0.1:62637]
+2026-12-08 13:50:28,341 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.35, 127.0.0.1:62637]
+2026-12-08 13:50:28,370 INFO [b2b2980b0b0446ab] exposing.request: GET /api/admin/session/ -> 401 in 15ms
+HTTP GET /api/admin/session 401 [0.01, 127.0.0.1:62640]
+2026-12-08 13:50:28,372 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.01, 127.0.0.1:62640]
+HTTP GET /api/meta 200 [0.16, 127.0.0.1:62642]
+2026-12-08 13:50:28,549 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.16, 127.0.0.1:62642]
+2026-12-08 13:51:43,895 INFO [7bbf3b3af43a4f66] exposing.request: GET /api/admin/session/ -> 401 in 15ms
+HTTP GET /api/admin/session 401 [0.02, 127.0.0.1:62714]
+2026-12-08 13:51:43,896 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.02, 127.0.0.1:62714]
+2026-12-08 13:51:43,962 INFO [40d8ba1f19b847f5] exposing.request: GET /api/admin/session/ -> 401 in 15ms
+HTTP GET /api/admin/session 401 [0.04, 127.0.0.1:62716]
+2026-12-08 13:51:43,962 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.04, 127.0.0.1:62716]
+HTTP GET /api/meta 200 [0.24, 127.0.0.1:62713]
+2026-12-08 13:51:44,115 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.24, 127.0.0.1:62713]
+HTTP GET /api/meta 200 [0.13, 127.0.0.1:62718]
+2026-12-08 13:51:44,258 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.13, 127.0.0.1:62718]
+2026-12-08 13:52:40,437 INFO [30abf582f72045b7] exposing.request: GET /api/admin/session/ -> 401 in 31ms
+HTTP GET /api/admin/session 401 [0.04, 127.0.0.1:62855]
+2026-12-08 13:52:40,439 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.04, 127.0.0.1:62855]
+2026-12-08 13:52:40,477 INFO [cbcd13f1091b410d] exposing.request: GET /api/admin/session/ -> 401 in 15ms
+HTTP GET /api/admin/session 401 [0.02, 127.0.0.1:62857]
+2026-12-08 13:52:40,479 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.02, 127.0.0.1:62857]
+HTTP GET /api/meta 200 [0.19, 127.0.0.1:62853]
+2026-12-08 13:52:40,574 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.19, 127.0.0.1:62853]
+HTTP GET /api/meta 200 [0.16, 127.0.0.1:62859]
+2026-12-08 13:52:40,776 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.16, 127.0.0.1:62859]
+HTTP POST /api/admin/session/login 202 [0.78, 127.0.0.1:62862]
+2026-12-08 13:52:41,828 INFO [-] django.channels.server: HTTP POST /api/admin/session/login 202 [0.78, 127.0.0.1:62862]
+HTTP POST /api/admin/session/verify 200 [0.20, 127.0.0.1:62866]
+2026-12-08 13:52:42,367 INFO [-] django.channels.server: HTTP POST /api/admin/session/verify 200 [0.20, 127.0.0.1:62866]
+HTTP GET /api/admin/bell 200 [0.28, 127.0.0.1:62870]
+2026-12-08 13:52:42,667 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.28, 127.0.0.1:62870]
+HTTP GET /api/admin/bell 200 [0.55, 127.0.0.1:62880]
+2026-12-08 13:52:46,084 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.55, 127.0.0.1:62880]
+2026-12-08 13:52:46,121 ERROR [b5b5e29eed9d4d7a] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 13:52:46,186 WARNING [b5b5e29eed9d4d7a] exposing.request: GET /api/admin/overview/ -> 500 in 1093ms
+HTTP GET /api/admin/overview 500 [1.11, 127.0.0.1:62878]
+2026-12-08 13:52:46,187 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [1.11, 127.0.0.1:62878]
+HTTP GET /api/admin/bell 200 [0.27, 127.0.0.1:62884]
+2026-12-08 13:52:46,397 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.27, 127.0.0.1:62884]
+HTTP GET /api/admin/bell 200 [0.31, 127.0.0.1:62890]
+2026-12-08 13:52:46,771 ERROR [1a2c8ed3a4564c7e] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 13:52:46,779 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.31, 127.0.0.1:62890]
+2026-12-08 13:52:46,836 WARNING [1a2c8ed3a4564c7e] exposing.request: GET /api/admin/overview/ -> 500 in 515ms
+HTTP GET /api/admin/overview 500 [0.58, 127.0.0.1:62887]
+2026-12-08 13:52:46,838 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.58, 127.0.0.1:62887]
+HTTP GET /api/admin/bell 200 [0.35, 127.0.0.1:62895]
+2026-12-08 13:52:47,168 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.35, 127.0.0.1:62895]
+2026-12-08 13:52:47,285 ERROR [ebeb010eff4445d8] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 13:52:47,299 WARNING [ebeb010eff4445d8] exposing.request: GET /api/admin/overview/ -> 500 in 375ms
+HTTP GET /api/admin/overview 500 [0.43, 127.0.0.1:62897]
+2026-12-08 13:52:47,300 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.43, 127.0.0.1:62897]
+2026-12-08 13:52:47,646 ERROR [4bbced3db1764c76] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 13:52:47,663 WARNING [4bbced3db1764c76] exposing.request: GET /api/admin/overview/ -> 500 in 311ms
+HTTP GET /api/admin/overview 500 [0.32, 127.0.0.1:62901]
+2026-12-08 13:52:47,663 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.32, 127.0.0.1:62901]
+2026-12-08 13:52:48,114 ERROR [ffda771e8287472c] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 13:52:48,128 WARNING [ffda771e8287472c] exposing.request: GET /api/admin/overview/ -> 500 in 344ms
+HTTP GET /api/admin/overview 500 [0.35, 127.0.0.1:62904]
+2026-12-08 13:52:48,129 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.35, 127.0.0.1:62904]
+2026-12-08 13:52:48,489 ERROR [5535ade8cf0243ea] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 13:52:48,501 WARNING [5535ade8cf0243ea] exposing.request: GET /api/admin/overview/ -> 500 in 297ms
+HTTP GET /api/admin/overview 500 [0.31, 127.0.0.1:62908]
+2026-12-08 13:52:48,502 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.31, 127.0.0.1:62908]
+2026-12-08 14:04:01,293 INFO [f1697a0211bc4434] exposing.request: GET /api/admin/session/ -> 401 in 16ms
+HTTP GET /api/admin/session 401 [0.03, 127.0.0.1:64085]
+2026-12-08 14:04:01,293 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.03, 127.0.0.1:64085]
+HTTP GET /api/meta 200 [0.45, 127.0.0.1:64084]
+2026-12-08 14:04:01,650 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.45, 127.0.0.1:64084]
+HTTP POST /api/admin/session/login 202 [0.99, 127.0.0.1:64090]
+2026-12-08 14:04:02,983 INFO [-] django.channels.server: HTTP POST /api/admin/session/login 202 [0.99, 127.0.0.1:64090]
+HTTP POST /api/admin/session/verify 200 [0.20, 127.0.0.1:64093]
+2026-12-08 14:04:03,387 INFO [-] django.channels.server: HTTP POST /api/admin/session/verify 200 [0.20, 127.0.0.1:64093]
+HTTP GET /api/admin/bell 200 [0.53, 127.0.0.1:64098]
+2026-12-08 14:04:03,983 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.53, 127.0.0.1:64098]
+2026-12-08 14:04:05,840 ERROR [a1280dddd51245fb] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 14:04:05,853 WARNING [a1280dddd51245fb] exposing.request: GET /api/admin/overview/ -> 500 in 1906ms
+HTTP GET /api/admin/overview 500 [2.07, 127.0.0.1:64104]
+2026-12-08 14:04:05,858 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [2.07, 127.0.0.1:64104]
+2026-12-08 14:09:47,594 INFO [18e479afc76d4648] exposing.request: GET /api/admin/session/ -> 401 in 31ms
+HTTP GET /api/admin/session 401 [0.06, 127.0.0.1:64840]
+2026-12-08 14:09:47,596 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.06, 127.0.0.1:64840]
+HTTP GET /api/meta 200 [0.33, 127.0.0.1:64839]
+2026-12-08 14:09:47,841 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.33, 127.0.0.1:64839]
+HTTP POST /api/admin/session/login 202 [0.60, 127.0.0.1:64846]
+2026-12-08 14:09:48,753 INFO [-] django.channels.server: HTTP POST /api/admin/session/login 202 [0.60, 127.0.0.1:64846]
+HTTP POST /api/admin/session/verify 200 [0.20, 127.0.0.1:64852]
+2026-12-08 14:09:49,066 INFO [-] django.channels.server: HTTP POST /api/admin/session/verify 200 [0.20, 127.0.0.1:64852]
+HTTP GET /api/admin/bell 200 [0.21, 127.0.0.1:64858]
+2026-12-08 14:09:49,326 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.21, 127.0.0.1:64858]
+2026-12-08 14:09:49,902 ERROR [aad28f54224344a6] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 14:09:49,917 WARNING [aad28f54224344a6] exposing.request: GET /api/admin/overview/ -> 500 in 375ms
+HTTP GET /api/admin/overview 500 [0.49, 127.0.0.1:64865]
+2026-12-08 14:09:49,918 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.49, 127.0.0.1:64865]
+2026-12-08 14:10:04,860 ERROR [f072c4c19228469c] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 14:10:04,871 WARNING [f072c4c19228469c] exposing.request: GET /api/admin/overview/ -> 500 in 234ms
+HTTP GET /api/admin/overview 500 [0.24, 127.0.0.1:64887]
+2026-12-08 14:10:04,873 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.24, 127.0.0.1:64887]
+2026-12-08 14:10:43,341 INFO [d4a885bd10694a39] exposing.request: GET /api/admin/session/ -> 401 in 15ms
+HTTP GET /api/admin/session 401 [0.02, 127.0.0.1:64957]
+2026-12-08 14:10:43,342 WARNING [-] django.channels.server: HTTP GET /api/admin/session 401 [0.02, 127.0.0.1:64957]
+HTTP GET /api/meta 200 [0.17, 127.0.0.1:64956]
+2026-12-08 14:10:43,467 INFO [-] django.channels.server: HTTP GET /api/meta 200 [0.17, 127.0.0.1:64956]
+HTTP POST /api/admin/session/login 202 [0.54, 127.0.0.1:64961]
+2026-12-08 14:10:44,244 INFO [-] django.channels.server: HTTP POST /api/admin/session/login 202 [0.54, 127.0.0.1:64961]
+HTTP POST /api/admin/session/verify 200 [0.11, 127.0.0.1:64964]
+2026-12-08 14:10:44,466 INFO [-] django.channels.server: HTTP POST /api/admin/session/verify 200 [0.11, 127.0.0.1:64964]
+HTTP GET /api/admin/bell 200 [0.26, 127.0.0.1:64968]
+2026-12-08 14:10:44,748 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.26, 127.0.0.1:64968]
+2026-12-08 14:10:44,905 ERROR [2d6913aced6a4fb0] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 14:10:44,914 WARNING [2d6913aced6a4fb0] exposing.request: GET /api/admin/overview/ -> 500 in 250ms
+HTTP GET /api/admin/overview 500 [0.29, 127.0.0.1:64974]
+2026-12-08 14:10:44,915 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.29, 127.0.0.1:64974]
+HTTP GET /api/admin/session 200 [0.10, 127.0.0.1:64979]
+2026-12-08 14:10:46,763 INFO [-] django.channels.server: HTTP GET /api/admin/session 200 [0.10, 127.0.0.1:64979]
+2026-12-08 14:10:47,019 ERROR [5404f2aa7ad94fab] django.request: Internal Server Error: /api/admin/overview/
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\exception.py", line 43, in inner
+    response = await get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 631, in thread_handler
+    raise exc_info[1]
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\core\handlers\base.py", line 255, in _get_response_async
+    response = await wrapped_callback(
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 580, in __call__
+    ret = await asyncio.shield(exec_coro)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\current_thread_executor.py", line 35, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 635, in thread_handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 562, in func
+    return context.run(run_child)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\asgiref\sync.py", line 560, in run_child
+    return child()
+           ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\rest_framework\decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\rbac.py", line 180, in wrapper
+    return fn(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\views_overview.py", line 40, in admin_overview
+    alerts.scan(cutoffs['now'], media=media)
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 620, in scan
+    found.update(_ageing_coin_queue(thresholds['alert_coin_queue_hours'], now))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\apps\adminpanel\alerts.py", line 260, in _ageing_coin_queue
+    coins = sum(row.coins for row in waiting)
+                                     ^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 473, in __iter__
+    self._fetch_all()
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 2287, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\query.py", line 131, in __iter__
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 122, in execute
+    return super().execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "D:\social_medial\backend\.venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\social_medial\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: column wallet_coinrequest.pdf_url does not exist
+LINE 1: ...eference", "wallet_coinrequest"."screenshot_url", "wallet_co...
+                                                             ^
+2026-12-08 14:10:47,037 WARNING [5404f2aa7ad94fab] exposing.request: GET /api/admin/overview/ -> 500 in 358ms
+HTTP GET /api/admin/overview 500 [0.37, 127.0.0.1:64980]
+2026-12-08 14:10:47,038 ERROR [-] django.channels.server: HTTP GET /api/admin/overview 500 [0.37, 127.0.0.1:64980]
+HTTP GET /api/admin/bell 200 [0.22, 127.0.0.1:64987]
+2026-12-08 14:10:47,123 INFO [-] django.channels.server: HTTP GET /api/admin/bell 200 [0.22, 127.0.0.1:64987]

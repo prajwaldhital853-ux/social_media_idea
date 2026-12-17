@@ -1,0 +1,1 @@
+query{__schema{mutationFields{name} queryFields{name}}}

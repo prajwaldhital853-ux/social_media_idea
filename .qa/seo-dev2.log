@@ -1,0 +1,29 @@
+  ▲ Next.js 14.2.5
+  - Local:        http://localhost:3008
+
+ ✓ Starting...
+ ✓ Ready in 3.9s
+ ○ Compiling /sitemap.xml ...
+ ✓ Compiled /sitemap.xml in 949ms (101 modules)
+ GET /sitemap.xml 200 in 3001ms
+ ○ Compiling / ...
+ ✓ Compiled / in 10.6s (752 modules)
+ GET / 200 in 11813ms
+ ○ Compiling /u/[username] ...
+ ✓ Compiled /u/[username] in 10.7s (757 modules)
+ GET /u/anish 200 in 12659ms
+ ○ Compiling /post/[id] ...
+ ✓ Compiled /post/[id] in 1222ms (764 modules)
+ GET /post/6089 200 in 5452ms
+ ○ Compiling /video/[key] ...
+ ✓ Compiled /video/[key] in 1175ms (737 modules)
+ GET /video/5636-0 200 in 4000ms
+ ○ Compiling /marketplace/[id] ...
+ ✓ Compiled /marketplace/[id] in 4.2s (746 modules)
+ GET /marketplace/307 200 in 7613ms
+ GET / 200 in 109ms
+ ○ Compiling /sitemap.xml ...
+ ✓ Compiled /sitemap.xml in 675ms (451 modules)
+ GET /sitemap.xml 200 in 1139ms
+ GET /sitemap.xml 200 in 32ms
+[?25h

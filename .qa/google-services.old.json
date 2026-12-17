@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "950092766429",
+    "project_id": "project-68b3fbf3-2ebb-43c5-999",
+    "storage_bucket": "project-68b3fbf3-2ebb-43c5-999.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:950092766429:android:32eb1b299600a8dfd18f34",
+        "android_client_info": {
+          "package_name": "online.exposing"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "950092766429-9eft10mfuc229tc9936b83fdl5aoot6e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDhQrLfzLSqbmFCuO2nxRghJbfDfNiq028"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "950092766429-9eft10mfuc229tc9936b83fdl5aoot6e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

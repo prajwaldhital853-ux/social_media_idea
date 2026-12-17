@@ -1,0 +1,10 @@
+query {
+  app {
+    byFullName(fullName: "@helloy/exposing") {
+      id
+      androidAppCredentials {
+        id
+      }
+    }
+  }
+}

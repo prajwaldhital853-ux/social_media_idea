@@ -1,0 +1,3 @@
+bytes=5095370 boxes=4
+ftyp @0 len=20 | wide @20 len=8 | mdat @28 len=5089497 | moov @5089525 len=5845
+brand=qt  

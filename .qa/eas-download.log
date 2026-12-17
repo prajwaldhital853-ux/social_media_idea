@@ -1,0 +1,11 @@
+★ eas-cli@28.1.1 is now available.
+To upgrade, run:
+npm install -g eas-cli
+Proceeding with outdated version.
+
+✔ 🎯 Found build 05633f27-71c8-4edf-9140-d133431bd285 on EAS servers.
+
+- Downloading app (0 / 101.2 MB)
+✔ Successfully downloaded app 14s
+Build downloaded to D:\Temp\eas-cli-nodejs\eas-build-run-cache\5016fc8d-bfdb-4732-8a62-d5c95e5efd36_05633f27-71c8-4edf-9140-d133431bd285.apk
+ls: cannot access '*.apk': No such file or directory
