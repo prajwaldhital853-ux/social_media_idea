@@ -1002,6 +1002,21 @@
       ' <span class="dot">.</span> ' + locDate(item.when) + '</span></li>';
   }
 
+  /* The same piece a card shows, set at the size of a front page: the photograph takes the width
+     and the headline is allowed to run long. */
+  function featureBody(item) {
+    var s = txt(item);
+    var views = item.type === 'article' ? '<span class="views">' + fmtViews(item.views) + ' ' + ui('reads') + '</span>' : '';
+    var tag = item.tags && item.tags.length ? '<span class="chip chip--' + item.tags[0] + '">' + ui(item.tags[0]) + '</span>' : '';
+    var sponsor = item.sponsored ? '<span class="chip chip--sponsored">' + ui('Sponsored') + '</span>' : '';
+    var pic = item.img ? '<img src="assets/img/' + item.img + '.jpg" alt="" onerror="this.remove()">' : '';
+    return '<p class="kicker-row">' + kicker(item) + '<span class="cat">' + ui(item.cat) + '</span>' + tag + sponsor + '</p>' +
+      '<h2' + nl() + '><a href="' + item.href + '">' + s.title + '</a></h2>' +
+      '<p class="dek"' + nl() + '>' + s.dek + '</p>' +
+      '<a class="shot" href="' + item.href + '">' + pic + '<span' + nl() + '>' + ui(item.cat) + '</span></a>' +
+      '<p class="foot-row">' + meta(item) + views + '</p>';
+  }
+
   /* ---------------------------------------------------------------- saved */
 
   function savedIds() {
@@ -1038,6 +1053,9 @@
     var exhausted = false;
     var limit = 24;
     var loading = false;
+    /* The piece standing at the head of the page, when the page paints one instead of carrying the
+       lead the author wrote. */
+    var lead = null;
 
     function match(it) {
       if (active === 'all') return true;
@@ -1049,13 +1067,25 @@
       return it.cat === active;
     }
 
-    function pass() {
-      var salt = Math.floor(shown.length / pool.length) + 1;
+    /* The same order the river is drawn in, which is why the lead above it moves with the filter:
+       a page whose front story stays put while the rows below change reads as a dead control. */
+    function ranked(salt) {
       return pool
         .map(function (it) { return { it: it, h: seedOf(it.title, salt) }; })
         .sort(function (a, b) { return b.h - a.h; })
         .map(function (p) { return p.it; })
-        .filter(match)
+        .filter(match);
+    }
+
+    /* A pass is four pieces the river does not already hold. Re-ranking on a new salt is what moves
+       the order between pages; without the exclusion the next page served the same four over again,
+       and a river that repeats itself reads as a feed that stopped loading. */
+    function pass() {
+      var held = {};
+      shown.forEach(function (it) { held[it.title] = 1; });
+      if (lead) held[lead.title] = 1;
+      return ranked(Math.floor(shown.length / pool.length) + 1)
+        .filter(function (it) { return !held[it.title]; })
         .slice(0, 4);
     }
 
@@ -1095,6 +1125,32 @@
       subs.hidden = !list.length;
     }
 
+    /* Two hosts, not one that gets overwritten: the page writes its own front story and the desk's
+       filter writes another, and the authored half keeps its language pairs and its photograph credit
+       by staying untouched underneath rather than being snapshotted into a string. */
+    var leadBase = document.getElementById('featureBase');
+    var leadLive = document.getElementById('featureLead');
+
+    function showBase() {
+      lead = null;
+      if (leadLive) {
+        leadLive.hidden = true;
+        leadLive.innerHTML = '';
+      }
+      if (leadBase) leadBase.hidden = false;
+    }
+
+    function paintLead() {
+      if (!leadLive) return;
+      var list = active === 'all' ? [] : ranked(1);
+      var pick = list.filter(function (it) { return it.tags.indexOf('breaking') !== -1; })[0] || list[0];
+      if (!pick) { showBase(); return; }
+      lead = pick;
+      leadLive.innerHTML = featureBody(pick);
+      leadLive.hidden = false;
+      if (leadBase) leadBase.hidden = true;
+    }
+
     if (chips) {
       chips.addEventListener('click', function (e) {
         var chip = e.target.closest('[data-tag]');
@@ -1107,6 +1163,7 @@
         shown = [];
         adAt = -1;
         exhausted = false;
+        paintLead();
         fill();
       });
     }
@@ -1124,9 +1181,11 @@
     paintSubs();
     onLang(paintSubs);
 
+    paintLead();
     fill();
 
     onLang(paint);
+    onLang(paintLead);
 
     var watch = document.getElementById('skeleton');
     var end = document.getElementById('riverEnd');

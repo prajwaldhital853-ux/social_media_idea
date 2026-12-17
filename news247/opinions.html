@@ -40,7 +40,7 @@
 
   <div class="layout layout--2">
     <section>
-      <article class="feature">
+      <article class="feature" id="featureBase">
         <p class="kicker-row">
           <span class="kicker" data-ne="डेस्कले छानेको">Featured by the desk</span>
           <span class="cat" data-ne="राजनीति">Politics</span>
@@ -53,6 +53,10 @@
           <span class="views">1.5k <span data-ne="पठन">reads</span></span>
         </p>
       </article>
+
+      <!-- The front story the subject row above picks, so the top of the page turns with the filter
+           instead of staying put while the list below moves. -->
+      <article class="feature" id="featureLead" hidden></article>
 
       <div class="tagrail" id="tags">
         <button class="tag is-on" data-tag="all" type="button"><span data-ne="सबै">Everything</span></button>
