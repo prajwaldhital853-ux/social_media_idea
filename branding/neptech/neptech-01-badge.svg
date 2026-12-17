@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 420" width="480" height="420" role="img" aria-label="NepTech Solutions">
+  <!-- NEPTECH SOLUTIONS - direction 01, "Summit chip".
+       One flat black chip; its top edge is a horizon and a single 45-degree summit
+       rises out of it. The summit is drawn first and the chip laid over it, so the
+       yellow emerges from the black with no visible joint. The summit is the only
+       yellow in the mark. Black #0B0B0B / yellow #FFC400 / white.
+       Convert the two text lines to outlines before final handoff. -->
+  <rect width="480" height="420" fill="#FFFFFF"/>
+
+  <g transform="translate(140 34)">
+    <path d="M100,-14 L154,54 L46,54 Z" fill="#FFC400"/>
+    <path d="M24,40 H176 A24,24 0 0 1 200,64 V216 A24,24 0 0 1 176,240 H24 A24,24 0 0 1 0,216 V64 A24,24 0 0 1 24,40 Z" fill="#0B0B0B"/>
+    <g fill="#FFFFFF">
+      <rect x="34" y="80" width="28" height="120"/>
+      <rect x="138" y="80" width="28" height="120"/>
+      <path d="M34,80 H62 L166,200 H138 Z"/>
+    </g>
+  </g>
+
+  <text x="240" y="348" text-anchor="middle"
+        font-family="'Poppins','Montserrat','Century Gothic','Futura',sans-serif"
+        font-size="60" font-weight="700" letter-spacing="4" fill="#0B0B0B">NEP<tspan fill="#FFC400">TECH</tspan></text>
+
+  <g stroke="#0B0B0B" stroke-width="1.4">
+    <path d="M56,388 H118"/>
+    <path d="M362,388 H424"/>
+  </g>
+  <text x="240" y="394" text-anchor="middle"
+        font-family="'Poppins','Montserrat','Century Gothic','Futura',sans-serif"
+        font-size="17" font-weight="500" letter-spacing="10" fill="#0B0B0B">SOLUTIONS</text>
+</svg>

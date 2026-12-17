@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 400" width="480" height="400" role="img" aria-label="NepTech Solutions">
+  <!-- NEPTECH SOLUTIONS - direction 02, "Single stroke".
+       The pictogram is dropped: two black stems and one yellow diagonal, the diagonal
+       widened to 46 so it carries the same optical weight as the stems. The slope of
+       the letter does the work the mountain picture used to do.
+       Black #0B0B0B / yellow #FFC400 / white. Convert the text to outlines before handoff. -->
+  <rect width="480" height="400" fill="#FFFFFF"/>
+
+  <g>
+    <rect x="150" y="34" width="38" height="200" fill="#0B0B0B"/>
+    <rect x="292" y="34" width="38" height="200" fill="#0B0B0B"/>
+    <path d="M150,34 H196 L330,234 H284 Z" fill="#FFC400"/>
+  </g>
+
+  <text x="240" y="320" text-anchor="middle"
+        font-family="'Poppins','Montserrat','Century Gothic','Futura',sans-serif"
+        font-size="60" font-weight="700" letter-spacing="4" fill="#0B0B0B">NEP<tspan fill="#FFC400">TECH</tspan></text>
+
+  <g stroke="#0B0B0B" stroke-width="1.4">
+    <path d="M56,360 H118"/>
+    <path d="M362,360 H424"/>
+  </g>
+  <text x="240" y="366" text-anchor="middle"
+        font-family="'Poppins','Montserrat','Century Gothic','Futura',sans-serif"
+        font-size="17" font-weight="500" letter-spacing="10" fill="#0B0B0B">SOLUTIONS</text>
+</svg>

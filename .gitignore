@@ -62,3 +62,26 @@ deploy/*.tar.gz
 # them to the remote. The suites in .qa are tracked; these dumps are not.
 .qa/_handoff_dump.txt
 .qa/*handoff*.txt
+
+# Built APKs sit past GitHub's 100 MB ceiling, and one of them in a commit rejects the whole
+# push, so a branch can look published while nothing reached the remote.
+.qa/*.apk
+
+# Qoder's own folders and the drops a run leaves behind: generated wiki pages, bytecode,
+# JVM crash logs and the page dumps a probe writes at the repo root.
+.qoder/
+__pycache__/
+hs_err_pid*.log
+.qa-seo-*
+h4.html
+h5.html
+h6.html
+h7.html
+m8.html
+
+# The pentest and load-test write-ups name live doors and measured ceilings. The client
+# documents above stay in the repo; the raw findings do not.
+reports/exposing-pentest-*
+reports/exposing-testing-*
+reports/exposing-load-test-*
+exposing-load-test-report-*
