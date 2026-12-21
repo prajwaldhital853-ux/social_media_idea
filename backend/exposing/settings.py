@@ -375,6 +375,16 @@ PUSH_ORIGINS = _env_list(
     'https://exposing.online,https://www.exposing.online,'
     'https://user-admin-user.exposing.online',
 )
+# The console's own address, read from the same row nginx already requires of
+# every deploy. The push door refuses to file a browser address from an origin
+# it does not serve and the desk is an origin of its own, so it is unioned into
+# that list from here rather than left inside EXPOSING_PUSH_ORIGINS: that row is
+# an override an operator writes with the member site in mind, and the desk's
+# switch must not die quietly when somebody edits it.
+ADMIN_URL = (
+    os.environ.get('EXPOSING_ADMIN_URL')
+    or 'https://' + (os.environ.get('EXPOSING_ADMIN_DOMAIN') or 'user-admin-user.exposing.online')
+).rstrip('/')
 
 # Web Push (VAPID). A pair generated once with `python manage.py pushkeys` and
 # kept here as raw base64url — no PEM, because an environment key cannot hold

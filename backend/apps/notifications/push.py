@@ -109,9 +109,16 @@ def allowed_origins():
     origins = {normalize_origin(settings.SITE_URL)}
     for item in settings.PUSH_ORIGINS:
         origins.add(normalize_origin(item))
+    # The desk files its browsers from an origin of its own, named from the deploy
+    # row nginx already requires, so an override of the list above can never shut
+    # the console's switch off by omission.
+    origins.add(normalize_origin(settings.ADMIN_URL))
     if settings.DEBUG:
         for item in settings.WS_ORIGINS:
             origins.add(normalize_origin(item))
+        # The console's dev port gets the same free pass the member app's does.
+        origins.add('http://localhost:3002')
+        origins.add('http://127.0.0.1:3002')
     origins.discard('')
     return origins
 

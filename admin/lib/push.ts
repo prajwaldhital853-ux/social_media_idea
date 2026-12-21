@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, ApiError } from './api';
 
 /**
  * Web Push for a staff seat.
@@ -197,11 +197,18 @@ export async function enablePush(): Promise<{ ok: boolean; detail?: string }> {
     // never be diagnosed: a refused subscribe left no trace anywhere.
     console.warn('[push] could not file this browser:', err);
     const refused = err instanceof DOMException && err.name === 'NotAllowedError';
+    // A refusal the server wrote a sentence for is shown as that sentence: a 400
+    // that names the origin it wants is an answer a seat can act on, and the
+    // generic line below is for failures nobody worded. A 500 keeps the generic
+    // line, its own detail is a traceback reference rather than guidance.
+    const said = err instanceof ApiError && err.status < 500
+      ? err.message
+      : (err instanceof Error && err.message === 'The notification worker did not start.' ? err.message : '');
     return {
       ok: false,
       detail: refused
         ? 'The browser or Windows refused it. Check the site permission in the address bar and the notification switch Windows holds for this browser.'
-        : 'This browser would not take the address. Try again.',
+        : said || 'This browser would not take the address. Try again.',
     };
   }
 }
