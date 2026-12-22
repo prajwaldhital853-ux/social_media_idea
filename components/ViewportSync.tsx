@@ -17,11 +17,26 @@ export default function ViewportSync() {
       // the composer holds the field, any distance the page has travelled is put back
       // on the same frame it is measured: the thread sizes itself to the band that is
       // really there and scrolls inside its own box, so the page has no business moving.
-      if (typing && root.hasAttribute('data-chat-app')) {
+      const field = document.activeElement;
+      const composing = typing && !!field?.closest('.create-post-page');
+      if (typing && (root.hasAttribute('data-chat-app') || composing)) {
         const scroller = document.scrollingElement || document.documentElement;
         if (scroller.scrollTop > 0) scroller.scrollTop = 0;
         if (document.body.scrollTop > 0) document.body.scrollTop = 0;
         if (window.scrollY > 0) window.scrollTo(0, 0);
+      }
+      // The post composer keeps its only publish button at the page's top, so a band
+      // that Safari slides down to reach the caret hides that button. The page's own
+      // scroller hands over the distance instead: the field is kept inside the band,
+      // which leaves Safari nothing to reach for and the header nowhere to go.
+      if (composing && field) {
+        const box = field.closest('.create-post-body');
+        if (box && box.scrollHeight > box.clientHeight) {
+          const r = field.getBoundingClientRect();
+          const band = viewport?.height || window.innerHeight;
+          if (r.bottom > band) box.scrollTop += r.bottom - band;
+          else if (r.top < 0 && box.scrollTop > 0) box.scrollTop += r.top;
+        }
       }
       const sig = `${height}|${top}|${kb}|${typing}`;
       if (sig !== last) {
