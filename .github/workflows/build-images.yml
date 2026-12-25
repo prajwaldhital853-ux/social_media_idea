@@ -1,0 +1,147 @@
+# Builds the four container images and pushes them to the GitHub Container
+# Registry under this repository's owner, so a fresh server can pull exact,
+# version-tagged images with a read-only token instead of copying images off
+# the production box. Run it from the Actions tab (Run workflow) with a
+# version label, or push a tag that starts with "v" and it runs by itself.
+#
+# The images match what docker-compose.yml builds on the server, build for
+# build: same Dockerfiles, same build arguments, same mounted Sentry secret.
+# NEXT_PUBLIC_* values are inlined into the browser bundle at build time, so
+# they must be passed here and cannot be changed later on the container.
+# The Sentry auth token arrives as a BuildKit secret (mounted for the one RUN
+# that uploads source maps) so it never lands in an image layer or in
+# `docker image history`.
+
+name: Build and publish container images
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for the image tags (for example 2026.12.24 or a commit short sha)'
+        required: true
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}
+  # On a manual run this is the version input; on a tag push it is the tag name.
+  RELEASE: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  api:
+    name: api image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/exposing-api:${{ env.RELEASE }}
+            ${{ env.IMAGE_PREFIX }}/exposing-api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  web:
+    name: web image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/web.Dockerfile
+          push: true
+          platforms: linux/amd64
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=https://exposing.online
+            NEXT_PUBLIC_EXPOSING_ENV=production
+            NEXT_PUBLIC_SENTRY_DSN=${{ secrets.SENTRY_DSN_FRONTEND }}
+            SENTRY_RELEASE=${{ env.RELEASE }}
+            EXPOSING_API_ORIGIN=http://api:8000
+          secrets: |
+            sentry_auth=${{ secrets.SENTRY_AUTH_TOKEN }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/exposing-web:${{ env.RELEASE }}
+            ${{ env.IMAGE_PREFIX }}/exposing-web:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  admin:
+    name: admin image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/admin.Dockerfile
+          push: true
+          platforms: linux/amd64
+          build-args: |
+            EXPOSING_API_ORIGIN=http://api:8000
+            NEXT_PUBLIC_SENTRY_DSN=${{ secrets.SENTRY_DSN_FRONTEND }}
+            SENTRY_RELEASE=${{ env.RELEASE }}
+            EXPOSING_ENV=production-console
+          secrets: |
+            sentry_auth=${{ secrets.SENTRY_AUTH_TOKEN }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/exposing-admin:${{ env.RELEASE }}
+            ${{ env.IMAGE_PREFIX }}/exposing-admin:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  backup:
+    name: backup image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./deploy
+          file: deploy/backup.Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/exposing-backup:${{ env.RELEASE }}
+            ${{ env.IMAGE_PREFIX }}/exposing-backup:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
